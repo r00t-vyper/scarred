@@ -202,6 +202,9 @@ const DIAGONAL_DIRS: readonly [number, number, number][] = [
  * If the exact goal is unreachable (e.g., locked behind steel wall/cliff), returns the path to the
  * closest reachable node explored within the budget so the entity still approaches intelligently.
  */
+const _astarBestG = new Map<number, number>();
+const _astarClosed = new Set<number>();
+
 export function findLocalPath(
   world: HalfVoxelWorld,
   startX: number,
@@ -249,8 +252,10 @@ export function findLocalPath(
 
   const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
   const nodes: AStarNode[] = [];
-  const bestG = new Map<number, number>();
-  const closed = new Set<number>();
+  const bestG = _astarBestG;
+  const closed = _astarClosed;
+  bestG.clear();
+  closed.clear();
   // Small binary-ish min-heap using array (maxExpansions <= 220 keeps this ultra fast)
   const open: number[] = [];
 

@@ -567,8 +567,14 @@ export function stepCharacterPhysics(
   if (!tryMoveAxis(char.vx * dt, 0)) char.vx = 0;
   if (!tryMoveAxis(0, char.vz * dt)) char.vz = 0;
 
-  // Unlimited infinite world exploration: ensure current chunk column is generated beneath player
-  world.ensureColumn(Math.floor(char.x / 8), Math.floor(char.z / 8));
+  // Unlimited infinite world exploration: ensure current chunk column only when crossing chunk boundary
+  const _ec = Math.floor(char.x / 8);
+  const _ez = Math.floor(char.z / 8);
+  if ((char as { _lastEnsuredCx?: number })._lastEnsuredCx !== _ec || (char as { _lastEnsuredCz?: number })._lastEnsuredCz !== _ez) {
+    (char as { _lastEnsuredCx?: number })._lastEnsuredCx = _ec;
+    (char as { _lastEnsuredCz?: number })._lastEnsuredCz = _ez;
+    world.ensureColumn(_ec, _ez);
+  }
 
   // Rock-solid vertical grounding & slab adhesion (ZERO micro-fall bounce oscillation!)
   const prevVy = char.vy;
@@ -821,7 +827,13 @@ export function stepCreativeFlightPhysics(
     else char.vy = 0;
   }
 
-  world.ensureColumn(Math.floor(char.x / 8), Math.floor(char.z / 8));
+  const _fc = Math.floor(char.x / 8);
+  const _fz = Math.floor(char.z / 8);
+  if ((char as { _lastEnsuredCx?: number })._lastEnsuredCx !== _fc || (char as { _lastEnsuredCz?: number })._lastEnsuredCz !== _fz) {
+    (char as { _lastEnsuredCx?: number })._lastEnsuredCx = _fc;
+    (char as { _lastEnsuredCz?: number })._lastEnsuredCz = _fz;
+    world.ensureColumn(_fc, _fz);
+  }
   char.grounded = false;
   char.inWater = false;
   char.isSwimming = false;

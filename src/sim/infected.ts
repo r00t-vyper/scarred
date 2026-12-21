@@ -1181,6 +1181,12 @@ export function stepInfectedAI(
   const allCandidatePlayers: CharacterState[] =
     extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
 
+  const hordeLeaders = new Map<number, InfectedEntity>();
+  for (const inf of infectedList) {
+    if (inf.alive && inf.hordeId !== undefined && !hordeLeaders.has(inf.hordeId)) {
+      hordeLeaders.set(inf.hordeId, inf);
+    }
+  }
   for (const inf of infectedList) {
     if (inf.hitFlashTimer > 0) inf.hitFlashTimer = Math.max(0, inf.hitFlashTimer - dt);
 
@@ -1783,7 +1789,7 @@ export function stepInfectedAI(
       if (inf.wanderTimer <= 0) {
         inf.wanderTimer = 3.5 + Math.random() * 5;
         if (inf.hordeId !== undefined) {
-          const leader = infectedList.find((m) => m.alive && m.hordeId === inf.hordeId);
+          const leader = hordeLeaders.get(inf.hordeId);
           const anchorX = leader ? leader.x : inf.homeX;
           const anchorZ = leader ? leader.z : inf.homeZ;
           const ang = Math.random() * Math.PI * 2;

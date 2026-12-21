@@ -83,6 +83,7 @@ interface ServerClient {
   simChar: CharacterState;
   activeLockedContainerId: string | null;
   visiblePlayerIds: Set<string>;
+  _scratchVisibleIds?: Set<string>;
   authSalt: string;
   failedAuthAttempts: number;
 }
@@ -1051,7 +1052,8 @@ export function attachMultiplayerServer(
         const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
 
         const playersOut: NetPlayerState[] = [];
-        const nextVisible = new Set<string>();
+        const nextVisible = recipient._scratchVisibleIds ?? (recipient._scratchVisibleIds = new Set<string>());
+        nextVisible.clear();
         for (let pi = 0; pi < activeClients.length; pi++) {
           const p = activeClients[pi];
           if (p.id === recipient.id) continue;
@@ -1066,6 +1068,7 @@ export function attachMultiplayerServer(
         for (const prevId of recipient.visiblePlayerIds) {
           if (!nextVisible.has(prevId)) removedPlayerIds.push(prevId);
         }
+        recipient._scratchVisibleIds = recipient.visiblePlayerIds;
         recipient.visiblePlayerIds = nextVisible;
 
         const aiOut: NetAiSnapshot[] = [];
