@@ -6,8 +6,8 @@
 //   - Sub-pixel Halton(2, 3) 8-phase jittered input reconstruction
 //   - 5-tap Catmull-Rom sharp history sampling (prevents temporal blur)
 //   - 3x3 YCoCg variance clipping for anti-ghosting on dynamic motion
-//   - Linear depth disocclusion rejection
-//   - Perceptual luminance weighting for HDR highlight stability
+//   - Relative depth disocclusion + behind-camera motion validity mask
+//   - Bounded Karis HDR compression/decompression (prevents HalfFloat NaN/Inf)
 // =============================================================================
 
 precision highp float;
@@ -20,8 +20,13 @@ uniform vec2 uInputSize;
 uniform vec2 uOutputSize;
 uniform float uHasHistory;
 uniform float uResetHistory;
+uniform float uFloatMotion;
 
 varying vec2 vUv;
+
+vec3 sanitizeHdr(vec3 c) {
+  return clamp(max(c, vec3(0.0)), vec3(0.0), vec3(32.0));
+}
 
 vec3 rgbToYCoCg(vec3 c) {
   return vec3(
@@ -36,22 +41,20 @@ vec3 yCoCgToRgb(vec3 ycc) {
   return max(vec3(t + ycc.y, ycc.x + ycc.z, t - ycc.y), vec3(0.0));
 }
 
-// Karis tone-weight compresses HDR fireflies during temporal blend
 vec3 compressHdr(vec3 c) {
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
   return c / (1.0 + luma);
 }
 
 vec3 decompressHdr(vec3 c) {
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  return c / max(1.0 - luma, 1e-4);
+  float luma = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.97);
+  return sanitizeHdr(c / max(1.0 - luma, 0.03));
 }
 
 vec3 sampleInput(vec2 uv) {
-  return max(texture2D(tColor, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb, vec3(0.0));
+  return sanitizeHdr(texture2D(tColor, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb);
 }
 
-// 5-tap Catmull-Rom filter (Jimenez / Filmic SMAA / FSR2-style sharp history fetch)
 vec3 sampleHistoryCatmullRom(sampler2D tex, vec2 uv, vec2 texSize) {
   vec2 samplePos = uv * texSize;
   vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
@@ -70,15 +73,21 @@ vec3 sampleHistoryCatmullRom(sampler2D tex, vec2 uv, vec2 texSize) {
   vec2 tc3  = (texPos1 + 2.0) * invSize;
   vec2 tc12 = (texPos1 + offset12) * invSize;
 
-  vec3 res = vec3(0.0);
-  res += texture2D(tex, clamp(vec2(tc12.x, tc0.y),  vec2(0.0), vec2(1.0))).rgb * (w12.x * w0.y);
-  res += texture2D(tex, clamp(vec2(tc0.x,  tc12.y), vec2(0.0), vec2(1.0))).rgb * (w0.x  * w12.y);
-  res += texture2D(tex, clamp(vec2(tc12.x, tc12.y), vec2(0.0), vec2(1.0))).rgb * (w12.x * w12.y);
-  res += texture2D(tex, clamp(vec2(tc3.x,  tc12.y), vec2(0.0), vec2(1.0))).rgb * (w3.x  * w12.y);
-  res += texture2D(tex, clamp(vec2(tc12.x, tc3.y),  vec2(0.0), vec2(1.0))).rgb * (w12.x * w3.y);
+  float wy0 = w12.x * w0.y;
+  float wx0 = w0.x  * w12.y;
+  float wc  = w12.x * w12.y;
+  float wx3 = w3.x  * w12.y;
+  float wy3 = w12.x * w3.y;
 
-  float weightSum = (w12.x * w0.y) + (w0.x * w12.y) + (w12.x * w12.y) + (w3.x * w12.y) + (w12.x * w3.y);
-  return max(res / max(weightSum, 1e-5), vec3(0.0));
+  vec3 res = vec3(0.0);
+  res += texture2D(tex, clamp(vec2(tc12.x, tc0.y),  vec2(0.0), vec2(1.0))).rgb * wy0;
+  res += texture2D(tex, clamp(vec2(tc0.x,  tc12.y), vec2(0.0), vec2(1.0))).rgb * wx0;
+  res += texture2D(tex, clamp(vec2(tc12.x, tc12.y), vec2(0.0), vec2(1.0))).rgb * wc;
+  res += texture2D(tex, clamp(vec2(tc3.x,  tc12.y), vec2(0.0), vec2(1.0))).rgb * wx3;
+  res += texture2D(tex, clamp(vec2(tc12.x, tc3.y),  vec2(0.0), vec2(1.0))).rgb * wy3;
+
+  float wSum = wy0 + wx0 + wc + wx3 + wy3;
+  return sanitizeHdr(res / max(wSum, 1e-5));
 }
 
 void main() {
@@ -90,9 +99,10 @@ void main() {
     return;
   }
 
-  vec3 mData = texture2D(tMotion, vUv).rgb;
-  vec2 vel = mData.xy;
+  vec4 mData = texture2D(tMotion, vUv);
+  vec2 vel = uFloatMotion > 0.5 ? mData.xy : (mData.xy - 0.5);
   float curDepth = mData.z;
+  float motionValid = mData.a;
 
   vec2 prevUv = vUv + vel;
   bool inBounds = prevUv.x >= 0.0 && prevUv.x <= 1.0 && prevUv.y >= 0.0 && prevUv.y <= 1.0;
@@ -114,7 +124,7 @@ void main() {
 
   vec3 mu = m1 / 9.0;
   vec3 sigma = sqrt(max(m2 / 9.0 - mu * mu, vec3(0.0)));
-  const float gamma = 1.25;
+  float gamma = 1.25;
   vec3 clipMin = max(nMin, mu - sigma * gamma);
   vec3 clipMax = min(nMax, mu + sigma * gamma);
 
@@ -123,14 +133,14 @@ void main() {
   vec3 clampedHistory = yCoCgToRgb(historyYcc);
 
   float prevDepth = texture2D(tPrevMotion, clamp(prevUv, vec2(0.0), vec2(1.0))).z;
-  float depthDiff = abs(curDepth - prevDepth);
+  float relDepth = abs(curDepth - prevDepth) / max(min(curDepth, prevDepth), 0.0015);
   float velMag = length(vel);
-  float disocc = smoothstep(0.012, 0.045, depthDiff) * (curDepth < 0.999 ? 1.0 : 0.0);
+  float disocc = smoothstep(0.06, 0.18, relDepth) * (curDepth < 0.999 ? 1.0 : 0.0);
 
-  float baseAlpha = mix(0.89, 0.60, clamp(velMag * 28.0, 0.0, 1.0));
-  float historyWeight = inBounds ? baseAlpha * (1.0 - disocc * 0.88) : 0.0;
+  float baseAlpha = mix(0.88, 0.56, clamp(velMag * 24.0, 0.0, 1.0));
+  float historyWeight = (inBounds && motionValid > 0.5) ? baseAlpha * (1.0 - disocc * 0.9) : 0.0;
 
   vec3 currentC = compressHdr(currentHdr);
-  vec3 blended = decompressHdr(mix(currentC, clampedHistory, historyWeight));
-  gl_FragColor = vec4(blended, 1.0);
+  vec3 resultHdr = decompressHdr(mix(currentC, clampedHistory, historyWeight));
+  gl_FragColor = vec4(resultHdr, 1.0);
 }

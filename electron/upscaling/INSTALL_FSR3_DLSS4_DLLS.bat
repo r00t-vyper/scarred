@@ -56,9 +56,9 @@ for %%F in (nvngx_dlss.dll nvngx_dlssg.dll nvngx_dlssd.dll sl.interposer.dll) do
 
 echo.
 echo Official SDK Download Links (proprietary binaries cannot be bundled):
+echo   NVIDIA DLSS 4 SDK:        https://github.com/NVIDIA/DLSS/releases
+echo   NVIDIA Streamline SDK:    https://github.com/NVIDIA-RTX/Streamline/releases
 echo   AMD FidelityFX FSR 3 SDK: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases
-echo   NVIDIA DLSS 4 SDK:        https://developer.nvidia.com/rtx/dlss
-echo   NVIDIA Streamline SDK:    https://github.com/NVIDIAGameWorks/Streamline/releases
 echo.
 echo Tip: Drag an extracted SDK folder onto this .bat file to copy DLLs automatically.
 pause

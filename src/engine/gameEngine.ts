@@ -9234,17 +9234,30 @@ export class HighlineGameEngine {
           frameGenMode: fgMode,
         });
         this.fsrFgSubFrame = 0;
-      } else {
+      } else if (this.fsrUpscaler.getFrameGenMode() !== fgMode) {
         this.fsrUpscaler.setFrameGenMode(fgMode);
+        this.fsrFgSubFrame = 0;
       }
 
       const totalSlots = fgMode === '3x' ? 3 : fgMode === '2x' ? 2 : 1;
-      let presentedInterpolated = false;
+      const maskViewmodel = this.mode === 'playing' && this.viewmodel.root.visible;
+      let presented = false;
+
+      // Strictly monotonic forward-order FG timeline:
+      //   2x: interp(prev->cur, 0.50) -> real cur (1.00)
+      //   3x: interp(prev->cur, 0.33) -> interp(prev->cur, 0.67) -> real cur (1.00)
       if (totalSlots > 1 && this.fsrFgSubFrame > 0 && this.fsrUpscaler.canGenerateFrame()) {
-        const phase = this.fsrFgSubFrame / totalSlots;
-        presentedInterpolated = this.fsrUpscaler.presentInterpolatedFrame(phase);
+        if (this.fsrFgSubFrame < totalSlots - 1) {
+          const phase = (this.fsrFgSubFrame + 1) / totalSlots;
+          presented = this.fsrUpscaler.presentInterpolatedFrame(phase);
+          if (presented) this.fsrFgSubFrame += 1;
+        } else {
+          presented = this.fsrUpscaler.presentRealFrame();
+          this.fsrFgSubFrame = 0;
+        }
       }
-      if (!presentedInterpolated) {
+
+      if (!presented) {
         this.renderer.getDrawingBufferSize(this.fsrBufSizeScratch);
         const res = this.fsrUpscaler.render(
           this.scene,
@@ -9252,12 +9265,20 @@ export class HighlineGameEngine {
           resolveUpscalerScale(this.settings.upscalerQuality),
           this.fsrBufSizeScratch.x,
           this.fsrBufSizeScratch.y,
+          { deferPresent: totalSlots > 1, maskViewmodel },
         );
         this.lastUpscalerInW = res.inputWidth;
         this.lastUpscalerInH = res.inputHeight;
-        this.fsrFgSubFrame = totalSlots > 1 && res.frameGenActive ? 1 : 0;
-      } else {
-        this.fsrFgSubFrame = (this.fsrFgSubFrame + 1) % totalSlots;
+        if (res.deferredPresent && totalSlots > 1) {
+          if (this.fsrUpscaler.presentInterpolatedFrame(1 / totalSlots)) {
+            this.fsrFgSubFrame = 1;
+          } else {
+            this.fsrUpscaler.presentRealFrame();
+            this.fsrFgSubFrame = 0;
+          }
+        } else {
+          this.fsrFgSubFrame = 0;
+        }
       }
     } else if (this.fxaaComposer && this.settings.antiAliasingMode === 'fxaa') {
       this.fxaaComposer.render();

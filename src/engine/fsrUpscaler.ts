@@ -51,17 +51,22 @@ const HALTON_JITTER_8: ReadonlyArray<[number, number]> = [
 ];
 
 // Pass 1: Exact camera-reprojection motion vectors
-// When uFloatMotion > 0.5, stores true signed velocity in RG (HalfFloat) and linear depth in B.
-// Otherwise packs velocity around 0.5 into RGBA8 fallback targets.
+// - Sky pixels (depth >= 0.99999) use exact pure-rotation far-direction reprojection
+//   so clouds/sky/sun never freeze and double-expose during camera turns.
+// - Near-camera viewmodel pixels (when uMaskViewmodel > 0.5) attenuate motion smoothly
+//   to 0 because the first-person rig is camera-attached and stays screen-locked.
+// - Alpha stores motion validity (1.0 = valid, 0.0 = behind prev camera / invalid).
 const FSR3_MOTION_FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D tDepth;
   uniform mat4 uInvViewProj;
   uniform mat4 uPrevViewProj;
+  uniform vec3 uCurCamPos;
   uniform vec2 uJitterUv;
   uniform float uCameraNear;
   uniform float uCameraFar;
   uniform float uFloatMotion;
+  uniform float uMaskViewmodel;
   varying vec2 vUv;
 
   float linearizeDepth(float d) {
@@ -71,24 +76,52 @@ const FSR3_MOTION_FRAG = /* glsl */ `
 
   void main() {
     float depth = texture2D(tDepth, vUv).r;
+    vec2 unjitteredUv = vUv - uJitterUv;
+    vec2 ndc = unjitteredUv * 2.0 - 1.0;
+
     if (depth >= 0.99999) {
-      vec2 zeroVel = uFloatMotion > 0.5 ? vec2(0.0) : vec2(0.5);
-      gl_FragColor = vec4(zeroVel, 1.0, 1.0);
+      // Exact infinite-distance sky/cloud reprojection (rotation only, zero parallax)
+      vec4 farWorld = uInvViewProj * vec4(ndc, 1.0, 1.0);
+      vec3 dir = farWorld.xyz / max(abs(farWorld.w), 1e-6) - uCurCamPos;
+      vec4 prevSkyClip = uPrevViewProj * vec4(dir, 0.0);
+      if (prevSkyClip.w <= 1e-3) {
+        vec2 zeroVel = uFloatMotion > 0.5 ? vec2(0.0) : vec2(0.5);
+        gl_FragColor = vec4(zeroVel, 1.0, 0.0);
+        return;
+      }
+      vec2 prevUv = (prevSkyClip.xy / prevSkyClip.w) * 0.5 + 0.5;
+      vec2 vel = clamp(prevUv - unjitteredUv, vec2(-0.5), vec2(0.5));
+      float valid = (prevUv.x >= -0.05 && prevUv.x <= 1.05 && prevUv.y >= -0.05 && prevUv.y <= 1.05) ? 1.0 : 0.0;
+      vec2 encoded = uFloatMotion > 0.5 ? vel : (vel + 0.5);
+      gl_FragColor = vec4(encoded, 1.0, valid);
       return;
     }
 
-    vec2 unjitteredUv = vUv - uJitterUv;
-    vec4 clipPos = vec4(unjitteredUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    vec4 clipPos = vec4(ndc, depth * 2.0 - 1.0, 1.0);
     vec4 worldPos = uInvViewProj * clipPos;
-    worldPos /= max(worldPos.w, 1e-6);
+    worldPos /= max(abs(worldPos.w), 1e-6);
 
     vec4 prevClip = uPrevViewProj * worldPos;
-    vec2 prevUv = (prevClip.xy / max(prevClip.w, 1e-6)) * 0.5 + 0.5;
+    float linMeters = linearizeDepth(depth);
+    float linDepth = clamp(linMeters / max(uCameraFar, 1.0), 0.0, 1.0);
 
+    if (prevClip.w <= 1e-3) {
+      vec2 zeroVel = uFloatMotion > 0.5 ? vec2(0.0) : vec2(0.5);
+      gl_FragColor = vec4(zeroVel, linDepth, 0.0);
+      return;
+    }
+
+    vec2 prevUv = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
     // Velocity points from current UV -> previous UV
-    vec2 vel = clamp(prevUv - unjitteredUv, vec2(-0.5), vec2(0.5));
-    float linDepth = clamp(linearizeDepth(depth) / max(uCameraFar, 1.0), 0.0, 1.0);
+    vec2 vel = prevUv - unjitteredUv;
 
+    // Camera-attached first-person viewmodel (weapon/hands/tools) stays locked to the screen
+    if (uMaskViewmodel > 0.5) {
+      float vmKeep = smoothstep(0.56, 0.96, linMeters);
+      vel *= vmKeep;
+    }
+
+    vel = clamp(vel, vec2(-0.5), vec2(0.5));
     vec2 encoded = uFloatMotion > 0.5 ? vel : (vel + 0.5);
     gl_FragColor = vec4(encoded, linDepth, 1.0);
   }
@@ -107,6 +140,10 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
   uniform float uResetHistory;
   uniform float uFloatMotion;
   varying vec2 vUv;
+
+  vec3 sanitizeHdr(vec3 c) {
+    return clamp(max(c, vec3(0.0)), vec3(0.0), vec3(32.0));
+  }
 
   vec3 rgbToYCoCg(vec3 c) {
     return vec3(
@@ -127,12 +164,12 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
   }
 
   vec3 decompressHdr(vec3 c) {
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    return c / max(1.0 - luma, 1e-4);
+    float luma = min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.97);
+    return sanitizeHdr(c / max(1.0 - luma, 0.03));
   }
 
   vec3 sampleInput(vec2 uv) {
-    return max(texture2D(tColor, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb, vec3(0.0));
+    return sanitizeHdr(texture2D(tColor, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb);
   }
 
   vec3 sampleHistoryCatmullRom(sampler2D tex, vec2 uv, vec2 texSize) {
@@ -167,7 +204,7 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     res += texture2D(tex, clamp(vec2(tc12.x, tc3.y),  vec2(0.0), vec2(1.0))).rgb * wy3;
 
     float wSum = wy0 + wx0 + wc + wx3 + wy3;
-    return max(res / max(wSum, 1e-5), vec3(0.0));
+    return sanitizeHdr(res / max(wSum, 1e-5));
   }
 
   void main() {
@@ -179,9 +216,10 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
       return;
     }
 
-    vec3 mData = texture2D(tMotion, vUv).rgb;
+    vec4 mData = texture2D(tMotion, vUv);
     vec2 vel = uFloatMotion > 0.5 ? mData.xy : (mData.xy - 0.5);
     float curDepth = mData.z;
+    float motionValid = mData.a;
 
     vec2 prevUv = vUv + vel;
     bool inBounds = prevUv.x >= 0.0 && prevUv.x <= 1.0 && prevUv.y >= 0.0 && prevUv.y <= 1.0;
@@ -213,62 +251,117 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     vec3 clampedHistory = yCoCgToRgb(historyYcc);
 
     float prevDepth = texture2D(tPrevMotion, clamp(prevUv, vec2(0.0), vec2(1.0))).z;
-    float depthDiff = abs(curDepth - prevDepth);
+    float relDepth = abs(curDepth - prevDepth) / max(min(curDepth, prevDepth), 0.0015);
     float velMag = length(vel);
-    float disocc = smoothstep(0.012, 0.045, depthDiff) * (curDepth < 0.999 ? 1.0 : 0.0);
+    float disocc = smoothstep(0.06, 0.18, relDepth) * (curDepth < 0.999 ? 1.0 : 0.0);
 
-    float baseAlpha = mix(0.89, 0.60, clamp(velMag * 28.0, 0.0, 1.0));
-    float historyWeight = inBounds ? baseAlpha * (1.0 - disocc * 0.88) : 0.0;
+    float baseAlpha = mix(0.88, 0.56, clamp(velMag * 24.0, 0.0, 1.0));
+    float historyWeight = (inBounds && motionValid > 0.5) ? baseAlpha * (1.0 - disocc * 0.9) : 0.0;
 
     vec3 currentC = compressHdr(currentHdr);
     vec3 resultHdr = decompressHdr(mix(currentC, clampedHistory, historyWeight));
-    gl_FragColor = vec4(max(resultHdr, vec3(0.0)), 1.0);
+    gl_FragColor = vec4(resultHdr, 1.0);
   }
 `;
 
-// Pass 3: FSR 3 Optical-Flow Motion-Vector Frame Interpolation (supports 2x & 3x phases)
+// Pass 3: FSR 3 Optical-Flow Motion-Vector Frame Interpolation (forward-ordered 2x & 3x)
+// Features 5-tap closest-depth velocity dilation, relative depth disocclusion,
+// viewmodel stability, and clean forward-order nearest fallback on whips/cuts.
 const FSR3_FRAMEGEN_FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D tPrevAccum;
   uniform sampler2D tCurAccum;
   uniform sampler2D tMotion;
   uniform sampler2D tPrevMotion;
-  uniform float uBlendPhase; // 0.5 for 2x; 0.333 & 0.667 for 3x
+  uniform vec2 uInputTexel;
+  uniform float uCameraFar;
+  uniform float uBlendPhase; // (0, 1): 0.5 for 2x; 0.333 & 0.667 for 3x
   uniform float uFloatMotion;
+  uniform float uMaskViewmodel;
   varying vec2 vUv;
 
-  void main() {
-    vec3 mData = texture2D(tMotion, vUv).rgb;
-    vec2 vel = uFloatMotion > 0.5 ? mData.xy : (mData.xy - 0.5);
-    float curDepth = mData.z;
+  vec3 sanitizeHdr(vec3 c) {
+    return clamp(max(c, vec3(0.0)), vec3(0.0), vec3(32.0));
+  }
 
-    float vLen = length(vel);
-    if (vLen > 0.085) vel *= 0.085 / vLen;
+  vec4 fetchMotion(vec2 uv) {
+    vec4 m = texture2D(tMotion, clamp(uv, vec2(0.0), vec2(1.0)));
+    vec2 vel = uFloatMotion > 0.5 ? m.xy : (m.xy - 0.5);
+    return vec4(vel, m.z, m.a);
+  }
+
+  void main() {
+    // 5-tap closest-depth velocity dilation keeps foreground silhouettes razor sharp
+    vec4 best = fetchMotion(vUv);
+    vec4 mN = fetchMotion(vUv + vec2(0.0, -uInputTexel.y));
+    vec4 mS = fetchMotion(vUv + vec2(0.0,  uInputTexel.y));
+    vec4 mW = fetchMotion(vUv + vec2(-uInputTexel.x, 0.0));
+    vec4 mE = fetchMotion(vUv + vec2( uInputTexel.x, 0.0));
+    if (mN.z < best.z) best = mN;
+    if (mS.z < best.z) best = mS;
+    if (mW.z < best.z) best = mW;
+    if (mE.z < best.z) best = mE;
+
+    vec2 vel = best.xy;
+    float curDepth = best.z;
+    float motionValid = best.w;
+
+    // Nearest forward-order frame prevents double-exposure ghosting on cuts & whips
+    vec3 fallback = sanitizeHdr(
+      uBlendPhase < 0.5
+        ? texture2D(tPrevAccum, vUv).rgb
+        : texture2D(tCurAccum, vUv).rgb
+    );
+
+    // Keep camera-attached viewmodel crisp without smearing into background terrain
+    if (uMaskViewmodel > 0.5 && curDepth * uCameraFar < 0.92) {
+      vec3 cPrevVm = sanitizeHdr(texture2D(tPrevAccum, vUv).rgb);
+      vec3 cCurVm  = sanitizeHdr(texture2D(tCurAccum, vUv).rgb);
+      gl_FragColor = vec4(mix(cPrevVm, cCurVm, uBlendPhase), 1.0);
+      return;
+    }
+
+    float rawVLen = length(vel);
+    // Smoothly disable warp on extreme mouse whips instead of hard-clamping ghost streaks
+    float speedFade = 1.0 - smoothstep(0.09, 0.175, rawVLen);
+    if (motionValid < 0.5 || speedFade <= 0.001) {
+      gl_FragColor = vec4(fallback, 1.0);
+      return;
+    }
+
+    if (rawVLen > 0.16) {
+      vel *= 0.16 / rawVLen;
+    }
 
     vec2 uvPrev = vUv + vel * uBlendPhase;
-    vec2 uvCur = vUv - vel * (1.0 - uBlendPhase);
+    vec2 uvCur  = vUv - vel * (1.0 - uBlendPhase);
     bool inBounds =
       uvPrev.x >= 0.0 && uvPrev.x <= 1.0 && uvPrev.y >= 0.0 && uvPrev.y <= 1.0 &&
-      uvCur.x >= 0.0 && uvCur.x <= 1.0 && uvCur.y >= 0.0 && uvCur.y <= 1.0;
+      uvCur.x  >= 0.0 && uvCur.x  <= 1.0 && uvCur.y  >= 0.0 && uvCur.y  <= 1.0;
 
-    vec3 cPrev = texture2D(tPrevAccum, clamp(uvPrev, vec2(0.0), vec2(1.0))).rgb;
-    vec3 cCur = texture2D(tCurAccum, clamp(uvCur, vec2(0.0), vec2(1.0))).rgb;
+    if (!inBounds) {
+      gl_FragColor = vec4(fallback, 1.0);
+      return;
+    }
 
-    float prevDepth = texture2D(tPrevMotion, clamp(uvPrev, vec2(0.0), vec2(1.0))).z;
-    float depthDiff = abs(curDepth - prevDepth);
-    float disocc = smoothstep(0.015, 0.055, depthDiff);
+    vec3 cPrev = sanitizeHdr(texture2D(tPrevAccum, uvPrev).rgb);
+    vec3 cCur  = sanitizeHdr(texture2D(tCurAccum, uvCur).rgb);
+
+    vec4 prevM = texture2D(tPrevMotion, uvPrev);
+    float prevDepth = prevM.z;
+    float relDepth = abs(curDepth - prevDepth) / max(min(curDepth, prevDepth), 0.0015);
+    float disocc = (curDepth < 0.999 ? 1.0 : 0.0) * smoothstep(0.06, 0.22, relDepth);
 
     vec3 cPrevN = cPrev / (1.0 + max(cPrev.r, max(cPrev.g, cPrev.b)));
-    vec3 cCurN = cCur / (1.0 + max(cCur.r, max(cCur.g, cCur.b)));
+    vec3 cCurN  = cCur  / (1.0 + max(cCur.r,  max(cCur.g,  cCur.b)));
     float diff = length(cCurN - cPrevN);
-    float colorConf = 1.0 - smoothstep(0.16, 0.48, diff);
-    float conf = inBounds ? colorConf * (1.0 - disocc * 0.85) : 0.0;
+    float colorConf = 1.0 - smoothstep(0.14, 0.42, diff);
+    float conf = speedFade * colorConf * (1.0 - disocc) * prevM.a;
 
     vec3 warped = mix(cPrev, cCur, uBlendPhase);
-    vec3 fallback = texture2D(tCurAccum, vUv).rgb;
-    vec3 blended = mix(fallback, warped, mix(0.25, 1.0, conf));
+    vec3 blended = mix(fallback, warped, clamp(conf, 0.0, 1.0));
 
-    gl_FragColor = vec4(max(blended, vec3(0.0)), 1.0);
+    gl_FragColor = vec4(sanitizeHdr(blended), 1.0);
   }
 `;
 
@@ -298,7 +391,7 @@ const FSR3_RCAS_FRAG = /* glsl */ `
   }
 
   vec3 fetchDisplay(vec2 uv) {
-    vec3 hdr = max(texture2D(tInput, clamp(uv, vec2(0.0), vec2(1.0))).rgb, vec3(0.0));
+    vec3 hdr = clamp(max(texture2D(tInput, clamp(uv, vec2(0.0), vec2(1.0))).rgb, vec3(0.0)), vec3(0.0), vec3(32.0));
     return linearToSrgb(acesFilmicToneMap(hdr));
   }
 
@@ -354,6 +447,8 @@ export class Fsr3TemporalUpscaler {
   private frameGenMode: FrameGenMode = 'off';
   private sharpness = 0.65;
   private exposure = 1.0;
+  private lastMaskViewmodel = 0.0;
+  private lastCameraFar = 380;
 
   private inputW = 0;
   private inputH = 0;
@@ -398,10 +493,12 @@ export class Fsr3TemporalUpscaler {
         tDepth: { value: null },
         uInvViewProj: { value: new THREE.Matrix4() },
         uPrevViewProj: { value: new THREE.Matrix4() },
+        uCurCamPos: { value: new THREE.Vector3() },
         uJitterUv: { value: new THREE.Vector2(0, 0) },
-        uCameraNear: { value: 0.1 },
-        uCameraFar: { value: 800 },
+        uCameraNear: { value: 0.06 },
+        uCameraFar: { value: 380 },
         uFloatMotion: { value: floatFlag },
+        uMaskViewmodel: { value: 0.0 },
       },
     });
 
@@ -435,8 +532,11 @@ export class Fsr3TemporalUpscaler {
         tCurAccum: { value: null },
         tMotion: { value: null },
         tPrevMotion: { value: null },
+        uInputTexel: { value: new THREE.Vector2(1, 1) },
+        uCameraFar: { value: 380 },
         uBlendPhase: { value: 0.5 },
         uFloatMotion: { value: floatFlag },
+        uMaskViewmodel: { value: 0.0 },
       },
     });
 
@@ -574,12 +674,18 @@ export class Fsr3TemporalUpscaler {
 
     this.temporalMat.uniforms.uInputSize.value.set(safeInW, safeInH);
     this.temporalMat.uniforms.uOutputSize.value.set(safeOutW, safeOutH);
+    this.frameGenMat.uniforms.uInputTexel.value.set(1 / safeInW, 1 / safeInH);
     this.rcasMat.uniforms.uOutputSize.value.set(safeOutW, safeOutH);
   }
 
   /**
    * Executes a full real FSR 3 Temporal Super Resolution frame (jittered HDR render +
-   * half-float motion vectors + Catmull-Rom YCoCg clamped accumulation + ACES/RCAS present).
+   * half-float motion vectors + Catmull-Rom YCoCg clamped accumulation).
+   *
+   * When `opts.deferPresent` is true and two accumulated frames are ready for forward-ordered
+   * Frame Generation, skips presenting the newest real frame to screen so the caller emits
+   * `interp(prev→cur, 1/N) ... interp(prev→cur, (N-1)/N) -> presentRealFrame()` strictly
+   * monotonically in time (never snapping backwards).
    */
   render(
     scene: THREE.Scene,
@@ -587,7 +693,8 @@ export class Fsr3TemporalUpscaler {
     internalScale: number,
     outWidthPx: number,
     outHeightPx: number,
-  ): { inputWidth: number; inputHeight: number; frameGenActive: boolean } {
+    opts?: { deferPresent?: boolean; maskViewmodel?: boolean },
+  ): { inputWidth: number; inputHeight: number; frameGenActive: boolean; deferredPresent: boolean } {
     const clampedScale = Math.max(0.45, Math.min(1.0, internalScale || 0.77));
     const inW = Math.max(160, Math.round(outWidthPx * clampedScale));
     const inH = Math.max(90, Math.round(outHeightPx * clampedScale));
@@ -641,15 +748,20 @@ export class Fsr3TemporalUpscaler {
     const curAccumRt = this.accumRts[curIdx]!;
     const prevAccumRt = this.accumRts[prevIdx]!;
 
+    this.lastMaskViewmodel = opts?.maskViewmodel ? 1.0 : 0.0;
+    this.lastCameraFar = camera.far;
+
     // 2. Compute screen-space motion vectors from depth + camera reprojection
     this.motionMat.uniforms.tDepth.value = this.sceneRt!.depthTexture;
     this.motionMat.uniforms.uInvViewProj.value.copy(this.invViewProj);
     this.motionMat.uniforms.uPrevViewProj.value.copy(
       this.hasHistory && !resetHistory ? this.prevViewProj : this.curViewProj,
     );
+    this.motionMat.uniforms.uCurCamPos.value.copy(this.curCamPos);
     this.motionMat.uniforms.uJitterUv.value.set(jitterUvX, jitterUvY);
     this.motionMat.uniforms.uCameraNear.value = camera.near;
     this.motionMat.uniforms.uCameraFar.value = camera.far;
+    this.motionMat.uniforms.uMaskViewmodel.value = this.lastMaskViewmodel;
     this.quadMesh.material = this.motionMat;
     this.renderer.setRenderTarget(curMotionRt);
     this.renderer.render(this.quadScene, this.quadCamera);
@@ -665,16 +777,22 @@ export class Fsr3TemporalUpscaler {
     this.renderer.setRenderTarget(curAccumRt);
     this.renderer.render(this.quadScene, this.quadCamera);
 
-    // 4. ACES Filmic + Linear->sRGB + RCAS sharpening presentation -> screen
-    this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
-    this.quadMesh.material = this.rcasMat;
-    this.renderer.setRenderTarget(null);
-    this.renderer.render(this.quadScene, this.quadCamera);
+    const nextHasTwoFrames = this.hasHistory && !resetHistory;
+    const frameGenActive = this.frameGenMode !== 'off' && nextHasTwoFrames;
+    const deferredPresent = Boolean(opts?.deferPresent && frameGenActive);
+
+    // 4. Present immediately unless caller is running forward-ordered FG interpolation first
+    if (!deferredPresent) {
+      this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
+      this.quadMesh.material = this.rcasMat;
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.quadScene, this.quadCamera);
+    }
 
     this.prevViewProj.copy(this.curViewProj);
     this.prevCamPos.copy(this.curCamPos);
     this.prevCamFwd.copy(this.curCamFwd);
-    this.hasTwoFrames = this.hasHistory && !resetHistory;
+    this.hasTwoFrames = nextHasTwoFrames;
     this.hasHistory = true;
     this.lastRealIdx = curIdx;
     this.lastPrevIdx = prevIdx;
@@ -686,8 +804,34 @@ export class Fsr3TemporalUpscaler {
     return {
       inputWidth: this.inputW,
       inputHeight: this.inputH,
-      frameGenActive: this.frameGenMode !== 'off' && this.hasTwoFrames,
+      frameGenActive,
+      deferredPresent,
     };
+  }
+
+  /**
+   * Presents the most recently accumulated real HDR frame via ACES + RCAS.
+   * Paired with `deferPresent: true` so FG frames always play monotonically forward:
+   *   2x: interp(prev->cur, 0.5) -> cur (1.0)
+   *   3x: interp(prev->cur, 0.333) -> interp(prev->cur, 0.667) -> cur (1.0)
+   */
+  presentRealFrame(): boolean {
+    const curAccumRt = this.accumRts[this.lastRealIdx];
+    if (!this.hasHistory || !curAccumRt) return false;
+
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevAutoClear = this.renderer.autoClear;
+    this.renderer.autoClear = true;
+
+    this.rcasMat.uniforms.uExposure.value = this.renderer.toneMappingExposure || this.exposure;
+    this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
+    this.quadMesh.material = this.rcasMat;
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.quadScene, this.quadCamera);
+
+    this.renderer.autoClear = prevAutoClear;
+    if (prevTarget) this.renderer.setRenderTarget(prevTarget);
+    return true;
   }
 
   /**
@@ -712,7 +856,9 @@ export class Fsr3TemporalUpscaler {
     this.frameGenMat.uniforms.tCurAccum.value = curAccumRt.texture;
     this.frameGenMat.uniforms.tMotion.value = curMotionRt.texture;
     this.frameGenMat.uniforms.tPrevMotion.value = prevMotionRt.texture;
+    this.frameGenMat.uniforms.uCameraFar.value = this.lastCameraFar;
     this.frameGenMat.uniforms.uBlendPhase.value = clampedPhase;
+    this.frameGenMat.uniforms.uMaskViewmodel.value = this.lastMaskViewmodel;
     this.quadMesh.material = this.frameGenMat;
     this.renderer.setRenderTarget(this.frameGenRt);
     this.renderer.render(this.quadScene, this.quadCamera);
