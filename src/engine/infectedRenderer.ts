@@ -270,9 +270,9 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
         const n = hash(x, y, 11);
-        let r = Math.min(255, Math.max(0, (isGhoul ? 96 : isAsh ? 54 : isHazmat ? 186 : 126) + pale + Math.floor((n - 0.5) * 24)));
-        let g = Math.min(255, Math.max(0, (isGhoul ? 168 : isAsh ? 48 : isHazmat ? 152 : 134) + (arch === 'winter_trapper' ? 14 : 0) + Math.floor((n - 0.5) * 22)));
-        let b = Math.min(255, Math.max(0, (isGhoul ? 88 : isAsh ? 45 : isHazmat ? 44 : 112) + (arch === 'winter_trapper' ? 28 : 0) + Math.floor((n - 0.5) * 20)));
+        let r = Math.min(255, Math.max(0, (isGhoul ? 104 : isAsh ? 54 : isHazmat ? 186 : 126) + pale + Math.floor((n - 0.5) * 24)));
+        let g = Math.min(255, Math.max(0, (isGhoul ? 116 : isAsh ? 48 : isHazmat ? 152 : 134) + (arch === 'winter_trapper' ? 14 : 0) + Math.floor((n - 0.5) * 22)));
+        let b = Math.min(255, Math.max(0, (isGhoul ? 94 : isAsh ? 45 : isHazmat ? 44 : 112) + (arch === 'winter_trapper' ? 28 : 0) + Math.floor((n - 0.5) * 20)));
         if (isHazmat) {
           if (y >= 2 && y <= 4 && x >= 1 && x <= 6) {
             r = 42; g = 52; b = 56; // dark respirator visor lens
@@ -284,11 +284,11 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
             r = hairBaseR + Math.floor(n * 18); g = hairBaseG + Math.floor(n * 14); b = hairBaseB + Math.floor(n * 12);
           }
           if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
-            r = 34; g = isGhoul ? 68 : 28; b = 26;
+            r = 32; g = isGhoul ? 42 : 28; b = 26;
             if (x === 2 || x === 5) {
-              r = isGhoul ? 150 : isAsh ? 235 : isFeral ? 210 : 165;
-              g = isGhoul ? 245 : isAsh ? 110 : isFeral ? 72 : 158;
-              b = isGhoul ? 110 : isAsh ? 36 : isFeral ? 62 : 132;
+              r = isGhoul ? 136 : isAsh ? 235 : isFeral ? 210 : 165;
+              g = isGhoul ? 168 : isAsh ? 110 : isFeral ? 72 : 158;
+              b = isGhoul ? 108 : isAsh ? 36 : isFeral ? 62 : 132;
             }
           }
           if (y === 4 && (x === 3 || x === 4)) { r -= 22; g -= 22; b -= 20; }
@@ -313,9 +313,9 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
       for (let x = 0; x < 16; x++) {
         const n = hash(x, y, 23);
         const ember = isAsh && n > 0.94;
-        const r = ember ? 218 : Math.min(255, Math.max(0, (ghoulSkin ? 94 : isAsh ? 54 : isHazmat ? 186 : isFeral ? 146 : 120) + Math.floor((n - 0.5) * 28)));
-        const g = ember ? 88 : Math.min(255, Math.max(0, (ghoulSkin ? 164 : isAsh ? 48 : isHazmat ? 152 : isFeral ? 132 : 128) + Math.floor((n - 0.5) * 24)));
-        const b = ember ? 28 : Math.min(255, Math.max(0, (ghoulSkin ? 82 : isAsh ? 44 : isHazmat ? 44 : isFeral ? 122 : 106) + Math.floor((n - 0.5) * 22)));
+        const r = ember ? 218 : Math.min(255, Math.max(0, (ghoulSkin ? 102 : isAsh ? 54 : isHazmat ? 186 : isFeral ? 146 : 120) + Math.floor((n - 0.5) * 28)));
+        const g = ember ? 88 : Math.min(255, Math.max(0, (ghoulSkin ? 114 : isAsh ? 48 : isHazmat ? 152 : isFeral ? 132 : 128) + Math.floor((n - 0.5) * 24)));
+        const b = ember ? 28 : Math.min(255, Math.max(0, (ghoulSkin ? 90 : isAsh ? 44 : isHazmat ? 44 : isFeral ? 122 : 106) + Math.floor((n - 0.5) * 22)));
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.fillRect(x, y, 1, 1);
       }
@@ -570,8 +570,8 @@ export class InfectedSceneRenderer {
     const spec = INFECTED_ARCHETYPES[arch];
     const tex = this.getTextures(arch, outfitId);
     const emissiveHex =
-      emissiveState === 1 ? 0xe8dfd0 : emissiveState === 2 ? 0x7c1d16 : emissiveState === 3 ? 0x3a8c2c : 0x000000;
-    const emissiveIntensity = emissiveState === 1 ? 0.65 : emissiveState === 2 ? 0.42 : emissiveState === 3 ? 0.32 : 0;
+      emissiveState === 1 ? 0xe8dfd0 : emissiveState === 2 ? 0x7c1d16 : emissiveState === 3 ? 0x2c4a26 : 0x000000;
+    const emissiveIntensity = emissiveState === 1 ? 0.65 : emissiveState === 2 ? 0.42 : emissiveState === 3 ? 0.055 : 0;
 
     set = {
       skin: new THREE.MeshStandardMaterial({ map: tex.skin, roughness: 0.88, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
@@ -650,16 +650,35 @@ export class InfectedSceneRenderer {
 
     const hitMeshes: THREE.Mesh[] = [pelvisMesh, torsoMesh, headMesh];
 
+    // Vault zombie / mutated ghoul variant gear: deterministic black jumpsuit, SWAT armor (rare helmet), and voxel gas mask
+    const ghoulSeed = Math.abs(Math.imul(inf.id, 2654435761)) % 100;
+    const isVaultMutant = inf.archetype === 'uranium_ghoul';
+    const isRiotOrHaz = inf.archetype === 'riot_officer' || inf.archetype === 'hazmat_bio';
+    const wearsSwatVest = isVaultMutant && ghoulSeed >= 38 && ghoulSeed < 82;
+    const wearsRareFullHelmet = isVaultMutant && ghoulSeed >= 82;
+    const wearsGasMask =
+      (isVaultMutant && (ghoulSeed % 3 === 0)) ||
+      (inf.archetype === 'hazmat_bio' && ghoulSeed % 2 === 0);
+
+    // Darken jumpsuit garments for vault zombies (tactical black coveralls!)
+    const blackSuitMat = isVaultMutant
+      ? new THREE.MeshStandardMaterial({ color: 0x212428, roughness: 0.86, metalness: 0.06 })
+      : null;
+    if (blackSuitMat) {
+      torsoMesh.material = blackSuitMat;
+      pelvisMesh.material = blackSuitMat;
+    }
+
     // Optional armored helmet & vest attached to articulated neck/torso
     let helmMesh: THREE.Mesh | null = null;
-    if (spec.hasHelmet) {
-      helmMesh = new THREE.Mesh(this.helmetGeo, mats.gear);
+    if (spec.hasHelmet || wearsRareFullHelmet) {
+      helmMesh = new THREE.Mesh(this.helmetGeo, wearsRareFullHelmet ? blackSuitMat! : mats.gear);
       helmMesh.position.set(0, spec.hasHelmet === 'hazmat' ? 0.27 : 0.26, 0);
-      if (spec.hasHelmet === 'riot') {
+      if (spec.hasHelmet === 'riot' || wearsRareFullHelmet) {
         helmMesh.scale.set(1.06, 1.18, 1.12);
         const visor = new THREE.Mesh(
           new THREE.BoxGeometry(0.28, 0.12, 0.03),
-          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.18, metalness: 0.65, transparent: true, opacity: 0.72 }),
+          new THREE.MeshStandardMaterial({ color: 0x1a2430, roughness: 0.16, metalness: 0.72, transparent: true, opacity: 0.78 }),
         );
         visor.position.set(0, -0.1, 0.16);
         helmMesh.add(visor);
@@ -669,15 +688,51 @@ export class InfectedSceneRenderer {
       neckPivot.add(helmMesh);
       hitMeshes.push(helmMesh);
     }
+
+    // Real 3D Voxel Gas Mask (dual tinted eye lenses, rubberized respirator snout & offset filter canister!)
+    if (wearsGasMask) {
+      const gmGroup = new THREE.Group();
+      const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1f2326, roughness: 0.62, metalness: 0.18 });
+      const lensMat = new THREE.MeshStandardMaterial({ color: 0x2a3b42, roughness: 0.12, metalness: 0.85, transparent: true, opacity: 0.82 });
+      const canisterMat = new THREE.MeshStandardMaterial({ color: 0x454f44, roughness: 0.52, metalness: 0.45 });
+      const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.18, 0.045), rubberMat);
+      facePlate.position.set(0, 0.11, 0.125);
+      gmGroup.add(facePlate);
+      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.068, 0.025), lensMat);
+      lensL.position.set(-0.062, 0.155, 0.15);
+      const lensR = lensL.clone();
+      lensR.position.x = 0.062;
+      gmGroup.add(lensL, lensR);
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.085, 0.08), rubberMat);
+      snout.position.set(0, 0.065, 0.175);
+      gmGroup.add(snout);
+      const filterCan = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.065, 8), canisterMat);
+      filterCan.rotation.x = Math.PI * 0.5;
+      filterCan.position.set(0.075, 0.055, 0.215);
+      gmGroup.add(filterCan);
+      neckPivot.add(gmGroup);
+    }
+
     let vestMesh: THREE.Mesh | null = null;
-    if (spec.hasVest) {
-      vestMesh = new THREE.Mesh(this.vestGeo, mats.gear);
+    if (spec.hasVest || wearsSwatVest || wearsRareFullHelmet) {
+      const swatMat =
+        wearsSwatVest || wearsRareFullHelmet
+          ? new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.58, metalness: 0.22 })
+          : mats.gear;
+      vestMesh = new THREE.Mesh(this.vestGeo, swatMat);
       vestMesh.position.set(0, 0.25, 0);
       if (spec.hasVest === 'parka') vestMesh.scale.set(1.12, 1.24, 1.18);
       else if (spec.hasVest === 'hazmat') {
-        // Air tank pack mounted on back of hazmat responder
         vestMesh.scale.set(0.58, 0.85, 0.56);
         vestMesh.position.set(0, 0.28, -0.18);
+      } else if (wearsSwatVest || wearsRareFullHelmet || isRiotOrHaz) {
+        // Chest armor plate carrier pouches
+        const pouchMat = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.72, metalness: 0.12 });
+        for (const px of [-0.11, 0, 0.11]) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.055), pouchMat);
+          p.position.set(px, -0.05, 0.155);
+          vestMesh.add(p);
+        }
       }
       torsoPivot.add(vestMesh);
       hitMeshes.push(vestMesh);

@@ -727,72 +727,144 @@ export function buildAttachmentMeshGroup(
 
   if (slot === 'optic') {
     if (id === 'opt_red_dot') {
-      addBox(g, 0.032, 0.012, 0.056, M.dark, 0, -0.01, 0);
-      addBox(g, 0.03, 0.028, 0.008, M.steel, 0, 0.008, -0.02);
-      addBox(g, 0.004, 0.028, 0.038, M.steel, -0.014, 0.008, 0);
-      addBox(g, 0.004, 0.028, 0.038, M.steel, 0.014, 0.008, 0);
-      addBox(g, 0.024, 0.022, 0.003, M.glass, 0, 0.008, -0.018);
-      addCyl(g, 0.004, 0.004, 0.008, 6, M.brass, 0.018, 0.002, 0.004, 0, 0, Math.PI / 2);
-      addDot(0.0024, M.redDot, 0, 0.009, 0.002);
+      // Micro T2-style enclosed red dot: picatinny clamp riser, recessed cylindrical housing, knurled turrets, AR lens & glowing dot
+      addBox(g, 0.028, 0.008, 0.044, M.dark, 0, -0.004, 0); // clamp base
+      addBox(g, 0.022, 0.012, 0.036, M.steel, 0, 0.004, 0); // riser pillar
+      addCyl(g, 0.0055, 0.0055, 0.012, 8, M.brass, -0.018, -0.002, 0.004, 0, 0, Math.PI / 2); // cross-bolt thumbscrew
+      addCyl(g, 0.0175, 0.0175, 0.058, 16, M.dark, 0, 0.022, 0, Math.PI / 2); // main tube body
+      // Hollow front & rear retaining bezel rings so glass reads clearly inside
+      const rearRim = new THREE.Mesh(new THREE.TorusGeometry(0.0155, 0.003, 8, 18), M.steel);
+      rearRim.position.set(0, 0.022, 0.029);
+      const frontRim = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0032, 8, 18), M.steel);
+      frontRim.position.set(0, 0.022, -0.029);
+      g.add(rearRim, frontRim);
+      // Capped elevation & windage turrets + brightness dial
+      addCyl(g, 0.006, 0.006, 0.008, 10, M.alloy, 0, 0.041, -0.004);
+      addCyl(g, 0.0058, 0.0058, 0.008, 10, M.alloy, 0.019, 0.022, -0.004, 0, 0, Math.PI / 2);
+      addCyl(g, 0.007, 0.007, 0.009, 10, M.dark, -0.018, 0.028, 0.008, 0, 0, Math.PI / 2);
+      // Front/rear AR-coated transparent lenses + glowing center dot
+      addCyl(g, 0.0138, 0.0138, 0.002, 14, M.glass, 0, 0.022, -0.025, Math.PI / 2);
+      addCyl(g, 0.0138, 0.0138, 0.002, 14, M.glass, 0, 0.022, 0.025, Math.PI / 2);
+      addDot(0.002, M.redDot, 0, 0.022, 0.002);
     } else if (id === 'opt_reflex_rmr') {
-      addBox(g, 0.026, 0.008, 0.044, M.dark, 0, -0.008, 0);
-      addBox(g, 0.024, 0.02, 0.005, M.polymer, 0, 0.004, -0.016);
-      addBox(g, 0.02, 0.018, 0.002, M.glass, 0, 0.004, -0.014);
-      addDot(0.0022, M.greenDot, 0, 0.005, -0.012);
+      // Open micro RMR reflex: low beveled plate, arched titanium shroud framing open window, emitter ledge & crisp green dot
+      addBox(g, 0.028, 0.007, 0.046, M.dark, 0, -0.003, 0); // mounting plate
+      addCyl(g, 0.0028, 0.0028, 0.003, 6, M.alloy, -0.009, 0.001, 0.016); // left plate screw
+      addCyl(g, 0.0028, 0.0028, 0.003, 6, M.alloy, 0.009, 0.001, 0.016); // right plate screw
+      addBox(g, 0.014, 0.006, 0.014, M.polymer, 0, 0.003, 0.012); // rear diode emitter housing
+      // Hollow arched protective hood frame (never blocks window!)
+      addBox(g, 0.004, 0.022, 0.012, M.steel, -0.013, 0.012, -0.014); // left upright
+      addBox(g, 0.004, 0.022, 0.012, M.steel, 0.013, 0.012, -0.014); // right upright
+      addBox(g, 0.03, 0.004, 0.012, M.steel, 0, 0.024, -0.014); // top brow bar
+      addBox(g, 0.022, 0.02, 0.002, M.glass, 0, 0.012, -0.014); // clear coated window
+      addDot(0.0019, M.greenDot, 0, 0.012, -0.012);
     } else if (id === 'opt_canted_irons') {
-      addBox(g, 0.018, 0.008, 0.036, M.dark, 0.022, -0.006, 0, 0, 0, -0.78);
-      addBox(g, 0.016, 0.018, 0.006, M.steel, 0.03, 0.004, -0.008, 0, 0, -0.78);
-      addBox(g, 0.004, 0.014, 0.006, M.brass, 0.03, 0.006, -0.008, 0, 0, -0.78);
+      addBox(g, 0.018, 0.008, 0.038, M.dark, 0.022, -0.004, 0, 0, 0, -0.78);
+      addBox(g, 0.004, 0.018, 0.008, M.steel, 0.024, 0.008, -0.008, 0, 0, -0.78);
+      addBox(g, 0.004, 0.018, 0.008, M.steel, 0.036, 0.004, -0.008, 0, 0, -0.78);
+      addBox(g, 0.004, 0.012, 0.004, M.greenDot, 0.03, 0.008, -0.008, 0, 0, -0.78);
     } else if (id === 'opt_holo') {
-      addBox(g, 0.044, 0.016, 0.088, M.olive, 0, -0.008, 0);
-      addBox(g, 0.044, 0.036, 0.048, M.dark, 0, 0.014, -0.01);
-      addBox(g, 0.034, 0.024, 0.004, M.glass, 0, 0.014, 0.012);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.006, 0.0012, 5, 12), M.redDot);
-      ring.position.set(0, 0.014, 0.014);
+      // EXPS3-style holographic sight: hollow aluminum shroud, front battery compartment, side buttons, transparent window & holographic reticle ring
+      addBox(g, 0.036, 0.01, 0.088, M.dark, 0, -0.002, 0); // QD picatinny base
+      addBox(g, 0.032, 0.022, 0.034, M.fdeTan, 0, 0.012, -0.032); // forward transverse battery pod
+      addCyl(g, 0.006, 0.006, 0.014, 10, M.brass, 0.022, 0.012, -0.032, 0, 0, Math.PI / 2); // battery cap
+      // Hollow open sight hood (left/right/top walls framing open see-through aperture!)
+      addBox(g, 0.005, 0.034, 0.048, M.dark, -0.02, 0.02, 0.008);
+      addBox(g, 0.005, 0.034, 0.048, M.dark, 0.02, 0.02, 0.008);
+      addBox(g, 0.044, 0.005, 0.048, M.dark, 0, 0.037, 0.008);
+      addBox(g, 0.035, 0.004, 0.044, M.polymer, 0, 0.005, 0.008); // inner floor
+      addCyl(g, 0.005, 0.005, 0.006, 8, M.alloy, 0.025, 0.016, 0.002, 0, 0, Math.PI / 2); // windage dial
+      addCyl(g, 0.005, 0.005, 0.006, 8, M.alloy, 0.025, 0.027, 0.002, 0, 0, Math.PI / 2); // brightness dial
+      addBox(g, 0.035, 0.028, 0.002, M.glass, 0, 0.021, 0.018); // rear holographic window
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0072, 0.0009, 6, 16), M.redDot);
+      ring.position.set(0, 0.021, 0.019);
       g.add(ring);
+      addDot(0.0014, M.redDot, 0, 0.021, 0.019);
     } else if (id === 'opt_prism_2x' || id === 'opt_scout_3x_long') {
       const isScout = id === 'opt_scout_3x_long';
-      addBox(g, 0.032, 0.022, 0.072, M.dark, 0, -0.006, isScout ? -0.04 : 0);
-      addCyl(g, 0.017, 0.016, isScout ? 0.16 : 0.11, 10, isScout ? M.steel : M.alloy, 0, 0.01, isScout ? -0.04 : 0, Math.PI / 2);
-      addCyl(g, 0.019, 0.019, 0.016, 10, M.brass, 0, 0.01, isScout ? -0.11 : 0.052, Math.PI / 2);
-      addCyl(g, 0.014, 0.014, 0.005, 10, M.glass, 0, 0.01, isScout ? 0.04 : 0.056, Math.PI / 2);
+      const oz = isScout ? -0.04 : 0;
+      addBox(g, 0.028, 0.012, 0.078, M.dark, 0, -0.002, oz);
+      addBox(g, 0.018, 0.014, 0.016, M.steel, 0, 0.006, oz - 0.024);
+      addBox(g, 0.018, 0.014, 0.016, M.steel, 0, 0.006, oz + 0.024);
+      addCyl(g, isScout ? 0.018 : 0.019, isScout ? 0.016 : 0.017, isScout ? 0.165 : 0.115, 14, isScout ? M.steel : M.alloy, 0, 0.022, oz, Math.PI / 2);
+      const rearRing = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.003, 8, 16), M.dark);
+      rearRing.position.set(0, 0.022, oz + (isScout ? 0.082 : 0.056));
+      const frontRing = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.003, 8, 16), M.brass);
+      frontRing.position.set(0, 0.022, oz - (isScout ? 0.082 : 0.056));
+      g.add(rearRing, frontRing);
+      addCyl(g, 0.0065, 0.0065, 0.01, 10, M.alloy, 0, 0.042, oz);
+      addCyl(g, 0.0065, 0.0065, 0.01, 10, M.alloy, 0.021, 0.022, oz, 0, 0, Math.PI / 2);
+      addCyl(g, 0.0145, 0.0145, 0.002, 14, M.glass, 0, 0.022, oz + (isScout ? 0.078 : 0.052), Math.PI / 2);
+      addCyl(g, 0.016, 0.016, 0.002, 14, M.glass, 0, 0.022, oz - (isScout ? 0.078 : 0.052), Math.PI / 2);
     } else if (id === 'opt_acog_4x') {
-      addBox(g, 0.03, 0.022, 0.09, M.dark, 0, -0.008, 0);
-      addCyl(g, 0.02, 0.016, 0.14, 10, M.olive, 0, 0.012, -0.01, Math.PI / 2);
-      addCyl(g, 0.022, 0.02, 0.038, 10, M.dark, 0, 0.012, -0.08, Math.PI / 2);
-      addBox(g, 0.006, 0.006, 0.06, M.redDot, 0, 0.032, -0.02);
-      addCyl(g, 0.014, 0.014, 0.005, 10, M.glass, 0, 0.012, 0.06, Math.PI / 2);
+      // Forged ACOG 4x prism body with top fiber-optic light collector, sloped objective bell & dual mount bolts
+      addBox(g, 0.028, 0.018, 0.095, M.dark, 0, 0.001, 0);
+      addCyl(g, 0.005, 0.005, 0.014, 8, M.brass, -0.018, -0.002, -0.028, 0, 0, Math.PI / 2);
+      addCyl(g, 0.005, 0.005, 0.014, 8, M.brass, -0.018, -0.002, 0.028, 0, 0, Math.PI / 2);
+      addCyl(g, 0.0185, 0.0165, 0.145, 14, M.olive, 0, 0.024, -0.01, Math.PI / 2);
+      addCyl(g, 0.023, 0.0185, 0.044, 14, M.dark, 0, 0.024, -0.088, Math.PI / 2);
+      // Glowing fiber-optic rod + clamp rings
+      addCyl(g, 0.0032, 0.0032, 0.072, 8, M.redDot, 0, 0.044, -0.02, Math.PI / 2);
+      addBox(g, 0.012, 0.008, 0.01, M.dark, 0, 0.042, 0.012);
+      addBox(g, 0.012, 0.008, 0.01, M.dark, 0, 0.042, -0.052);
+      addCyl(g, 0.006, 0.006, 0.01, 8, M.alloy, 0.02, 0.024, -0.01, 0, 0, Math.PI / 2);
+      addCyl(g, 0.015, 0.015, 0.002, 14, M.glass, 0, 0.024, 0.062, Math.PI / 2);
+      addCyl(g, 0.0195, 0.0195, 0.002, 14, M.glass, 0, 0.024, -0.108, Math.PI / 2);
     } else if (id === 'opt_lpvo_6x') {
-      addBox(g, 0.032, 0.022, 0.1, M.dark, 0, -0.006, -0.01);
-      addCyl(g, 0.015, 0.015, 0.24, 12, M.dark, 0, 0.012, -0.02, Math.PI / 2);
-      addCyl(g, 0.021, 0.016, 0.05, 12, M.steel, 0, 0.012, 0.09, Math.PI / 2);
-      addCyl(g, 0.019, 0.016, 0.05, 12, M.steel, 0, 0.012, -0.13, Math.PI / 2);
-      addBox(g, 0.014, 0.016, 0.016, M.brass, 0, 0.032, -0.01);
-      addCyl(g, 0.017, 0.017, 0.005, 10, M.glass, 0, 0.012, 0.116, Math.PI / 2);
+      // Precision 1-6x LPVO: cantilevered twin-ring mount, throw lever, knurled turrets & wide coated lenses
+      addBox(g, 0.028, 0.01, 0.115, M.dark, 0, -0.002, -0.01);
+      for (const rz of [-0.05, 0.03]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0175, 0.004, 8, 16), M.steel);
+        ring.position.set(0, 0.024, rz);
+        g.add(ring);
+        addBox(g, 0.026, 0.012, 0.016, M.steel, 0, 0.008, rz);
+      }
+      addCyl(g, 0.0155, 0.0155, 0.25, 16, M.dark, 0, 0.024, -0.02, Math.PI / 2);
+      addCyl(g, 0.022, 0.016, 0.052, 16, M.steel, 0, 0.024, 0.095, Math.PI / 2);
+      addCyl(g, 0.0195, 0.016, 0.054, 16, M.steel, 0, 0.024, -0.135, Math.PI / 2);
+      addBox(g, 0.006, 0.022, 0.008, M.brass, 0.018, 0.038, 0.072, 0, 0, -0.65); // magnification throw lever
+      addCyl(g, 0.0085, 0.0085, 0.016, 12, M.brass, 0, 0.044, -0.01); // elevation turret
+      addCyl(g, 0.008, 0.008, 0.014, 12, M.brass, 0.02, 0.024, -0.01, 0, 0, Math.PI / 2); // windage turret
+      addCyl(g, 0.018, 0.018, 0.002, 14, M.glass, 0, 0.024, 0.118, Math.PI / 2);
+      addCyl(g, 0.017, 0.017, 0.002, 14, M.glass, 0, 0.024, -0.158, Math.PI / 2);
     } else if (id === 'opt_sniper_8x' || id === 'opt_sniper_12x_mil') {
       const is12 = id === 'opt_sniper_12x_mil';
-      const len = is12 ? 0.34 : 0.28;
-      addCyl(g, 0.016, 0.016, len, 12, M.dark, 0, 0.014, -0.03, Math.PI / 2);
-      addCyl(g, is12 ? 0.029 : 0.026, 0.018, is12 ? 0.12 : 0.09, 12, M.dark, 0, 0.014, -0.19 - (is12 ? 0.04 : 0), Math.PI / 2);
-      addCyl(g, 0.02, 0.017, 0.055, 12, M.steel, 0, 0.014, 0.11 + (is12 ? 0.03 : 0), Math.PI / 2);
-      addBox(g, 0.02, 0.022, 0.02, M.alloy, 0, 0.036, -0.02); // elevation turret
-      addBox(g, 0.022, 0.016, 0.016, M.alloy, 0.02, 0.014, -0.02); // windage turret
-      addCyl(g, 0.02, 0.02, 0.006, 10, M.glass, 0, 0.014, 0.136 + (is12 ? 0.03 : 0), Math.PI / 2);
-      // Scope rings
-      for (const rz of [-0.08, 0.04]) addBox(g, 0.036, 0.032, 0.014, M.steel, 0, 0.004, rz);
+      const len = is12 ? 0.35 : 0.29;
+      addCyl(g, 0.0165, 0.0165, len, 16, M.dark, 0, 0.026, -0.03, Math.PI / 2);
+      addCyl(g, is12 ? 0.03 : 0.027, 0.0185, is12 ? 0.125 : 0.095, 16, M.dark, 0, 0.026, -0.19 - (is12 ? 0.04 : 0), Math.PI / 2);
+      const bellRim = new THREE.Mesh(new THREE.TorusGeometry(is12 ? 0.029 : 0.026, 0.0032, 8, 18), M.alloy);
+      bellRim.position.set(0, 0.026, -0.252 - (is12 ? 0.04 : 0));
+      g.add(bellRim);
+      addCyl(g, 0.021, 0.0175, 0.058, 16, M.steel, 0, 0.026, 0.115 + (is12 ? 0.03 : 0), Math.PI / 2);
+      addCyl(g, 0.011, 0.011, 0.02, 14, M.alloy, 0, 0.048, -0.02); // elevation turret
+      addCyl(g, 0.011, 0.011, 0.018, 14, M.alloy, 0.024, 0.026, -0.02, 0, 0, Math.PI / 2); // windage turret
+      addCyl(g, 0.0095, 0.0095, 0.014, 12, M.alloy, -0.023, 0.026, -0.02, 0, 0, Math.PI / 2); // parallax drum
+      addCyl(g, 0.018, 0.018, 0.002, 14, M.glass, 0, 0.026, 0.14 + (is12 ? 0.03 : 0), Math.PI / 2);
+      addCyl(g, is12 ? 0.026 : 0.023, is12 ? 0.026 : 0.023, 0.002, 14, M.glass, 0, 0.026, -0.25 - (is12 ? 0.04 : 0), Math.PI / 2);
+      for (const rz of [-0.085, 0.045]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0042, 8, 16), M.steel);
+        ring.position.set(0, 0.026, rz);
+        g.add(ring);
+        addBox(g, 0.028, 0.016, 0.018, M.steel, 0, 0.006, rz);
+      }
     } else if (id === 'opt_nv_ranger' || id === 'opt_thermal_flir') {
       const isThermal = id === 'opt_thermal_flir';
-      addBox(g, 0.058, 0.054, 0.19, isThermal ? M.polymer : M.olive, 0, 0.014, -0.02);
-      addCyl(g, 0.026, 0.022, 0.085, 10, M.dark, 0, 0.014, -0.13, Math.PI / 2);
-      addCyl(g, 0.017, 0.017, 0.042, 10, isThermal ? M.amberGlow : M.greenDot, 0, 0.014, 0.082, Math.PI / 2);
-      addBox(g, 0.018, 0.016, 0.022, M.alloy, 0.03, 0.032, -0.01);
+      addBox(g, 0.032, 0.012, 0.14, M.dark, 0, -0.002, -0.02);
+      addBox(g, 0.056, 0.052, 0.185, isThermal ? M.polymer : M.olive, 0, 0.026, -0.02);
+      addCyl(g, 0.027, 0.023, 0.072, 14, M.dark, 0, 0.026, -0.135, Math.PI / 2);
+      addCyl(g, 0.022, 0.022, 0.004, 14, M.glass, 0, 0.026, -0.172, Math.PI / 2);
+      addCyl(g, 0.018, 0.02, 0.044, 14, M.dark, 0, 0.026, 0.092, Math.PI / 2);
+      addCyl(g, 0.013, 0.013, 0.003, 12, isThermal ? M.amberGlow : M.greenDot, 0, 0.026, 0.114, Math.PI / 2);
+      addBox(g, 0.018, 0.012, 0.03, M.alloy, 0.028, 0.044, -0.008);
+      addDot(0.0025, isThermal ? M.amberGlow : M.greenDot, 0.028, 0.052, 0.006);
     }
   } else if (slot === 'muzzle') {
     if (id === 'muz_oil_can_supp') {
-      addCyl(g, 0.03, 0.03, 0.15, 12, M.orangeOil, 0, 0, -0.075, Math.PI / 2);
-      addCyl(g, 0.014, 0.014, 0.025, 8, M.brass, 0, 0, -0.005, Math.PI / 2);
-      for (const rz of [-0.04, -0.08, -0.12]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0305, 0.0018, 5, 12), M.dark);
+      addCyl(g, 0.03, 0.03, 0.155, 16, M.orangeOil, 0, 0, -0.078, Math.PI / 2);
+      addCyl(g, 0.015, 0.015, 0.024, 10, M.brass, 0, 0, -0.006, Math.PI / 2);
+      addCyl(g, 0.011, 0.011, 0.004, 10, M.bore, 0, 0, -0.157, Math.PI / 2);
+      for (const rz of [-0.035, -0.078, -0.122]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0306, 0.0018, 6, 16), M.dark);
         ring.position.set(0, 0, rz);
         g.add(ring);
       }
@@ -800,10 +872,11 @@ export function buildAttachmentMeshGroup(
       const isMono = id === 'muz_monolithic_supp';
       const isPbs = id === 'muz_pbs1_supp';
       const rad = isPbs ? 0.026 : isMono ? 0.022 : 0.02;
-      const len = isMono ? 0.28 : isPbs ? 0.2 : 0.22;
-      addCyl(g, rad, rad, len, 12, isPbs ? M.olive : M.dark, 0, 0, -len * 0.5, Math.PI / 2);
+      const len = isMono ? 0.28 : isPbs ? 0.21 : 0.22;
+      addCyl(g, rad, rad, len, 16, isPbs ? M.olive : M.dark, 0, 0, -len * 0.5, Math.PI / 2);
+      addCyl(g, 0.009, 0.009, 0.005, 10, M.bore, 0, 0, -len - 0.001, Math.PI / 2);
       for (let b = 0; b < (isMono ? 5 : 3); b++) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(rad + 0.0005, 0.002, 5, 12), M.alloy);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(rad + 0.0006, 0.0019, 6, 16), M.alloy);
         ring.position.set(0, 0, -0.035 - b * 0.052);
         g.add(ring);
       }
@@ -811,70 +884,76 @@ export function buildAttachmentMeshGroup(
       const isHeavy = id === 'muz_comp_heavy';
       const isLin = id === 'muz_linear_comp';
       if (isLin) {
-        addCyl(g, 0.018, 0.018, 0.072, 10, M.dark, 0, 0, -0.036, Math.PI / 2);
-        addCyl(g, 0.014, 0.014, 0.012, 8, M.bore, 0, 0, -0.072, Math.PI / 2);
+        addCyl(g, 0.018, 0.018, 0.072, 12, M.dark, 0, 0, -0.036, Math.PI / 2);
+        addCyl(g, 0.012, 0.012, 0.006, 10, M.bore, 0, 0, -0.073, Math.PI / 2);
       } else {
-        addBox(g, isHeavy ? 0.032 : 0.024, isHeavy ? 0.028 : 0.024, isHeavy ? 0.076 : 0.056, M.steel, 0, 0, isHeavy ? -0.038 : -0.028);
-        addBox(g, isHeavy ? 0.034 : 0.026, 0.01, 0.012, M.bore, 0, 0, -0.035);
+        addBox(g, isHeavy ? 0.032 : 0.024, isHeavy ? 0.028 : 0.024, isHeavy ? 0.078 : 0.058, M.steel, 0, 0, isHeavy ? -0.039 : -0.029);
+        addBox(g, isHeavy ? 0.036 : 0.028, 0.01, 0.012, M.bore, 0, 0, -0.035);
       }
     } else if (id === 'muz_brake') {
-      addBox(g, 0.038, 0.028, 0.072, M.alloy, 0, 0, -0.036);
-      addBox(g, 0.04, 0.018, 0.014, M.bore, 0, 0, -0.022);
-      addBox(g, 0.04, 0.018, 0.014, M.bore, 0, 0, -0.05);
+      addBox(g, 0.038, 0.028, 0.074, M.alloy, 0, 0, -0.037);
+      addBox(g, 0.042, 0.016, 0.013, M.bore, 0, 0, -0.022);
+      addBox(g, 0.042, 0.016, 0.013, M.bore, 0, 0, -0.052);
     } else if (id === 'muz_breach_spike') {
-      addCyl(g, 0.019, 0.016, 0.068, 8, M.dark, 0, 0, -0.034, Math.PI / 2);
+      addCyl(g, 0.019, 0.016, 0.068, 10, M.dark, 0, 0, -0.034, Math.PI / 2);
       for (let t = 0; t < 4; t++) {
         const a = (t / 4) * Math.PI * 2;
-        addBox(g, 0.006, 0.006, 0.018, M.stainless, Math.cos(a) * 0.016, Math.sin(a) * 0.016, -0.072);
+        addBox(g, 0.006, 0.006, 0.02, M.stainless, Math.cos(a) * 0.016, Math.sin(a) * 0.016, -0.072);
       }
     } else if (id === 'muz_flash_hider') {
-      addCyl(g, 0.015, 0.013, 0.062, 6, M.dark, 0, 0, -0.031, Math.PI / 2);
-      addCyl(g, 0.01, 0.01, 0.01, 6, M.bore, 0, 0, -0.062, Math.PI / 2);
+      addCyl(g, 0.015, 0.013, 0.062, 8, M.dark, 0, 0, -0.031, Math.PI / 2);
+      addCyl(g, 0.01, 0.01, 0.006, 8, M.bore, 0, 0, -0.063, Math.PI / 2);
     } else if (id === 'muz_choke') {
-      addCyl(g, 0.017, 0.018, 0.068, 10, M.brass, 0, 0, -0.034, Math.PI / 2);
+      addCyl(g, 0.017, 0.018, 0.068, 12, M.brass, 0, 0, -0.034, Math.PI / 2);
+      addCyl(g, 0.011, 0.011, 0.005, 10, M.bore, 0, 0, -0.069, Math.PI / 2);
     } else if (id === 'muz_duckbill_choke') {
       addBox(g, 0.054, 0.02, 0.072, M.steel, 0, 0, -0.036);
-      addBox(g, 0.046, 0.012, 0.01, M.bore, 0, 0, -0.072);
+      addBox(g, 0.046, 0.012, 0.006, M.bore, 0, 0, -0.073);
     }
   } else if (slot === 'underbarrel') {
     if (id === 'und_angled_grip') {
-      addBox(g, 0.028, 0.036, 0.095, M.dark, 0, -0.014, 0, 0.25);
+      addBox(g, 0.024, 0.009, 0.088, M.steel, 0, 0.002, 0);
+      addBox(g, 0.026, 0.036, 0.092, M.polymer, 0, -0.016, 0, 0.28);
     } else if (id === 'und_handstop_rail') {
-      addBox(g, 0.024, 0.014, 0.072, M.alloy, 0, -0.006, 0);
-      addBox(g, 0.022, 0.028, 0.016, M.dark, 0, -0.02, -0.026, -0.35);
+      addBox(g, 0.024, 0.012, 0.074, M.alloy, 0, -0.004, 0);
+      addBox(g, 0.022, 0.028, 0.016, M.dark, 0, -0.018, -0.026, -0.35);
     } else if (id === 'und_stubby_grip') {
-      addCyl(g, 0.015, 0.018, 0.058, 8, M.polymer, 0, -0.028, 0);
+      addBox(g, 0.024, 0.01, 0.038, M.steel, 0, 0, 0);
+      addCyl(g, 0.015, 0.017, 0.056, 10, M.polymer, 0, -0.029, 0);
     } else if (id === 'und_vertical_grip' || id === 'und_laser_grip') {
-      addCyl(g, 0.015, 0.017, 0.092, 8, M.dark, 0, -0.044, 0);
+      addBox(g, 0.026, 0.01, 0.04, M.steel, 0, 0, 0);
+      addCyl(g, 0.015, 0.0165, 0.092, 10, M.polymer, 0, -0.046, 0);
       if (id === 'und_laser_grip') {
         addBox(g, 0.026, 0.022, 0.048, M.olive, 0, -0.016, -0.032);
         addCyl(g, 0.008, 0.008, 0.008, 8, M.amberGlow, 0, -0.016, -0.058, Math.PI / 2);
       }
     } else if (id === 'und_bipod' || id === 'und_heavy_monopod') {
       const isMono = id === 'und_heavy_monopod';
-      addBox(g, 0.034, 0.02, 0.042, M.steel, 0, -0.008, 0);
+      addBox(g, 0.034, 0.018, 0.042, M.steel, 0, -0.006, 0);
       if (isMono) {
-        addCyl(g, 0.008, 0.007, 0.16, 6, M.dark, 0, -0.08, 0);
+        addCyl(g, 0.008, 0.007, 0.16, 8, M.dark, 0, -0.08, 0);
         addBox(g, 0.022, 0.01, 0.022, M.alloy, 0, -0.16, 0);
       } else {
-        addCyl(g, 0.006, 0.005, 0.19, 6, M.dark, -0.022, -0.02, -0.08, Math.PI / 2.2, 0, 0.2);
-        addCyl(g, 0.006, 0.005, 0.19, 6, M.dark, 0.022, -0.02, -0.08, Math.PI / 2.2, 0, -0.2);
+        addCyl(g, 0.006, 0.005, 0.19, 8, M.dark, -0.022, -0.02, -0.08, Math.PI / 2.2, 0, 0.2);
+        addCyl(g, 0.006, 0.005, 0.19, 8, M.dark, 0.022, -0.02, -0.08, Math.PI / 2.2, 0, -0.2);
       }
     } else if (id === 'und_sling') {
-      addBox(g, 0.012, 0.008, 0.36, M.olive, -0.032, -0.012, 0.2);
+      addBox(g, 0.012, 0.008, 0.34, M.olive, -0.032, -0.012, 0.18);
     } else if (id === 'und_bow_stab') {
-      addCyl(g, 0.01, 0.01, 0.24, 8, M.dark, 0, 0, -0.12, Math.PI / 2);
-      addCyl(g, 0.018, 0.018, 0.035, 10, M.olive, 0, 0, -0.24, Math.PI / 2);
+      addCyl(g, 0.009, 0.009, 0.24, 10, M.dark, 0, 0, -0.12, Math.PI / 2);
+      addCyl(g, 0.014, 0.014, 0.026, 10, M.olive, 0, 0, -0.22, Math.PI / 2);
+      addCyl(g, 0.018, 0.018, 0.028, 12, M.brass, 0, 0, -0.248, Math.PI / 2);
     }
   } else if (slot === 'rail') {
     if (id === 'rail_flashlight' || id === 'rail_strobe_light') {
       const isStrobe = id === 'rail_strobe_light';
-      addCyl(g, 0.012, 0.012, 0.095, 8, M.dark, 0.008, 0, 0, Math.PI / 2);
-      addCyl(g, isStrobe ? 0.019 : 0.015, 0.013, 0.028, 8, M.alloy, 0.008, 0, -0.052, Math.PI / 2);
-      addCyl(g, 0.012, 0.012, 0.005, 8, M.amberGlow, 0.008, 0, -0.066, Math.PI / 2);
+      addCyl(g, 0.012, 0.012, 0.095, 10, M.dark, 0.008, 0, 0, Math.PI / 2);
+      addCyl(g, isStrobe ? 0.019 : 0.015, 0.013, 0.028, 10, M.alloy, 0.008, 0, -0.052, Math.PI / 2);
+      addCyl(g, 0.012, 0.012, 0.004, 10, M.amberGlow, 0.008, 0, -0.067, Math.PI / 2);
     } else if (id === 'rail_laser_red' || id === 'rail_laser_green') {
       addBox(g, 0.024, 0.022, 0.072, M.dark, 0.006, 0, 0);
-      addDot(0.005, id === 'rail_laser_green' ? M.greenDot : M.redDot, 0.008, 0, -0.038);
+      addCyl(g, 0.0055, 0.0055, 0.008, 8, M.alloy, 0.008, 0, -0.036, Math.PI / 2);
+      addDot(0.004, id === 'rail_laser_green' ? M.greenDot : M.redDot, 0.008, 0, -0.041);
     } else if (id === 'rail_thermal_peq' || id === 'rail_ir_illuminator') {
       addBox(g, 0.032, 0.026, 0.088, id === 'rail_ir_illuminator' ? M.olive : M.fdeTan, 0.01, 0.004, 0);
       addDot(0.0045, M.greenDot, 0.014, 0.008, -0.045);
@@ -882,52 +961,55 @@ export function buildAttachmentMeshGroup(
     } else if (id === 'rail_rangefinder' || id === 'rail_ballistic_calc') {
       const isCalc = id === 'rail_ballistic_calc';
       addBox(g, 0.034, 0.034, 0.08, isCalc ? M.dark : M.olive, 0.012, 0.006, 0);
-      addCyl(g, 0.009, 0.009, 0.01, 8, M.glass, 0.012, 0.006, -0.04, Math.PI / 2);
+      addCyl(g, 0.009, 0.009, 0.01, 10, M.glass, 0.012, 0.006, -0.041, Math.PI / 2);
       if (isCalc) addBox(g, 0.004, 0.016, 0.028, M.cyanOled, 0.03, 0.008, 0.004);
     }
   } else if (slot === 'mag') {
     if (id === 'mag_extended' || id === 'mag_skeleton_light') {
       addBox(g, 0.03, 0.095, 0.052, id === 'mag_skeleton_light' ? M.alloy : M.steel, 0, -0.04, 0, 0.14);
+      addBox(g, 0.034, 0.012, 0.058, M.dark, 0, -0.088, -0.007, 0.14); // floorplate
       if (id === 'mag_skeleton_light') addBox(g, 0.032, 0.048, 0.026, M.cyanOled, 0, -0.035, 0, 0.14);
     } else if (id === 'mag_quickdraw' || id === 'mag_speedloader_strip') {
       addBox(g, 0.034, 0.028, 0.068, M.brass, 0, -0.05, 0, 0.14);
       addBox(g, 0.012, 0.032, 0.012, M.brass, 0, -0.07, 0.01);
     } else if (id === 'mag_coupled_dual') {
-      addBox(g, 0.03, 0.13, 0.056, M.steel, 0.028, -0.035, 0, 0.14);
-      addBox(g, 0.066, 0.028, 0.062, M.fdeTan, 0.014, -0.025, 0, 0.14); // tape band
+      addBox(g, 0.03, 0.13, 0.056, M.steel, 0.032, -0.035, 0, 0.14);
+      addBox(g, 0.072, 0.026, 0.062, M.fdeTan, 0.016, -0.025, 0, 0.14); // tape band
     } else if (id === 'mag_casket_60') {
       addBox(g, 0.066, 0.145, 0.074, M.dark, 0, -0.048, 0, 0.12);
-      addBox(g, 0.068, 0.018, 0.076, M.brass, 0, -0.105, 0, 0.12);
+      addBox(g, 0.07, 0.018, 0.078, M.brass, 0, -0.105, 0, 0.12);
     } else if (id === 'mag_drum') {
-      addCyl(g, 0.064, 0.064, 0.06, 14, M.dark, 0, -0.035, 0, Math.PI / 2);
-      addCyl(g, 0.05, 0.05, 0.066, 10, M.steel, 0, -0.035, 0, Math.PI / 2);
+      addCyl(g, 0.064, 0.064, 0.06, 16, M.dark, 0, -0.035, 0, Math.PI / 2);
+      addCyl(g, 0.05, 0.05, 0.066, 12, M.steel, 0, -0.035, 0, Math.PI / 2);
     } else if (id === 'mag_saddle_quiver') {
       addBox(g, 0.032, 0.18, 0.055, M.leather, -0.018, 0, 0);
       for (let a = 0; a < 3; a++) {
-        addCyl(g, 0.0035, 0.0035, 0.34, 6, M.brass, -0.024, 0.04, -0.014 + a * 0.014);
+        addCyl(g, 0.0035, 0.0035, 0.34, 8, M.brass, -0.024, 0.04, -0.014 + a * 0.014);
       }
     }
   } else if (slot === 'stock') {
     if (id === 'stk_cheek_riser' || id === 'stk_heavy_cheeks') {
-      addBox(g, 0.058, 0.038, 0.14, id === 'stk_heavy_cheeks' ? M.polymer : M.leather, 0, 0.018, 0);
+      addBox(g, 0.058, 0.036, 0.14, id === 'stk_heavy_cheeks' ? M.polymer : M.leather, 0, 0.02, 0);
       if (id === 'stk_heavy_cheeks') {
-        addCyl(g, 0.009, 0.009, 0.022, 8, M.brass, 0.03, 0.008, 0.02, 0, 0, Math.PI / 2);
-        addCyl(g, 0.009, 0.009, 0.022, 8, M.brass, 0.03, 0.008, -0.03, 0, 0, Math.PI / 2);
+        addCyl(g, 0.009, 0.009, 0.022, 10, M.brass, 0.03, 0.01, 0.02, 0, 0, Math.PI / 2);
+        addCyl(g, 0.009, 0.009, 0.022, 10, M.brass, 0.03, 0.01, -0.03, 0, 0, Math.PI / 2);
       }
     } else if (id === 'stk_precision_chassis') {
       addBox(g, 0.062, 0.078, 0.18, M.dark, 0, -0.005, 0.01);
       addBox(g, 0.056, 0.028, 0.13, M.alloy, 0, 0.044, -0.01);
-      addCyl(g, 0.006, 0.006, 0.042, 6, M.stainless, -0.018, 0.022, -0.01);
-      addCyl(g, 0.006, 0.006, 0.042, 6, M.stainless, 0.018, 0.022, -0.01);
+      addCyl(g, 0.006, 0.006, 0.042, 8, M.stainless, -0.018, 0.022, -0.01);
+      addCyl(g, 0.006, 0.006, 0.042, 8, M.stainless, 0.018, 0.022, -0.01);
     } else if (id === 'stk_folding' || id === 'stk_wire_collapse') {
       const r = id === 'stk_wire_collapse' ? 0.005 : 0.007;
-      addCyl(g, r, r, 0.21, 6, M.alloy, -0.018, 0.02, 0, Math.PI / 2);
-      addCyl(g, r, r, 0.21, 6, M.alloy, -0.018, -0.03, 0, Math.PI / 2);
+      addCyl(g, r, r, 0.21, 8, M.alloy, -0.018, 0.02, 0, Math.PI / 2);
+      addCyl(g, r, r, 0.21, 8, M.alloy, -0.018, -0.03, 0, Math.PI / 2);
       addBox(g, 0.022, 0.072, 0.014, M.dark, -0.018, -0.005, 0.105);
     } else if (id === 'stk_camo_wrap' || id === 'stk_ghillie_wrap' || id === 'stk_paracord_wrap') {
       const mat = id === 'stk_ghillie_wrap' ? M.olive : id === 'stk_paracord_wrap' ? M.olive : M.camo;
-      addBox(g, 0.058, 0.072, 0.18, mat, 0, -0.01, 0);
-      if (id === 'stk_ghillie_wrap') addBox(g, 0.062, 0.056, 0.14, M.camo, 0, 0.016, -0.34);
+      addBox(g, 0.058, 0.072, 0.17, mat, 0, -0.008, 0);
+      if (id === 'stk_ghillie_wrap') {
+        addBox(g, 0.06, 0.048, 0.1, M.camo, 0, 0.012, -0.14);
+      }
     }
   }
 

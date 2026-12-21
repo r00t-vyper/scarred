@@ -11,7 +11,21 @@ import {
   AlertTriangle,
   RotateCw,
   Cloud,
+  Save,
+  Trash2,
 } from 'lucide-react';
+import {
+  CUSTOM_PRESET_ID,
+  DEFAULT_PRESET_ID,
+  SavedSettingsPreset,
+  applySettingsPreset,
+  deleteCustomSettingsPreset,
+  getAllSettingsPresets,
+  loadCustomSettingsPresets,
+  persistCustomSettingsPresets,
+  resolveActiveSettingsPresetId,
+  saveCustomSettingsPreset,
+} from '../sim/settingsPresets';
 import {
   AA_MODE_OPTIONS,
   CLOUD_QUALITY_OPTIONS,
@@ -88,6 +102,44 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   activeInputLabel,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('display');
+  const [customPresets, setCustomPresets] = useState<SavedSettingsPreset[]>(() => loadCustomSettingsPresets());
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetNameDraft, setPresetNameDraft] = useState('');
+  const [presetError, setPresetError] = useState('');
+
+  const allPresets = getAllSettingsPresets(customPresets);
+  const activePresetId = resolveActiveSettingsPresetId(settings, customPresets);
+  const isCustomSelected = activePresetId === CUSTOM_PRESET_ID;
+  const isDefaultSelected = activePresetId === DEFAULT_PRESET_ID;
+  const canDeleteSelected = !isDefaultSelected && !isCustomSelected;
+
+  const handleSelectPreset = (nextId: string) => {
+    setPresetError('');
+    if (nextId === CUSTOM_PRESET_ID) return;
+    const nextSettings = applySettingsPreset(nextId, customPresets);
+    if (nextSettings) onUpdateSettings(nextSettings);
+  };
+
+  const handleConfirmSavePreset = () => {
+    const result = saveCustomSettingsPreset(customPresets, presetNameDraft, settings);
+    if (!result) {
+      setPresetError('Enter a unique name (not "Default" or "Custom").');
+      return;
+    }
+    setCustomPresets(result.nextPresets);
+    persistCustomSettingsPresets(result.nextPresets);
+    setPresetNameDraft('');
+    setSavingPreset(false);
+    setPresetError('');
+  };
+
+  const handleDeleteSelectedPreset = () => {
+    if (!canDeleteSelected) return;
+    const next = deleteCustomSettingsPreset(customPresets, activePresetId);
+    setCustomPresets(next);
+    persistCustomSettingsPresets(next);
+    setPresetError('');
+  };
 
   const btnActive = 'border-[#d15a2d] bg-[#2e1c14] text-[#f6ead9]';
   const btnIdle = 'border-[#3a3029] bg-[#14110f] text-[#9d9286] hover:border-[#6e5847]';
@@ -100,6 +152,107 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div className="font-mono text-xs text-[#ebe2d3]">
+      {/* Global Master Settings Preset Bar (Affects ALL settings) */}
+      <div className="mb-2.5 rounded-[2px] border border-[#43372e] bg-[#13100e] p-2">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <label
+            htmlFor={`${idPrefix}-settings-preset`}
+            className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0b272]"
+          >
+            Settings Preset
+          </label>
+          <span className="text-[9px] text-[#8f8479]">Applies to all tabs</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <select
+            id={`${idPrefix}-settings-preset`}
+            data-testid="settings-preset-select"
+            value={activePresetId}
+            onChange={(e) => handleSelectPreset(e.target.value)}
+            className={selectCls}
+          >
+            <option value={DEFAULT_PRESET_ID} className="bg-[#14110f] text-[#f2e8d9]">
+              Default (Built-in)
+            </option>
+            {allPresets
+              .filter((p) => !p.builtIn)
+              .map((p) => (
+                <option key={p.id} value={p.id} className="bg-[#14110f] text-[#f2e8d9]">
+                  {p.name}
+                </option>
+              ))}
+            {isCustomSelected && (
+              <option value={CUSTOM_PRESET_ID} className="bg-[#14110f] text-[#e0b272]">
+                Custom (Unsaved)
+              </option>
+            )}
+          </select>
+          <button
+            type="button"
+            data-testid="settings-preset-save-btn"
+            onClick={() => {
+              setSavingPreset((v) => !v);
+              setPresetError('');
+            }}
+            title="Save current settings as a named preset"
+            className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#6e5847] bg-[#1f1915] px-2 py-1.5 text-[10px] font-bold uppercase text-[#f0e5d5] hover:border-[#d15a2d] cursor-pointer"
+          >
+            <Save className="h-3 w-3 text-[#e08253]" />
+            Save
+          </button>
+          <button
+            type="button"
+            data-testid="settings-preset-delete-btn"
+            disabled={!canDeleteSelected}
+            onClick={handleDeleteSelectedPreset}
+            title={canDeleteSelected ? 'Delete selected custom preset' : 'Built-in Default cannot be deleted'}
+            className={`flex shrink-0 items-center gap-1 rounded-[2px] border px-2 py-1.5 text-[10px] font-bold uppercase ${
+              canDeleteSelected
+                ? 'border-[#8c3d35] bg-[#2a1412] text-[#f2b3ac] hover:border-[#d95044] cursor-pointer'
+                : 'border-[#2f2822] bg-[#14110f] text-[#5c534b] opacity-60 cursor-not-allowed'
+            }`}
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+        {savingPreset && (
+          <div className="mt-2 flex flex-col gap-1 border-t border-[#2f2822] pt-2">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                data-testid="settings-preset-name-input"
+                maxLength={32}
+                value={presetNameDraft}
+                onChange={(e) => {
+                  setPresetNameDraft(e.target.value);
+                  setPresetError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleConfirmSavePreset();
+                  } else if (e.key === 'Escape') {
+                    setSavingPreset(false);
+                    setPresetError('');
+                  }
+                }}
+                placeholder="Preset name (e.g. Ultra Clean)..."
+                className="min-w-0 flex-1 rounded-[2px] border border-[#5a4a3d] bg-[#181411] px-2 py-1 text-[11px] text-[#f3ece2] outline-none focus:border-[#d15a2d]"
+              />
+              <button
+                type="button"
+                data-testid="settings-preset-confirm-save"
+                onClick={handleConfirmSavePreset}
+                className="rounded-[2px] border border-[#6f8c4f] bg-[#1e2715] px-2.5 py-1 text-[10px] font-bold uppercase text-[#dcecc8] hover:border-[#8fb566] cursor-pointer"
+              >
+                Confirm
+              </button>
+            </div>
+            {presetError && <span className="text-[9.5px] text-[#f0836c]">{presetError}</span>}
+          </div>
+        )}
+      </div>
+
       {/* 5-Category Navigation Tabs */}
       <div
         role="tablist"
@@ -807,6 +960,22 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 </div>
               </div>
             </div>
+
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f]/70 px-2.5 py-2 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-[#e6d6be]">Subtle Cel-Shading</div>
+                <div className="text-[9.5px] text-[#9a8e82]">Can compliment style, its a preference</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ celShadingEnabled: !settings.celShadingEnabled })}
+                className={`shrink-0 rounded-[2px] border px-3 py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                  settings.celShadingEnabled ? btnActive : btnIdle
+                }`}
+              >
+                {settings.celShadingEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
           </>
         )}
 
@@ -930,6 +1099,52 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               >
                 World Feed: {settings.showWorldMessages ? 'ON' : 'OFF'}
               </button>
+            </div>
+
+            {/* Individual HUD & Gameplay Indicator Toggles */}
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5">
+              <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0b272]">
+                <span>HUD & Indicator Toggles</span>
+                <span className="text-[9px] text-[#8f8479]">Optional</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ['showGroundItemRings', 'Ground Item Rings'],
+                    ['showDamageIndicators', 'Damage Indicators'],
+                    ['showSubtitles', 'Subtitles / Speech'],
+                    ['showDetectionArcs', 'Detection Arcs'],
+                    ['showCompass', 'Compass Bar'],
+                    ['showWorldMarkers', 'World Markers'],
+                    ['showCrosshair', 'Crosshair'],
+                    ['showHitMarker', 'Hit Marker'],
+                    ['showVitals', 'Vitals & Doll'],
+                    ['showStatusChips', 'Status Chips'],
+                    ['showHotbar', 'Hotbar & Weapon'],
+                    ['showInteractPrompts', 'Interact Prompts'],
+                    ['showTopInfoBar', 'Top Info Bar'],
+                    ['showBanners', 'Event Banners'],
+                    ['showChatBox', 'Chat Box'],
+                    ['showLeanIndicator', 'Lean Indicator'],
+                  ] as Array<[keyof GameSettings, string]>
+                ).map(([key, label]) => {
+                  const enabled = settings[key] !== false;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-testid={`hud-toggle-${key}`}
+                      onClick={() => onUpdateSettings({ [key]: !enabled } as Partial<GameSettings>)}
+                      className={`flex items-center justify-between rounded-[2px] border px-2 py-1.5 text-[9.5px] font-bold uppercase cursor-pointer ${
+                        enabled ? greenActive : btnIdle
+                      }`}
+                    >
+                      <span className="truncate">{label}</span>
+                      <span className="ml-1 shrink-0">{enabled ? 'ON' : 'OFF'}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Dynamic Crosshair Customization + Live Preview */}

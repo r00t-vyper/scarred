@@ -10,9 +10,13 @@ import { CharacterState } from './character';
 import { getEnduranceModifiers } from './progression';
 import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
 import { BLOCK_IDS } from './catalog';
+import { computeTwoWheelLeanRoll } from './worldPolish';
+
+export type TwoWheelKind = 'bicycle' | 'moped';
 
 export interface BicycleEntity {
   id: number;
+  kind?: TwoWheelKind;
   x: number;
   y: number;
   z: number;
@@ -24,14 +28,17 @@ export interface BicycleEntity {
   pedalPhase: number;
   spokePhase: number;
   mounted: boolean;
+  passengerMounted?: boolean;
+  steerInput?: number;
   health: number;
 }
 
 let nextBicycleId = 1;
 
-export function createBicycle(x: number, y: number, z: number, yaw = 0): BicycleEntity {
+export function createBicycle(x: number, y: number, z: number, yaw = 0, kind: TwoWheelKind = 'bicycle'): BicycleEntity {
   return {
     id: nextBicycleId++,
+    kind,
     x,
     y,
     z,
@@ -43,7 +50,9 @@ export function createBicycle(x: number, y: number, z: number, yaw = 0): Bicycle
     pedalPhase: 0,
     spokePhase: 0,
     mounted: false,
-    health: 100,
+    passengerMounted: false,
+    steerInput: 0,
+    health: kind === 'moped' ? 160 : 100,
   };
 }
 
@@ -84,12 +93,15 @@ export function spawnWorldBicycles(
   spots: Array<{ x: number; z: number }>,
 ): BicycleEntity[] {
   const bikes: BicycleEntity[] = [];
-  for (let i = 0; i < spots.length; i++) {
+  // Keep bicycles rarer: spawn at most 1 bicycle and 1 two-seater moped across wide terrain spots
+  const maxSpawn = Math.min(spots.length, 2);
+  for (let i = 0; i < maxSpawn; i++) {
     const s = spots[i];
+    const kind: TwoWheelKind = i === 1 ? 'moped' : 'bicycle';
     let placed = false;
     const direct = isValidOutdoorBikeGround(world, s.x, s.z);
     if (direct.ok) {
-      bikes.push(createBicycle(s.x, direct.y, s.z, (i * 1.7 + 0.4) % (Math.PI * 2)));
+      bikes.push(createBicycle(s.x, direct.y, s.z, (i * 1.7 + 0.4) % (Math.PI * 2), kind));
       placed = true;
     } else {
       for (let r = 3; r <= 24 && !placed; r += 3) {
@@ -99,7 +111,7 @@ export function spawnWorldBicycles(
           const tz = s.z + Math.sin(ang) * r;
           const check = isValidOutdoorBikeGround(world, tx, tz);
           if (check.ok) {
-            bikes.push(createBicycle(tx, check.y, tz, ang));
+            bikes.push(createBicycle(tx, check.y, tz, ang, kind));
             placed = true;
             break;
           }
@@ -149,36 +161,44 @@ export function stepBicycle(
   const inDeepWater = bikeWaterY > bike.y + 0.38;
   const endMod = getEnduranceModifiers(enduranceLevel);
 
+  const isMoped = bike.kind === 'moped';
+  bike.steerInput = steerInput;
+
   if (bike.mounted) {
-    // Steer yaw
-    if (Math.abs(bike.speed) > 0.2) {
-      const turnRate = 2.15 * (bike.speed >= 0 ? 1 : -1) * (1 - Math.min(0.6, Math.abs(bike.speed) / 10));
+    // Steer yaw (slightly smoother arc on fast mopeds)
+    if (Math.abs(bike.speed) > 0.15) {
+      const baseTurn = isMoped ? 1.85 : 2.15;
+      const turnRate = baseTurn * (bike.speed >= 0 ? 1 : -1) * (1 - Math.min(0.55, Math.abs(bike.speed) / (isMoped ? 15 : 10)));
       bike.yaw -= steerInput * turnRate * dt;
     }
 
-    const canPedal = player.bio.stamina > 2.0 && !inDeepWater;
-    const effForward = forwardInput > 0 && !canPedal ? 0 : forwardInput;
+    const canPower = (isMoped || player.bio.stamina > 2.0) && !inDeepWater;
+    const effForward = forwardInput > 0 && !canPower ? 0 : forwardInput;
     const waterSlow = inDeepWater ? 0.38 : bikeWaterY > bike.y + 0.12 ? 0.72 : 1.0;
-    const sprintPedal = sprint && effForward > 0 && canPedal;
-    const sprintMult = sprintPedal ? 1.18 + Math.max(0, endMod.runSpeedMult - 0.82) * 0.85 : 1.0;
-    const targetMax = MAX_BIKE_SPEED * waterSlow * sprintMult;
-    const effAccel = BIKE_ACCEL * waterSlow * (sprintPedal ? 1.32 : 1.0);
+    const sprintBoost = sprint && effForward > 0 && canPower;
+    const maxBase = isMoped ? 8.4 : MAX_BIKE_SPEED;
+    const sprintMult = isMoped
+      ? sprintBoost ? 1.18 : 1.0
+      : sprintBoost ? 1.18 + Math.max(0, endMod.runSpeedMult - 0.82) * 0.85 : 1.0;
+    const targetMax = maxBase * waterSlow * sprintMult;
+    const effAccel = (isMoped ? 4.8 : BIKE_ACCEL) * waterSlow * (sprintBoost ? 1.32 : 1.0);
 
-    // Accelerate / Brake / Reverse (with real pedaling stamina drain & Endurance shift boost!)
+    // Accelerate / Brake / Reverse (mopeds are motorized — zero pedaling stamina drain!)
     if (effForward > 0) {
       bike.speed = Math.min(targetMax, bike.speed + effAccel * dt);
-      const baseDrain = sprintPedal ? 10.2 : 6.0 * (bike.speed > 4.2 ? 1.25 : 1.0);
-      staminaDrain = baseDrain * endMod.sprintDrainMult * dt;
+      if (!isMoped) {
+        const baseDrain = sprintBoost ? 10.2 : 6.0 * (bike.speed > 4.2 ? 1.25 : 1.0);
+        staminaDrain = baseDrain * endMod.sprintDrainMult * dt;
+      }
     } else if (effForward < 0) {
       if (bike.speed > 0.5) {
-        bike.speed = Math.max(0, bike.speed - BIKE_BRAKE * dt);
+        bike.speed = Math.max(0, bike.speed - (isMoped ? 9.6 : BIKE_BRAKE) * dt);
       } else {
-        bike.speed = Math.max(-1.9, bike.speed - BIKE_ACCEL * 0.55 * dt);
-        staminaDrain = 3.2 * dt;
+        bike.speed = Math.max(isMoped ? -2.4 : -1.9, bike.speed - effAccel * 0.55 * dt);
+        if (!isMoped) staminaDrain = 3.2 * dt;
       }
     } else {
-      // Coasting friction (stronger drag in water!)
-      const fric = inDeepWater ? BIKE_FRICTION * 2.8 : BIKE_FRICTION;
+      const fric = inDeepWater ? BIKE_FRICTION * 2.8 : isMoped ? 1.55 : BIKE_FRICTION;
       if (bike.speed > 0) {
         bike.speed = Math.max(0, bike.speed - fric * dt);
       } else if (bike.speed < 0) {
@@ -186,17 +206,18 @@ export function stepBicycle(
       }
     }
 
-    // Kinematic lean roll: steer centrifugal lean + pedal rocking sway
-    const targetRoll = -steerInput * Math.min(0.24, Math.abs(bike.speed) * 0.035) + Math.sin(bike.pedalPhase) * 0.055;
-    bike.leanRoll += (targetRoll - bike.leanRoll) * Math.min(1, dt * 8);
+    // Smooth dynamic leaning proportional to steering magnitude & speed
+    const targetRoll = computeTwoWheelLeanRoll(steerInput, bike.speed, isMoped, bike.pedalPhase);
+    const leanResp = isMoped ? 7.2 : 6.4;
+    bike.leanRoll += (targetRoll - bike.leanRoll) * Math.min(1, dt * leanResp);
 
     // Pedal & spoke cadence
     if (Math.abs(bike.speed) > 0.1) {
-      const cadSpeed = bike.speed * 4.2;
-      bike.pedalPhase += cadSpeed * dt;
+      const cadSpeed = bike.speed * (isMoped ? 2.6 : 4.2);
+      if (!isMoped) bike.pedalPhase += cadSpeed * dt;
       const prevSpoke = bike.spokePhase;
       bike.spokePhase += cadSpeed * 3.5 * dt;
-      if (Math.floor(bike.spokePhase / Math.PI) !== Math.floor(prevSpoke / Math.PI)) {
+      if (!isMoped && Math.floor(bike.spokePhase / Math.PI) !== Math.floor(prevSpoke / Math.PI)) {
         tickSpoke = true;
       }
     }

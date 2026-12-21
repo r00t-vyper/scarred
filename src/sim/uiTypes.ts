@@ -78,7 +78,10 @@ export type ColorLutPreset =
   | 'gold_sand'
   | 'charcoal_ash'
   | 'emerald_deep'
-  | 'copper_warm';
+  | 'copper_warm'
+  | 'pastoral_sun'
+  | 'overcast_tactical'
+  | 'autumn_glow';
 
 export interface ColorLutOption {
   id: ColorLutPreset;
@@ -241,6 +244,36 @@ export const COLOR_LUT_OPTIONS: ColorLutOption[] = [
     tintBlend: 'soft-light',
     matrixValues: '1.14 0.05 0.01 0 0.012  0.03 0.90 0.01 0 0  0.01 0.01 0.75 0 0  0 0 0 1 0',
   },
+  {
+    id: 'pastoral_sun',
+    label: 'Pastoral',
+    swatch: '#84a868',
+    cssFilter: 'saturate(1.18) contrast(1.10) brightness(1.04) sepia(0.08)',
+    tintColor: '#98c264',
+    tintOpacity: 0.16,
+    tintBlend: 'soft-light',
+    matrixValues: '1.08 0.05 -0.02 0 0.014  0.03 1.12 0.02 0 0.012  -0.02 0.06 1.06 0 0.010  0 0 0 1 0',
+  },
+  {
+    id: 'overcast_tactical',
+    label: 'Overcast',
+    swatch: '#616d70',
+    cssFilter: 'saturate(0.58) contrast(1.22) brightness(0.94)',
+    tintColor: '#3a4a4f',
+    tintOpacity: 0.24,
+    tintBlend: 'soft-light',
+    matrixValues: '0.84 0.06 0.06 0 -0.012  0.04 0.90 0.06 0 -0.010  0.05 0.08 0.98 0 -0.004  0 0 0 1 0',
+  },
+  {
+    id: 'autumn_glow',
+    label: 'Autumn',
+    swatch: '#b89448',
+    cssFilter: 'saturate(1.22) contrast(1.06) brightness(1.06) sepia(0.18) hue-rotate(6deg)',
+    tintColor: '#76b59d',
+    tintOpacity: 0.17,
+    tintBlend: 'soft-light',
+    matrixValues: '1.10 0.06 -0.02 0 0.018  0.04 1.09 0.03 0 0.016  0.00 0.07 0.96 0 0.012  0 0 0 1 0',
+  },
 ];
 
 export function getColorLutOption(preset?: ColorLutPreset): ColorLutOption {
@@ -357,6 +390,7 @@ export interface GameSettings {
   fsrFrameGenMode: FrameGenMode; // 'off' | '2x' | '3x'
   dlssMultiFrameGen: DlssMultiFrameGenMode; // 'off' | '2x' | '3x' | '4x'
   normalDofEnabled: boolean;
+  celShadingEnabled?: boolean;
   colorLut?: ColorLutPreset;
 
   // Gameplay / HUD
@@ -365,6 +399,22 @@ export interface GameSettings {
   hudOpacity: number; // 0.35..1.0
   autoHideVitals: boolean;
   showWorldMessages?: boolean; // Show automated world/combat feed in left-side chat box
+  showGroundItemRings?: boolean;
+  showDamageIndicators?: boolean;
+  showSubtitles?: boolean;
+  showCompass?: boolean;
+  showWorldMarkers?: boolean;
+  showCrosshair?: boolean;
+  showVitals?: boolean;
+  showHotbar?: boolean;
+  showInteractPrompts?: boolean;
+  showStatusChips?: boolean;
+  showDetectionArcs?: boolean;
+  showHitMarker?: boolean;
+  showBanners?: boolean;
+  showTopInfoBar?: boolean;
+  showChatBox?: boolean;
+  showLeanIndicator?: boolean;
 
   // Crosshair Customization
   crosshairStyle: 'cross' | 'dot' | 't_shape' | 'circle' | 'chevron' | 'cross_dot';
@@ -421,6 +471,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   fsrFrameGenMode: 'off',
   dlssMultiFrameGen: 'off',
   normalDofEnabled: true,
+  celShadingEnabled: false,
   colorLut: 'default',
 
   // Gameplay / HUD
@@ -429,6 +480,22 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   hudOpacity: 0.92,
   autoHideVitals: true,
   showWorldMessages: false,
+  showGroundItemRings: true,
+  showDamageIndicators: true,
+  showSubtitles: true,
+  showCompass: true,
+  showWorldMarkers: true,
+  showCrosshair: true,
+  showVitals: true,
+  showHotbar: true,
+  showInteractPrompts: true,
+  showStatusChips: true,
+  showDetectionArcs: true,
+  showHitMarker: true,
+  showBanners: true,
+  showTopInfoBar: true,
+  showChatBox: true,
+  showLeanIndicator: true,
 
   // Crosshair Customization
   crosshairStyle: 'cross',
@@ -626,6 +693,10 @@ export interface HudSnapshot {
   sleepFadeAlpha: number;
   deathFadeAlpha?: number;
   onBicycle: boolean;
+  vehicleKind?: 'none' | 'bike' | 'moped' | 'kayak' | 'couch';
+  vehicleSeat?: 0 | 1;
+  wearingGasMask?: boolean;
+  gasMaskKind?: string | null;
   infectedAlive: number;
   infectedEliminated: number;
   raidersAlive: number;
@@ -644,6 +715,8 @@ export interface HudSnapshot {
   psilocybinActive: boolean;
   psilocybinSec: number;
   hempCalmSec: number;
+  jointActive?: boolean;
+  jointSec?: number;
   painkillerSec: number;
   cbdHealSec: number;
   foodPoisoning?: number;

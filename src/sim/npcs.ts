@@ -716,20 +716,22 @@ function getTownDoorways(world: HalfVoxelWorld, centerX: number, centerZ: number
   const baseVy = Math.max(2, Math.floor(refY / VOXEL_SIZE));
   const minVy = Math.max(1, baseVy - 3);
   const maxVy = Math.min(world.sizeY - 3, baseVy + 4);
-  const scanRadVox = 38; // 19m radius around town center
+  const scanRadVox = 64; // 32m radius around town center
+  const isDoorAny = (bid: number) =>
+    isPineDoorBlock(bid) || bid === BLOCK_IDS.IRON_DOOR_CLOSED || bid === BLOCK_IDS.IRON_DOOR_OPEN;
 
   for (let vz = cvz - scanRadVox; vz <= cvz + scanRadVox; vz += 1) {
     for (let vx = cvx - scanRadVox; vx <= cvx + scanRadVox; vx += 1) {
       for (let vy = minVy; vy <= maxVy; vy++) {
         const id = world.getBlock(vx, vy, vz);
-        if (!isPineDoorBlock(id)) continue;
+        if (!isDoorAny(id)) continue;
         // Anchor only at the bottom voxel of a contiguous doorway column
-        if (isPineDoorBlock(world.getBlock(vx, vy - 1, vz))) continue;
+        if (isDoorAny(world.getBlock(vx, vy - 1, vz))) continue;
         // Determine perpendicular axis (open air on both sides vs solid wall jambs)
-        const wSolid = world.isSolid(vx - 1, vy, vz) && !isPineDoorBlock(world.getBlock(vx - 1, vy, vz));
-        const eSolid = world.isSolid(vx + 1, vy, vz) && !isPineDoorBlock(world.getBlock(vx + 1, vy, vz));
-        const nSolid = world.isSolid(vx, vy, vz - 1) && !isPineDoorBlock(world.getBlock(vx, vy, vz - 1));
-        const sSolid = world.isSolid(vx, vy, vz + 1) && !isPineDoorBlock(world.getBlock(vx, vy, vz + 1));
+        const wSolid = world.isSolid(vx - 1, vy, vz) && !isDoorAny(world.getBlock(vx - 1, vy, vz));
+        const eSolid = world.isSolid(vx + 1, vy, vz) && !isDoorAny(world.getBlock(vx + 1, vy, vz));
+        const nSolid = world.isSolid(vx, vy, vz - 1) && !isDoorAny(world.getBlock(vx, vy, vz - 1));
+        const sSolid = world.isSolid(vx, vy, vz + 1) && !isDoorAny(world.getBlock(vx, vy, vz + 1));
 
         let dx = 0;
         let dz = 0;
@@ -745,8 +747,12 @@ function getTownDoorways(world: HalfVoxelWorld, centerX: number, centerZ: number
           continue;
         }
 
-        const roofPos = hasRoofOverhead(world, vx + dx * 2, vy, vz + dz * 2);
-        const roofNeg = hasRoofOverhead(world, vx - dx * 2, vy, vz - dz * 2);
+        const roofPos =
+          hasRoofOverhead(world, vx + dx * 2, vy, vz + dz * 2) ||
+          hasRoofOverhead(world, vx + dx * 4, vy, vz + dz * 4);
+        const roofNeg =
+          hasRoofOverhead(world, vx - dx * 2, vy, vz - dz * 2) ||
+          hasRoofOverhead(world, vx - dx * 4, vy, vz - dz * 4);
         if (roofPos === roofNeg && !roofPos) continue; // Skip free-standing doors with no roof
 
         const inSign = roofPos && !roofNeg ? 1 : roofNeg && !roofPos ? -1 : 1;
@@ -757,16 +763,16 @@ function getTownDoorways(world: HalfVoxelWorld, centerX: number, centerZ: number
           vx,
           vy,
           vz,
-          inX: cxM + dx * inSign * 1.45,
-          inZ: czM + dz * inSign * 1.45,
-          outX: cxM + dx * outSign * 1.45,
-          outZ: czM + dz * outSign * 1.45,
+          inX: cxM + dx * inSign * 2.6,
+          inZ: czM + dz * inSign * 2.6,
+          outX: cxM + dx * outSign * 1.65,
+          outZ: czM + dz * outSign * 1.65,
         });
-        if (doors.length >= 24) break;
+        if (doors.length >= 48) break;
       }
-      if (doors.length >= 24) break;
+      if (doors.length >= 48) break;
     }
-    if (doors.length >= 24) break;
+    if (doors.length >= 48) break;
   }
 
   townDoorwayCache.set(key, { lastScanTick: npcAiTick, doors });
@@ -1258,7 +1264,7 @@ export function stepTownNpcsCombat(
       } else if (
         prev !== 'visit_house' &&
         (!npc.houseVisitCooldown || npc.houseVisitCooldown <= 0) &&
-        roll < 0.58
+        roll < 0.72
       ) {
         const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
         if (doorways.length > 0) {
@@ -1267,8 +1273,8 @@ export function stepTownNpcsCombat(
           npc.routineState = 'visit_house';
           npc.targetX = picked.outX;
           npc.targetZ = picked.outZ;
-          npc.patrolTimer = 14.0;
-          npc.houseVisitCooldown = 26 + Math.random() * 24;
+          npc.patrolTimer = 18.0;
+          npc.houseVisitCooldown = 14 + Math.random() * 14;
         } else {
           npc.routineState = 'stroll';
           npc.patrolTimer = 6.0 + Math.random() * 6.5;

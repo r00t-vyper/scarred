@@ -76,6 +76,12 @@ export type HotbarSlotMode =
   | 'stone_hatchet'
   | 'stone_pickaxe'
   | 'wooden_spear'
+  | 'copper_pipe_club'
+  | 'copper_blade'
+  | 'pipe_shotgun'
+  | 'pipe_smg'
+  | 'vault_carbine'
+  | 'vault_pdw'
   | 'axe'
   | 'build'
   | 'medkit'
@@ -225,8 +231,11 @@ export class ViewmodelRig {
   private pistolSlide?: THREE.Object3D;
   private bowTopLimb?: THREE.Object3D;
   private bowBotLimb?: THREE.Object3D;
+  private bowTopCam?: THREE.Object3D;
+  private bowBotCam?: THREE.Object3D;
   private bowStringTop?: THREE.Mesh;
   private bowStringBot?: THREE.Mesh;
+  private bowCable?: THREE.Mesh;
   private slingshotBandL?: THREE.Mesh;
   private slingshotBandR?: THREE.Mesh;
   private slingshotPouch?: THREE.Mesh;
@@ -294,7 +303,18 @@ export class ViewmodelRig {
     const walnutWood = new THREE.MeshStandardMaterial({ map: walnutTex, roughness: 0.72, metalness: 0.04 });
     const hickoryWood = new THREE.MeshStandardMaterial({ map: hickoryTex, roughness: 0.78, metalness: 0.02 });
     const brassAccent = new THREE.MeshStandardMaterial({ color: 0xc9a354, roughness: 0.34, metalness: 0.58 });
-    const lensGlass = new THREE.MeshStandardMaterial({ color: 0x2a4a60, roughness: 0.16, metalness: 0.48 });
+    // Real see-through anti-reflective coated optic glass (previously opaque solid blue!)
+    const lensGlass = new THREE.MeshStandardMaterial({
+      color: 0x3b8ea5,
+      emissive: 0x0c2430,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.08,
+      metalness: 0.65,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
     const oliveCrate = new THREE.MeshStandardMaterial({ map: oliveTex, roughness: 0.82, metalness: 0.06 });
     const medCloth = new THREE.MeshStandardMaterial({ color: 0x9c4236, roughness: 0.85, metalness: 0.04 });
     const crowbarRed = new THREE.MeshStandardMaterial({ map: crowbarTex, roughness: 0.46, metalness: 0.45 });
@@ -308,7 +328,7 @@ export class ViewmodelRig {
     const skinMat = new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.78, metalness: 0.02 });
     const redDotMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
     const greenDotMat = new THREE.MeshBasicMaterial({ color: 0x3dff7d });
-    const orangeOilMat = new THREE.MeshStandardMaterial({ color: 0x4b6370, roughness: 0.56, metalness: 0.45 });
+    const orangeOilMat = new THREE.MeshStandardMaterial({ map: makePixelMatTex(0xb85e2a, 0x8a4218, 'steel'), roughness: 0.42, metalness: 0.35 });
     const camoMat = new THREE.MeshStandardMaterial({ map: makePixelMatTex(0x646e50, 0x484f3a, 'cloth'), roughness: 0.9, metalness: 0.02 });
     const boreDark = new THREE.MeshBasicMaterial({ color: 0x0b0c0d });
 
@@ -726,6 +746,212 @@ export class ViewmodelRig {
       stock: [0, -0.004, 0.18],
     };
 
+    // --- 8b. Copper Pipe Shotgun (Shotstapler-inspired oxidized copper break-barrel) ---
+    const oxidizedCopperMat = new THREE.MeshStandardMaterial({ color: 0x8d573e, roughness: 0.62, metalness: 0.68 });
+    const copperRimMat = new THREE.MeshStandardMaterial({ color: 0xb07452, roughness: 0.48, metalness: 0.78 });
+    const rivetSteelMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.56, metalness: 0.72 });
+    const pipeShotgun = new THREE.Group();
+    const psBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.25, 12), oxidizedCopperMat);
+    psBarrel.rotation.x = Math.PI / 2;
+    psBarrel.position.set(0, 0.046, -0.2);
+    const psBore = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.02, 10), rivetSteelMat);
+    psBore.rotation.x = Math.PI / 2;
+    psBore.position.set(0, 0.046, -0.322);
+    const psCollar = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.036, 0.085), rivetSteelMat);
+    psCollar.position.set(0, 0.015, -0.185);
+    const psBody = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.105, 0.21), oxidizedCopperMat);
+    psBody.position.set(0, -0.004, -0.055);
+    // Brass break-ring collar at barrel breech
+    const psBreakRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0265, 0.0265, 0.014, 12), brassAccent);
+    psBreakRing.rotation.x = Math.PI / 2;
+    psBreakRing.position.set(0, 0.046, -0.085);
+    // Curved steel stapler trigger blade underneath
+    const psStapleArm = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.105, 0.022), rivetSteelMat);
+    psStapleArm.rotation.x = -0.34;
+    psStapleArm.position.set(0, -0.075, -0.125);
+    const psStapleTip = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.075), rivetSteelMat);
+    psStapleTip.rotation.x = 0.28;
+    psStapleTip.position.set(0, -0.122, -0.085);
+    // Dark ribbed vertical grip & rear curved copper squeeze lever
+    const psGrip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.155, 0.048), rivetSteelMat);
+    psGrip.rotation.x = 0.06;
+    psGrip.position.set(0, -0.118, -0.042);
+    const psRearLever = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.165, 0.024), oxidizedCopperMat);
+    psRearLever.rotation.x = -0.44;
+    psRearLever.position.set(0, -0.102, 0.052);
+    // Decorative steel side rivets
+    for (const rx of [-0.026, 0.026]) {
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.012), copperRimMat);
+      r1.position.set(rx, 0.022, -0.09);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.012, 0.012), rivetSteelMat);
+      r2.position.set(rx, -0.025, 0.01);
+      pipeShotgun.add(r1, r2);
+    }
+    const psRearLatch = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.085, 0.036), rivetSteelMat);
+    psRearLatch.position.set(0, 0.005, 0.056);
+    pipeShotgun.add(psBarrel, psBore, psCollar, psBody, psBreakRing, psStapleArm, psStapleTip, psGrip, psRearLever, psRearLatch);
+    this.weaponSockets.pipe_shotgun = {
+      muzzleZ: -0.34, muzzleY: 0.046,
+      optic: [0, 0.072, -0.12],
+      muzzle: [0, 0.046, -0.33],
+      underbarrel: [0, -0.03, -0.18],
+      rail: [0.032, 0.02, -0.15],
+      mag: [0, -0.06, -0.06],
+      stock: [0, -0.01, 0.06],
+    };
+
+    // --- 8c. Scrap Perforated SMG (Michelle-inspired weathered blue-grey shroud + taped wood foregrip + exposed mag) ---
+    const scrapSteelMat = new THREE.MeshStandardMaterial({ color: 0x5c6d75, roughness: 0.64, metalness: 0.66 });
+    const tapeMat = new THREE.MeshStandardMaterial({ color: 0xd9d3c3, roughness: 0.92, metalness: 0.0 });
+    const orangeGripMat = new THREE.MeshStandardMaterial({ color: 0xc44c2f, roughness: 0.78, metalness: 0.05 });
+    const rustAccentMat = new THREE.MeshStandardMaterial({ color: 0x6b452f, roughness: 0.85, metalness: 0.28 });
+    const pipeSmg = new THREE.Group();
+    const smgRec = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.044, 0.36), scrapSteelMat);
+    smgRec.position.set(0, 0.024, -0.06);
+    // Rust patch seams along upper receiver
+    const smgRust = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.016, 0.09), rustAccentMat);
+    smgRust.position.set(0, 0.026, -0.2);
+    // Perforated cooling barrel shroud with dark drilled vent dots
+    const smgShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.16, 10), scrapSteelMat);
+    smgShroud.rotation.x = Math.PI / 2;
+    smgShroud.position.set(0, 0.024, -0.32);
+    for (let hi = 0; hi < 4; hi++) {
+      for (const side of [-0.0185, 0.0185]) {
+        const hole = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.008, 0.01), rivetSteelMat);
+        hole.position.set(side, 0.024 + (hi % 2 === 0 ? 0.005 : -0.005), -0.27 - hi * 0.028);
+        pipeSmg.add(hole);
+      }
+    }
+    const smgThinBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.11, 8), darkSteel);
+    smgThinBarrel.rotation.x = Math.PI / 2;
+    smgThinBarrel.position.set(0, 0.024, -0.44);
+    // Exposed brass cartridge strip inside top ejection slot
+    for (let si = 0; si < 5; si++) {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.014), brassAccent);
+      sh.position.set(0.019, 0.036, -0.02 - si * 0.018);
+      pipeSmg.add(sh);
+    }
+    // Vertical wooden foregrip wrapped with white duct tape
+    const smgForegrip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.185, 0.032), walnutWood);
+    smgForegrip.position.set(0, -0.088, -0.245);
+    const smgTape = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.056, 0.036), tapeMat);
+    smgTape.position.set(0, -0.082, -0.245);
+    // Long exposed vertical straight magazine with brass cartridges visible
+    const smgMag = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.23, 0.036), rivetSteelMat);
+    smgMag.position.set(0, -0.112, -0.11);
+    for (let bi = 0; bi < 6; bi++) {
+      const rd = new THREE.Mesh(new THREE.BoxGeometry(0.027, 0.014, 0.014), brassAccent);
+      rd.position.set(0, -0.025 - bi * 0.031, -0.11);
+      pipeSmg.add(rd);
+    }
+    // Rear lower housing, wire trigger loop & red-orange taped makeshift pistol grip
+    const smgLower = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.038, 0.12), scrapSteelMat);
+    smgLower.position.set(0, -0.01, 0.065);
+    const smgOrangeGrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.115, 0.038), orangeGripMat);
+    smgOrangeGrip.rotation.x = 0.28;
+    smgOrangeGrip.position.set(0, -0.072, 0.115);
+    const smgWireGuard = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.012, 0.088), darkSteel);
+    smgWireGuard.position.set(0, -0.095, 0.06);
+    const smgWireFront = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.065, 0.01), darkSteel);
+    smgWireFront.position.set(0, -0.062, 0.022);
+    // Iron sights
+    const smgFrontSight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.022, 0.012), darkSteel);
+    smgFrontSight.position.set(0, 0.052, -0.235);
+    const smgRearSight = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.016, 0.016), darkSteel);
+    smgRearSight.position.set(0, 0.05, 0.095);
+    pipeSmg.add(
+      smgRec, smgRust, smgShroud, smgThinBarrel, smgForegrip, smgTape,
+      smgMag, smgLower, smgOrangeGrip, smgWireGuard, smgWireFront, smgFrontSight, smgRearSight,
+    );
+    this.weaponSockets.pipe_smg = {
+      muzzleZ: -0.5, muzzleY: 0.024,
+      optic: [0, 0.056, -0.04],
+      muzzle: [0, 0.024, -0.495],
+      underbarrel: [0, -0.012, -0.245],
+      rail: [0.026, 0.024, -0.28],
+      mag: [0, -0.115, -0.11],
+      stock: [0, 0.01, 0.12],
+    };
+
+    // --- 8d. Site-7 Tactical Carbine (Unique Vault Security Rifle) ---
+    const vaultOliveMat = new THREE.MeshStandardMaterial({ color: 0x3a433d, roughness: 0.52, metalness: 0.35 });
+    const vaultCarbine = new THREE.Group();
+    const vcRec = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.064, 0.29), darkSteel);
+    vcRec.position.set(0, 0.014, -0.07);
+    const vcHand = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.046, 0.25), vaultOliveMat);
+    vcHand.position.set(0, 0.014, -0.32);
+    const vcBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.18, 10), bluedSteel);
+    vcBarrel.rotation.x = Math.PI / 2;
+    vcBarrel.position.set(0, 0.018, -0.5);
+    const vcStripe = new THREE.Mesh(new THREE.BoxGeometry(0.049, 0.012, 0.07), brassAccent);
+    vcStripe.position.set(0, 0.018, -0.25);
+    const vcMag = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.16, 0.052), rivetSteelMat);
+    vcMag.rotation.x = 0.18;
+    vcMag.position.set(0, -0.088, -0.145);
+    const vcStock = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.072, 0.22), vaultOliveMat);
+    vcStock.position.set(0, -0.002, 0.18);
+    addPicRail(vaultCarbine, 0.048, -0.18, 0.36);
+    vaultCarbine.add(vcRec, vcHand, vcBarrel, vcStripe, vcMag, vcStock);
+    this.weaponSockets.vault_carbine = {
+      muzzleZ: -0.6, muzzleY: 0.018,
+      optic: [0, 0.062, -0.07],
+      muzzle: [0, 0.018, -0.59],
+      underbarrel: [0, -0.018, -0.31],
+      rail: [0.03, 0.016, -0.33],
+      mag: [0, -0.09, -0.145],
+      stock: [0, 0, 0.18],
+    };
+
+    // --- 8e. Bulkhead 9mm PDW (Unique Vault Corridor Sub-Gun) ---
+    const vaultPdw = new THREE.Group();
+    const vpRec = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.068, 0.28), rivetSteelMat);
+    vpRec.position.set(0, 0.014, -0.08);
+    const vpShroud = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.05, 0.14), vaultOliveMat);
+    vpShroud.position.set(0, 0.01, -0.26);
+    const vpBand = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.012, 0.06), brassAccent);
+    vpBand.position.set(0, 0.016, -0.16);
+    const vpBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.11, 10), bluedSteel);
+    vpBarrel.rotation.x = Math.PI / 2;
+    vpBarrel.position.set(0, 0.016, -0.37);
+    const vpMag = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.17, 0.04), darkSteel);
+    vpMag.position.set(0, -0.092, -0.115);
+    const vpStock = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.056, 0.18), darkSteel);
+    vpStock.position.set(0, 0.0, 0.14);
+    addPicRail(vaultPdw, 0.052, -0.08, 0.22);
+    vaultPdw.add(vpRec, vpShroud, vpBand, vpBarrel, vpMag, vpStock);
+    this.weaponSockets.vault_pdw = {
+      muzzleZ: -0.43, muzzleY: 0.016,
+      optic: [0, 0.066, -0.07],
+      muzzle: [0, 0.016, -0.425],
+      underbarrel: [0, -0.02, -0.25],
+      rail: [0.03, 0.014, -0.26],
+      mag: [0, -0.092, -0.115],
+      stock: [0, 0, 0.14],
+    };
+
+    // --- Copper Makeshift Melee Tools ---
+    const copperPipeClub = new THREE.Group();
+    const ccShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.015, 0.62, 10), oxidizedCopperMat);
+    ccShaft.position.set(0, 0.24, 0);
+    const ccHead = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.026, 0.17, 10), copperRimMat);
+    ccHead.position.set(0, 0.48, 0);
+    const ccWrap = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.18, 8), tapeMat);
+    ccWrap.position.set(0, 0.04, 0);
+    const ccRing = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.022, 10), rivetSteelMat);
+    ccRing.position.set(0, 0.43, 0);
+    copperPipeClub.add(ccShaft, ccHead, ccWrap, ccRing);
+
+    const copperBlade = new THREE.Group();
+    const cbHandle = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.18, 0.034), walnutWood);
+    cbHandle.position.set(0, 0.04, 0);
+    const cbGuard = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.022, 0.058), rivetSteelMat);
+    cbGuard.position.set(0, 0.135, 0);
+    const cbBlade = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.34, 0.072), copperRimMat);
+    cbBlade.position.set(0, 0.31, -0.008);
+    const cbSpine = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.32, 0.022), oxidizedCopperMat);
+    cbSpine.position.set(0, 0.3, 0.024);
+    copperBlade.add(cbHandle, cbGuard, cbBlade, cbSpine);
+
     // --- 9. Coach 12ga Double-Barrel Shotgun (twin bores + hammers + brass bead) ---
     const dbl12ga = new THREE.Group();
     const dStock = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.088, 0.34), walnutWood);
@@ -867,54 +1093,187 @@ export class ViewmodelRig {
       stock: [0, 0.002, 0.22],
     };
 
-    // --- 13. Compound Hunting Bow (centered sight plane, zero arrow clipping!) ---
+    // --- 13. Compound Hunting Bow (Overhauled laminate riser, carbon-fiber limbs, cam wheels, glowing multi-pin sight, exact anchored string & broadhead arrow!) ---
     const huntingBow = new THREE.Group();
-    const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.34, 0.042), oliveCrate);
-    bowRiser.position.set(0, -0.02, -0.35);
-    const bowGrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.048), walnutWood);
-    bowGrip.position.set(0, -0.09, -0.335);
-    const bowRest = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.014, 0.026), darkSteel);
-    bowRest.position.set(0, 0.036, -0.35);
-    const topLimb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.27, 0.03), darkSteel);
-    topLimb.position.set(0, 0.24, -0.29);
-    topLimb.rotation.x = 0.42;
-    this.bowTopLimb = topLimb;
-    const botLimb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.27, 0.03), darkSteel);
-    botLimb.position.set(0, -0.28, -0.29);
-    botLimb.rotation.x = -0.42;
-    this.bowBotLimb = botLimb;
-    const bowSightRing = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0028, 6, 14), darkSteel);
-    bowSightRing.position.set(0, 0.095, -0.36);
-    const bowSightPin = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 6, 6), greenDotMat);
-    bowSightPin.position.set(0, 0.095, -0.36);
-    const strTop = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.34, 0.003), hickoryWood);
-    strTop.position.set(0, 0.19, -0.20);
-    const strBot = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.34, 0.003), hickoryWood);
-    strBot.position.set(0, -0.15, -0.20);
+    const carbonCanvas = document.createElement('canvas');
+    carbonCanvas.width = 16;
+    carbonCanvas.height = 16;
+    const cctx = carbonCanvas.getContext('2d')!;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const twill = (x + y) % 4 < 2;
+        const v = twill ? 38 + ((x ^ y) & 1) * 8 : 22 + ((x + y) & 1) * 6;
+        cctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+        cctx.fillRect(x, y, 1, 1);
+      }
+    }
+    const carbonTex = new THREE.CanvasTexture(carbonCanvas);
+    carbonTex.colorSpace = THREE.SRGBColorSpace;
+    carbonTex.magFilter = THREE.NearestFilter;
+    carbonTex.minFilter = THREE.NearestFilter;
+    carbonTex.wrapS = THREE.RepeatWrapping;
+    carbonTex.wrapT = THREE.RepeatWrapping;
+    const carbonMat = new THREE.MeshStandardMaterial({ map: carbonTex, roughness: 0.42, metalness: 0.36 });
+    const bowWoodMat = new THREE.MeshStandardMaterial({ map: makePixelMatTex(0x6e3e24, 0x402011, 'wood'), roughness: 0.62, metalness: 0.06 });
+    const bowStringMat = new THREE.MeshStandardMaterial({ color: 0xdfd4b8, roughness: 0.9, metalness: 0.02 });
+    const bowCableMat = new THREE.MeshStandardMaterial({ color: 0x383a36, roughness: 0.72, metalness: 0.25 });
+    const arrowCrestMat = new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.65 });
+    const fletchRedMat = new THREE.MeshStandardMaterial({ color: 0xc23428, roughness: 0.78, side: THREE.DoubleSide });
+    const fletchWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf0ead8, roughness: 0.78, side: THREE.DoubleSide });
+    const nockGlowMat = new THREE.MeshBasicMaterial({ color: 0xff922b });
+
+    // Sculpted cutaway CNC riser (center truss + upper/lower pocket bridges + arrow shelf)
+    const riserLower = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.145, 0.044), oliveCrate);
+    riserLower.position.set(0, -0.09, -0.348);
+    const riserShelf = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.056), darkSteel);
+    riserShelf.position.set(0, 0.032, -0.352);
+    const riserWindowBack = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.135, 0.022), oliveCrate);
+    riserWindowBack.position.set(-0.012, 0.088, -0.342);
+    const riserBridgeTop = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.052, 0.048), oliveCrate);
+    riserBridgeTop.position.set(0, 0.165, -0.338);
+    const riserBridgeBot = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.048, 0.048), oliveCrate);
+    riserBridgeBot.position.set(0, -0.175, -0.338);
+    // Anodized limb pocket clamps + brass pivot bolts
+    const pocketTop = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.042, 0.052), darkSteel);
+    pocketTop.position.set(0, 0.19, -0.332);
+    const boltTop = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.046, 8), brassAccent);
+    boltTop.rotation.z = Math.PI / 2;
+    boltTop.position.set(0, 0.19, -0.332);
+    const pocketBot = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.042, 0.052), darkSteel);
+    pocketBot.position.set(0, -0.20, -0.332);
+    const boltBot = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.046, 8), brassAccent);
+    boltBot.rotation.z = Math.PI / 2;
+    boltBot.position.set(0, -0.20, -0.332);
+    // Ergonomic wood/leather grip panels + wrist sling collar + whisker rest
+    const bowGrip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.105, 0.048), bowWoodMat);
+    bowGrip.position.set(0, -0.072, -0.332);
+    const gripCap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.018, 0.052), walnutWood);
+    gripCap.position.set(0, -0.024, -0.336);
+    const restArm = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.008, 0.018), matteAlloy);
+    restArm.position.set(0.012, 0.042, -0.352);
+    const restRing = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0028, 6, 12), darkSteel);
+    restRing.position.set(0, 0.052, -0.352);
+    // Short front dampener stub
+    const bowStabStub = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.10, 8), carbonMat);
+    bowStabStub.rotation.x = Math.PI / 2;
+    bowStabStub.position.set(0, -0.105, -0.415);
+    const bowStabTip = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.022, 10), brassAccent);
+    bowStabTip.rotation.x = Math.PI / 2;
+    bowStabTip.position.set(0, -0.105, -0.468);
+
+    // Pivoting upper & lower split carbon-fiber reflex limbs anchored at pocket bolts!
+    const topLimbPivot = new THREE.Group();
+    topLimbPivot.position.set(0, 0.19, -0.332);
+    topLimbPivot.rotation.x = 0.44;
+    const topBladeL = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.25, 0.028), carbonMat);
+    topBladeL.position.set(-0.011, 0.125, 0);
+    const topBladeR = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.25, 0.028), carbonMat);
+    topBladeR.position.set(0.011, 0.125, 0);
+    const topDecal = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.03), oliveCrate);
+    topDecal.position.set(0, 0.16, 0);
+    const topCam = new THREE.Group();
+    topCam.position.set(0, 0.255, 0.005);
+    const topCamWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 12), matteAlloy);
+    topCamWheel.rotation.z = Math.PI / 2;
+    const topCamAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.036, 8), brassAccent);
+    topCamAxle.rotation.z = Math.PI / 2;
+    topCam.add(topCamWheel, topCamAxle);
+    topLimbPivot.add(topBladeL, topBladeR, topDecal, topCam);
+    this.bowTopLimb = topLimbPivot;
+    this.bowTopCam = topCam;
+
+    const botLimbPivot = new THREE.Group();
+    botLimbPivot.position.set(0, -0.20, -0.332);
+    botLimbPivot.rotation.x = -0.44;
+    const botBladeL = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.25, 0.028), carbonMat);
+    botBladeL.position.set(-0.011, -0.125, 0);
+    const botBladeR = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.25, 0.028), carbonMat);
+    botBladeR.position.set(0.011, -0.125, 0);
+    const botDecal = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.03), oliveCrate);
+    botDecal.position.set(0, -0.16, 0);
+    const botCam = new THREE.Group();
+    botCam.position.set(0, -0.255, 0.005);
+    const botCamWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 12), matteAlloy);
+    botCamWheel.rotation.z = Math.PI / 2;
+    const botCamAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.036, 8), brassAccent);
+    botCamAxle.rotation.z = Math.PI / 2;
+    botCam.add(botCamWheel, botCamAxle);
+    botLimbPivot.add(botBladeL, botBladeR, botDecal, botCam);
+    this.bowBotLimb = botLimbPivot;
+    this.bowBotCam = botCam;
+
+    // Machined multi-pin fiber-optic bow sight
+    const sightBracket = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.08), darkSteel);
+    sightBracket.position.set(-0.02, 0.095, -0.375);
+    const bowSightHood = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0038, 8, 18), darkSteel);
+    bowSightHood.position.set(0, 0.095, -0.415);
+    const bowSightPinGreen = new THREE.Mesh(new THREE.SphereGeometry(0.0036, 8, 8), greenDotMat);
+    bowSightPinGreen.position.set(0, 0.099, -0.415);
+    const bowSightPinAmber = new THREE.Mesh(new THREE.SphereGeometry(0.003, 6, 6), amberGlowMat);
+    bowSightPinAmber.position.set(0, 0.091, -0.415);
+    const bowSightPinRed = new THREE.Mesh(new THREE.SphereGeometry(0.0028, 6, 6), redDotMat);
+    bowSightPinRed.position.set(0, 0.083, -0.415);
+    const sightBubble = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.004, 0.004), greenDotMat);
+    sightBubble.position.set(0, 0.074, -0.415);
+
+    // Dynamic 2-segment taut string + secondary harness cable (unit height, dynamically oriented to exact cam tips!)
+    const strTop = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 1, 6), bowStringMat);
+    const strBot = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 1, 6), bowStringMat);
+    const bowCable = new THREE.Mesh(new THREE.CylinderGeometry(0.0014, 0.0014, 0.72, 5), bowCableMat);
+    bowCable.position.set(0.016, -0.005, -0.25);
     this.bowStringTop = strTop;
     this.bowStringBot = strBot;
-    const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0046, 0.0046, 0.44, 8, 1, false), hickoryWood);
+    this.bowCable = bowCable;
+
+    // Precision Carbon Arrow with cresting band, 3-vane feather fletching, glowing nock & 3-blade broadhead
+    const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.49, 8, 1, false), carbonMat);
     arrowShaft.rotation.x = Math.PI / 2;
-    arrowShaft.position.set(0, 0.048, -0.41);
-    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.048, 4), bluedSteel);
+    arrowShaft.position.set(0, 0.052, -0.425);
+    const arrowCrest = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.065, 8, 1, false), arrowCrestMat);
+    arrowCrest.rotation.x = Math.PI / 2;
+    arrowCrest.position.set(0, 0.052, -0.245);
+    const arrowFerrule = new THREE.Mesh(new THREE.CylinderGeometry(0.0056, 0.0046, 0.022, 8), stainlessMat);
+    arrowFerrule.rotation.x = Math.PI / 2;
+    arrowFerrule.position.set(0, 0.052, -0.665);
+    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.054, 3), stainlessMat);
     arrowTip.rotation.x = -Math.PI / 2;
-    arrowTip.position.set(0, 0.048, -0.648);
-    const fletchA = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0035, 0.07), crowbarRed);
-    fletchA.position.set(0, 0.048, -0.22);
-    const fletchB = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.024, 0.07), crowbarRed);
-    fletchB.position.set(0, 0.048, -0.22);
-    const nockCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.014, 6), darkSteel);
+    arrowTip.position.set(0, 0.052, -0.695);
+    const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.0022, 0.044), stainlessMat);
+    blade1.position.set(0, 0.052, -0.678);
+    const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.026, 0.044), stainlessMat);
+    blade2.position.set(0, 0.052, -0.678);
+    // 3 angled vanes (1 white cock vane + 2 crimson vanes)
+    for (let v = 0; v < 3; v++) {
+      const ang = (v / 3) * Math.PI * 2;
+      const vane = new THREE.Mesh(
+        new THREE.BoxGeometry(0.0022, 0.014, 0.068),
+        v === 0 ? fletchWhiteMat : fletchRedMat,
+      );
+      vane.position.set(Math.sin(ang) * 0.009, 0.052 + Math.cos(ang) * 0.009, -0.225);
+      vane.rotation.z = -ang;
+      this.bowArrowGroup.add(vane);
+    }
+    const nockCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 0.016, 6), nockGlowMat);
     nockCap.rotation.x = Math.PI / 2;
-    nockCap.position.set(0, 0.048, -0.188);
-    this.bowArrowGroup.add(arrowShaft, arrowTip, fletchA, fletchB, nockCap);
-    huntingBow.add(bowRiser, bowGrip, bowRest, topLimb, botLimb, bowSightRing, bowSightPin, strTop, strBot, this.bowArrowGroup);
+    nockCap.position.set(0, 0.052, -0.182);
+    this.bowArrowGroup.add(arrowShaft, arrowCrest, arrowFerrule, arrowTip, blade1, blade2, nockCap);
+
+    huntingBow.add(
+      riserLower, riserShelf, riserWindowBack, riserBridgeTop, riserBridgeBot,
+      pocketTop, boltTop, pocketBot, boltBot,
+      bowGrip, gripCap, restArm, restRing, bowStabStub, bowStabTip,
+      topLimbPivot, botLimbPivot,
+      sightBracket, bowSightHood, bowSightPinGreen, bowSightPinAmber, bowSightPinRed, sightBubble,
+      strTop, strBot, bowCable,
+      this.bowArrowGroup,
+    );
     this.weaponSockets.hunting_bow = {
-      muzzleZ: -0.66, muzzleY: 0.095,
-      optic: [0, 0.095, -0.36],
-      underbarrel: [0, -0.09, -0.39],
+      muzzleZ: -0.71, muzzleY: 0.095,
+      optic: [0, 0.095, -0.415],
+      underbarrel: [0, -0.105, -0.45],
       rail: [0.022, 0.045, -0.35],
-      mag: [-0.03, -0.04, -0.34],
-      stock: [0, -0.02, -0.35],
+      mag: [-0.032, -0.04, -0.34],
+      stock: [0, -0.02, -0.34],
     };
 
     const slingshot = new THREE.Group();
@@ -1200,6 +1559,12 @@ export class ViewmodelRig {
       stone_hatchet: stoneHatchet,
       stone_pickaxe: stonePickaxe,
       wooden_spear: woodenSpear,
+      copper_pipe_club: copperPipeClub,
+      copper_blade: copperBlade,
+      pipe_shotgun: pipeShotgun,
+      pipe_smg: pipeSmg,
+      vault_carbine: vaultCarbine,
+      vault_pdw: vaultPdw,
       axe,
       build,
       medkit,
@@ -1308,6 +1673,12 @@ export class ViewmodelRig {
       stone_hatchet: oneHandToolPose,
       stone_pickaxe: twoHandToolPose,
       wooden_spear: twoHandToolPose,
+      copper_pipe_club: oneHandToolPose,
+      copper_blade: oneHandToolPose,
+      pipe_shotgun: { ...pistolPose, adsY: -0.054 },
+      pipe_smg: { ...riflePose, leftPos: [-0.022, -0.078, -0.22], leftRot: [0.1, -0.52, 0.12], adsY: -0.052 },
+      vault_carbine: { ...riflePose, leftPos: [-0.022, -0.052, -0.2], leftRot: [0.12, -0.6, 0.15], adsY: -0.062 },
+      vault_pdw: { ...riflePose, leftPos: [-0.022, -0.058, -0.18], leftRot: [0.13, -0.58, 0.14], adsY: -0.056 },
       axe: twoHandToolPose,
       build: {
         rightPos: [0.06, -0.12, -0.09],
@@ -1565,7 +1936,11 @@ export class ViewmodelRig {
       this.activeMode === 'pistol_1911' ||
       this.activeMode === 'deagle_50' ||
       this.activeMode === 'mac10_9mm' ||
-      this.activeMode === 'crossbow_tac';
+      this.activeMode === 'crossbow_tac' ||
+      this.activeMode === 'pipe_shotgun' ||
+      this.activeMode === 'pipe_smg' ||
+      this.activeMode === 'vault_carbine' ||
+      this.activeMode === 'vault_pdw';
 
     const inHandsMode = isSwimming || onLadder;
     if (this.wasInHandsMode && !inHandsMode) {
@@ -1619,8 +1994,8 @@ export class ViewmodelRig {
     this.swayX += this.swayVelX * dt;
     this.swayY += this.swayVelY * dt;
 
-    // Non-linear spring landing dip
-    const dipForce = (landingDip * 0.095 - this.smoothLandDip) * 165 - this.smoothLandVel * 14;
+    // Subtle damped spring landing dip
+    const dipForce = (landingDip * 0.035 - this.smoothLandDip) * 145 - this.smoothLandVel * 16;
     this.smoothLandVel += dipForce * dt;
     this.smoothLandDip += this.smoothLandVel * dt;
 
@@ -1900,27 +2275,45 @@ export class ViewmodelRig {
     );
     this.leftGripArm.rotation.set(pose.leftRot[0] + leftReloadDrop * 2.2 + (isKayak ? -strokeCos * 0.08 : 0), pose.leftRot[1], pose.leftRot[2]);
 
-    // Compound Bow: flexing limbs + centered 2-segment string tracking clamped arrow pullback!
+    // Compound Bow: flexing split carbon limbs + spinning cam wheels + exact vector-anchored 2-segment string!
     if (this.activeMode === 'hunting_bow') {
-      const pullZ = bowDrawAlpha * 0.14;
+      const pullZ = bowDrawAlpha * 0.16;
       this.bowArrowGroup.position.set(0, 0, pullZ);
+      const topAngle = 0.44 + bowDrawAlpha * 0.24;
+      const botAngle = -0.44 - bowDrawAlpha * 0.24;
       if (this.bowTopLimb && this.bowBotLimb) {
-        this.bowTopLimb.rotation.x = 0.42 + bowDrawAlpha * 0.22;
-        this.bowBotLimb.rotation.x = -0.42 - bowDrawAlpha * 0.22;
+        this.bowTopLimb.rotation.x = topAngle;
+        this.bowBotLimb.rotation.x = botAngle;
+      }
+      if (this.bowTopCam && this.bowBotCam) {
+        this.bowTopCam.rotation.x = -bowDrawAlpha * 1.4;
+        this.bowBotCam.rotation.x = bowDrawAlpha * 1.4;
       }
       if (this.bowStringTop && this.bowStringBot) {
-        const nockZ = -0.19 + pullZ;
-        const limbZ = -0.20 + bowDrawAlpha * 0.02;
-        const dxZ = nockZ - limbZ;
-        const halfH = 0.20;
-        const segLen = Math.hypot(halfH, dxZ);
-        const angle = Math.atan2(dxZ, halfH);
-        this.bowStringTop.scale.y = segLen / 0.34;
-        this.bowStringTop.position.set(0, 0.15, (nockZ + limbZ) * 0.5);
-        this.bowStringTop.rotation.x = -angle;
-        this.bowStringBot.scale.y = segLen / 0.34;
-        this.bowStringBot.position.set(0, -0.055, (nockZ + limbZ) * 0.5);
-        this.bowStringBot.rotation.x = angle;
+        // Exact limb cam anchor positions in bow-local space (matches pivot +/- (0, 0.19/-0.20, -0.332) + limb length 0.255)
+        const armLen = 0.255;
+        const topY = 0.19 + Math.cos(topAngle) * armLen;
+        const topZ = -0.332 + Math.sin(topAngle) * armLen + 0.015;
+        const botY = -0.20 - Math.cos(botAngle) * armLen;
+        const botZ = -0.332 - Math.sin(botAngle) * armLen + 0.015;
+        const nockY = 0.052;
+        const nockZ = -0.178 + pullZ;
+
+        const alignSeg = (mesh: THREE.Mesh, ay: number, az: number, by: number, bz: number) => {
+          const dy = by - ay;
+          const dz = bz - az;
+          const len = Math.max(0.02, Math.hypot(dy, dz));
+          mesh.scale.set(1, len, 1);
+          mesh.position.set(0, (ay + by) * 0.5, (az + bz) * 0.5);
+          mesh.rotation.set(Math.atan2(dz, dy), 0, 0);
+        };
+        alignSeg(this.bowStringTop, nockY, nockZ, topY, topZ);
+        alignSeg(this.bowStringBot, botY, botZ, nockY, nockZ);
+        if (this.bowCable) {
+          const midZ = (topZ + botZ) * 0.5;
+          this.bowCable.position.set(0.016, (topY + botY) * 0.5, midZ + 0.024);
+          this.bowCable.scale.set(1, Math.max(0.2, Math.abs(topY - botY) / 0.72), 1);
+        }
       }
     } else if (
       this.activeMode === 'slingshot' &&
@@ -1976,9 +2369,8 @@ export class ViewmodelRig {
       this.offhandLightGroup.position.set(-0.25 + bobX * 0.6, -0.18 + bobY * 0.6 + breathY, -0.34);
     }
 
-    // Swimming Breaststroke OR Alternating Ladder Climbing Arms (strictly gone before weapon draws)
-    const activeClimbOrSwim = Math.max(this.swimAlpha, this.ladderAlpha);
-    this.swimHandsGroup.visible = activeClimbOrSwim > 0.08 && this.drawDelayTimer <= 0;
+    // Ladder Climbing Arms (hide first-person hands completely while swimming or scoped)
+    this.swimHandsGroup.visible = this.ladderAlpha > 0.08 && !isSwimming && !scopedHideViewmodel && this.drawDelayTimer <= 0;
     if (this.swimHandsGroup.visible) {
       if (this.ladderAlpha > this.swimAlpha) {
         // Hand-over-hand ladder rung climbing!

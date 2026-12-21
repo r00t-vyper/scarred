@@ -223,7 +223,7 @@ export class RemotePlayerRenderer {
       node.renderYaw = (Number.isFinite(node.renderYaw) ? node.renderYaw : 0) + dy * lerpK;
 
       node.root.position.set(node.renderX, node.renderY, node.renderZ);
-      node.rig.bodyGroup.rotation.y = node.renderYaw;
+      node.rig.bodyGroup.rotation.y = node.renderYaw + Math.PI;
 
       const p = node.latest;
       node.root.visible = !p.invisible;
@@ -248,6 +248,12 @@ export class RemotePlayerRenderer {
         hitFlash: node.hitFlash,
         sleeping: p.sleeping,
         alive: p.alive,
+        lean: p.lean ?? 0,
+        mountedVehicle: p.vehicle ?? 'none',
+        vehicleSeat: p.vehicleSeat ?? 0,
+        vehicleLean: p.vehicleLean ?? 0,
+        pedalPhase: p.vehicle === 'bike' ? (p.pedalPhase ?? node.stridePhase) : node.stridePhase,
+        paddlePhase: timeSec * 4.2,
       });
 
       // Scale nameplate & LOS height cleanly to current stance/state

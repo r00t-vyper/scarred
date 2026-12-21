@@ -3523,8 +3523,8 @@ test('52. Zombie stumble, armored headshot kills, shooting through water, and cu
   // 3. Color grading LUT options default cleanly, use color-only names & swatches, zero forbidden game names
   assert.equal(DEFAULT_GAME_SETTINGS.colorLut, 'default');
   assert.equal(getColorLutOption(undefined).id, 'default');
-  assert.equal(COLOR_LUT_OPTIONS.length, 15);
-  const forbidden = ['fallout', 'new vegas', 'far cry', 'dayz'];
+  assert.equal(COLOR_LUT_OPTIONS.length, 18);
+  const forbidden = ['fallout', 'new vegas', 'far cry', 'dayz', 'tarkov', 'eft', '76'];
   for (const opt of COLOR_LUT_OPTIONS) {
     assert.ok(/^[A-Za-z]+$/.test(opt.label), `LUT label "${opt.label}" should be a single color word`);
     assert.ok(/^#[0-9a-fA-F]{6}$/.test(opt.swatch), `LUT option "${opt.label}" must provide a valid hex swatch`);

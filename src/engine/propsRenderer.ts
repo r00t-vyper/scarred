@@ -228,6 +228,7 @@ export class WorldPropsRenderer {
   private readonly campfireMeshes = new Map<string, { root: THREE.Group; flames: THREE.Mesh[] }>();
   private readonly mats: Record<string, THREE.Material>;
   private readonly paintMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly shopSignMats = new Map<string, THREE.MeshStandardMaterial>();
   private readonly lampBulbs = new Map<string, { mesh: THREE.Mesh; isNpcTown: boolean }>();
   private lastLampNight: boolean | null = null;
   private readonly boxGeoCache = new Map<string, THREE.BoxGeometry>();
@@ -271,6 +272,38 @@ export class WorldPropsRenderer {
     if (!mat) {
       mat = makeAutoPaintMat(v.bodyHex, v.grimeHex, 0.56, 0.34);
       this.paintMatCache.set(v.id, mat);
+    }
+    return mat;
+  }
+
+  private getShopSignMat(label: string): THREE.MeshStandardMaterial {
+    const clean = label.replace(/^SHOP_/, '').replace(/_/g, ' ').trim().toUpperCase().slice(0, 12) || 'SHOP';
+    let mat = this.shopSignMats.get(clean);
+    if (!mat) {
+      mat = makeStenciledCanvasMat(96, 28, (ctx, w, h) => {
+        ctx.imageSmoothingEnabled = false;
+        // Dark weathered enamel/painted timber storefront sign board
+        ctx.fillStyle = '#241d17';
+        ctx.fillRect(0, 0, w, h);
+        // Subtle woodgrain streaks
+        ctx.fillStyle = '#2d241c';
+        ctx.fillRect(0, 5, w, 2);
+        ctx.fillRect(0, 13, w, 2);
+        ctx.fillRect(0, 21, w, 2);
+        // Double brass/cream border frame
+        ctx.fillStyle = '#d8b46a';
+        ctx.fillRect(2, 2, w - 4, 2);
+        ctx.fillRect(2, h - 4, w - 4, 2);
+        ctx.fillRect(2, 2, 2, h - 4);
+        ctx.fillRect(w - 4, 2, 2, h - 4);
+        // Crisp bold signage text
+        ctx.fillStyle = '#f2e8cf';
+        ctx.font = 'bold 16px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(clean, w / 2, h / 2 + 1);
+      }, { roughness: 0.65, metalness: 0.12, nearest: true });
+      this.shopSignMats.set(clean, mat);
     }
     return mat;
   }
@@ -1363,46 +1396,57 @@ export class WorldPropsRenderer {
       box(0.08, 0.14, 0.14, 0.56, 1.00, -0.86, darkFrame).castShadow = false;
       box(0.08, 0.14, 0.14, 0.56, 1.00, 0.86, darkFrame).castShadow = false;
     } else if (p.kind === 'street_sign') {
-      const isStop = Math.abs(Math.round(p.x * 3 + p.z * 7)) % 3 === 0;
-      const leanZ = ((Math.abs(Math.round(p.x * 5 + p.z * 11)) % 3) - 1) * 0.032;
-      // Anchor plate flush on ground
-      box(0.24, 0.05, 0.24, 0, 0.025, 0, this.mats.chassisDark);
-      // Single aligned assembly so post never scissors through blade and faces never z-fight
-      const asm = new THREE.Group();
-      asm.rotation.z = leanZ;
-      const addPart = (
-        w: number,
-        h: number,
-        d: number,
-        px: number,
-        py: number,
-        pz: number,
-        mat: THREE.Material,
-        ry = 0,
-        cast = true,
-      ) => {
-        const m = new THREE.Mesh(this.getBoxGeo(w, h, d), mat);
-        m.position.set(px, py, pz);
-        if (ry) m.rotation.y = ry;
-        m.castShadow = cast;
-        m.receiveShadow = true;
-        asm.add(m);
-      };
-      // Galvanized U-channel post offset cleanly behind sign blade
-      addPart(0.08, 2.34, 0.075, 0, 1.17, -0.052, this.mats.aluminum);
-      // Rear clamp brackets securing blade to post
-      addPart(0.14, 0.05, 0.04, 0, 2.06, -0.004, this.mats.chassisDark, 0, false);
-      addPart(0.14, 0.05, 0.04, 0, 2.28, -0.004, this.mats.chassisDark, 0, false);
-      if (isStop) {
-        addPart(0.58, 0.58, 0.032, 0, 2.17, 0.024, this.mats.chassisDark);
-        addPart(0.56, 0.56, 0.012, 0, 2.17, 0.048, this.mats.signStop, 0, false);
+      if (p.meta?.startsWith('SHOP_')) {
+        // Wall-mounted horizontal storefront signboard above the doorway facing +Z (toward the road)
+        root.rotation.y = p.yaw || 0;
+        const boardMat = this.getShopSignMat(p.meta);
+        // Solid timber backing + front painted face (+Z outward) + mounting brackets
+        box(1.62, 0.48, 0.08, 0, 0, -0.02, this.mats.firewood);
+        box(1.54, 0.42, 0.02, 0, 0, 0.025, boardMat, 0, 0, 0, root, false);
+        box(0.08, 0.10, 0.09, -0.58, 0.18, -0.07, this.mats.chassisDark, 0, 0, 0, root, false);
+        box(0.08, 0.10, 0.09, 0.58, 0.18, -0.07, this.mats.chassisDark, 0, 0, 0, root, false);
       } else {
-        // Backing aluminum blade + cleanly separated front/back pixel plates (0.014m gap kills z-fighting)
-        addPart(1.04, 0.36, 0.030, 0, 2.17, 0.024, this.mats.signYellow);
-        addPart(1.00, 0.34, 0.010, 0, 2.17, 0.047, this.mats.signFace, 0, false);
-        addPart(1.00, 0.34, 0.010, 0, 2.17, 0.001, this.mats.signFace, Math.PI, false);
+        const isStop = Math.abs(Math.round(p.x * 3 + p.z * 7)) % 3 === 0;
+        const leanZ = ((Math.abs(Math.round(p.x * 5 + p.z * 11)) % 3) - 1) * 0.032;
+        // Anchor plate flush on ground
+        box(0.24, 0.05, 0.24, 0, 0.025, 0, this.mats.chassisDark);
+        // Single aligned assembly so post never scissors through blade and faces never z-fight
+        const asm = new THREE.Group();
+        asm.rotation.z = leanZ;
+        const addPart = (
+          w: number,
+          h: number,
+          d: number,
+          px: number,
+          py: number,
+          pz: number,
+          mat: THREE.Material,
+          ry = 0,
+          cast = true,
+        ) => {
+          const m = new THREE.Mesh(this.getBoxGeo(w, h, d), mat);
+          m.position.set(px, py, pz);
+          if (ry) m.rotation.y = ry;
+          m.castShadow = cast;
+          m.receiveShadow = true;
+          asm.add(m);
+        };
+        // Galvanized U-channel post offset cleanly behind sign blade
+        addPart(0.08, 2.34, 0.075, 0, 1.17, -0.052, this.mats.aluminum);
+        // Rear clamp brackets securing blade to post
+        addPart(0.14, 0.05, 0.04, 0, 2.06, -0.004, this.mats.chassisDark, 0, false);
+        addPart(0.14, 0.05, 0.04, 0, 2.28, -0.004, this.mats.chassisDark, 0, false);
+        if (isStop) {
+          addPart(0.58, 0.58, 0.032, 0, 2.17, 0.024, this.mats.chassisDark);
+          addPart(0.56, 0.56, 0.012, 0, 2.17, 0.048, this.mats.signStop, 0, false);
+        } else {
+          // Backing aluminum blade + cleanly separated front/back pixel plates (0.014m gap kills z-fighting)
+          addPart(1.04, 0.36, 0.030, 0, 2.17, 0.024, this.mats.signYellow);
+          addPart(1.00, 0.34, 0.010, 0, 2.17, 0.047, this.mats.signFace, 0, false);
+          addPart(1.00, 0.34, 0.010, 0, 2.17, 0.001, this.mats.signFace, Math.PI, false);
+        }
+        root.add(asm);
       }
-      root.add(asm);
     } else if (p.kind === 'street_lamp') {
       // Ornate frontier cast-iron streetlamp — lights up at night in NPC-lived towns (meta === 'npc_town')
       box(0.44, 0.14, 0.44, 0, 0.07, 0, this.mats.lampIron);
@@ -1861,6 +1905,11 @@ export class WorldPropsRenderer {
       m.dispose();
     }
     this.paintMatCache.clear();
+    for (const m of this.shopSignMats.values()) {
+      if (m.map) m.map.dispose();
+      m.dispose();
+    }
+    this.shopSignMats.clear();
     const corpseCache = (this as unknown as { corpseMatCache?: Map<string, THREE.MeshStandardMaterial> }).corpseMatCache;
     if (corpseCache) {
       for (const m of corpseCache.values()) {

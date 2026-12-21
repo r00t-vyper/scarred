@@ -456,6 +456,7 @@ export interface WildlifeEntity {
   maxHp: number;
   alive: boolean;
   harvested: boolean;
+  skinned?: boolean;
   state: 'graze' | 'wander' | 'alert' | 'flee' | 'hunt';
   stateTimer: number;
   stridePhase: number;
@@ -981,12 +982,12 @@ export function stepWildlifeAndBirds(
   predatorWardMult = 1.0,
   detectMult = 1.0,
 ): {
-  predatorHit?: { label: string; damage: number; zone: HitZoneId };
+  predatorHit?: { label: string; damage: number; zone: HitZoneId; attackerX?: number; attackerZ?: number };
   wolfTelegraph?: { label: string; distanceM: number };
   pattyDropped?: { vx: number; vy: number; vz: number; sproutedMushroom: boolean };
   wolfHowlDistM?: number;
 } {
-  let predatorHit: { label: string; damage: number; zone: HitZoneId } | undefined;
+  let predatorHit: { label: string; damage: number; zone: HitZoneId; attackerX?: number; attackerZ?: number } | undefined;
   let wolfTelegraph: { label: string; distanceM: number } | undefined;
   let pattyDropped: { vx: number; vy: number; vz: number; sproutedMushroom: boolean } | undefined;
   let wolfHowlDistM: number | undefined;
@@ -1209,7 +1210,7 @@ export function stepWildlifeAndBirds(
               const finalDmg = Math.max(2, Math.round(baseDmg * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
               const zone: HitZoneId = Math.random() < 0.5 ? 'leftLeg' : 'rightLeg';
               applyPlayerTrauma(player, zone, finalDmg, 0.28, 0.08);
-              predatorHit = { label: spec.label, damage: finalDmg, zone };
+              predatorHit = { label: spec.label, damage: finalDmg, zone, attackerX: a.x, attackerZ: a.z };
             }
           }
         } else if (
@@ -1261,6 +1262,8 @@ export function stepWildlifeAndBirds(
               label: a.species === 'rattlesnake' ? 'Rattlesnake Venom Bite' : spec.label,
               damage: finalDmg,
               zone,
+              attackerX: a.x,
+              attackerZ: a.z,
             };
           }
         } else if (playerDist < 1.2 && Math.abs(player.y - a.y) < 1.1 && (a.attackCooldown ?? 0) <= 0) {
@@ -1300,7 +1303,7 @@ export function stepWildlifeAndBirds(
               const finalDmg = Math.max(4, Math.round(baseDmg * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
               const zone: HitZoneId = Math.random() < 0.5 ? 'thorax' : Math.random() < 0.5 ? 'leftArm' : 'rightArm';
               applyPlayerTrauma(player, zone, finalDmg, 0.42, 0.14);
-              predatorHit = { label: spec.label, damage: finalDmg, zone };
+              predatorHit = { label: spec.label, damage: finalDmg, zone, attackerX: a.x, attackerZ: a.z };
             }
           }
         } else if (

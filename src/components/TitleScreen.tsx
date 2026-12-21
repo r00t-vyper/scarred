@@ -26,7 +26,17 @@ import {
 } from 'lucide-react';
 import { ControlsModal } from './ControlsModal';
 import { SettingsPanel } from './SettingsPanel';
-import { BIOME_LABELS, BiomeId, WeatherPreset } from '../sim/worldGen';
+import {
+  BIOME_LABELS,
+  BiomeId,
+  StartingBiomeChoice,
+  StartingTimeChoice,
+  StartingWeatherChoice,
+  WeatherPreset,
+  resolveStartingBiome,
+  resolveStartingTime,
+  resolveStartingWeather,
+} from '../sim/worldGen';
 import { SavedCharacterProfile, SavedWorldSlot } from '../sim/saves';
 import { DifficultyMode, GameSettings, PlayMode, RuntimeGraphicsInfo } from '../sim/uiTypes';
 import { PLAYER_OUTFIT_COLORS } from '../sim/netProtocol';
@@ -54,6 +64,7 @@ export interface StartDeploymentConfig {
   difficulty: DifficultyMode;
   lootDifficulty?: 'scarce' | 'balanced' | 'plentiful' | 'hardcore';
   weatherPreset: WeatherPreset;
+  startingTime?: StartingTimeChoice;
   startingBiome: BiomeId;
   characterProfileId: string | null;
   worldSlotId: string | null;
@@ -85,19 +96,28 @@ interface TitleScreenProps {
 
 type MenuView = 'main' | 'singleplayer' | 'multiplayer' | 'settings' | 'quit';
 
-const CLIMATE_OPTIONS: Array<{ value: WeatherPreset; label: string }> = [
-  { value: 'clear', label: 'Clear Afternoon — Low Sun (14:30)' },
-  { value: 'dawn', label: 'Cold Dawn — Valley Mist' },
-  { value: 'noon', label: 'Midday — Harsh Overhead Light' },
+const WEATHER_OPTIONS: Array<{ value: StartingWeatherChoice; label: string }> = [
+  { value: 'random', label: 'Random Weather' },
+  { value: 'clear', label: 'Clear Skies' },
   { value: 'fog', label: 'Timber Fog — Dense Haze' },
   { value: 'chinook', label: 'Dry Gale — High Crosswinds' },
-  { value: 'squall', label: 'Rain Squall — Heavy Stormfront' },
+  { value: 'squall', label: 'Rain Squall — Stormfront' },
   { value: 'blizzard', label: 'Ridge Blizzard — Whiteout Snow' },
-  { value: 'night', label: 'Starlit Night — Predator Hours' },
-  { value: 'full_moon', label: 'Full Moon — Heavy Infected Activity' },
 ];
 
-const BIOME_OPTIONS: Array<{ value: BiomeId; label: string }> = [
+const TIME_OPTIONS: Array<{ value: StartingTimeChoice; label: string }> = [
+  { value: 'random', label: 'Random Time' },
+  { value: 'dawn', label: 'Dawn (06:12)' },
+  { value: 'morning', label: 'Morning (09:00)' },
+  { value: 'noon', label: 'Noon (12:36)' },
+  { value: 'afternoon', label: 'Afternoon (15:00)' },
+  { value: 'dusk', label: 'Dusk (19:12)' },
+  { value: 'night', label: 'Night (22:48)' },
+  { value: 'full_moon', label: 'Full Moon (23:24)' },
+];
+
+const BIOME_OPTIONS: Array<{ value: StartingBiomeChoice; label: string }> = [
+  { value: 'random', label: 'Random Biome' },
   { value: 'conifer_forest', label: BIOME_LABELS.conifer_forest },
   { value: 'sage_plains', label: BIOME_LABELS.sage_plains },
   { value: 'river_meadow', label: BIOME_LABELS.river_meadow },
@@ -137,8 +157,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [playMode, setPlayMode] = useState<PlayMode>('survival');
   const [difficulty, setDifficulty] = useState<DifficultyMode>('frontier');
   const [lootDifficulty, setLootDifficulty] = useState<'scarce' | 'balanced' | 'plentiful' | 'hardcore'>('balanced');
-  const [weatherPreset, setWeatherPreset] = useState<WeatherPreset>('clear');
-  const [startingBiome, setStartingBiome] = useState<BiomeId>('conifer_forest');
+  const [weatherPreset, setWeatherPreset] = useState<StartingWeatherChoice>('clear');
+  const [startingTime, setStartingTime] = useState<StartingTimeChoice>('afternoon');
+  const [startingBiome, setStartingBiome] = useState<StartingBiomeChoice>('random');
   const [characterProfileId, setCharacterProfileId] = useState<string | null>(null);
   const [worldSlotId, setWorldSlotId] = useState<string | null>(null);
   const [characterName, setCharacterName] = useState('Survivor');
@@ -166,10 +187,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [mpCopied, setMpCopied] = useState(false);
   const [mpTab, setMpTab] = useState<'connect' | 'host'>('host');
 
-  // Live-render biome / time-of-day changes on the mainscreen backdrop when customizing expedition
+  // Live-render biome / weather changes on the mainscreen backdrop when customizing expedition
   React.useEffect(() => {
     if (view !== 'singleplayer' && view !== 'multiplayer') return;
-    onPreviewEnvironmentChange?.(startingBiome, weatherPreset);
+    const previewBiome: BiomeId = startingBiome === 'random' ? 'conifer_forest' : startingBiome;
+    const previewWeather: WeatherPreset = weatherPreset === 'random' ? 'clear' : weatherPreset;
+    onPreviewEnvironmentChange?.(previewBiome, previewWeather);
   }, [view, startingBiome, weatherPreset, onPreviewEnvironmentChange]);
 
   const updateMpName = (name: string) => {
@@ -235,10 +258,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       // 1. Standalone Windows EXE: launch embedded authoritative server inside Electron (zero Node/npm!)
       if (bridge?.startHostServer) {
+        const resolvedBiome = resolveStartingBiome(startingBiome);
+        const resolvedWeather = resolveStartingWeather(weatherPreset);
+        const resolvedTime = resolveStartingTime(startingTime);
         const res = await bridge.startHostServer({
           worldName: worldName.trim() || 'Scarred Valley',
-          startingBiome,
-          weatherPreset,
+          startingBiome: resolvedBiome,
+          weatherPreset: resolvedWeather,
+          startingTime: resolvedTime,
           playMode,
           difficulty,
           lootDifficulty,
@@ -252,13 +279,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         lanLabel = chosenCode;
       } else {
         // 2. Web / Dev server: configure loopback / same-origin authoritative server
+        const resolvedBiome = resolveStartingBiome(startingBiome);
+        const resolvedWeather = resolveStartingWeather(weatherPreset);
+        const resolvedTime = resolveStartingTime(startingTime);
         const res = await fetch('/api/mp/host', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             worldName: worldName.trim() || 'Scarred Valley',
-            startingBiome,
-            weatherPreset,
+            startingBiome: resolvedBiome,
+            weatherPreset: resolvedWeather,
+            startingTime: resolvedTime,
             playMode,
             difficulty,
             lootDifficulty,
@@ -324,12 +355,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   };
 
   const handleDeploy = () => {
+    const resolvedBiome = resolveStartingBiome(startingBiome);
+    const resolvedWeather = resolveStartingWeather(weatherPreset);
+    const resolvedTime = resolveStartingTime(startingTime);
     onStartGame({
       playMode,
       difficulty,
       lootDifficulty,
-      weatherPreset,
-      startingBiome,
+      weatherPreset: resolvedWeather,
+      startingTime: resolvedTime,
+      startingBiome: resolvedBiome,
       characterProfileId,
       worldSlotId,
       characterName: characterName.trim() || 'Survivor',
@@ -603,7 +638,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
+                <div className="sm:col-span-3">
                   <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
                     <Shield className="h-3 w-3 text-[#c95932]" />
                     Mode
@@ -632,15 +667,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#9d9286]"
                   >
                     <CloudSun className="h-3 w-3 text-[#c98b5b]" />
-                    Climate &amp; Time
+                    Starting Weather
                   </label>
                   <select
                     id="start-climate-select"
+                    data-testid="start-weather-select"
                     value={weatherPreset}
-                    onChange={(e) => setWeatherPreset(e.target.value as WeatherPreset)}
+                    onChange={(e) => setWeatherPreset(e.target.value as StartingWeatherChoice)}
                     className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2 py-2 font-mono text-[11px] text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
                   >
-                    {CLIMATE_OPTIONS.map((opt) => (
+                    {WEATHER_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -658,11 +694,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   </label>
                   <select
                     id="start-biome-select"
+                    data-testid="start-biome-select"
                     value={startingBiome}
-                    onChange={(e) => setStartingBiome(e.target.value as BiomeId)}
+                    onChange={(e) => setStartingBiome(e.target.value as StartingBiomeChoice)}
                     className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2 py-2 font-mono text-[11px] text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
                   >
                     {BIOME_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="start-time-select"
+                    className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#9d9286]"
+                  >
+                    <CloudSun className="h-3 w-3 text-[#e0b272]" />
+                    Starting Time
+                  </label>
+                  <select
+                    id="start-time-select"
+                    data-testid="start-time-select"
+                    value={startingTime}
+                    onChange={(e) => setStartingTime(e.target.value as StartingTimeChoice)}
+                    className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2 py-2 font-mono text-[11px] text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
+                  >
+                    {TIME_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>
@@ -999,8 +1059,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         Starting Biome
                       </label>
                       <select
+                        data-testid="mp-biome-select"
                         value={startingBiome}
-                        onChange={(e) => setStartingBiome(e.target.value as BiomeId)}
+                        onChange={(e) => setStartingBiome(e.target.value as StartingBiomeChoice)}
                         className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2 py-1.5 font-mono text-xs text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
                       >
                         {BIOME_OPTIONS.map((opt) => (
@@ -1012,17 +1073,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <div>
                       <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
                         Starting Weather
                       </label>
                       <select
+                        data-testid="mp-weather-select"
                         value={weatherPreset}
-                        onChange={(e) => setWeatherPreset(e.target.value as WeatherPreset)}
+                        onChange={(e) => setWeatherPreset(e.target.value as StartingWeatherChoice)}
                         className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2 py-1.5 font-mono text-[11px] text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
                       >
-                        {CLIMATE_OPTIONS.map((opt) => (
+                        {WEATHER_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
+                        Starting Time
+                      </label>
+                      <select
+                        data-testid="mp-time-select"
+                        value={startingTime}
+                        onChange={(e) => setStartingTime(e.target.value as StartingTimeChoice)}
+                        className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2 py-1.5 font-mono text-[11px] text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
+                      >
+                        {TIME_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>

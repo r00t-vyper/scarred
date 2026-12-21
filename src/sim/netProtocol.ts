@@ -111,6 +111,11 @@ export interface NetPlayerState {
   pingMs: number;
   godMode?: boolean;
   invisible?: boolean;
+  lean?: number;
+  vehicle?: 'none' | 'bike' | 'moped' | 'kayak' | 'couch';
+  vehicleSeat?: 0 | 1;
+  vehicleLean?: number;
+  pedalPhase?: number;
 }
 
 export interface NetAiSnapshot {
@@ -199,6 +204,7 @@ export interface NetWorldConfig {
   seed: number;
   weatherPreset: WeatherPreset;
   startingBiome: BiomeId;
+  startingTime?: string;
   playMode: PlayMode;
   difficulty: DifficultyMode;
   lootDifficulty?: LootDifficultyMode; // serverside loot scarcity setting
@@ -241,6 +247,11 @@ export type ClientNetMessage =
       alive: boolean;
       gear?: NetGearSignature;
       team?: TeamId | null;
+      lean?: number;
+      vehicle?: 'none' | 'bike' | 'moped' | 'kayak' | 'couch';
+      vehicleSeat?: 0 | 1;
+      vehicleLean?: number;
+      pedalPhase?: number;
     }
   | { type: 'ping'; clientTimeMs: number }
   | { type: 'voxel_edit'; vx: number; vy: number; vz: number; blockId: number }
@@ -313,6 +324,11 @@ export type ServerNetMessage =
       timeOfDayHours: number;
       dayCount: number;
       weatherPreset: WeatherPreset;
+      rainIntensity?: number;
+      snowIntensity?: number;
+      windSpeedMs?: number;
+      visibilityM?: number;
+      ambientTempC?: number;
       players: NetPlayerState[];
       removedPlayerIds: string[];
       ai: NetAiSnapshot[];
@@ -708,6 +724,20 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         alive: Boolean(obj.alive),
         gear: sanitizeNetGearSignature(obj.gear),
         team: obj.team === undefined ? undefined : sanitizeTeamId(obj.team),
+        lean: typeof obj.lean === 'number' && Number.isFinite(obj.lean) ? Math.max(-1, Math.min(1, obj.lean)) : 0,
+        vehicle:
+          obj.vehicle === 'bike' || obj.vehicle === 'moped' || obj.vehicle === 'kayak' || obj.vehicle === 'couch'
+            ? obj.vehicle
+            : 'none',
+        vehicleSeat: obj.vehicleSeat === 1 ? 1 : 0,
+        vehicleLean:
+          typeof obj.vehicleLean === 'number' && Number.isFinite(obj.vehicleLean)
+            ? Math.max(-0.5, Math.min(0.5, obj.vehicleLean))
+            : 0,
+        pedalPhase:
+          typeof obj.pedalPhase === 'number' && Number.isFinite(obj.pedalPhase)
+            ? obj.pedalPhase % (Math.PI * 200)
+            : 0,
       };
     }
     case 'voxel_edit': {
@@ -915,5 +945,7 @@ export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
     pingMs: Math.round(p.pingMs),
     ...(p.godMode ? { godMode: true } : {}),
     ...(p.invisible ? { invisible: true } : {}),
+    ...(p.lean ? { lean: round2(p.lean) } : {}),
+    ...(p.vehicle && p.vehicle !== 'none' ? { vehicle: p.vehicle } : {}),
   };
 }

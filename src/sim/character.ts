@@ -115,6 +115,7 @@ export interface CharacterState {
   psilocybinTimer: number;
   psilocybinPermanentBonus: number;
   hempCalmTimer: number;
+  jointTimer?: number;
   painkillerTimer: number;
   cbdHealTimer: number;
   activeToolId: MeleeWeaponId;
@@ -195,6 +196,7 @@ export function createInitialCharacter(x: number, y: number, z: number, yaw = 0)
     psilocybinTimer: 0,
     psilocybinPermanentBonus: 0,
     hempCalmTimer: 0,
+    jointTimer: 0,
     painkillerTimer: 0,
     cbdHealTimer: 0,
     activeToolId: 'crowbar',
@@ -820,16 +822,19 @@ export function stepCharacterPhysics(
   const targetStealth = Math.max(0.10, Math.min(1.0, (stanceVis + motionVis) * foliageMult * gearStealthMult));
   char.stealthVisibility += (targetStealth - char.stealthVisibility) * (1 - Math.exp(-6.5 * dt));
 
-  // Stamina drain / recovery (Endurance, Gear & Painkillers modulate rate)
+  // Stamina drain / recovery (Endurance, Gear, Painkillers & Rolled Joint modulate rate)
   const painStamBoost = char.painkillerTimer > 0 ? 1.35 : 1.0;
+  const jointActive = (char.jointTimer ?? 0) > 0;
+  const jointDrainMult = jointActive ? 1.12 : 1.0;
+  const jointRegenMult = jointActive ? 0.85 : 1.0;
   const gearStamMult = Math.max(0.75, Math.min(1.4, input.staminaRegenMult ?? 1.0));
   if ((canSprint && horizSpeed > 2.5) || (char.isSwimming && horizSpeed > 1.8) || (char.onLadder && Math.abs(char.vy) > 0.5)) {
     char.bio.stamina = Math.max(
       0,
-      char.bio.stamina - (10.5 + char.bio.carriedMassKg * 0.2) * endMod.sprintDrainMult * dt,
+      char.bio.stamina - (10.5 + char.bio.carriedMassKg * 0.2) * endMod.sprintDrainMult * jointDrainMult * dt,
     );
   } else {
-    const recov = (horizSpeed < 0.5 ? 16.0 : 6.5) * painStamBoost * gearStamMult;
+    const recov = (horizSpeed < 0.5 ? 16.0 : 6.5) * painStamBoost * gearStamMult * jointRegenMult;
     const bloodFactor = Math.max(0.35, char.bio.bloodMl / 5000);
     char.bio.stamina = Math.min(100, char.bio.stamina + recov * bloodFactor * dt);
   }
@@ -1051,6 +1056,7 @@ export function stepCharacterBiometrics(
     char.hempCalmTimer = Math.max(0, char.hempCalmTimer - dt);
     bio.adrenaline = Math.max(0, bio.adrenaline - 0.16 * dt);
   }
+  if ((char.jointTimer ?? 0) > 0) char.jointTimer = Math.max(0, (char.jointTimer ?? 0) - dt);
   if (char.painkillerTimer > 0) char.painkillerTimer = Math.max(0, char.painkillerTimer - dt);
   if ((bio.staminaBoostTimer ?? 0) > 0) {
     bio.staminaBoostTimer = Math.max(0, (bio.staminaBoostTimer ?? 0) - dt);
@@ -1181,8 +1187,9 @@ export function applyPlayerTrauma(
   bleedAdd: number,
   fractureChance = 0,
 ): void {
+  const effectiveDamage = (char.jointTimer ?? 0) > 0 ? Math.max(1, damage * 0.78) : damage;
   const z = char.bio.zones[zone];
-  z.hp = Math.max(0, z.hp - damage);
+  z.hp = Math.max(0, z.hp - effectiveDamage);
   z.bleeding = Math.min(1, z.bleeding + bleedAdd);
   if (fractureChance > 0 && Math.random() < fractureChance) {
     z.fractured = true;

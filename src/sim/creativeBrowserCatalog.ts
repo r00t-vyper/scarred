@@ -118,7 +118,7 @@ export type BrowserItemAction =
   | { kind: 'cookware'; cookwareId: CookwareId }
   | { kind: 'light'; lightId: HandheldLightId }
   | { kind: 'ammo'; ammoKey: 'rifle3006' | 'carbine300blk' | 'shotgun12ga' | 'pistol9mm' | 'rimfire22' | 'arrows'; qty: number }
-  | { kind: 'medical'; effectKind: 'bandage' | 'splint' | 'ki_tablet' | 'painkillers' | 'cbd_oil' | 'rolled_joint' | 'psilocybin_mushroom' | 'lions_mane_mushroom' | 'reishi_mushroom' | 'amanita_mushroom' | 'ration' | 'huckleberries' | 'cooked_meat' | 'water_bottle' | 'raw_venison' | 'raw_poultry' | 'murky_water' | 'charcoal' | 'antibiotics' | 'antiseptic' | 'electrolytes' | 'herbal_tea' | 'suture_kit' | 'stim_injector'; qty: number }
+  | { kind: 'medical'; effectKind: 'bandage' | 'splint' | 'ki_tablet' | 'painkillers' | 'cbd_oil' | 'rolled_joint' | 'psilocybin_mushroom' | 'lions_mane_mushroom' | 'reishi_mushroom' | 'amanita_mushroom' | 'ration' | 'huckleberries' | 'cooked_meat' | 'water_bottle' | 'raw_venison' | 'raw_poultry' | 'murky_water' | 'charcoal' | 'antibiotics' | 'antiseptic' | 'electrolytes' | 'herbal_tea' | 'suture_kit' | 'stim_injector' | 'apple_red' | 'apple_green' | 'apple_gold' | 'apple_spoiled'; qty: number }
   | { kind: 'bedroll' }
   | { kind: 'model'; modelGroup: 'prop' | 'furniture' | 'workbench' | 'vehicle'; modelKind: string; label: string }
   | { kind: 'catalog'; catalogId: number };
@@ -225,6 +225,10 @@ const BASE_MED_FOOD_ENTRIES: Array<{
   { tab: 'food_drink', effectKind: 'amanita_mushroom', name: 'Amanita Fly Agaric', summary: 'Toxic scarlet spotted mushroom — dangerous if eaten raw.', qty: 4, iconKey: 'food_amanita' },
   { tab: 'food_drink', effectKind: 'water_bottle', name: 'Purified Water Bottle', summary: 'Clean drinking water restoring hydration.', qty: 6, iconKey: 'food_water_bottle' },
   { tab: 'food_drink', effectKind: 'murky_water', name: 'Murky Creek Water', summary: 'Untreated water — boil at a campfire first!', qty: 6, iconKey: 'food_murky_water' },
+  { tab: 'food_drink', effectKind: 'apple_red', name: 'Crisp Red Apple', summary: 'Fresh orchard apple (+180 kcal, +14% hydration, +6 HP).', qty: 6, iconKey: 'food_apple_red' },
+  { tab: 'food_drink', effectKind: 'apple_green', name: 'Tart Green Apple', summary: 'Crisp Granny Smith apple (+165 kcal, +18% hydration, +5 HP).', qty: 6, iconKey: 'food_apple_green' },
+  { tab: 'food_drink', effectKind: 'apple_gold', name: 'Golden Honey Apple', summary: 'Sweet wild-grafted apple (+220 kcal, +16% hydration, +12 HP).', qty: 6, iconKey: 'food_apple_gold' },
+  { tab: 'food_drink', effectKind: 'apple_spoiled', name: 'Spoiled Rotten Apple', summary: 'Bruised rotten apple — cannot be eaten. Useful as compost or bait.', qty: 6, iconKey: 'food_apple_spoiled' },
 ];
 
 function classifyExpansionBlockTab(id: string): BrowserTabId {

@@ -120,3 +120,15 @@ export function formatCardinalHeading(headingDeg: number): string {
   return `${COMPASS_POINTS[idx]} ${String(norm).padStart(3, '0')}°`;
 }
 
+/**
+ * Pure compass heading from horizontal look direction vector (Three.js: -Z = North 0°, +X = East 90°, +Z = South 180°, -X = West 270°).
+ * Falls back cleanly to yaw when looking nearly straight up or down.
+ */
+export function computeHeadingDegFromDir(dirX: number, dirZ: number, fallbackYawRad: number): number {
+  const horiz = Math.hypot(dirX, dirZ);
+  if (horiz > 0.05 && Number.isFinite(dirX) && Number.isFinite(dirZ)) {
+    return (((Math.atan2(dirX, -dirZ) * 180) / Math.PI) % 360 + 360) % 360;
+  }
+  return (((-fallbackYawRad * 180) / Math.PI) % 360 + 360) % 360;
+}
+

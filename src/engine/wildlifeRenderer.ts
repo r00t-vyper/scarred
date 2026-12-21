@@ -21,6 +21,7 @@ interface AnimalNode {
   ownedMaterials: THREE.Material[];
   shadowMesh: THREE.Mesh;
   lastFlash: boolean;
+  lastSkinned?: boolean;
 }
 
 interface BirdNode {
@@ -167,6 +168,48 @@ function darkenHex(hex: number, factor: number): number {
   const g = Math.max(0, Math.min(255, Math.round(((hex >> 8) & 255) * factor)));
   const b = Math.max(0, Math.min(255, Math.round((hex & 255) * factor)));
   return (r << 16) | (g << 8) | b;
+}
+
+function makeSkinnedCarcassTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        let h = (x * 374761 + y * 668265 + 4129) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        const n = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+        // Striated muscle tissue with subtle pale sinew/rib bands
+        const sinew = (y % 4 === 0 && n > 0.45) || n > 0.88;
+        const rib = x % 4 === 1 && y >= 4 && y <= 11 && n > 0.35;
+        let r = 138 + Math.round((n - 0.5) * 34);
+        let g = 34 + Math.round((n - 0.5) * 18);
+        let b = 32 + Math.round((n - 0.5) * 16);
+        if (rib) {
+          r = 198 + Math.round((n - 0.5) * 16);
+          g = 176 + Math.round((n - 0.5) * 14);
+          b = 158 + Math.round((n - 0.5) * 14);
+        } else if (sinew) {
+          r = 186 + Math.round((n - 0.5) * 18);
+          g = 112 + Math.round((n - 0.5) * 18);
+          b = 104 + Math.round((n - 0.5) * 16);
+        }
+        ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function lerpHex(hexA: number, hexB: number, t: number): number {
@@ -1932,6 +1975,24 @@ export class WildlifeSceneRenderer {
       }
 
       if (!a.alive) {
+        if (a.skinned && !node.lastSkinned) {
+          node.lastSkinned = true;
+          const skinnedTex = this.furTexCache.get('__skinned_carcass__') ?? (() => {
+            const t = makeSkinnedCarcassTexture();
+            this.furTexCache.set('__skinned_carcass__', t);
+            return t;
+          })();
+          const skinnedMat = this.getSharedMat('__skinned_carcass_mat__', () =>
+            new THREE.MeshStandardMaterial({
+              map: skinnedTex,
+              roughness: 0.62,
+              metalness: 0.04,
+            }),
+          );
+          for (const m of node.meshes) {
+            if (m !== node.shadowMesh) m.material = skinnedMat;
+          }
+        }
         const eased = 1 - (1 - a.fallTimer) * (1 - a.fallTimer);
         const sideHalfW = Math.max(0.12, spec.bodyRadius * 0.62);
         node.bodyGroup.rotation.z = eased * (Math.PI / 2 - 0.06);

@@ -604,3 +604,76 @@ export function buildDynamicSurvivorLine(ctx: SurvivorDialogueContext, seed: num
   );
   return pool[hash32(seed) % pool.length];
 }
+
+export const GAS_MASK_GEAR_IDS = new Set<string>([
+  'respirator_mask',
+  'dual_filter_respirator',
+  'tactical_gasmask',
+  'vault_gasmask_cbrn',
+]);
+
+/** Returns true when the equipped face gear is a sealed respirator / gas mask (vignette + subtle audio muffle + rad protection). */
+export function isGasMaskGearId(gearId?: string | null): boolean {
+  if (!gearId) return false;
+  return GAS_MASK_GEAR_IDS.has(gearId);
+}
+
+/** Resolves subtle ambient wind-borne biome VFX even under clear skies (desert dust / alpine mountain snow). */
+export function resolveBiomeAmbientParticleMode(
+  biomeId: string,
+  altitudeM: number,
+  snowElevationM = 18,
+): 'none' | 'dust' | 'snow' {
+  if (biomeId === 'alpine_ridge' || altitudeM >= snowElevationM) {
+    return 'snow';
+  }
+  if (
+    biomeId === 'red_badlands' ||
+    biomeId === 'alkali_salt_flats' ||
+    biomeId === 'scorched_timber_burn'
+  ) {
+    return 'dust';
+  }
+  return 'none';
+}
+
+/**
+ * Computes smooth target roll angle (radians) for a bicycle or moped turning at speed.
+ * Leaning tilts into the turn proportionally to both steering magnitude and speed.
+ */
+export function computeTwoWheelLeanRoll(
+  steerInput: number,
+  speedMs: number,
+  isMoped: boolean,
+  pedalPhase = 0,
+): number {
+  const clampedSteer = Math.max(-1, Math.min(1, steerInput));
+  const absSpeed = Math.abs(speedMs);
+  const maxLean = isMoped ? 0.34 : 0.26;
+  const speedFactor = isMoped
+    ? Math.min(1, absSpeed / 7.5)
+    : Math.min(1, absSpeed / 5.4);
+  const turnLean = -clampedSteer * maxLean * speedFactor;
+  // Bikes add subtle side-to-side pedaling sway; mopeds stay smoothly planted on power.
+  const pedalSway = isMoped ? 0 : Math.sin(pedalPhase) * 0.048 * Math.min(1, absSpeed / 3.0);
+  return turnLean + pedalSway;
+}
+
+/**
+ * Picks the next open seat index for a 2-seater vehicle (0 = driver, 1 = passenger, null = full).
+ */
+export function canBoardVehicleSeat(
+  driverOccupied: boolean,
+  passengerOccupied: boolean,
+  preferPassenger = false,
+): 0 | 1 | null {
+  if (preferPassenger) {
+    if (!passengerOccupied) return 1;
+    if (!driverOccupied) return 0;
+    return null;
+  }
+  if (!driverOccupied) return 0;
+  if (!passengerOccupied) return 1;
+  return null;
+}
+

@@ -692,59 +692,54 @@ export function stampProceduralHouse(
     }
   }
 
-  // Interior furniture & loot (varied across 3 layouts)
-  world.setBlock(x0 + 1, fY, z0 + 1, BLOCK_IDS.BOOKSHELF_CABINET, false);
+  // Interior furniture & loot (clean, uncluttered layouts keeping doorways & walkways wide open)
   const furnPick = Math.floor(detHash(x0, z0, hSeed + 19) * 3);
   ctx.registerContainer(
     makeContainer(
       furnPick === 0 ? 'bed' : 'bedroll',
       furnPick === 0 ? 'Residential Bed' : 'Camped Floor Bedroll',
-      (x1 - 2.0) * VOXEL_SIZE,
+      (x1 - 2.2) * VOXEL_SIZE,
       fY * VOXEL_SIZE,
-      (z0 + 2.2) * VOXEL_SIZE,
+      (z0 + 2.4) * VOXEL_SIZE,
       0,
       'civilian',
       false,
     ),
   );
-  ctx.registerContainer(
-    makeContainer('dresser', 'Bedroom Dresser', (x1 - 1.2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 1.6) * VOXEL_SIZE, -Math.PI * 0.5, 'civilian'),
-  );
+  if (furnPick !== 2) {
+    ctx.registerContainer(
+      makeContainer('dresser', 'Bedroom Dresser', (x1 - 1.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 1.8) * VOXEL_SIZE, -Math.PI * 0.5, 'civilian'),
+    );
+  }
   ctx.registerContainer(
     makeContainer(furnPick === 2 ? 'footlocker' : 'crate', 'Home Supply Box', (x0 + 2.0) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 2.6) * VOXEL_SIZE, 0.2, furnPick === 1 ? 'grocery' : 'civilian'),
   );
   ctx.registerContainer(
-    makeContainer('couch', 'Living Room Sofa', (x0 + 3.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 5.2) * VOXEL_SIZE, 0, 'civilian', false),
-  );
-  ctx.registerContainer(
-    makeContainer('coffee_table', 'Coffee Table', (x0 + 3.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 6.8) * VOXEL_SIZE, 0, 'civilian', false),
+    makeContainer('couch', 'Living Room Sofa', (x0 + 3.2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 5.8) * VOXEL_SIZE, 0, 'civilian', false),
   );
 
-  // Realistic grounded household loot scattered on floors & near furniture
+  // Sparse, cleanly spaced household loot (no floor clutter piles!)
   const lHash = (salt: number) => detHash(x0 + salt * 7, z0 + salt * 13, hSeed);
-  if (lHash(1) > 0.25) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (x0 + 3.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE + 0.42, z: (z0 + 6.8) * VOXEL_SIZE, yaw: lHash(2) * Math.PI, label: 'Canned Trail Ration' }));
+  if (lHash(1) > 0.32) {
+    ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (x0 + 2.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.2) * VOXEL_SIZE, yaw: lHash(2) * Math.PI, label: 'Canned Trail Ration' }));
   }
-  if (lHash(3) > 0.35) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'drink', x: (x0 + 2.8) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 6.2) * VOXEL_SIZE, yaw: lHash(4) * Math.PI, label: 'Purified Water Bottle' }));
+  if (lHash(3) > 0.44) {
+    ctx.registerLoot(createWorldLootItem({ kind: 'drink', x: (x0 + 3.4) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.0) * VOXEL_SIZE, yaw: lHash(4) * Math.PI, label: 'Purified Water Bottle' }));
   }
-  if (lHash(5) > 0.42) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'bandage', x: (x1 - 2.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 3.8) * VOXEL_SIZE, yaw: lHash(6) * Math.PI, label: 'Field Gauze Bandage' }));
+  if (lHash(5) > 0.52) {
+    ctx.registerLoot(createWorldLootItem({ kind: 'bandage', x: (x1 - 2.8) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 4.4) * VOXEL_SIZE, yaw: lHash(6) * Math.PI, label: 'Field Gauze Bandage' }));
   }
-  if (lHash(7) > 0.48) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'ammo', x: (x1 - 2.8) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.6) * VOXEL_SIZE, yaw: lHash(8) * Math.PI, label: '9mm Ammo Box (+12)', ammoKey: 'pistol9mm', ammoAmount: 12 }));
+  if (lHash(7) > 0.6) {
+    ctx.registerLoot(createWorldLootItem({ kind: 'ammo', x: (x1 - 3.0) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.8) * VOXEL_SIZE, yaw: lHash(8) * Math.PI, label: '9mm Ammo Box (+12)', ammoKey: 'pistol9mm', ammoAmount: 12 }));
   }
-  if (lHash(9) > 0.52) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'light', x: (x0 + 4.4) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 4.4) * VOXEL_SIZE, yaw: lHash(10) * Math.PI, label: 'D-Cell Flashlight' }));
+  if (lHash(11) > 0.62) {
+    ctx.registerLoot(createWorldLootItem({ kind: 'cookware', cookwareId: lHash(12) > 0.5 ? 'frying_pan' : 'cooking_pot', x: (x0 + 2.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 4.0) * VOXEL_SIZE, yaw: lHash(13) * Math.PI, label: lHash(12) > 0.5 ? 'Cast-Iron Frying Pan' : 'Enamel Cooking Pot' }));
   }
-  if (lHash(11) > 0.55) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'cookware', cookwareId: lHash(12) > 0.5 ? 'frying_pan' : 'cooking_pot', x: (x0 + 2.4) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.2) * VOXEL_SIZE, yaw: lHash(13) * Math.PI, label: lHash(12) > 0.5 ? 'Cast-Iron Frying Pan' : 'Enamel Cooking Pot' }));
-  }
-  if (lHash(14) > 0.68) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'melee', meleeId: lHash(15) > 0.5 ? 'crowbar' : 'hatchet', x: (x1 - 3.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 1.8) * VOXEL_SIZE, yaw: lHash(16) * Math.PI, label: lHash(15) > 0.5 ? 'Forged Pry Crowbar' : 'Camp Hatchet' }));
-  }
-  if (lHash(17) > 0.72) {
-    ctx.registerLoot(createWorldLootItem({ kind: 'material', x: (x0 + 5.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 2.2) * VOXEL_SIZE, yaw: lHash(18) * Math.PI, label: 'Salvaged Scrap Steel', expansionItemId: 'item_scrap_steel', expansionQty: 2 }));
+  if (lHash(14) > 0.64) {
+    const pick = lHash(15);
+    const meleeId = pick > 0.62 ? 'stone_knife' : pick > 0.32 ? 'crowbar' : 'hatchet';
+    const label = pick > 0.62 ? 'Hunting Skinning Knife' : pick > 0.32 ? 'Forged Pry Crowbar' : 'Camp Hatchet';
+    ctx.registerLoot(createWorldLootItem({ kind: 'melee', meleeId, x: (x1 - 3.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 1.9) * VOXEL_SIZE, yaw: lHash(16) * Math.PI, label }));
   }
 
   return { x1, z1, archetype };
@@ -1245,8 +1240,8 @@ function stampTownBuilding(
       makeProp(
         'street_sign',
         (doorX + 0.5) * VOXEL_SIZE,
-        (y0 + 3.8) * VOXEL_SIZE,
-        (doorZ + outDir * 0.65) * VOXEL_SIZE,
+        (y0 + 5.15) * VOXEL_SIZE,
+        (doorZ + outDir * 0.58) * VOXEL_SIZE,
         doorFaceSouth ? 0 : Math.PI,
         signText,
         `SHOP_${signText}`,

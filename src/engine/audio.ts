@@ -45,6 +45,8 @@ export class HighlineAudio {
   private gritShaperPool: WaveShaperNode[] = [];
   private gritShaperCursor = 0;
   private masterGain: GainNode | null = null;
+  private gasMaskFilter: BiquadFilterNode | null = null;
+  private gasMaskMuffled = false;
   private sfxBus: GainNode | null = null;
   private ambienceBus: GainNode | null = null;
   private weaponsBus: GainNode | null = null;
@@ -64,6 +66,8 @@ export class HighlineAudio {
   private readonly maxActiveSfxVoices = MAX_3D_VOICES;
   readonly assets = new HighlineAudioAssets();
   private lastZombieGroanMs = 0;
+  private lastWaterSplashMs = 0;
+  private lastSwimStrokeMs = 0;
   private lastOcclusionLossDb = 0;
   private currentBiomeId = 'sage_plains';
 
@@ -78,9 +82,11 @@ export class HighlineAudio {
   private wildlifeAmbTimer = 8.0;
   private isIndoors = false;
   private isInCave = false;
+  private titleMusicActive = false;
   private titleMusicTimer: number | null = null;
   private titleMusicStep = 0;
   private titleDroneCleanup: (() => void) | null = null;
+  private titleGestureDetach: (() => void) | null = null;
   private masterVolume = 0.85;
   muted = false;
 
@@ -164,7 +170,11 @@ export class HighlineAudio {
 
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
-        this.masterGain.connect(this.ctx.destination);
+        this.gasMaskFilter = this.ctx.createBiquadFilter();
+        this.gasMaskFilter.type = 'lowpass';
+        this.gasMaskFilter.frequency.value = this.gasMaskMuffled ? 4200 : 20000;
+        this.gasMaskFilter.Q.value = 0.55;
+        this.masterGain.connect(this.gasMaskFilter).connect(this.ctx.destination);
 
         // Separate Gain Buses (SFX, Ambience, Weapons, UI)
         this.sfxBus = this.ctx.createGain();
@@ -239,11 +249,27 @@ export class HighlineAudio {
         this.riverSrc.start();
       }
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => {});
+        void this.ctx.resume().then(() => {
+          if (this.titleMusicActive && this.ctx?.state === 'running') {
+            this.ensureTitleDrone();
+          }
+        }).catch(() => {});
+      } else if (this.titleMusicActive && this.ctx.state === 'running') {
+        this.ensureTitleDrone();
       }
     } catch {
       // Ignore audio errors in headless environments
     }
+  }
+
+  /** Very subtle atmospheric low-pass muffle when wearing a respirator or gas mask. */
+  setGasMaskMuffle(active: boolean): void {
+    if (this.gasMaskMuffled === active) return;
+    this.gasMaskMuffled = active;
+    if (!this.ctx || !this.gasMaskFilter) return;
+    const t = this.ctx.currentTime;
+    this.gasMaskFilter.frequency.setTargetAtTime(active ? 4200 : 20000, t, 0.14);
+    this.gasMaskFilter.Q.setTargetAtTime(active ? 0.8 : 0.55, t, 0.14);
   }
 
   private audioPreset: 'headphones' | 'tv' = 'headphones';
@@ -432,6 +458,7 @@ export class HighlineAudio {
     this.brownNoiseBuffer = null;
     this.crunchBuffer = null;
     this.masterGain = null;
+    this.gasMaskFilter = null;
     this.dryBus = null;
     this.outdoorReverb = null;
     this.indoorReverb = null;
@@ -484,86 +511,120 @@ export class HighlineAudio {
    * SCARRED Main Menu Theme — brooding dark D-Phrygian survival score:
    * warm low sub-drone + detuned bowed cello bed + sparse mournful metallic chime & slow harmonic swells.
    */
+  private ensureTitleDrone(): void {
+    if (!this.titleMusicActive || !this.ctx || this.ctx.state !== 'running' || this.titleDroneCleanup) return;
+    const now = this.ctx.currentTime;
+    const droneBus = this.ctx.createGain();
+    droneBus.gain.setValueAtTime(0.0005, now);
+    droneBus.gain.linearRampToValueAtTime(0.045, now + 2.8);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(210, now);
+    lp.Q.value = 1.2;
+
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.frequency.value = 0.11;
+    lfoGain.gain.value = 78;
+    lfo.connect(lfoGain).connect(lp.frequency);
+
+    const d1 = this.ctx.createOscillator();
+    d1.type = 'sawtooth';
+    d1.frequency.value = 73.42; // D2
+
+    const d2 = this.ctx.createOscillator();
+    d2.type = 'triangle';
+    d2.frequency.value = 110.0; // A2
+
+    const d3 = this.ctx.createOscillator();
+    d3.type = 'sine';
+    d3.frequency.value = 36.71; // D1 sub weight
+
+    const d3g = this.ctx.createGain();
+    d3g.gain.value = 0.55;
+
+    d1.connect(lp);
+    d2.connect(lp);
+    d3.connect(d3g).connect(droneBus);
+    lp.connect(droneBus);
+    if (this.ambienceBus) {
+      droneBus.connect(this.ambienceBus);
+    } else if (this.masterGain) {
+      droneBus.connect(this.masterGain);
+    }
+    if (this.outdoorReverb && this.outdoorWetGain) {
+      droneBus.connect(this.outdoorReverb);
+    }
+
+    d1.start(now);
+    d2.start(now);
+    d3.start(now);
+    lfo.start(now);
+
+    this.titleDroneCleanup = () => {
+      if (!this.ctx) return;
+      const stopAt = this.ctx.currentTime + 0.65;
+      try {
+        droneBus.gain.cancelScheduledValues(this.ctx.currentTime);
+        droneBus.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.18);
+        d1.stop(stopAt);
+        d2.stop(stopAt);
+        d3.stop(stopAt);
+        lfo.stop(stopAt);
+        window.setTimeout(() => {
+          try {
+            d1.disconnect();
+            d2.disconnect();
+            d3.disconnect();
+            d3g.disconnect();
+            lfo.disconnect();
+            lfoGain.disconnect();
+            lp.disconnect();
+            droneBus.disconnect();
+          } catch { /* ignore */ }
+        }, 760);
+      } catch { /* ignore */ }
+    };
+  }
+
+  private detachTitleGestureListener(): void {
+    if (this.titleGestureDetach) {
+      this.titleGestureDetach();
+      this.titleGestureDetach = null;
+    }
+  }
+
   startTitleMusic(): void {
+    this.titleMusicActive = true;
     this.unlock();
-    if (this.titleMusicTimer !== null) return;
+    this.ensureTitleDrone();
 
-    // Sustained warm brooding drone (D2 + A2 slightly detuned bowed bed)
-    if (this.ctx && this.ctx.state === 'running' && !this.titleDroneCleanup) {
-      const now = this.ctx.currentTime;
-      const droneBus = this.ctx.createGain();
-      droneBus.gain.setValueAtTime(0.0005, now);
-      droneBus.gain.linearRampToValueAtTime(0.045, now + 2.8);
-
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(210, now);
-      lp.Q.value = 1.2;
-
-      const lfo = this.ctx.createOscillator();
-      const lfoGain = this.ctx.createGain();
-      lfo.frequency.value = 0.11;
-      lfoGain.gain.value = 78;
-      lfo.connect(lfoGain).connect(lp.frequency);
-
-      const d1 = this.ctx.createOscillator();
-      d1.type = 'sawtooth';
-      d1.frequency.value = 73.42; // D2
-
-      const d2 = this.ctx.createOscillator();
-      d2.type = 'triangle';
-      d2.frequency.value = 110.0; // A2
-
-      const d3 = this.ctx.createOscillator();
-      d3.type = 'sine';
-      d3.frequency.value = 36.71; // D1 sub weight
-
-      const d3g = this.ctx.createGain();
-      d3g.gain.value = 0.55;
-
-      d1.connect(lp);
-      d2.connect(lp);
-      d3.connect(d3g).connect(droneBus);
-      lp.connect(droneBus);
-      if (this.ambienceBus) {
-        droneBus.connect(this.ambienceBus);
-      } else if (this.masterGain) {
-        droneBus.connect(this.masterGain);
-      }
-      if (this.outdoorReverb && this.outdoorWetGain) {
-        droneBus.connect(this.outdoorReverb);
-      }
-
-      d1.start(now);
-      d2.start(now);
-      d3.start(now);
-      lfo.start(now);
-
-      this.titleDroneCleanup = () => {
-        if (!this.ctx) return;
-        const stopAt = this.ctx.currentTime + 0.65;
-        try {
-          droneBus.gain.cancelScheduledValues(this.ctx.currentTime);
-          droneBus.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.18);
-          d1.stop(stopAt);
-          d2.stop(stopAt);
-          d3.stop(stopAt);
-          lfo.stop(stopAt);
-          window.setTimeout(() => {
-            try {
-              d1.disconnect();
-              d2.disconnect();
-              d3.disconnect();
-              d3g.disconnect();
-              lfo.disconnect();
-              lfoGain.disconnect();
-              lp.disconnect();
-              droneBus.disconnect();
-            } catch { /* ignore */ }
-          }, 760);
-        } catch { /* ignore */ }
+    // Auto-start drone & phrase on the very first user gesture if the browser blocked initial autoplay
+    if (typeof window !== 'undefined' && !this.titleGestureDetach && (!this.ctx || this.ctx.state !== 'running')) {
+      const onFirstGesture = () => {
+        if (!this.titleMusicActive) {
+          this.detachTitleGestureListener();
+          return;
+        }
+        this.unlock();
+        if (this.ctx && this.ctx.state === 'running') {
+          this.ensureTitleDrone();
+          this.detachTitleGestureListener();
+        }
+      };
+      const opts = { capture: true, passive: true } as const;
+      window.addEventListener('pointerdown', onFirstGesture, opts);
+      window.addEventListener('keydown', onFirstGesture, opts);
+      window.addEventListener('touchstart', onFirstGesture, opts);
+      this.titleGestureDetach = () => {
+        window.removeEventListener('pointerdown', onFirstGesture, opts);
+        window.removeEventListener('keydown', onFirstGesture, opts);
+        window.removeEventListener('touchstart', onFirstGesture, opts);
       };
     }
+
+    if (this.titleMusicTimer !== null) return;
 
     // D Phrygian dark scarred phrase (low cello/guitar notes + occasional rusted harmonic chime)
     const celloPhrase: Array<{ freq: number; dur: number; chime?: number }> = [
@@ -666,6 +727,8 @@ export class HighlineAudio {
   }
 
   stopTitleMusic(): void {
+    this.titleMusicActive = false;
+    this.detachTitleGestureListener();
     if (this.titleMusicTimer !== null) {
       window.clearInterval(this.titleMusicTimer);
       this.titleMusicTimer = null;
@@ -1680,19 +1743,36 @@ export class HighlineAudio {
   playGlassShatter(): void {
     if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    for (let i = 0; i < 4; i++) {
-      const t = now + i * 0.022;
+    // Crisp high-frequency initial glass fracture burst
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(3400, now);
+    hp.frequency.exponentialRampToValueAtTime(1600, now + 0.14);
+    hp.Q.value = 0.7;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.001, now);
+    cg.gain.linearRampToValueAtTime(0.28, now + 0.004);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    crack.connect(hp).connect(cg);
+    this.routeSfx(cg, 0.55, crack);
+    crack.start(now);
+    crack.stop(now + 0.2);
+    // Cascading tinkling shard chimes
+    for (let i = 0; i < 6; i++) {
+      const t = now + i * (0.02 + Math.random() * 0.018);
       const osc = this.ctx.createOscillator();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(2800 + Math.random() * 2400, t);
-      osc.frequency.exponentialRampToValueAtTime(1100, t + 0.08);
+      osc.frequency.setValueAtTime(2400 + Math.random() * 3200, t);
+      osc.frequency.exponentialRampToValueAtTime(950 + Math.random() * 450, t + 0.09);
       const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.09, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      g.gain.setValueAtTime(0.085, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
       osc.connect(g);
-      this.routeSfx(g, 0.6, osc);
+      this.routeSfx(g, 0.62, osc);
       osc.start(t);
-      osc.stop(t + 0.1);
+      osc.stop(t + 0.11);
     }
   }
 
@@ -1715,6 +1795,9 @@ export class HighlineAudio {
 
   playSwimStroke(fast = false, pan = 0): void {
     if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    const msNow = performance.now();
+    if (msNow - this.lastSwimStrokeMs < (fast ? 180 : 250)) return;
+    this.lastSwimStrokeMs = msNow;
     const now = this.ctx.currentTime;
     const variant = Math.floor(Math.random() * 3); // 0=scoop pull, 1=surface chop, 2=deep kick roll
     const jit = 0.78 + Math.random() * 0.44;
@@ -1822,6 +1905,9 @@ export class HighlineAudio {
 
   playWaterSplash(intensity = 0.7, pan = 0, distanceM = 0): void {
     if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    const msNow = performance.now();
+    if (msNow - this.lastWaterSplashMs < 200) return;
+    this.lastWaterSplashMs = msNow;
     const now = this.ctx.currentTime;
     const k = Math.max(0.18, Math.min(1.35, intensity));
     const atten = distanceM > 0 ? Math.max(0.08, 1 / (1 + distanceM * 0.055 + distanceM * distanceM * 0.0018)) : 1.0;

@@ -52,6 +52,10 @@ export type ItemIconKey =
   | 'food_ration'
   | 'food_huckleberries'
   | 'food_cooked_meat'
+  | 'food_roast_elk_steak'
+  | 'food_bear_medallion'
+  | 'food_smoked_rabbit'
+  | 'food_venison_stew'
   | 'food_water_bottle'
   | 'kayak_paddle'
   | 'pda_device'
@@ -118,6 +122,27 @@ export type ItemIconKey =
   | 'food_raw_poultry'
   | 'food_burnt_meat'
   | 'food_murky_water'
+  | 'food_apple_red'
+  | 'food_apple_green'
+  | 'food_apple_gold'
+  | 'food_apple_spoiled'
+  | 'food_raw_elk'
+  | 'food_raw_rabbit'
+  | 'food_raw_boar'
+  | 'food_raw_fish'
+  | 'food_jerky'
+  | 'food_salted_meat'
+  | 'food_bone_broth'
+  | 'food_stew'
+  | 'food_dried_berries'
+  | 'food_boiled_water'
+  | 'food_filtered_water'
+  | 'food_flatbread'
+  | 'food_canned_goods'
+  | 'food_ration_brick'
+  | 'food_empty_can'
+  | 'food_empty_bottle'
+  | 'tool_campfire_kit'
   | 'cw_cooking_pot'
   | 'cw_frying_pan'
   | 'cw_tin_can_pot'
@@ -767,6 +792,52 @@ function drawSpritePixels(key: ItemIconKey): PixelGrid {
       break;
     }
 
+    case 'food_roast_elk_steak': {
+      g.circle(12, 16, 6, '#6e2c22');
+      g.circle(18, 16, 6, '#803428');
+      g.rect(10, 12, 12, 8, '#964234');
+      g.rect(11, 11, 10, 2, '#d9c2a8'); // fat cap
+      g.line(11, 14, 14, 18, '#2f1410', 1); // thick sear bars
+      g.line(16, 13, 19, 17, '#2f1410', 1);
+      g.rect(20, 15, 3, 3, '#efe4d0'); // marrow bone
+      break;
+    }
+
+    case 'food_bear_medallion': {
+      g.circle(13, 16, 6, '#5c261c');
+      g.circle(19, 16, 6, '#703024');
+      g.rect(10, 13, 12, 6, '#8f442c');
+      g.rect(12, 12, 8, 2, '#d99848'); // honey-fat glaze sheen
+      g.px(14, 15, '#e8bc72');
+      g.px(18, 15, '#e8bc72');
+      g.line(11, 16, 21, 16, '#361610', 1);
+      break;
+    }
+
+    case 'food_smoked_rabbit': {
+      g.rect(8, 14, 16, 5, '#8f5234');
+      g.circle(10, 16, 4, '#a66240');
+      g.circle(20, 16, 3, '#7a442a');
+      g.rect(22, 15, 4, 2, '#ebe0cc'); // leg bone
+      g.line(10, 14, 13, 18, '#422216', 1); // smoke ribs
+      g.line(15, 14, 18, 18, '#422216', 1);
+      g.rect(7, 13, 3, 2, '#c89b6e'); // crisp herb rub
+      break;
+    }
+
+    case 'food_venison_stew': {
+      g.rect(8, 14, 16, 9, '#4c565c'); // enamel bowl
+      g.rect(9, 21, 14, 3, '#32393d');
+      g.rect(9, 12, 14, 4, '#8a4224'); // hearty broth
+      g.rect(11, 13, 3, 2, '#d98a36'); // carrot cube
+      g.rect(16, 12, 3, 2, '#693024'); // elk chunk
+      g.rect(14, 14, 3, 2, '#b8a882'); // potato
+      g.px(12, 9, '#d8dfe4'); // steam wisps
+      g.px(18, 8, '#d8dfe4');
+      g.px(15, 7, '#cfd8de');
+      break;
+    }
+
     case 'food_water_bottle': {
       g.rect(13, 5, 6, 3, '#4e5962'); // cap
       g.rect(9, 8, 14, 17, '#427ba3'); // canteen body
@@ -1136,6 +1207,247 @@ function drawSpritePixels(key: ItemIconKey): PixelGrid {
       g.rect(12, 15, 8, 4, '#c7bc9e');
       break;
     }
+    case 'food_apple_red': {
+      g.line(15, 8, 17, 4, '#5e3c24', 1); // stem
+      g.rect(17, 5, 5, 3, '#4c8f38'); // crisp leaf
+      g.px(18, 5, '#76bf52');
+      g.circle(13, 16, 6, '#b82924'); // left lobe
+      g.circle(19, 16, 6, '#9e211d'); // right lobe
+      g.rect(11, 12, 10, 9, '#c9332d'); // body fill
+      g.rect(14, 9, 4, 2, '#7d1b18'); // crown dimple
+      g.rect(10, 12, 2, 4, '#f07167'); // glossy specular
+      g.px(11, 11, '#ffd0cc');
+      g.rect(13, 21, 6, 2, '#851c18'); // base shading
+      break;
+    }
+    case 'food_apple_green': {
+      g.line(16, 8, 15, 4, '#593b22', 1); // stem
+      g.rect(17, 6, 5, 2, '#3d7d2f'); // leaf
+      g.px(20, 5, '#59a644');
+      g.circle(13, 16, 6, '#6ca83b'); // bright green left lobe
+      g.circle(19, 16, 6, '#588f2d'); // right lobe
+      g.rect(11, 12, 10, 9, '#7ebd44');
+      g.rect(14, 9, 4, 2, '#4a7a26'); // dimple
+      g.rect(10, 12, 2, 4, '#b8e87d'); // shine
+      g.px(11, 11, '#e6fcc5');
+      g.px(18, 18, '#a4d968'); // subtle speckle
+      g.px(15, 19, '#9fd463');
+      g.rect(13, 21, 6, 2, '#447022');
+      break;
+    }
+    case 'food_apple_gold': {
+      g.line(16, 8, 18, 4, '#664324', 1); // stem
+      g.rect(12, 5, 5, 3, '#579438'); // left leaf
+      g.px(13, 5, '#89c95d');
+      g.circle(13, 16, 6, '#d9a429'); // golden left lobe
+      g.circle(19, 16, 6, '#bd861c'); // right lobe
+      g.rect(11, 12, 10, 9, '#ebb938');
+      g.rect(17, 13, 4, 4, '#de7c31'); // warm honey blush
+      g.rect(14, 9, 4, 2, '#9c6e14'); // dimple
+      g.rect(10, 12, 2, 4, '#ffe585'); // golden glint
+      g.px(11, 11, '#fff6cc');
+      g.rect(13, 21, 6, 2, '#8c6112');
+      break;
+    }
+    case 'food_apple_spoiled': {
+      // Stink wisps rising above bruised rotting apple
+      g.px(10, 4, '#8c9c59');
+      g.px(11, 6, '#6e7a44');
+      g.px(21, 3, '#8c9c59');
+      g.px(20, 5, '#6e7a44');
+      g.line(16, 9, 18, 6, '#3d2c1e', 1); // wilted crooked stem
+      g.circle(13, 17, 6, '#4f3a29'); // sunken dark brown body
+      g.circle(19, 18, 5, '#3d2c1e');
+      g.rect(11, 13, 10, 9, '#594230');
+      g.rect(12, 15, 4, 4, '#2b1e14'); // deep rot bruise
+      g.rect(17, 17, 3, 3, '#6e6a3d'); // moldy olive patch
+      g.px(14, 14, '#7d6045');
+      g.rect(12, 22, 8, 2, '#2e2117'); // flattened mushy base
+      break;
+    }
+    case 'food_raw_elk': {
+      g.rect(5, 10, 22, 12, '#6e1e20'); // thick deep-ruby haunch
+      g.rect(7, 11, 18, 9, '#91292c');
+      g.rect(5, 10, 22, 2, '#ebd9cf'); // heavy fat cap
+      g.rect(9, 14, 6, 2, '#cfa8a0'); // marbling
+      g.rect(17, 16, 5, 2, '#cfa8a0');
+      g.circle(22, 14, 2, '#ede6d8'); // round marrow bone
+      g.px(22, 14, '#8f4c46');
+      break;
+    }
+    case 'food_raw_rabbit': {
+      g.rect(9, 12, 14, 9, '#d6897e'); // pale pink small loin
+      g.rect(11, 13, 10, 6, '#e8ada2');
+      g.rect(10, 12, 12, 1, '#f5e1db');
+      g.line(12, 14, 12, 19, '#f0e8dc', 1); // tiny ribs
+      g.line(15, 14, 15, 19, '#f0e8dc', 1);
+      g.line(18, 14, 18, 19, '#f0e8dc', 1);
+      g.rect(7, 15, 3, 3, '#e8e0d0'); // leg stub bone
+      g.rect(22, 15, 3, 3, '#e8e0d0');
+      break;
+    }
+    case 'food_raw_boar': {
+      g.rect(6, 10, 20, 13, '#8f3932'); // fatty shoulder slab
+      g.rect(8, 11, 16, 10, '#ad4c42');
+      g.rect(6, 12, 20, 2, '#e8d7c5'); // layered pork fat stripes
+      g.rect(8, 17, 16, 2, '#e3ceb8');
+      g.rect(6, 21, 20, 2, '#bd9c7e'); // rind edge
+      break;
+    }
+    case 'food_raw_fish': {
+      g.line(4, 17, 25, 15, '#7e9ba3', 5); // silver trout body
+      g.rect(8, 13, 14, 5, '#e8a290'); // exposed pink fillet flesh
+      g.rect(10, 14, 10, 2, '#f5c4b5');
+      g.line(11, 13, 13, 17, '#c77a69', 1); // muscle bands
+      g.line(15, 13, 17, 17, '#c77a69', 1);
+      g.line(23, 15, 28, 11, '#66828a', 2); // tail fin upper
+      g.line(23, 16, 28, 20, '#66828a', 2); // tail fin lower
+      g.px(7, 15, '#1d2226'); // eye
+      break;
+    }
+    case 'food_jerky': {
+      // Three wavy dark smoked jerky strips
+      g.rect(7, 8, 4, 16, '#592c1c');
+      g.rect(8, 10, 2, 12, '#80412b');
+      g.rect(14, 7, 4, 18, '#663422');
+      g.rect(15, 9, 2, 14, '#914f36');
+      g.rect(21, 9, 4, 15, '#522819');
+      g.rect(22, 11, 2, 11, '#783c26');
+      g.rect(7, 11, 18, 2, '#c4b082'); // binding twine
+      break;
+    }
+    case 'food_salted_meat': {
+      g.rect(7, 11, 18, 11, '#734036'); // cured slab
+      g.rect(9, 12, 14, 8, '#8f5547');
+      // Bright crystalline salt crust flecks
+      g.rect(8, 12, 2, 2, '#f0ede6');
+      g.rect(13, 13, 2, 2, '#ffffff');
+      g.rect(19, 12, 2, 2, '#e6e2d8');
+      g.rect(11, 17, 2, 2, '#ffffff');
+      g.rect(16, 18, 3, 2, '#f0ede6');
+      g.rect(21, 16, 2, 2, '#e6e2d8');
+      break;
+    }
+    case 'food_bone_broth': {
+      // Steam wisps
+      g.line(12, 5, 13, 9, '#d9d3c5', 1);
+      g.line(18, 4, 17, 9, '#d9d3c5', 1);
+      g.rect(8, 11, 15, 13, '#785a43'); // clay mug
+      g.rect(10, 13, 11, 9, '#8f6d52');
+      g.rect(23, 13, 3, 6, '#634935'); // mug handle
+      g.rect(22, 14, 2, 4, '#241a13');
+      g.rect(9, 11, 13, 3, '#c9933c'); // warm golden broth surface
+      g.rect(11, 11, 5, 1, '#f0cc6e'); // fat ring highlight
+      break;
+    }
+    case 'food_stew': {
+      // Steam wisps
+      g.line(11, 4, 12, 8, '#e0dcd0', 1);
+      g.line(16, 3, 16, 8, '#e0dcd0', 1);
+      g.line(21, 5, 20, 8, '#e0dcd0', 1);
+      g.rect(6, 11, 20, 6, '#59331d'); // hearty broth brim
+      g.rect(8, 12, 3, 2, '#cf6c2e'); // carrot chunk
+      g.rect(13, 11, 4, 2, '#8c5234'); // meat chunk
+      g.rect(19, 12, 3, 2, '#b8a06e'); // root potato
+      g.px(11, 14, '#5e9644'); // herb fleck
+      g.px(17, 13, '#5e9644');
+      g.rect(5, 14, 22, 3, '#3b4248'); // cast iron bowl rim
+      g.rect(7, 17, 18, 6, '#2b3036');
+      g.rect(10, 23, 12, 2, '#1f2326');
+      break;
+    }
+    case 'food_dried_berries': {
+      g.rect(9, 9, 14, 4, '#8c7250'); // open leather pouch neck
+      g.rect(7, 13, 18, 12, '#73573b'); // pouch body
+      g.rect(9, 15, 14, 8, '#876747');
+      g.rect(11, 11, 10, 2, '#4a2b42'); // dark dried berries spilling out
+      g.px(12, 9, '#6e385c');
+      g.px(16, 10, '#592949');
+      g.px(19, 9, '#c7a471'); // dried root slice
+      g.px(14, 12, '#d4b383');
+      g.rect(10, 14, 12, 1, '#c9b183'); // drawstring
+      break;
+    }
+    case 'food_boiled_water': {
+      g.rect(13, 5, 6, 3, '#b89460'); // cork cap
+      g.rect(12, 8, 8, 3, '#a8ced9'); // glass neck
+      g.rect(9, 11, 14, 15, '#76b6d9'); // clear sky-blue purified water
+      g.rect(11, 13, 4, 11, '#b8e3fa'); // bright sparkle highlight
+      g.rect(9, 11, 14, 2, '#d9f2ff'); // crisp top meniscus
+      g.rect(9, 24, 14, 2, '#4c88ab'); // bottle base
+      break;
+    }
+    case 'food_filtered_water': {
+      g.rect(13, 5, 6, 3, '#4f5a5c'); // cap
+      g.rect(12, 8, 8, 3, '#97bfb9'); // glass neck
+      g.rect(9, 11, 14, 15, '#59968e'); // cool sea-teal filtered water
+      g.rect(11, 13, 4, 10, '#9bd4cc'); // highlight
+      g.rect(9, 17, 14, 4, '#2d3336'); // charcoal-filter band label
+      g.rect(11, 18, 10, 2, '#b0c9c5');
+      break;
+    }
+    case 'food_flatbread': {
+      g.circle(16, 16, 9, '#b88f54'); // round hearth cake
+      g.circle(16, 16, 7, '#cfa667');
+      g.line(11, 16, 21, 16, '#7a5429', 1); // scored cross
+      g.line(16, 11, 16, 21, '#7a5429', 1);
+      g.px(12, 12, '#5c3c1b'); // toasted blister marks
+      g.px(19, 13, '#5c3c1b');
+      g.px(13, 20, '#5c3c1b');
+      g.px(20, 19, '#5c3c1b');
+      break;
+    }
+    case 'food_canned_goods': {
+      g.rect(9, 6, 14, 20, '#8d969c'); // tall tin can
+      g.rect(10, 6, 12, 3, '#cfd8e2'); // lid rim
+      g.rect(9, 10, 14, 12, '#a34636'); // crimson pantry label
+      g.rect(11, 12, 10, 4, '#f0e2c6'); // cream band
+      g.rect(12, 18, 8, 2, '#d4a259'); // stripe
+      g.rect(9, 24, 14, 2, '#626a70');
+      break;
+    }
+    case 'food_ration_brick': {
+      g.rect(5, 9, 22, 14, '#8f7d52'); // vacuum-packed foil block
+      g.rect(7, 11, 18, 10, '#a89464');
+      g.rect(5, 9, 2, 14, '#594e34'); // left crimp seam
+      g.rect(25, 9, 2, 14, '#594e34'); // right crimp seam
+      g.rect(8, 14, 16, 4, '#3d4536'); // olive spec stripe
+      g.rect(10, 15, 12, 2, '#e3d8b8');
+      break;
+    }
+    case 'food_empty_can': {
+      g.rect(9, 10, 14, 15, '#7e878f'); // corrugated steel can
+      g.rect(11, 12, 10, 11, '#98a1a8');
+      g.rect(9, 9, 14, 3, '#33383d'); // hollow dark interior opening
+      g.rect(10, 5, 10, 4, '#bcc6cf'); // bent-back jagged lid
+      g.rect(9, 15, 14, 1, '#5a6269');
+      g.rect(9, 19, 14, 1, '#5a6269');
+      break;
+    }
+    case 'food_empty_bottle': {
+      g.rect(13, 5, 6, 3, '#7b9da8'); // open glass mouth
+      g.rect(12, 8, 8, 4, '#92b6c2'); // glass neck
+      g.rect(9, 12, 14, 14, '#7d9fa8'); // clear hollow bottle
+      g.rect(11, 14, 10, 10, '#9bc2cc');
+      g.rect(11, 13, 3, 10, '#dceef2'); // crisp glass reflection
+      break;
+    }
+    case 'tool_campfire_kit': {
+      // Crossed logs at base
+      g.line(6, 25, 25, 22, '#6b4423', 3);
+      g.line(7, 21, 25, 26, '#54351b', 3);
+      // Warm roaring campfire flames
+      g.rect(12, 17, 8, 6, '#e06324');
+      g.rect(14, 14, 4, 8, '#f5a631');
+      g.px(15, 16, '#fff099');
+      // Steel tripod legs & hanging enamel pot
+      g.line(16, 4, 6, 24, '#3a4147', 1);
+      g.line(16, 4, 26, 24, '#3a4147', 1);
+      g.line(16, 4, 16, 9, '#5e6770', 1);
+      g.rect(11, 9, 10, 6, '#2d4b61'); // enamel pot
+      g.rect(10, 9, 12, 2, '#c4cfd6'); // rim
+      break;
+    }
     case 'cw_cooking_pot': {
       g.rect(6, 11, 20, 14, '#2d4b61');
       g.rect(8, 13, 16, 10, '#3e6480');
@@ -1475,10 +1787,20 @@ export function resolveItemIconKey(target: ItemIconTarget | string): ItemIconKey
       ration: 'food_ration',
       huckleberries: 'food_huckleberries',
       cooked_meat: 'food_cooked_meat',
+      roast_elk_steak: 'food_roast_elk_steak',
+      bear_medallion: 'food_bear_medallion',
+      smoked_rabbit: 'food_smoked_rabbit',
+      venison_stew: 'food_venison_stew',
       raw_venison: 'food_raw_venison',
       raw_poultry: 'food_raw_poultry',
       murky_water: 'food_murky_water',
       water_bottle: 'food_water_bottle',
+      apple_red: 'food_apple_red',
+      apple_green: 'food_apple_green',
+      apple_gold: 'food_apple_gold',
+      apple_spoiled: 'food_apple_spoiled',
+      empty_can: 'food_empty_can',
+      empty_bottle: 'food_empty_bottle',
     };
     return map[target.effectKind] ?? 'med_bandage';
   }
@@ -1549,7 +1871,46 @@ export function resolveItemIconKey(target: ItemIconTarget | string): ItemIconKey
   const tokens = new Set(codeLower.split(/[^a-z0-9]+/).filter(Boolean));
   const hasAny = (...words: string[]) => words.some((w) => tokens.has(w) || (w.length >= 5 && codeLower.includes(w)));
 
-  // Exact mushroom checks first
+  // Exact mushroom, apple, food & kit checks first (before generic keyword checks)
+  const exactFoodMap: Record<string, ItemIconKey> = {
+    apple_red: 'food_apple_red',
+    use_apple_red: 'food_apple_red',
+    apple_green: 'food_apple_green',
+    use_apple_green: 'food_apple_green',
+    apple_gold: 'food_apple_gold',
+    use_apple_gold: 'food_apple_gold',
+    apple_spoiled: 'food_apple_spoiled',
+    use_apple_spoiled: 'food_apple_spoiled',
+    item_raw_deer_cut: 'food_raw_venison',
+    item_seared_deer_cut: 'food_cooked_meat',
+    item_charred_meat: 'food_burnt_meat',
+    item_raw_elk_cut: 'food_raw_elk',
+    item_raw_rabbit_cut: 'food_raw_rabbit',
+    item_raw_boar_cut: 'food_raw_boar',
+    item_raw_fish_fillet: 'food_raw_fish',
+    item_raw_fowl_cut: 'food_raw_poultry',
+    item_smoked_jerky: 'food_jerky',
+    item_salted_meat: 'food_salted_meat',
+    item_bone_broth: 'food_bone_broth',
+    item_frontier_stew: 'food_stew',
+    item_dried_berries_roots: 'food_dried_berries',
+    item_boiled_water: 'food_boiled_water',
+    item_filtered_marsh_water: 'food_filtered_water',
+    item_cattail_flatbread: 'food_flatbread',
+    item_canned_goods: 'food_canned_goods',
+    item_emergency_ration_brick: 'food_ration_brick',
+    item_empty_tin_can: 'food_empty_can',
+    item_empty_glass_bottle: 'food_empty_bottle',
+    item_flint_and_steel: 'tool_campfire_kit',
+    campfire_kit: 'tool_campfire_kit',
+  };
+  if (exactFoodMap[codeLower]) return exactFoodMap[codeLower];
+  if (codeLower.includes('apple')) {
+    if (codeLower.includes('spoil') || codeLower.includes('rotten')) return 'food_apple_spoiled';
+    if (codeLower.includes('green')) return 'food_apple_green';
+    if (codeLower.includes('gold') || codeLower.includes('honey')) return 'food_apple_gold';
+    return 'food_apple_red';
+  }
   if (codeLower.includes('lions_mane') || codeLower.includes('lion')) return 'food_lions_mane';
   if (codeLower.includes('reishi')) return 'food_reishi';
   if (codeLower.includes('amanita') || codeLower.includes('fly_agaric')) return 'food_amanita';

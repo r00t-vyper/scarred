@@ -83,6 +83,10 @@ export interface InventorySlotItem {
     | 'ration'
     | 'huckleberries'
     | 'cooked_meat'
+    | 'roast_elk_steak'
+    | 'bear_medallion'
+    | 'smoked_rabbit'
+    | 'venison_stew'
     | 'water_bottle'
     | 'raw_venison'
     | 'raw_poultry'
@@ -442,6 +446,38 @@ export function makeMedicalInventoryItem(
       color: '#9e533c',
       glyph: 'JKY',
       summary: 'Smoked backcountry meat (+640 kcal, +24 HP, +0.7°C warmth).',
+    },
+    roast_elk_steak: {
+      name: 'Roast Elk Steak',
+      category: 'food',
+      maxStack: 6,
+      color: '#964234',
+      glyph: 'ELK',
+      summary: 'Thick campfire-seared elk steak (+740 kcal, +34 HP, +1.0°C warmth).',
+    },
+    bear_medallion: {
+      name: 'Glazed Bear Medallion',
+      category: 'food',
+      maxStack: 6,
+      color: '#8f442c',
+      glyph: 'BRM',
+      summary: 'Rich fat-glazed bear cut (+860 kcal, +42 HP, +1.2°C warmth).',
+    },
+    smoked_rabbit: {
+      name: 'Smoked Trail Rabbit',
+      category: 'food',
+      maxStack: 8,
+      color: '#a66240',
+      glyph: 'RBT',
+      summary: 'Crisp wood-smoked rabbit (+490 kcal, +26 HP, +12% hydration).',
+    },
+    venison_stew: {
+      name: 'Hearty Venison Stew',
+      category: 'food',
+      maxStack: 4,
+      color: '#8a4224',
+      glyph: 'STW',
+      summary: 'Simmered pot stew (+680 kcal, +42% hydration, +38 HP, +1.6°C warmth).',
     },
     water_bottle: {
       name: 'Snowmelt Canteen',
@@ -1209,7 +1245,15 @@ export function makeFoodInventoryItem(
             ? 'huckleberries'
             : itemKey === 'cooked_meat'
               ? 'cooked_meat'
-              : 'ration';
+              : itemKey === 'roast_elk_steak'
+                ? 'roast_elk_steak'
+                : itemKey === 'bear_medallion'
+                  ? 'bear_medallion'
+                  : itemKey === 'smoked_rabbit'
+                    ? 'smoked_rabbit'
+                    : itemKey === 'venison_stew'
+                      ? 'venison_stew'
+                      : 'ration';
   const colorMap: Record<FoodDoneness, string> = {
     raw: '#b84b4b',
     warm: '#c9814a',
@@ -1227,6 +1271,10 @@ export function makeFoodInventoryItem(
     huckleberries: 'BRY',
     raw_mushrooms: 'MSH',
     cooked_meat: 'CKM',
+    roast_elk_steak: 'ELK',
+    bear_medallion: 'BRM',
+    smoked_rabbit: 'RBT',
+    venison_stew: 'STW',
   };
   return {
     id: makeSlotItemUid('food'),

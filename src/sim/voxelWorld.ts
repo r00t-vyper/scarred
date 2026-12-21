@@ -994,7 +994,10 @@ export class HalfVoxelWorld {
           const vz = cz + dz;
           if (!this.inBounds(vx, vy, vz)) continue;
           const bId = this.getBlock(vx, vy, vz);
-          if (!getBlockTrait(bId)?.isTreeLeaf) continue;
+          const isLeaf = Boolean(getBlockTrait(bId)?.isTreeLeaf);
+          const isAttachment =
+            bId === BLOCK_IDS.TREE_FUNGUS || bId === BLOCK_IDS.TREE_SIDE_BRANCH;
+          if (!isLeaf && !isAttachment) continue;
           if (!isConnectedToLog(vx, vy, vz)) {
             this.setBlock(vx, vy, vz, BLOCK_IDS.AIR, true);
             removed++;

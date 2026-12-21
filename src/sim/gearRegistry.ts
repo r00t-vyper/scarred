@@ -1401,6 +1401,20 @@ export const GEAR_REGISTRY: Record<string, GearItemDef> = {
     tintColor: '#353a3e', armor: 0.06, radProtection: 0.55, cloBonus: 0.2, durability: 130, maxDurability: 130, weight: 0.75, storageBonus: 0,
     modifiers: { infectionResist: 0.55 }, requiresFilter: true, summary: 'Twin-canister sealed mask blocking ashfall dust and rad particulates.',
   },
+  tactical_gasmask: {
+    id: 'tactical_gasmask', name: 'Tactical Field Gas Mask', shortTag: 'MSK', slot: 'face', layer: 2, offset: 0.034,
+    affectedParts: ['head'],
+    texture: { pattern: 'face_mask', baseHex: '#232724', accentHex: '#4e5946', detailHex: '#7aa6b8' },
+    tintColor: '#232724', armor: 0.09, radProtection: 0.68, cloBonus: 0.24, durability: 165, maxDurability: 165, weight: 0.85, storageBonus: 0,
+    modifiers: { infectionResist: 0.68, bleedResist: 0.04 }, requiresFilter: true, summary: 'Full-face rubber gas mask with tinted polycarbonate lenses (-68% rad).',
+  },
+  vault_gasmask_cbrn: {
+    id: 'vault_gasmask_cbrn', name: 'CBRN Vault Respirator', shortTag: 'CBRN', slot: 'face', layer: 2, offset: 0.036,
+    affectedParts: ['head'],
+    texture: { pattern: 'face_mask', baseHex: '#1d2226', accentHex: '#d49a2a', detailHex: '#5be0e8' },
+    tintColor: '#1d2226', armor: 0.12, radProtection: 0.88, cloBonus: 0.3, durability: 220, maxDurability: 220, weight: 0.95, storageBonus: 0,
+    modifiers: { infectionResist: 0.85, bleedResist: 0.06 }, requiresFilter: true, summary: 'Sealed subterranean CBRN gas mask with dual scrubbers (-88% rad).',
+  },
   hiking_boots: {
     id: 'hiking_boots', name: 'Hiking Boots', shortTag: 'HKB', slot: 'boots', layer: 1, offset: 0.008,
     affectedParts: ['legL', 'legR'],

@@ -81,6 +81,91 @@ export type WeatherPreset =
   | 'night'
   | 'full_moon';
 
+export type PureWeatherPreset = 'clear' | 'fog' | 'chinook' | 'squall' | 'blizzard';
+export type TimeOfDayPreset = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'dusk' | 'night' | 'full_moon';
+export type StartingWeatherChoice = 'random' | PureWeatherPreset;
+export type StartingTimeChoice = 'random' | TimeOfDayPreset;
+export type StartingBiomeChoice = 'random' | BiomeId;
+
+export const PURE_WEATHER_PRESETS: readonly PureWeatherPreset[] = [
+  'clear',
+  'fog',
+  'chinook',
+  'squall',
+  'blizzard',
+];
+
+export const TIME_OF_DAY_PRESETS: readonly TimeOfDayPreset[] = [
+  'dawn',
+  'morning',
+  'noon',
+  'afternoon',
+  'dusk',
+  'night',
+  'full_moon',
+];
+
+export const ALL_BIOME_IDS: readonly BiomeId[] = [
+  'conifer_forest',
+  'sage_plains',
+  'river_meadow',
+  'red_badlands',
+  'alpine_ridge',
+  'frontier_town',
+  'scorched_timber_burn',
+  'alkali_salt_flats',
+  'peat_bog_mire',
+  'alpine_talus_ridge',
+  'ashfall_exclusion_zone',
+  'flooded_quarry_flats',
+];
+
+export function resolveStartingBiome(choice: StartingBiomeChoice | string | undefined, rng = Math.random): BiomeId {
+  if (!choice || choice === 'random') {
+    return ALL_BIOME_IDS[Math.floor(rng() * ALL_BIOME_IDS.length) % ALL_BIOME_IDS.length];
+  }
+  return (ALL_BIOME_IDS.includes(choice as BiomeId) ? choice : 'sage_plains') as BiomeId;
+}
+
+export function resolveStartingWeather(
+  choice: StartingWeatherChoice | WeatherPreset | string | undefined,
+  rng = Math.random,
+): WeatherPreset {
+  if (choice === 'random') {
+    return PURE_WEATHER_PRESETS[Math.floor(rng() * PURE_WEATHER_PRESETS.length) % PURE_WEATHER_PRESETS.length];
+  }
+  if (!choice) return 'clear';
+  return choice as WeatherPreset;
+}
+
+export function resolveStartingTime(
+  choice: StartingTimeChoice | string | undefined,
+  rng = Math.random,
+): TimeOfDayPreset {
+  if (!choice || choice === 'random') {
+    return TIME_OF_DAY_PRESETS[Math.floor(rng() * TIME_OF_DAY_PRESETS.length) % TIME_OF_DAY_PRESETS.length];
+  }
+  return (TIME_OF_DAY_PRESETS.includes(choice as TimeOfDayPreset) ? choice : 'afternoon') as TimeOfDayPreset;
+}
+
+export function timeOfDayPresetToHours(preset: TimeOfDayPreset): { hours: number; dayCount?: number } {
+  switch (preset) {
+    case 'dawn': return { hours: 6.2 };
+    case 'morning': return { hours: 9.0 };
+    case 'noon': return { hours: 12.6 };
+    case 'afternoon': return { hours: 15.0 };
+    case 'dusk': return { hours: 19.2 };
+    case 'night': return { hours: 22.8 };
+    case 'full_moon': return { hours: 23.4, dayCount: 4 };
+  }
+}
+
+export function applyTimeOfDayPreset(climate: ClimateState, preset: TimeOfDayPreset): void {
+  const res = timeOfDayPresetToHours(preset);
+  climate.timeOfDayHours = res.hours;
+  if (res.dayCount !== undefined) climate.dayCount = res.dayCount;
+}
+
 export type BiomeId =
   | 'conifer_forest'
   | 'sage_plains'
@@ -119,6 +204,12 @@ export interface ClimateState {
   visibilityM: number;
   surfaceWetness: number; // 0..1
   surfaceSnowDust: number; // 0..1
+  weatherHoldTimer?: number; // seconds until next dynamic weather roll
+  targetRain?: number;
+  targetSnow?: number;
+  targetWindMs?: number;
+  targetVisibilityM?: number;
+  targetTempC?: number;
 }
 
 export interface WorldPoiMetadata {
@@ -261,109 +352,134 @@ export function createInitialClimate(preset: WeatherPreset = 'clear'): ClimateSt
   return state;
 }
 
-export function applyWeatherPreset(climate: ClimateState, preset: WeatherPreset, immediate = false): void {
+export function applyWeatherPreset(
+  climate: ClimateState,
+  preset: WeatherPreset,
+  immediate = false,
+  preserveTime = false,
+): void {
   climate.preset = preset;
+  let targetRain = 0;
+  let targetSnow = 0;
+  let targetWindMs = 4.6;
+  let targetVis = 240;
+  let targetTemp = 15.5;
   if (preset === 'clear') {
-    climate.timeOfDayHours = 14.5;
-    climate.ambientTempC = 15.5;
-    climate.windSpeedMs = 4.6;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 240;
+    if (!preserveTime) climate.timeOfDayHours = 14.5;
+    targetTemp = 15.5;
+    targetWindMs = 4.6;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 240;
     if (immediate) {
       climate.surfaceWetness = 0.04;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === 'dawn') {
-    climate.timeOfDayHours = 6.2;
-    climate.ambientTempC = 3.5;
-    climate.windSpeedMs = 3.8;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 165;
+    if (!preserveTime) climate.timeOfDayHours = 6.2;
+    targetTemp = 3.5;
+    targetWindMs = 3.8;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 165;
     if (immediate) {
       climate.surfaceWetness = 0.12;
       climate.surfaceSnowDust = 0.04;
     }
   } else if (preset === 'noon') {
-    climate.timeOfDayHours = 12.6;
-    climate.ambientTempC = 17.5;
-    climate.windSpeedMs = 4.2;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 240;
+    if (!preserveTime) climate.timeOfDayHours = 12.6;
+    targetTemp = 17.5;
+    targetWindMs = 4.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 240;
     if (immediate) {
       climate.surfaceWetness = 0.02;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === 'fog') {
-    climate.timeOfDayHours = 7.4;
-    climate.ambientTempC = 5.0;
-    climate.windSpeedMs = 2.4;
-    climate.rainIntensity = 0.08;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 62;
+    if (!preserveTime) climate.timeOfDayHours = 7.4;
+    targetTemp = 5.0;
+    targetWindMs = 2.4;
+    targetRain = 0.08;
+    targetSnow = 0;
+    targetVis = 62;
     if (immediate) {
       climate.surfaceWetness = 0.34;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === 'chinook') {
-    climate.timeOfDayHours = 15.2;
-    climate.ambientTempC = 8.5;
-    climate.windSpeedMs = 15.8;
-    climate.rainIntensity = 0.06;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 150;
+    if (!preserveTime) climate.timeOfDayHours = 15.2;
+    targetTemp = 8.5;
+    targetWindMs = 15.8;
+    targetRain = 0.06;
+    targetSnow = 0;
+    targetVis = 150;
     if (immediate) {
       climate.surfaceWetness = 0.14;
       climate.surfaceSnowDust = 0.02;
     }
   } else if (preset === 'squall') {
-    climate.timeOfDayHours = 14.2;
-    climate.ambientTempC = 4.5;
-    climate.windSpeedMs = 11.4;
-    climate.rainIntensity = 0.88;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 90;
+    if (!preserveTime) climate.timeOfDayHours = 14.2;
+    targetTemp = 4.5;
+    targetWindMs = 11.4;
+    targetRain = 0.88;
+    targetSnow = 0;
+    targetVis = 90;
     if (immediate) {
       climate.surfaceWetness = 0.86;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === 'blizzard') {
-    climate.timeOfDayHours = 13.5;
-    climate.ambientTempC = -14.5;
-    climate.windSpeedMs = 19.6;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0.96;
-    climate.visibilityM = 58;
+    if (!preserveTime) climate.timeOfDayHours = 13.5;
+    targetTemp = -14.5;
+    targetWindMs = 19.6;
+    targetRain = 0;
+    targetSnow = 0.96;
+    targetVis = 58;
     if (immediate) {
       climate.surfaceWetness = 0.25;
       climate.surfaceSnowDust = 0.88;
     }
   } else if (preset === 'night') {
-    climate.timeOfDayHours = 22.8;
-    climate.ambientTempC = -1.5;
-    climate.windSpeedMs = 4.2;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 115;
+    if (!preserveTime) climate.timeOfDayHours = 22.8;
+    targetTemp = -1.5;
+    targetWindMs = 4.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 115;
     if (immediate) {
       climate.surfaceWetness = 0.08;
       climate.surfaceSnowDust = 0.04;
     }
   } else if (preset === 'full_moon') {
-    climate.timeOfDayHours = 23.4;
-    climate.dayCount = 4; // Index 4 = Full Moon in 8-phase cycle!
-    climate.ambientTempC = -3.0;
-    climate.windSpeedMs = 5.6;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 145;
+    if (!preserveTime) {
+      climate.timeOfDayHours = 23.4;
+      climate.dayCount = 4; // Index 4 = Full Moon in 8-phase cycle!
+    }
+    targetTemp = -3.0;
+    targetWindMs = 5.6;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 145;
     if (immediate) {
       climate.surfaceWetness = 0.08;
       climate.surfaceSnowDust = 0.06;
     }
   }
+  climate.targetRain = targetRain;
+  climate.targetSnow = targetSnow;
+  climate.targetWindMs = targetWindMs;
+  climate.targetVisibilityM = targetVis;
+  climate.targetTempC = targetTemp;
+  if (immediate) {
+    climate.ambientTempC = targetTemp;
+    climate.windSpeedMs = targetWindMs;
+    climate.rainIntensity = targetRain;
+    climate.snowIntensity = targetSnow;
+    climate.visibilityM = targetVis;
+  }
+  climate.weatherHoldTimer = 180 + Math.random() * 140;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
 }
@@ -375,6 +491,36 @@ export function stepClimate(climate: ClimateState, dt: number): void {
   if (climate.timeOfDayHours < prevHour) {
     climate.dayCount += 1;
   }
+
+  // Dynamic weather evolution: periodically roll a new weather state without touching time of day
+  if (climate.weatherHoldTimer === undefined) {
+    climate.weatherHoldTimer = 180 + Math.random() * 140;
+  }
+  climate.weatherHoldTimer -= dt;
+  if (climate.weatherHoldTimer <= 0) {
+    const roll = Math.random();
+    const nextWeather: PureWeatherPreset =
+      roll < 0.42
+        ? 'clear'
+        : roll < 0.60
+          ? 'fog'
+          : roll < 0.76
+            ? 'chinook'
+            : roll < 0.90
+              ? 'squall'
+              : 'blizzard';
+    applyWeatherPreset(climate, nextWeather, false, true);
+    climate.weatherHoldTimer = 150 + Math.random() * 160;
+  }
+
+  // Smoothly interpolate active weather parameters toward targets
+  const lerpK = Math.min(1, dt * 0.08);
+  if (climate.targetRain !== undefined) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * lerpK;
+  if (climate.targetSnow !== undefined) climate.snowIntensity += (climate.targetSnow - climate.snowIntensity) * lerpK;
+  if (climate.targetWindMs !== undefined) climate.windSpeedMs += (climate.targetWindMs - climate.windSpeedMs) * lerpK;
+  if (climate.targetVisibilityM !== undefined) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
+  if (climate.targetTempC !== undefined) climate.ambientTempC += (climate.targetTempC - climate.ambientTempC) * lerpK;
+
   const gust = Math.sin(climate.timeOfDayHours * 18) * 1.4;
   const effWind = Math.max(1.2, climate.windSpeedMs + gust);
   climate.windX = Math.cos(climate.windDirRad) * effWind;

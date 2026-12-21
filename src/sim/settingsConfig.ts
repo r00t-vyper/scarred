@@ -688,5 +688,29 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
   merged.reverbAmount = Math.max(0, Math.min(1, Number.isFinite(Number(merged.reverbAmount)) ? Number(merged.reverbAmount) : 0.65));
   merged.spatialStrength = Math.max(0.2, Math.min(1.5, Number.isFinite(Number(merged.spatialStrength)) ? Number(merged.spatialStrength) : 1.0));
 
+  // Optional HUD / Gameplay visibility toggles
+  const hudToggleKeys: Array<keyof GameSettings> = [
+    'showGroundItemRings',
+    'showDamageIndicators',
+    'showSubtitles',
+    'showCompass',
+    'showWorldMarkers',
+    'showCrosshair',
+    'showVitals',
+    'showHotbar',
+    'showInteractPrompts',
+    'showStatusChips',
+    'showDetectionArcs',
+    'showHitMarker',
+    'showBanners',
+    'showTopInfoBar',
+    'showChatBox',
+    'showLeanIndicator',
+  ];
+  for (const key of hudToggleKeys) {
+    (merged as unknown as Record<string, unknown>)[key] =
+      typeof raw[key] === 'boolean' ? raw[key] : true;
+  }
+
   return merged;
 }

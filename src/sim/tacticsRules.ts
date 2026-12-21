@@ -178,9 +178,9 @@ export function computeJumpLandSlidePitch(
   slideAlpha: number,
   slideShakePhase: number,
 ): number {
-  const takeoffPitch = Math.max(-0.04, Math.min(0.065, jumpBobVel * 0.024));
-  const landDipPitch = -Math.min(0.11, Math.max(0, landingDip) * 0.078);
-  const slidePitch = slideAlpha * (0.036 + Math.sin(slideShakePhase) * 0.008);
+  const takeoffPitch = Math.max(-0.018, Math.min(0.026, jumpBobVel * 0.01));
+  const landDipPitch = -Math.min(0.036, Math.max(0, landingDip) * 0.024);
+  const slidePitch = slideAlpha * (0.028 + Math.sin(slideShakePhase) * 0.006);
   return takeoffPitch + landDipPitch + slidePitch;
 }
 

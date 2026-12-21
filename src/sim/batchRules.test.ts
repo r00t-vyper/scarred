@@ -15,6 +15,15 @@ import { createStartingPouch } from './crafting';
 import { makeMedicalInventoryItem } from './inventory';
 import { generateWyomingWorld } from './worldGen';
 import { BLOCK_IDS } from './catalog';
+import {
+  canBoardVehicleSeat,
+  computeTwoWheelLeanRoll,
+  isGasMaskGearId,
+  resolveBiomeAmbientParticleMode,
+} from './worldPolish';
+import { DEFAULT_GAME_SETTINGS } from './uiTypes';
+import { FOOD_COOK_PROFILES } from './cooking';
+import { validateClientMessage } from './netProtocol';
 
 test('resolveMeleeHitZone classifies head, torso, and limbs accurately', () => {
   assert.equal(resolveMeleeHitZone(1.55, 0, 1.72, false), 'head');
@@ -186,4 +195,92 @@ test('computeSwimStrokeProfile scales cadence, splashes, and acoustic noise for 
   assert.ok(fast.bubbleCount > normal.bubbleCount);
   assert.ok(fast.noiseDb > normal.noiseDb);
 });
+
+test('isGasMaskGearId identifies sealed respirators and gas masks accurately', () => {
+  assert.equal(isGasMaskGearId('respirator_mask'), true);
+  assert.equal(isGasMaskGearId('dual_filter_respirator'), true);
+  assert.equal(isGasMaskGearId('tactical_gasmask'), true);
+  assert.equal(isGasMaskGearId('vault_gasmask_cbrn'), true);
+  assert.equal(isGasMaskGearId('bandana_mask'), false);
+  assert.equal(isGasMaskGearId('welding_mask'), false);
+  assert.equal(isGasMaskGearId(null), false);
+  assert.equal(isGasMaskGearId(undefined), false);
+});
+
+test('resolveBiomeAmbientParticleMode selects snow on mountains, dust in arid zones, none elsewhere', () => {
+  assert.equal(resolveBiomeAmbientParticleMode('alpine_ridge', 10), 'snow');
+  assert.equal(resolveBiomeAmbientParticleMode('sage_plains', 22), 'snow');
+  assert.equal(resolveBiomeAmbientParticleMode('red_badlands', 8), 'dust');
+  assert.equal(resolveBiomeAmbientParticleMode('alkali_salt_flats', 6), 'dust');
+  assert.equal(resolveBiomeAmbientParticleMode('scorched_timber_burn', 7), 'dust');
+  assert.equal(resolveBiomeAmbientParticleMode('sage_plains', 8), 'none');
+});
+
+test('computeTwoWheelLeanRoll tilts into turns proportionally to speed and skips pedal sway on mopeds', () => {
+  assert.equal(computeTwoWheelLeanRoll(1, 0, true, 0), 0);
+  const mopedRight = computeTwoWheelLeanRoll(1, 8, true, 1.2);
+  const bikeRight = computeTwoWheelLeanRoll(1, 8, false, 0);
+  assert.ok(mopedRight < 0, 'right turn should lean inward negatively');
+  assert.ok(Math.abs(mopedRight) > Math.abs(bikeRight), 'moped should have steeper max lean cap than bicycle');
+  assert.equal(computeTwoWheelLeanRoll(0, 4, true, Math.PI / 2), 0, 'moped stays planted with no pedal sway');
+  assert.notEqual(computeTwoWheelLeanRoll(0, 4, false, Math.PI / 2), 0, 'bicycle applies subtle pedal sway');
+});
+
+test('canBoardVehicleSeat assigns driver first, passenger second, and respects preferPassenger', () => {
+  assert.equal(canBoardVehicleSeat(false, false, false), 0);
+  assert.equal(canBoardVehicleSeat(true, false, false), 1);
+  assert.equal(canBoardVehicleSeat(false, false, true), 1);
+  assert.equal(canBoardVehicleSeat(false, true, true), 0);
+  assert.equal(canBoardVehicleSeat(true, true, false), null);
+  assert.equal(canBoardVehicleSeat(true, true, true), null);
+});
+
+test('DEFAULT_GAME_SETTINGS keeps optional cel-shading disabled by default', () => {
+  assert.equal(DEFAULT_GAME_SETTINGS.celShadingEnabled, false);
+});
+
+test('New cooked meat items exist in FOOD_COOK_PROFILES and inventory factory as safe healing food', () => {
+  const keys = ['roast_elk_steak', 'bear_medallion', 'smoked_rabbit', 'venison_stew'] as const;
+  for (const key of keys) {
+    const prof = FOOD_COOK_PROFILES[key];
+    assert.ok(prof, `Missing FOOD_COOK_PROFILES entry for ${key}`);
+    assert.ok(prof.baseHp >= 20, `${key} should restore meaningful HP`);
+    assert.equal(prof.rawPoisonChance, 0, `${key} should be safe to eat`);
+    const item = makeMedicalInventoryItem(key, 1);
+    assert.equal(item.category, 'food');
+  }
+});
+
+test('validateClientMessage preserves moped vehicle, passenger seat, lean, and pedalPhase with clamping', () => {
+  const msg = validateClientMessage(
+    JSON.stringify({
+      type: 'input',
+      seq: 5,
+      x: 1,
+      y: 2,
+      z: 3,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: 0.5,
+      pitch: 0.1,
+      stance: 'stand',
+      anim: 'idle',
+      heldItem: 'wpn_m4',
+      lightOn: false,
+      hp: 100,
+      alive: true,
+      vehicle: 'moped',
+      vehicleSeat: 1,
+      vehicleLean: 2.5,
+      pedalPhase: 1.25,
+    }),
+  );
+  assert.ok(msg && msg.type === 'input');
+  assert.equal(msg.vehicle, 'moped');
+  assert.equal(msg.vehicleSeat, 1);
+  assert.equal(msg.vehicleLean, 0.5);
+  assert.equal(msg.pedalPhase, 1.25);
+});
+
 

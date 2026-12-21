@@ -66,7 +66,7 @@ const COMPASS_LABELS: Array<{ deg: number; label: string }> = [
   { deg: 315, label: 'NW' },
 ];
 
-const COMPASS_TICKS: number[] = Array.from({ length: 24 }, (_, i) => i * 15);
+const COMPASS_TICKS: number[] = Array.from({ length: 72 }, (_, i) => i * 5);
 
 function zoneColor(hpPct: number, bleeding: boolean): string {
   if (bleeding) return '#e04f46';
@@ -170,7 +170,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </div>
       )}
       {/* Subtle Normal Depth-of-Field peripheral focus framing (zero backdrop-blur) */}
-      {settings.normalDofEnabled && !hud.psilocybinActive && (
+      {settings.normalDofEnabled && !hud.psilocybinActive && !hud.jointActive && (
         <div
           className="pointer-events-none fixed inset-0"
           style={{
@@ -180,13 +180,27 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         />
       )}
 
-      {/* Psilocybin Pushed DOF & Subtle Warm-Violet Peripheral Focus Ring */}
-      {hud.psilocybinActive && (
+      {/* Psilocybin / Rolled Joint Pushed DOF & Psychedelic Peripheral Focus Ring */}
+      {(hud.psilocybinActive || hud.jointActive) && (
+        <div
+          className="pointer-events-none fixed inset-0"
+          style={{
+            background: hud.jointActive && !hud.psilocybinActive
+              ? 'radial-gradient(ellipse at center, rgba(110,231,183,0.03) 40%, rgba(126,34,206,0.18) 74%, rgba(16,42,32,0.50) 100%)'
+              : 'radial-gradient(ellipse at center, rgba(0,0,0,0) 44%, rgba(62,28,96,0.16) 76%, rgba(16,10,28,0.52) 100%)',
+          }}
+        />
+      )}
+
+      {/* First-Person Gas Mask / Respirator Subtle Rubber Lens Vignette */}
+      {hud.wearingGasMask && (hud.cameraMode ?? 'first') === 'first' && (
         <div
           className="pointer-events-none fixed inset-0"
           style={{
             background:
-              'radial-gradient(ellipse at center, rgba(0,0,0,0) 44%, rgba(62,28,96,0.16) 76%, rgba(16,10,28,0.52) 100%)',
+              hud.gasMaskKind === 'respirator_mask' || hud.gasMaskKind === 'dual_filter_respirator'
+                ? 'radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 58%, rgba(8,10,12,0.28) 84%, rgba(4,6,8,0.68) 100%)'
+                : 'radial-gradient(ellipse at 32% 48%, rgba(18,28,26,0.04) 28%, rgba(6,8,9,0.58) 72%, rgba(2,4,5,0.88) 100%), radial-gradient(ellipse at 68% 48%, rgba(18,28,26,0.04) 28%, rgba(6,8,9,0.58) 72%, rgba(2,4,5,0.88) 100%)',
           }}
         />
       )}
@@ -275,7 +289,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       )}
 
       {/* TOP-LEFT: Biome, Watch-Gated Clock & Moon Phase, Environment */}
-      {!hud.hudMinimalF1 && (
+      {!hud.hudMinimalF1 && settings.showTopInfoBar !== false && (
       <div
         className="fixed left-3.5 top-3 flex max-w-[calc(50vw-165px)] flex-col gap-1.5"
         style={{
@@ -350,35 +364,60 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       {/* TOP-CENTER: Compass Ribbon + Waypoint & Teammate Pips + Raider Detection Meter */}
       {!hud.hudMinimalF1 && (
       <div
-        className="fixed left-1/2 top-3 flex -translate-x-1/2 flex-col items-center gap-1.5"
+        className="fixed left-1/2 top-3 flex flex-col items-center gap-1.5"
         style={{
           opacity: hudOpacity,
           transform: `translateX(-50%) scale(${hudScale})`,
           transformOrigin: 'top center',
         }}
       >
+        {settings.showCompass !== false && (
         <div className="flex flex-col items-center gap-0.5">
-          <div className={`relative h-8 w-80 overflow-hidden border bg-[#14110f]/88 ${hud.compassAssistActive ? 'border-[#c95a2e]/90' : 'border-[#4e4137]/85'}`}>
-            {/* Subtle 15° graduation ticks */}
+          <div
+            className={`relative h-10 w-[380px] overflow-hidden border bg-[#12100e]/88 shadow-[0_2px_10px_rgba(0,0,0,0.45)] ${
+              hud.compassAssistActive ? 'border-[#c95a2e]/90' : 'border-[#54463b]/85'
+            }`}
+          >
+            {/* Soft left/right fade masks so labels & ticks glide in smoothly instead of popping */}
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#12100e] to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#12100e] to-transparent" />
+
+            {/* Graduation ticks every 5° (minor), 15° (mid + degree number), 45° (major) */}
             {COMPASS_TICKS.map((deg) => {
               const d = compassOffset(deg);
               if (d === null) return null;
               const leftPct = 50 + (d / COMPASS_VISIBLE_HALF_ARC_DEG) * 48;
               const isMajor = deg % 45 === 0;
+              const isMid = !isMajor && deg % 15 === 0;
               return (
-                <div
-                  key={`tick-${deg}`}
-                  className={`pointer-events-none absolute top-0 -translate-x-1/2 ${
-                    isMajor ? 'h-2 w-[1px] bg-[#8f7c6d]/75' : 'h-1 w-[1px] bg-[#574b42]/65'
-                  }`}
-                  style={{ left: `${leftPct}%` }}
-                />
+                <React.Fragment key={`tick-${deg}`}>
+                  <div
+                    className={`pointer-events-none absolute top-0 -translate-x-1/2 ${
+                      isMajor
+                        ? 'h-2.5 w-[1.5px] bg-[#c9956b]/85'
+                        : isMid
+                          ? 'h-1.5 w-[1px] bg-[#8f7c6d]/70'
+                          : 'h-1 w-[1px] bg-[#4e4238]/55'
+                    }`}
+                    style={{ left: `${leftPct}%` }}
+                  />
+                  {isMid && (
+                    <span
+                      className="pointer-events-none absolute top-[11px] -translate-x-1/2 font-mono text-[8px] font-medium tabular-nums leading-none text-[#8e867c]/85"
+                      style={{ left: `${leftPct}%` }}
+                    >
+                      {String(deg).padStart(3, '0')}
+                    </span>
+                  )}
+                </React.Fragment>
               );
             })}
 
-            {/* Center heading needle */}
-            <div className="pointer-events-none absolute left-1/2 top-0 h-2.5 w-[2px] -translate-x-1/2 bg-[#db7847]" />
+            {/* Center heading caret & hairline */}
+            <div className="pointer-events-none absolute left-1/2 top-0 z-20 -translate-x-1/2 border-x-[4px] border-t-[5px] border-x-transparent border-t-[#e87c5d]" />
+            <div className="pointer-events-none absolute bottom-0 left-1/2 z-10 h-1.5 w-[1px] -translate-x-1/2 bg-[#e87c5d]/65" />
 
+            {/* Cardinal & Intercardinal labels seated cleanly below major ticks */}
             {COMPASS_LABELS.map((c) => {
               const d = compassOffset(c.deg);
               if (d === null) return null;
@@ -388,12 +427,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                 <span
                   key={c.label}
                   data-compass-label={c.label}
-                  className={`pointer-events-none absolute top-1.5 -translate-x-1/2 font-mono leading-none ${
+                  className={`pointer-events-none absolute top-[11px] -translate-x-1/2 font-mono leading-none tracking-tight ${
                     c.label === 'N'
-                      ? 'text-[10px] font-black text-[#e87c5d]'
+                      ? 'text-[11px] font-black text-[#e87c5d]'
                       : isCardinal
-                        ? 'text-[10px] font-bold text-[#d8e0e6]'
-                        : 'text-[9px] font-semibold text-[#8c969f]'
+                        ? 'text-[11px] font-extrabold text-[#f0e8de]'
+                        : 'text-[9px] font-bold text-[#9fb0bf]'
                   }`}
                   style={{ left: `${leftPct}%` }}
                 >
@@ -503,9 +542,10 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             {formatCardinalHeading(hud.compassDeg)}
           </div>
         </div>
+        )}
 
         {/* Terraria-Style Floating 3D World Icons (Friends, Waypoints, Supply Drops) */}
-        {hud.worldMarkers && hud.worldMarkers.length > 0 && (
+        {settings.showWorldMarkers !== false && hud.worldMarkers && hud.worldMarkers.length > 0 && (
           <div className="pointer-events-none fixed inset-0 z-[15] overflow-hidden">
             {hud.worldMarkers.map((m) => {
               const distLabel = m.distM >= 1000 ? `${(m.distM / 1000).toFixed(1)}km` : `${Math.round(m.distM)}m`;
@@ -596,7 +636,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         )}
 
         {/* Active Banner Notification */}
-        {hud.activeBanner && (
+        {settings.showBanners !== false && hud.activeBanner && (
           <div className="max-w-md border border-[#c95a2e]/80 bg-[#18140e]/92 px-3 py-1 text-center font-mono text-[10px] font-semibold tracking-wider text-[#f5e3be]">
             {hud.activeBanner}
           </div>
@@ -697,7 +737,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               e.currentTarget.blur();
               onCycleCameraMode();
             }}
-            title="Cycle Camera Mode [F5 / F6]"
+            title="Cycle Camera Mode [F5]"
             aria-label="Cycle Camera Mode"
             className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#cdd5dc] hover:border-[#c95a2e] cursor-pointer"
           >
@@ -749,7 +789,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       )}
 
       {/* CENTER: Directional Raider Detection Arcs */}
-      {hud.detectionArcs && hud.detectionArcs.length > 0 && (
+      {settings.showDetectionArcs !== false && hud.detectionArcs && hud.detectionArcs.length > 0 && (
         <div className="pointer-events-none fixed left-1/2 top-1/2 h-64 w-64 -translate-x-1/2 -translate-y-1/2">
           <svg width="256" height="256" viewBox="-128 -128 256 256" className="h-full w-full overflow-visible">
             {hud.detectionArcs.map((arc) => {
@@ -781,8 +821,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </div>
       )}
 
-      {/* CENTER: Subtle Directional Incoming Attack Arrows (hit = red-amber, bullet whiz near-miss = pale amber) */}
-      {hud.attackIndicators && hud.attackIndicators.length > 0 && (
+      {/* CENTER: Universal Directional Incoming Attack Arrows (Raiders, Infected & Wildlife) */}
+      {settings.showDamageIndicators !== false && hud.attackIndicators && hud.attackIndicators.length > 0 && (
         <div className="pointer-events-none fixed left-1/2 top-1/2 h-56 w-56 -translate-x-1/2 -translate-y-1/2">
           <svg width="224" height="224" viewBox="-112 -112 224 224" className="h-full w-full overflow-visible">
             {hud.attackIndicators.map((ind) => {
@@ -823,7 +863,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             : undefined
         }
       >
-        {hud.cameraMode !== 'free' && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
+        {settings.showCrosshair !== false && hud.cameraMode !== 'free' && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
           const style = settings.crosshairStyle ?? 'cross';
           const color = hud.cameraMode === 'third' && hud.isAiming ? '#f5be4f' : (settings.crosshairColor ?? '#f5f0e0');
           const size = Math.max(3, Math.min(16, settings.crosshairSize ?? 7));
@@ -899,7 +939,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         })()}
 
         {/* Hitmarker (color-coded: white hit, red kill, amber headshot, blue armor stop) */}
-        {hud.hitMarkerTimer > 0.01 && (() => {
+        {settings.showHitMarker !== false && hud.hitMarkerTimer > 0.01 && (() => {
           const hmColor =
             hud.hitMarkerKind === 'kill'
               ? '#eb4c3b'
@@ -968,7 +1008,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         {/* Charge & reload % bars removed — viewmodel animations and camera pull communicate both cleanly */}
 
         {/* STRICT CROSSHAIR-ONLY INTERACT PROMPT ([F] on KB/M, Xbox [X] on controller) */}
-        {hud.interactPrompt && (
+        {settings.showInteractPrompts !== false && hud.interactPrompt && (
           <div className="absolute left-1/2 top-14 -translate-x-1/2 whitespace-nowrap border border-[#c95a2e]/80 bg-[#161311]/92 px-3 py-1 font-mono text-[11px] font-semibold tracking-wide text-[#f7eedc] shadow-lg">
             {renderPromptWithGlyphs(hud.interactPrompt, hud.activeInputMode === 'controller')}
           </div>
@@ -976,7 +1016,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       </div>
 
       {/* BOTTOM-LEFT: Compact 9-Zone Doll, Vitals, Stamina, Underwater Oxygen & Active Buff Chips */}
-      {!hud.hudMinimalF1 && (
+      {!hud.hudMinimalF1 && (settings.showVitals !== false || settings.showStatusChips !== false) && (
       <div
         className="fixed bottom-3.5 left-3.5 flex flex-col gap-1.5 transition-opacity duration-500"
         style={{
@@ -985,7 +1025,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           transformOrigin: 'bottom left',
         }}
       >
-        {/* Active Status Chips (Light / Psilocybin / CBD / Painkillers / Calm / Ladder) */}
+        {/* Active Status Chips (Light / Psilocybin / Joint / CBD / Painkillers / Calm / Ladder) */}
+        {settings.showStatusChips !== false && (
         <div className="flex flex-wrap gap-1">
           {equipables.lightOn && equipables.activeLight !== 'none' && (
             <span className="border border-[#d9a85a]/80 bg-[#241c11]/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#fae2b0]">
@@ -1044,8 +1085,15 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               CALM ({Math.ceil(hud.hempCalmSec)}s)
             </span>
           )}
+          {hud.jointActive && (hud.jointSec ?? 0) > 0.5 && (
+            <span className="border border-[#a855f7] bg-[#241236]/92 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#e9d5ff]">
+              HIGH · +22% DMG RES · -END ({Math.ceil(hud.jointSec ?? 0)}s)
+            </span>
+          )}
         </div>
+        )}
 
+        {settings.showVitals !== false && (
         <div className="flex items-center gap-2.5 border border-[#4e4137]/85 bg-[#191513]/88 px-3 py-2">
           {/* 9-Zone Anatomical Silhouette */}
           <svg width="34" height="54" viewBox="0 0 34 54" className="shrink-0">
@@ -1165,11 +1213,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             )}
           </div>
         </div>
+        )}
       </div>
       )}
 
       {/* BOTTOM-RIGHT: Active Equipment Card + Smooth Mouse-Wheel Sliding Hotbar Strip */}
-      {!hud.hudMinimalF1 && (
+      {!hud.hudMinimalF1 && settings.showHotbar !== false && (
       <div
         className="pointer-events-auto fixed bottom-3.5 right-3.5 flex flex-col items-end gap-1.5"
         style={{
@@ -1184,7 +1233,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             <div className="flex items-center justify-end gap-2 text-xs font-bold uppercase tracking-wider text-[#f0e7d9]">
               {hud.cameraMode && hud.cameraMode !== 'first' && (
                 <span className="border border-[#5a6650] bg-[#192016] px-1.5 py-0.5 text-[9px] text-[#b9d99c]">
-                  {hud.cameraMode === 'free' ? 'FREE CAM [F6]' : '3P CAM [F5]'}
+                  {hud.cameraMode === 'free' ? 'FREECAM [F5]' : '3P CAM [F5]'}
                 </span>
               )}
               {activeSlot?.kind === 'weapon' && hud.fireMode && hud.weaponCode !== 'wpn_hunting_bow' && hud.weaponCode !== 'wpn_slingshot' && (
@@ -1311,8 +1360,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       </div>
       )}
 
-      {/* Directional Raider Chatter Subtitles */}
-      {!hud.hudMinimalF1 && hud.chatterLines && hud.chatterLines.length > 0 && (
+      {/* Directional Raider & NPC Chatter Subtitles */}
+      {!hud.hudMinimalF1 && settings.showSubtitles !== false && hud.chatterLines && hud.chatterLines.length > 0 && (
         <div className="fixed bottom-32 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1">
           {hud.chatterLines.slice(0, 2).map((line) => {
             const dir = line.bearingDeg < -30 ? '← ' : line.bearingDeg > 30 ? ' →' : '';
@@ -1341,7 +1390,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       )}
 
       {/* Left-Side Chat Box (supports Singleplayer + Multiplayer typing & World Messages toggle) */}
-      {!hud.hudMinimalF1 && (() => {
+      {!hud.hudMinimalF1 && settings.showChatBox !== false && (() => {
         const showWorld = Boolean(settings.showWorldMessages);
         const entries = (hud.chatLog ?? []).filter((e) => e.kind === 'chat' || showWorld).slice(-6);
         const showPanel = chatOpen || entries.length > 0;
@@ -1413,7 +1462,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       })()}
 
       {/* Minimal Tactical Lean Indicator */}
-      {!hud.hudMinimalF1 && hud.leanSide !== undefined && hud.leanSide !== 0 && (
+      {!hud.hudMinimalF1 && settings.showLeanIndicator !== false && hud.leanSide !== undefined && hud.leanSide !== 0 && (
         <div className="fixed left-1/2 top-[56%] -translate-x-1/2 border border-[#c95a2e]/75 bg-[#161311]/75 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-widest text-[#f3dca8]">
           {hud.leanSide < 0 ? '◄ LEAN L' : 'LEAN R ►'}
         </div>

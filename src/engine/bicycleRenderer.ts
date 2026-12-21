@@ -269,13 +269,94 @@ export class BicycleSceneRenderer {
     return { root, frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat, ownedGeos };
   }
 
+  private createMopedMesh(): {
+    root: THREE.Group;
+    frontWheel: THREE.Group;
+    rearWheel: THREE.Group;
+    pedalAssembly: THREE.Group;
+    handlebarAssembly: THREE.Group;
+    seat: THREE.Mesh;
+    ownedGeos: THREE.BufferGeometry[];
+  } {
+    const root = new THREE.Group();
+    const ownedGeos: THREE.BufferGeometry[] = [];
+    const bodyMat = this.metalMat;
+
+    // Wider 8-sided moped wheels
+    const frontWheel = this.buildWheel(ownedGeos);
+    frontWheel.position.set(0, 0.30, 0.62);
+    frontWheel.scale.set(1.45, 0.92, 0.92);
+    const rearWheel = this.buildWheel(ownedGeos);
+    rearWheel.position.set(0, 0.30, -0.66);
+    rearWheel.scale.set(1.55, 0.92, 0.92);
+    root.add(frontWheel, rearWheel);
+
+    // Step-through chassis, rear fender & engine block
+    const floorboard = this.makeBox(0.32, 0.06, 0.72, this.seatMat, true, ownedGeos);
+    floorboard.position.set(0, 0.31, 0.04);
+    const rearBody = this.makeBox(0.30, 0.28, 0.66, this.frameMat, true, ownedGeos);
+    rearBody.position.set(0, 0.48, -0.44);
+    const frontShield = this.makeBox(0.34, 0.56, 0.14, this.frameMat, true, ownedGeos);
+    frontShield.position.set(0, 0.58, 0.40);
+    frontShield.rotation.x = -0.22;
+    const engine = this.makeBox(0.24, 0.20, 0.28, this.spokeMat, true, ownedGeos);
+    engine.position.set(0, 0.34, -0.44);
+    const exhaust = this.makeBox(0.06, 0.06, 0.52, bodyMat, false, ownedGeos);
+    exhaust.position.set(0.17, 0.26, -0.58);
+    exhaust.rotation.x = -0.06;
+    const rearRack = this.makeBox(0.28, 0.035, 0.26, bodyMat, false, ownedGeos);
+    rearRack.position.set(0, 0.76, -0.78);
+    root.add(floorboard, rearBody, frontShield, engine, exhaust, rearRack);
+
+    // Dual-passenger bench seat (seat 0 driver front, seat 1 passenger rear!)
+    const seat = this.makeBox(0.28, 0.12, 0.76, this.seatMat, true, ownedGeos);
+    seat.position.set(0, 0.68, -0.34);
+    root.add(seat);
+
+    // Handlebars + headlight + twin rear-view mirrors
+    const handlebarAssembly = new THREE.Group();
+    handlebarAssembly.position.set(0, 0.90, 0.34);
+    const bar = this.makeBox(0.62, 0.04, 0.04, bodyMat, false, ownedGeos);
+    const leftGrip = this.makeBox(0.13, 0.048, 0.048, this.seatMat, false, ownedGeos);
+    leftGrip.position.set(-0.28, 0, -0.02);
+    const rightGrip = this.makeBox(0.13, 0.048, 0.048, this.seatMat, false, ownedGeos);
+    rightGrip.position.set(0.28, 0, -0.02);
+    const headlight = this.makeBox(0.14, 0.11, 0.08, bodyMat, false, ownedGeos);
+    headlight.position.set(0, -0.04, 0.10);
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0xffeeb0 });
+    const lens = this.makeBox(0.10, 0.075, 0.02, lensMat, false, ownedGeos);
+    lens.position.set(0, -0.04, 0.145);
+    const mirrorLStem = this.makeBox(0.018, 0.16, 0.018, bodyMat, false, ownedGeos);
+    mirrorLStem.position.set(-0.22, 0.09, 0);
+    const mirrorRStem = this.makeBox(0.018, 0.16, 0.018, bodyMat, false, ownedGeos);
+    mirrorRStem.position.set(0.22, 0.09, 0);
+    const mirrorL = this.makeBox(0.09, 0.055, 0.02, this.spokeMat, false, ownedGeos);
+    mirrorL.position.set(-0.25, 0.17, 0);
+    const mirrorR = this.makeBox(0.09, 0.055, 0.02, this.spokeMat, false, ownedGeos);
+    mirrorR.position.set(0.25, 0.17, 0);
+    handlebarAssembly.add(bar, leftGrip, rightGrip, headlight, lens, mirrorLStem, mirrorRStem, mirrorL, mirrorR);
+    root.add(handlebarAssembly);
+
+    // Dummy pedal group for interface symmetry (mopeds use footrest pegs)
+    const pedalAssembly = new THREE.Group();
+    const pegL = this.makeBox(0.12, 0.03, 0.04, this.seatMat, false, ownedGeos);
+    pegL.position.set(-0.20, 0.34, -0.36);
+    const pegR = this.makeBox(0.12, 0.03, 0.04, this.seatMat, false, ownedGeos);
+    pegR.position.set(0.20, 0.34, -0.36);
+    pedalAssembly.add(pegL, pegR);
+    root.add(pedalAssembly);
+
+    return { root, frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat, ownedGeos };
+  }
+
   sync(bicycles: BicycleEntity[]): void {
     this.activeIds.clear();
     for (const b of bicycles) {
       this.activeIds.add(b.id);
+      const isMoped = b.kind === 'moped';
       let meshData = this.bikeMeshes.get(b.id);
       if (!meshData) {
-        meshData = this.createBikeMesh();
+        meshData = isMoped ? this.createMopedMesh() : this.createBikeMesh();
         this.group.add(meshData.root);
         this.bikeMeshes.set(b.id, meshData);
       }
@@ -283,16 +364,15 @@ export class BicycleSceneRenderer {
       meshData.root.position.set(b.x, b.y, b.z);
       meshData.root.rotation.set(0, b.yaw, b.leanRoll, 'YXZ');
 
-      // Eliminate double handlebars when mounted: first-person viewmodel renders the handlebars & hands
-      meshData.handlebarAssembly.visible = !b.mounted;
-      meshData.seat.visible = !b.mounted;
+      // Keep seat & handlebars visible when unmounted or in 3rd-person; hide only handlebar overlap on bikes in 1P
+      meshData.handlebarAssembly.visible = isMoped || !b.mounted;
+      meshData.seat.visible = isMoped || !b.mounted;
 
-      // Rotate wheels with spokePhase
       meshData.frontWheel.rotation.x = b.spokePhase;
       meshData.rearWheel.rotation.x = b.spokePhase;
-
-      // Rotate pedals with pedalPhase
-      meshData.pedalAssembly.rotation.x = b.pedalPhase;
+      if (!isMoped) {
+        meshData.pedalAssembly.rotation.x = b.pedalPhase;
+      }
     }
 
     // Cleanup despawned bikes

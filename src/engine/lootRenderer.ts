@@ -824,7 +824,7 @@ export class WorldLootRenderer {
     return { root, ring, baseY: item.y };
   }
 
-  sync(items: WorldLootItem[], playerX: number, playerZ: number, timeSec: number): void {
+  sync(items: WorldLootItem[], playerX: number, playerZ: number, timeSec: number, showRings = true): void {
     const activeIds = this.activeIdsScratch;
     activeIds.clear();
     const pulse = 0.92 + Math.sin(timeSec * 3.0) * 0.12;
@@ -844,7 +844,7 @@ export class WorldLootRenderer {
       const vis = distSq < 68 * 68;
       if (node.root.visible !== vis) node.root.visible = vis;
       if (vis) {
-        const showRing = distSq < 15 * 15;
+        const showRing = showRings;
         if (node.ring.visible !== showRing) node.ring.visible = showRing;
         if (showRing) node.ring.scale.setScalar(pulse);
       }

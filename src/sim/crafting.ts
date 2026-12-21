@@ -72,7 +72,7 @@ export interface CraftingRecipe {
     | { kind: 'cookware'; cookwareId: 'cooking_pot' | 'frying_pan' | 'tin_can_pot' | 'canteen' }
     | { kind: 'backpack'; backpackTier: BackpackTierId }
     | { kind: 'light'; lightId: HandheldLightId }
-    | { kind: 'medical_item'; effectKind: 'cbd_oil' | 'rolled_joint' | 'painkillers' | 'bandage' | 'splint' | 'ki_tablet' | 'water_bottle' | 'cooked_meat' | 'ration' | 'charcoal' | 'antibiotics' | 'antiseptic' | 'electrolytes' | 'herbal_tea' | 'suture_kit'; amount: number };
+    | { kind: 'medical_item'; effectKind: 'cbd_oil' | 'rolled_joint' | 'painkillers' | 'bandage' | 'splint' | 'ki_tablet' | 'water_bottle' | 'cooked_meat' | 'roast_elk_steak' | 'bear_medallion' | 'smoked_rabbit' | 'venison_stew' | 'ration' | 'charcoal' | 'antibiotics' | 'antiseptic' | 'electrolytes' | 'herbal_tea' | 'suture_kit'; amount: number };
 }
 
 export const WORKSTATION_LABELS: Record<WorkstationKind, string> = {
@@ -588,6 +588,38 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     description: 'Dry-cured venison & fat rations that pack cleanly for long expeditions.',
     cost: { rawVenison: 1, seasonedWood: 1 },
     output: { kind: 'medical_item', effectKind: 'cooked_meat', amount: 3 },
+  },
+  {
+    id: 'cook_roast_elk_steak',
+    name: 'Roast Elk Steak (×2)',
+    station: 'cooking',
+    description: 'Seared thick-cut elk loin restoring health (+34 HP, +740 kcal).',
+    cost: { rawVenison: 2, wood: 1 },
+    output: { kind: 'medical_item', effectKind: 'roast_elk_steak', amount: 2 },
+  },
+  {
+    id: 'cook_bear_medallion',
+    name: 'Glazed Bear Medallion (×2)',
+    station: 'cooking',
+    description: 'Fat-glazed hearty meat restoring major health (+42 HP, +860 kcal).',
+    cost: { rawVenison: 2, fat: 1, wood: 1 },
+    output: { kind: 'medical_item', effectKind: 'bear_medallion', amount: 2 },
+  },
+  {
+    id: 'cook_smoked_rabbit',
+    name: 'Smoked Trail Rabbit (×2)',
+    station: 'cooking',
+    description: 'Light smoked game cut restoring health & moisture (+26 HP, +12% hyd).',
+    cost: { rawPoultry: 1, wood: 1 },
+    output: { kind: 'medical_item', effectKind: 'smoked_rabbit', amount: 2 },
+  },
+  {
+    id: 'cook_venison_stew',
+    name: 'Hearty Venison Stew (×2)',
+    station: 'cooking',
+    description: 'Rich cooking-pot stew (+38 HP, +680 kcal, +42% hydration).',
+    cost: { rawVenison: 1, bone: 1, berries: 1, wood: 1 },
+    output: { kind: 'medical_item', effectKind: 'venison_stew', amount: 2 },
   },
   {
     id: 'carp_window_slats',

@@ -73,6 +73,7 @@ export interface ScarredElectronBridge {
     worldName?: string;
     weatherPreset?: string;
     startingBiome?: string;
+    startingTime?: string;
     playMode?: 'survival' | 'creative';
     difficulty?: string;
     lootDifficulty?: string;

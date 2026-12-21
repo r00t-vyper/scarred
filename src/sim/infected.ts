@@ -1368,7 +1368,7 @@ export function stepInfectedAI(
   playerArmorRatio = 0,
   detectMult = 1.0,
 ): {
-  playerHit?: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState };
+  playerHit?: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number };
   raiderKilledId?: number;
   wildlifeKilledId?: number;
   npcKilledId?: string;
@@ -1379,7 +1379,7 @@ export function stepInfectedAI(
   doorBeatenList: Array<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; isMetal: boolean; broken: boolean }>;
 } {
   infectedAiTick = (infectedAiTick + 1) | 0;
-  let playerHit: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState } | undefined;
+  let playerHit: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number } | undefined;
   let raiderKilledId: number | undefined;
   let wildlifeKilledId: number | undefined;
   let npcKilledId: string | undefined;
@@ -1951,7 +1951,7 @@ export function stepInfectedAI(
           const fracChance =
             inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard' ? 0.16 : 0;
           applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
-          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: spec.label, victimChar: activePlayer };
+          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z };
         }
         windupTargets.delete(inf.id);
         if (!enteredEat) {

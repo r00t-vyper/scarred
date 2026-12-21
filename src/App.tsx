@@ -6,6 +6,8 @@ import { LoadingOverlay } from './components/LoadingOverlay';
 import { LootContainerModal } from './components/LootContainerModal';
 import { PerfOverlay } from './components/PerfOverlay';
 import { PlayingHud } from './components/PlayingHud';
+import { BuildRadialWheel } from './components/BuildRadialWheel';
+import { BuildWandMode } from './sim/worldRules';
 import { QuestNotepadModal } from './components/QuestNotepadModal';
 import { ScopeOverlay } from './components/ScopeOverlay';
 import { DeathModal, NpcDialogueModal, PauseModal } from './components/StatusModals';
@@ -83,6 +85,11 @@ export default function App() {
     placeholder?: string;
     onSubmit: ((val: string) => void) | null;
   }>({ open: false, title: 'Virtual Keyboard', initialValue: '', maxLength: 120, onSubmit: null });
+  const [buildRadial, setBuildRadial] = useState<{ open: boolean; mode: BuildWandMode; hoverIndex: number }>({
+    open: false,
+    mode: 'single',
+    hoverIndex: 0,
+  });
 
   const refreshSaveLists = useCallback(() => {
     const engine = engineRef.current;
@@ -131,6 +138,7 @@ export default function App() {
 
     engineRef.current = engine;
     engine.setRuntimeInfoCallback((info) => setRuntimeInfo(info));
+    engine.setBuildRadialListener((state) => setBuildRadial(state));
     setSettings(engine.getSettings());
     setRuntimeInfo(engine.getRuntimeGraphicsInfo());
     setSavedCharacters(engine.getSavedCharacters());
@@ -478,13 +486,13 @@ export default function App() {
         />
       )}
 
-      {/* Peripheral DOF / Psilocybin edge softness ring (never uses backdrop-blur over WebGL) */}
-      {hud?.mode === 'playing' && (hud.psilocybinActive || (settings.normalDofEnabled && hud.isAiming)) && (
+      {/* Peripheral DOF / Psilocybin / Joint edge softness ring (never uses backdrop-blur over WebGL) */}
+      {hud?.mode === 'playing' && (hud.psilocybinActive || hud.jointActive || (settings.normalDofEnabled && hud.isAiming)) && (
         <div
           className="pointer-events-none fixed inset-0 z-10"
           style={{
-            background: hud.psilocybinActive
-              ? 'radial-gradient(circle at 50% 50%, rgba(168,85,247,0.02) 48%, rgba(36,12,56,0.34) 100%)'
+            background: hud.psilocybinActive || hud.jointActive
+              ? 'radial-gradient(circle at 50% 50%, rgba(168,85,247,0.03) 44%, rgba(36,12,56,0.34) 100%)'
               : 'radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 58%, rgba(6,9,12,0.32) 100%)',
           }}
         />
@@ -550,6 +558,15 @@ export default function App() {
           onCloseChat={handleCloseChat}
           onChatDraftChange={setChatDraft}
           onSubmitChat={handleSubmitChat}
+        />
+      )}
+
+      {/* Alt Radial Building Tools Wheel (Better Builder's Wands style) */}
+      {hud && hud.mode === 'playing' && !anySubModalOpen && (
+        <BuildRadialWheel
+          open={buildRadial.open}
+          activeMode={buildRadial.mode}
+          hoverIndex={buildRadial.hoverIndex}
         />
       )}
 

@@ -855,28 +855,7 @@ export function stampVaultBunker(
     world.setBlockFacing(entryVx, y, entryVz, 0);
   }
 
-  // Carve connecting underground corridors between dungeon rooms
-  for (const corr of layout.corridors) {
-    for (let y = corr.floorY - 1; y <= corr.ceilY + 1; y++) {
-      for (let x = corr.x0 - 1; x <= corr.x1 + 1; x++) {
-        for (let z = corr.z0 - 1; z <= corr.z1 + 1; z++) {
-          const inside = x >= corr.x0 && x <= corr.x1 && z >= corr.z0 && z <= corr.z1 && y >= corr.floorY && y <= corr.ceilY;
-          if (inside) {
-            world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
-          } else if (y === corr.floorY - 1) {
-            world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
-          } else if (world.getBlock(x, y, z) !== BLOCK_IDS.AIR) {
-            world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
-          }
-        }
-      }
-    }
-    const midX = Math.round((corr.x0 + corr.x1) * 0.5);
-    const midZ = Math.round((corr.z0 + corr.z1) * 0.5);
-    world.setBlock(midX, corr.ceilY, midZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  }
-
-  // Carve & furnish every procedural dungeon room (security, reactor, armory, medbay, storage, barracks, lab!)
+  // 1) Carve & texture EVERY procedural dungeon room shell FIRST so corridors always cut cleanly through walls!
   for (const rm of layout.rooms) {
     for (let y = rm.floorY - 1; y <= rm.ceilY + 1; y++) {
       for (let x = rm.x0 - 1; x <= rm.x1 + 1; x++) {
@@ -891,85 +870,231 @@ export function stampVaultBunker(
           }
           if (rm.hasSludge && y === rm.floorY - 1 && Math.abs(x - rm.centerX) <= 1 && Math.abs(z - rm.centerZ) <= 1) {
             world.setBlock(x, y, z, BLOCK_IDS.NUCLEAR_SLUDGE, false);
-          } else if (y === rm.floorY - 1 && (x + z) % 2 === 0) {
+          } else if (y === rm.floorY - 1) {
+            // Subtle architectural concrete floor pattern with recessed guide runner strip
+            const isStrip = x === rm.centerX || z === rm.centerZ;
+            world.setBlock(
+              x,
+              y,
+              z,
+              isStrip
+                ? BLOCK_IDS.REINFORCED_CONCRETE
+                : (x + z) % 2 === 0
+                  ? BLOCK_IDS.VAULT_STEEL_WALL
+                  : BLOCK_IDS.POURED_CONCRETE,
+              false,
+            );
+          } else if (y === rm.ceilY + 1) {
             world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
           } else {
-            world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
+            // Ribbed bulkhead steel walls with horizontal concrete band trim
+            const isRib = (y === rm.floorY + 1 || y === rm.floorY + 4);
+            world.setBlock(x, y, z, isRib ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.VAULT_STEEL_WALL, false);
+          }
+        }
+      }
+    }
+  }
+
+  // 2) Carve EVERY connecting underground corridor AFTER rooms, punching +2 voxels deeper into both ends so ZERO walls ever block entry!
+  for (const corr of layout.corridors) {
+    const alongX = (corr.x1 - corr.x0) >= (corr.z1 - corr.z0);
+    const padX0 = alongX ? corr.x0 - 2 : corr.x0;
+    const padX1 = alongX ? corr.x1 + 2 : corr.x1;
+    const padZ0 = alongX ? corr.z0 : corr.z0 - 2;
+    const padZ1 = alongX ? corr.z1 : corr.z1 + 2;
+
+    for (let y = corr.floorY - 1; y <= corr.ceilY + 1; y++) {
+      for (let x = corr.x0 - 1; x <= corr.x1 + 1; x++) {
+        for (let z = corr.z0 - 1; z <= corr.z1 + 1; z++) {
+          const inside = x >= corr.x0 && x <= corr.x1 && z >= corr.z0 && z <= corr.z1 && y >= corr.floorY && y <= corr.ceilY;
+          if (!inside) {
+            if (y === corr.floorY - 1) {
+              world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            } else if (y >= corr.floorY && y <= corr.ceilY && world.getBlock(x, y, z) !== BLOCK_IDS.AIR) {
+              world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
+            } else if (y === corr.ceilY + 1) {
+              world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            }
+          }
+        }
+      }
+    }
+    // Guarantee wide 3x4 walkable air bore through BOTH corridor mouths & room walls
+    for (let y = corr.floorY; y <= Math.max(corr.ceilY, corr.floorY + 3); y++) {
+      for (let x = padX0; x <= padX1; x++) {
+        for (let z = padZ0; z <= padZ1; z++) {
+          world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
+        }
+      }
+    }
+    for (let x = padX0; x <= padX1; x++) {
+      for (let z = padZ0; z <= padZ1; z++) {
+        world.setBlock(x, corr.floorY - 1, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+      }
+    }
+    const midX = Math.round((corr.x0 + corr.x1) * 0.5);
+    const midZ = Math.round((corr.z0 + corr.z1) * 0.5);
+    world.setBlock(midX, corr.ceilY, midZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  }
+
+  // 3) Punch grand entrance tunnel & mount true realistic Vault Blast Door at bottom of descending stairs!
+  const hub = layout.rooms[0];
+  if (hub) {
+    const stairEndZ = entryVz + stairs;
+    const minEntryZ = Math.min(stairEndZ - 2, hub.z0 - 2);
+    const maxEntryZ = hub.z0 + 2;
+    for (let y = hub.floorY; y <= hub.floorY + 4; y++) {
+      for (let x = entryVx - 1; x <= entryVx + 1; x++) {
+        for (let z = minEntryZ; z <= maxEntryZ; z++) {
+          world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
+        }
+      }
+    }
+    for (let x = entryVx - 1; x <= entryVx + 1; x++) {
+      for (let z = minEntryZ; z <= maxEntryZ; z++) {
+        world.setBlock(x, hub.floorY - 1, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+      }
+    }
+    // Mount 3-wide x 4-tall circular heavy vault blast door cleanly inside hub bulkhead wall
+    const doorZ = hub.z0 - 1;
+    for (let y = hub.floorY; y <= hub.floorY + 3; y++) {
+      for (let x = entryVx - 1; x <= entryVx + 1; x++) {
+        world.setBlock(x, y, doorZ, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
+        world.setBlockFacing(x, y, doorZ, 0);
+      }
+    }
+    // Concrete bulkhead arch collar around the circular vault door
+    for (let x = entryVx - 2; x <= entryVx + 2; x++) {
+      world.setBlock(x, hub.floorY + 4, doorZ, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    }
+  }
+
+  // 4) Furnish every room strictly in corners/walls (zero furniture ever blocks doors or corridors!)
+  const isClearOfDoors = (rm: (typeof layout.rooms)[number], x: number, z: number): boolean => {
+    const ddx = Math.abs(x - rm.doorX);
+    const ddz = Math.abs(z - rm.doorZ);
+    if (ddx <= 2 && ddz <= 2) return false;
+    for (const corr of layout.corridors) {
+      if (x >= corr.x0 - 2 && x <= corr.x1 + 2 && z >= corr.z0 - 2 && z <= corr.z1 + 2) return false;
+    }
+    return true;
+  };
+  const placePropSafe = (
+    rm: (typeof layout.rooms)[number],
+    vx: number,
+    vz: number,
+    kind: Parameters<typeof makeContainer>[0],
+    label: string,
+    yaw: number,
+    pool: Parameters<typeof makeContainer>[6],
+    lootable = true,
+  ) => {
+    if (!isClearOfDoors(rm, vx, vz)) return;
+    ctx.registerContainer(
+      makeContainer(kind, label, (vx + 0.5) * VOXEL_SIZE, rm.floorY * VOXEL_SIZE, (vz + 0.5) * VOXEL_SIZE, yaw, pool, lootable),
+    );
+  };
+
+  for (let rIdx = 0; rIdx < layout.rooms.length; rIdx++) {
+    const rm = layout.rooms[rIdx];
+    const isFinalWing = rIdx === layout.rooms.length - 1;
+
+    // Bright clean fluorescent strip lighting down center & corners
+    world.setBlock(rm.centerX, rm.ceilY, rm.centerZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(rm.x0 + 1, rm.ceilY, rm.z0 + 1, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(rm.x1 - 1, rm.ceilY, rm.z1 - 1, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+    // Mount openable interior vault blast doors ONLY on high-security rooms (armory / reactor / final wing)
+    if (rIdx > 0 && (rm.kind === 'armory' || rm.kind === 'reactor' || isFinalWing)) {
+      const dxMin = rm.doorAxis === 'z' ? rm.doorX - 1 : rm.doorX;
+      const dxMax = rm.doorAxis === 'z' ? rm.doorX + 1 : rm.doorX;
+      const dzMin = rm.doorAxis === 'x' ? rm.doorZ - 1 : rm.doorZ;
+      const dzMax = rm.doorAxis === 'x' ? rm.doorZ + 1 : rm.doorZ;
+      const doorFace = rm.doorAxis === 'x' ? 1 : 0;
+      for (let y = rm.floorY; y <= rm.floorY + 3; y++) {
+        for (let x = dxMin; x <= dxMax; x++) {
+          for (let z = dzMin; z <= dzMax; z++) {
+            world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
+            world.setBlockFacing(x, y, z, doorFace);
           }
         }
       }
     }
 
-    // Room doorway punch-through + vault blast door on major wing
-    const dxMin = rm.doorAxis === 'z' ? rm.doorX - 1 : rm.doorX;
-    const dxMax = rm.doorAxis === 'z' ? rm.doorX + 1 : rm.doorX;
-    const dzMin = rm.doorAxis === 'x' ? rm.doorZ - 1 : rm.doorZ;
-    const dzMax = rm.doorAxis === 'x' ? rm.doorZ + 1 : rm.doorZ;
-    for (let y = rm.floorY; y <= rm.floorY + 3; y++) {
-      for (let x = dxMin; x <= dxMax; x++) {
-        for (let z = dzMin; z <= dzMax; z++) {
-          world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
-        }
-      }
-    }
-
-    // Even ceiling fluorescent lighting
-    world.setBlock(rm.centerX, rm.ceilY, rm.centerZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-
-    // Room-specific props & loot
-    const wx = rm.centerX * VOXEL_SIZE;
     const wy = rm.floorY * VOXEL_SIZE;
-    const wz = rm.centerZ * VOXEL_SIZE;
+    const wx = (rm.centerX + 0.5) * VOXEL_SIZE;
+    const wz = (rm.centerZ + 0.5) * VOXEL_SIZE;
+
     if (rm.kind === 'reactor') {
       world.setBlock(rm.centerX, rm.floorY, rm.centerZ, BLOCK_IDS.ROLL_FRONT_URANIUM_ORE, false);
-      world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
-      world.setBlock(rm.x1 - 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
-      ctx.registerContainer(makeContainer('rad_barrel', 'Reactor Coolant Barrel', (rm.x0 + 1.5) * VOXEL_SIZE, wy, (rm.z1 - 1.5) * VOXEL_SIZE, 0, 'nuclear'));
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z0 + 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
+      if (isClearOfDoors(rm, rm.x1 - 1, rm.z1 - 1)) world.setBlock(rm.x1 - 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, 'rad_barrel', 'Reactor Coolant Barrel', 0, 'nuclear');
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'vault_locker', 'Reactor Hazmat Locker', -Math.PI * 0.5, 'vault');
     } else if (rm.kind === 'armory') {
-      world.setBlock(rm.x0 + 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.RELOADING_BENCH, false);
-      ctx.registerContainer(makeContainer('vault_locker', 'Vault Armory Locker', wx, wy, (rm.z1 - 1) * VOXEL_SIZE, Math.PI, 'vault'));
-      ctx.registerContainer(makeContainer('gun_case', 'Vault Weapons Display', (rm.x1 - 1.4) * VOXEL_SIZE, wy, wz, -Math.PI * 0.5, 'gunshop'));
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z1 - 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.RELOADING_BENCH, false);
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z0 + 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.SMITHING_FORGE, false);
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, 'vault_locker', 'Black-Market Vault Locker', Math.PI, 'vault');
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'gun_case', 'Vault Experimental Weapons Case', -Math.PI * 0.5, 'vault');
+      placePropSafe(rm, rm.centerX, rm.z1 - 1, 'footlocker', 'SWAT Tactical Footlocker', Math.PI, 'military');
       ctx.registerLoot(
         createWorldLootItem({
           kind: 'gun',
-          x: wx - 0.6,
-          y: wy,
+          x: wx - 0.5,
+          y: wy + 0.05,
           z: wz,
           yaw: 0.25,
-          label: FIREARM_DISPLAY_LABELS.wpn_akm_762,
-          weaponCode: 'wpn_akm_762',
+          label: FIREARM_DISPLAY_LABELS.wpn_vault_pdw,
+          weaponCode: 'wpn_vault_pdw',
         }),
       );
     } else if (rm.kind === 'medbay') {
-      ctx.registerContainer(makeContainer('ambulance_med', 'Vault Triage Med Cabinet', (rm.x1 - 1.2) * VOXEL_SIZE, wy, wz, -Math.PI * 0.5, 'medical'));
-      ctx.registerContainer(makeContainer('bed', 'Clinic Recovery Cot', (rm.x0 + 1.8) * VOXEL_SIZE, wy, wz, Math.PI * 0.5, 'civilian', false));
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'ambulance_med', 'Vault Triage Med Cabinet', -Math.PI * 0.5, 'medical');
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, 'vault_locker', 'Quarantine Mask Locker', Math.PI, 'vault');
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, 'bed', 'Clinic Recovery Cot', Math.PI * 0.5, 'civilian', false);
     } else if (rm.kind === 'barracks') {
-      ctx.registerContainer(makeContainer('bed', 'Vault Crew Bunk', (rm.x0 + 1.8) * VOXEL_SIZE, wy, (rm.z0 + 1.8) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false));
-      ctx.registerContainer(makeContainer('footlocker', 'Crew Footlocker', (rm.x1 - 1.6) * VOXEL_SIZE, wy, (rm.z1 - 1.6) * VOXEL_SIZE, 0, 'military'));
+      placePropSafe(rm, rm.x0 + 1, rm.z0 + 1, 'bed', 'Vault Crew Bunk', Math.PI * 0.5, 'civilian', false);
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, 'bed', 'Security Officer Bunk', Math.PI * 0.5, 'civilian', false);
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, 'footlocker', 'Crew Footlocker', 0, 'military');
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'vault_locker', 'SWAT Gear Locker', -Math.PI * 0.5, 'vault');
     } else if (rm.kind === 'lab') {
-      world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.SMITHING_FORGE, false);
-      ctx.registerContainer(makeContainer('vault_locker', 'Bio-Lab Containment Locker', (rm.x1 - 1.2) * VOXEL_SIZE, wy, (rm.z0 + 1.5) * VOXEL_SIZE, -Math.PI * 0.5, 'nuclear'));
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z0 + 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.SMITHING_FORGE, false);
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'vault_locker', 'Bio-Lab Containment Locker', -Math.PI * 0.5, 'nuclear');
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, 'crate', 'Black-Market Optic Case', Math.PI, 'vault');
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, 'rad_barrel', 'Coolant Isotope Drum', 0, 'nuclear');
     } else if (rm.kind === 'storage') {
-      ctx.registerContainer(makeContainer('crate', 'Vault Supply Crate', (rm.x0 + 1.5) * VOXEL_SIZE, wy, wz, 0, 'vault'));
-      ctx.registerContainer(makeContainer('grocery_shelf', 'Vault Ration Shelf', (rm.x1 - 1.5) * VOXEL_SIZE, wy, (rm.z0 + 1.5) * VOXEL_SIZE, 0, 'grocery'));
+      placePropSafe(rm, rm.x0 + 1, rm.z0 + 1, 'crate', 'Vault Supply Crate', 0, 'vault');
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, 'crate', 'Salvage Hardware Crate', 0, 'military');
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'grocery_shelf', 'Vault Ration Shelf', 0, 'grocery');
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, 'footlocker', 'Sealed Vault Footlocker', Math.PI, 'vault');
     } else {
-      // Main Security Hub
-      ctx.registerContainer(makeContainer('crate', 'Security Checkpoint Crate', (rm.x0 + 1.6) * VOXEL_SIZE, wy, (rm.z0 + 1.6) * VOXEL_SIZE, 0, 'military'));
+      // Main Security Hub (clear walkway directly south from Vault Blast Door!)
+      placePropSafe(rm, rm.x0 + 1, rm.z0 + 1, 'crate', 'Security Checkpoint Crate', 0, 'military');
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, 'footlocker', 'Guard Duty Locker', 0, 'vault');
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, 'ambulance_med', 'Entry Decontam Med Kit', Math.PI * 0.5, 'medical');
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, 'vault_locker', 'Intake Locker', Math.PI, 'vault');
+    }
+
+    // Guaranteed High-Value End-of-Vault Cache in the final deepest room!
+    if (isFinalWing) {
+      placePropSafe(rm, rm.centerX - 1, rm.z1 - 1, 'gun_case', 'Prototype Vault Armory Case', Math.PI, 'vault');
+      placePropSafe(rm, rm.centerX + 1, rm.z1 - 1, 'vault_locker', 'Sealed Vault Director Safe', Math.PI, 'vault');
       ctx.registerLoot(
         createWorldLootItem({
           kind: 'gun',
-          x: wx + 0.8,
-          y: wy,
+          x: wx,
+          y: wy + 0.05,
           z: wz + 0.4,
-          yaw: -0.2,
-          label: FIREARM_DISPLAY_LABELS.wpn_mp5_smg,
-          weaponCode: 'wpn_mp5_smg',
+          yaw: Math.PI * 0.15,
+          label: FIREARM_DISPLAY_LABELS.wpn_vault_carbine,
+          weaponCode: 'wpn_vault_carbine',
         }),
       );
     }
   }
 
-  // Register EVERY dungeon ghoul spawn point so Uranium Ghouls reliably patrol underground vaults!
+  // Register EVERY dungeon ghoul/vault-zombie spawn point
   for (const gs of layout.ghoulSpawnsVx) {
     ctx.registerGhoulCave(gs.vx * VOXEL_SIZE, gs.vy * VOXEL_SIZE, gs.vz * VOXEL_SIZE);
   }
@@ -979,7 +1104,7 @@ export function stampVaultBunker(
     x: entryVx * VOXEL_SIZE,
     y: surfY * VOXEL_SIZE,
     z: entryVz * VOXEL_SIZE,
-    role: 'Deep Underground Procedural Vault (High-Tier Gear & Ghouls)',
+    role: 'Deep Underground Vault Facility (Armory, Prototypes & Infected)',
     kind: 'vault',
   });
 }
@@ -1347,70 +1472,210 @@ export function stampMineAdit(ctx: StructureContext, cx: number, cz: number, tit
 }
 
 /**
- * 13. Old Prairie Chapel & Graveyard (whitewashed steeple chapel, pews, fenced headstone yard)
+ * 13. Frontier Timber Chapel — stone plinth, centered arched double-door portico,
+ * pitched slate gable roof with overhanging eaves, stained-glass lancets, open belfry
+ * bell tower with brass bell, planked sanctuary with aisle, symmetrical pews & chancel altar.
  */
 export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number, title = 'Old Prairie Chapel'): void {
   const { world } = ctx;
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const ground = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
-  ctx.levelPad(cx - 10, cz - 9, cx + 12, cz + 9, baseY, 12, ground);
-  // Whitewashed wood chapel nave
-  for (let y = 0; y <= 6; y++) {
-    for (let x = cx - 5; x <= cx + 3; x++) {
-      for (let z = cz - 6; z <= cz + 4; z++) {
-        const isWall = x === cx - 5 || x === cx + 3 || z === cz - 6 || z === cz + 4;
-        if (y === 6) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
-        } else if (isWall) {
-          if (z === cz + 4 && x >= cx - 2 && x <= cx && y <= 3) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
-          } else if ((x === cx - 5 || x === cx + 3) && (z === cz - 3 || z === cz + 1) && y >= 2 && y <= 3) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
-          } else {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
-          }
+  ctx.levelPad(cx - 10, cz - 12, cx + 10, cz + 12, baseY, 14, ground);
+
+  // Footprint: x = cx-5..cx+5 (11 wide, true center = cx!), z = cz-7..cz+5 (13 deep)
+  const xMin = cx - 5;
+  const xMax = cx + 5;
+  const zMin = cz - 7;
+  const zMax = cz + 5;
+  const wallTop = 7;
+
+  // Stone cobblestone apron & walkway leading up to centered porch
+  for (let z = zMax + 1; z <= zMax + 5; z++) {
+    for (let x = cx - 2; x <= cx + 2; x++) {
+      world.setBlock(x, baseY - 1, z, Math.abs(x - cx) <= 1 ? BLOCK_IDS.COBBLESTONE_WALL : BLOCK_IDS.PACKED_RANCH_DIRT, false);
+    }
+  }
+  // Low welcoming timber porch deck
+  for (let x = cx - 3; x <= cx + 3; x++) {
+    for (let z = zMax + 1; z <= zMax + 2; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.PINE_FLOOR_PLANK, false);
+    }
+  }
+
+  // Stone plinth foundation + warm oak plank interior floor + central runner aisle
+  for (let x = xMin; x <= xMax; x++) {
+    for (let z = zMin; z <= zMax; z++) {
+      const isEdge = x === xMin || x === xMax || z === zMin || z === zMax;
+      world.setBlock(x, baseY - 1, z, isEdge ? BLOCK_IDS.COBBLESTONE_WALL : BLOCK_IDS.PINE_FLOOR_PLANK, false);
+      if (!isEdge && x === cx && z >= zMin + 3 && z <= zMax - 1) {
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.TOWN_BRICK_WALL, false); // warm terracotta center aisle
+      }
+      // Raised chancel altar platform at north end (no door collision!)
+      if (!isEdge && z >= zMin + 1 && z <= zMin + 2 && x >= xMin + 1 && x <= xMax - 1) {
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+      }
+      // Clear full interior air volume
+      for (let y = 0; y <= wallTop + 5; y++) {
+        world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+      }
+    }
+  }
+
+  // Timber-framed cream board-and-batten walls with corner pilasters & tall stained glass lancets
+  for (let y = 0; y <= wallTop; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      for (let z = zMin; z <= zMax; z++) {
+        const isWall = x === xMin || x === xMax || z === zMin || z === zMax;
+        if (!isWall) continue;
+        const isCorner = (x === xMin || x === xMax) && (z === zMin || z === zMax);
+        const isLowerPlinth = y === 0;
+        const isMidTrim = y === 4 && (z === zMin || z === zMax);
+        const isEaveBeam = y === wallTop;
+
+        // Centered single wide double-door entry (2 voxels wide: cx-1 and cx, NOT 3 doors!)
+        if (z === zMax && (x === cx - 1 || x === cx) && y >= 0 && y <= 3) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
+          world.setBlockFacing(x, baseY + y, z, 0);
+          continue;
+        }
+        // Timber arch frame flanking the centered entry door
+        if (z === zMax && (x === cx - 2 || x === cx + 1) && y <= 4) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+          continue;
+        }
+        if (z === zMax && x >= cx - 2 && x <= cx + 1 && y === 4) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+          continue;
+        }
+        // Transom stained glass above the double doors
+        if (z === zMax && (x === cx - 1 || x === cx) && y === 5) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_COBALT, false);
+          continue;
+        }
+        // Tall recessed stained-glass lancets down both east/west flanks
+        const isSideLancet =
+          (x === xMin || x === xMax) &&
+          (z === cz - 4 || z === cz - 1 || z === cz + 2) &&
+          y >= 2 &&
+          y <= 5;
+        if (isSideLancet) {
+          world.setBlock(x, baseY + y, z, y === 5 ? BLOCK_IDS.GLASS_AMBER : BLOCK_IDS.GLASS_COBALT, false);
+          continue;
+        }
+        // Tall luminous stained-glass rose/cross triptych behind the altar
+        if (z === zMin && x >= cx - 1 && x <= cx + 1 && y >= 3 && y <= 5) {
+          world.setBlock(x, baseY + y, z, x === cx && y === 4 ? BLOCK_IDS.GLASS_AMBER : BLOCK_IDS.GLASS_COBALT, false);
+          continue;
+        }
+
+        if (isCorner || isEaveBeam || isMidTrim) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+        } else if (isLowerPlinth) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.COBBLESTONE_WALL, false);
         } else {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
         }
       }
     }
   }
-  // Bell steeple atop south entry
-  for (let y = 7; y <= 13; y++) {
-    const r = y >= 11 ? 0 : 1;
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        world.setBlock(cx - 1 + dx, baseY + y, cz + 3 + dz, y >= 11 ? BLOCK_IDS.SLATE_ROOF_TILE : BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+
+  // Entry portico porch columns + pitched wooden canopy + warm flanking lanterns
+  for (let y = 0; y <= 4; y++) {
+    world.setBlock(cx - 3, baseY + y, zMax + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+    world.setBlock(cx + 3, baseY + y, zMax + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+  }
+  for (let x = cx - 3; x <= cx + 3; x++) {
+    world.setBlock(x, baseY + 5, zMax + 1, BLOCK_IDS.SLATE_ROOF_TILE, false);
+    world.setBlock(x, baseY + 4, zMax + 2, BLOCK_IDS.SLATE_ROOF_TILE, false);
+  }
+  world.setBlock(cx - 2, baseY + 3, zMax + 1, BLOCK_IDS.TORCH_POST, false);
+  world.setBlock(cx + 2, baseY + 3, zMax + 1, BLOCK_IDS.TORCH_POST, false);
+
+  // True pitched triangular slate gable roof with 1-voxel overhanging eaves & solid gable ends
+  for (let step = 0; step <= 6; step++) {
+    const ry = baseY + wallTop + step;
+    const lx = xMin - 1 + step;
+    const rx = xMax + 1 - step;
+    for (let z = zMin - 1; z <= zMax + 1; z++) {
+      world.setBlock(lx, ry, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
+      world.setBlock(rx, ry, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
+      if (z === zMin || z === zMax) {
+        for (let fx = lx + 1; fx < rx; fx++) {
+          world.setBlock(fx, ry, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+        }
+      }
+    }
+    if (lx === rx) {
+      for (let z = zMin - 1; z <= zMax + 1; z++) {
+        world.setBlock(cx, ry, z, BLOCK_IDS.RED_CEDAR_LOG, false); // dark timber ridge beam
       }
     }
   }
-  // Fenced graveyard east of the chapel with weathered stone headstones
-  for (let x = cx + 5; x <= cx + 11; x++) {
-    world.setBlock(x, baseY, cz - 5, BLOCK_IDS.WHITE_PICKET_FENCE, false);
-    world.setBlock(x, baseY, cz + 4, BLOCK_IDS.WHITE_PICKET_FENCE, false);
-  }
-  for (let z = cz - 5; z <= cz + 4; z++) {
-    world.setBlock(cx + 11, baseY, z, BLOCK_IDS.WHITE_PICKET_FENCE, false);
-  }
-  for (let gx = cx + 6; gx <= cx + 9; gx += 2) {
-    for (let gz = cz - 3; gz <= cz + 2; gz += 2) {
-      world.setBlock(gx, baseY, gz, BLOCK_IDS.MOSSY_COBBLESTONE, false);
-      if ((gx + gz) % 4 === 0) world.setBlock(gx, baseY + 1, gz, BLOCK_IDS.WIND_RIVER_GRANITE, false);
+
+  // Open timber belfry tower sitting cleanly behind front gable (z = cz+1..cz+3)
+  const bBaseY = baseY + wallTop + 4;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      const isPost = Math.abs(dx) === 1 && Math.abs(dz) === 1;
+      for (let y = 0; y <= 2; y++) {
+        world.setBlock(cx + dx, bBaseY + y, cz + 2 + dz, y === 0 ? BLOCK_IDS.RED_CEDAR_LOG : isPost ? BLOCK_IDS.RED_CEDAR_LOG : BLOCK_IDS.AIR, false);
+      }
+      world.setBlock(cx + dx, bBaseY + 3, cz + 2 + dz, BLOCK_IDS.RED_CEDAR_LOG, false);
     }
   }
-  clearDoorApproach(world, cx - 1, baseY, cz + 4, 0, 1, 2, 4, ground);
+  // Hanging brass/copper bell inside open belfry
+  world.setBlock(cx, bBaseY + 2, cz + 2, BLOCK_IDS.CHALCOPYRITE_COPPER_ORE, false);
+  // Peaked slate spire cap + modest timber cross finial
+  world.setBlock(cx, bBaseY + 4, cz + 2, BLOCK_IDS.SLATE_ROOF_TILE, false);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      if (Math.abs(dx) + Math.abs(dz) === 1) world.setBlock(cx + dx, bBaseY + 4, cz + 2 + dz, BLOCK_IDS.SLATE_ROOF_TILE, false);
+    }
+  }
+  world.setBlock(cx, bBaseY + 5, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+  world.setBlock(cx, bBaseY + 6, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+  world.setBlock(cx - 1, bBaseY + 6, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+  world.setBlock(cx + 1, bBaseY + 6, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+  world.setBlock(cx, bBaseY + 7, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+
+  // Orderly interior pews flanking the wide central aisle (clear from entrance!)
+  for (const pz of [cz - 3, cz - 1, cz + 1, cz + 3]) {
+    for (let dx = 2; dx <= 4; dx++) {
+      world.setBlock(cx - dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlock(cx + dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+    }
+  }
+  // Wooden altar table & warm interior ceiling lights
+  for (let x = cx - 1; x <= cx + 1; x++) {
+    world.setBlock(x, baseY, zMin + 1, BLOCK_IDS.RED_CEDAR_LOG, false);
+  }
+  world.setBlock(cx, baseY + 6, cz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  world.setBlock(cx, baseY + 6, cz + 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+  // Crisp welcoming low split-rail garden border (NO graveyard headstones!)
+  for (const sx of [xMin - 2, xMax + 2]) {
+    for (let z = cz - 4; z <= cz + 4; z += 4) {
+      world.setBlock(sx, baseY, z, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
+    }
+  }
+
+  // Strictly clear full porch + doorway approach
+  clearDoorApproach(world, cx - 1, baseY, zMax, 0, 1, 2, 5, ground);
+  clearDoorApproach(world, cx, baseY, zMax, 0, 1, 2, 5, ground);
+
+  // Tidy non-blocking loot placement flanking the altar platform
   ctx.registerContainer(
-    makeContainer('ambulance_med', 'Chapel Relief Med Case', (cx - 1.0) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 4.4) * VOXEL_SIZE, 0, 'medical'),
+    makeContainer('ambulance_med', 'Chapel Relief Med Case', (cx - 3.0) * VOXEL_SIZE, baseY * VOXEL_SIZE, (zMin + 1.8) * VOXEL_SIZE, 0, 'medical'),
   );
   ctx.registerContainer(
-    makeContainer('crate', 'Parish Donation Crate', (cx + 1.8) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 4.0) * VOXEL_SIZE, 0, 'grocery'),
+    makeContainer('crate', 'Parish Supply Chest', (cx + 3.0) * VOXEL_SIZE, baseY * VOXEL_SIZE, (zMin + 1.8) * VOXEL_SIZE, 0, 'grocery'),
   );
   ctx.registerPoi({
     name: title,
     x: cx * VOXEL_SIZE,
     y: baseY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: 'Historic Prairie Chapel & Cemetery (Meds & Rations)',
+    role: 'Timber Frontier Chapel (Meds & Rations)',
     kind: 'campsite',
   });
 }

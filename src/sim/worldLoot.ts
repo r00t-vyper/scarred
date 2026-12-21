@@ -444,7 +444,7 @@ export function generateContainerLootGrid(
       if (att2) addItemToGrid(grid, att2);
     }
     if (roll(0.82, true)) {
-      addItemToGrid(grid, makeGearInventoryItem(pick(['guard_plate', 'ballistic_helmet', 'tactical_pack', 'alpine_pack', 'kevlar_weave_liner', 'respirator_mask'])));
+      addItemToGrid(grid, makeGearInventoryItem(pick(['guard_plate', 'ballistic_helmet', 'tactical_pack', 'alpine_pack', 'kevlar_weave_liner', 'respirator_mask', 'dual_filter_respirator', 'tactical_gasmask', 'vault_gasmask_cbrn'])));
     }
     addItemToGrid(grid, makeMedicalInventoryItem(pick(['bandage', 'painkillers', 'ki_tablet']), 2));
     if (roll(0.75)) addItemToGrid(grid, makeMedicalInventoryItem('splint', 1));

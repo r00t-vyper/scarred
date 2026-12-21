@@ -342,10 +342,57 @@ export class DoorSceneRenderer {
     pivot.add(panel);
 
     if (style === 'vault') {
-      const wheel = new THREE.Mesh(this.unitBox, this.vaultWheelMat);
-      wheel.scale.set(0.2, 0.2, thick + 0.06);
-      wheel.position.set(leafW * 0.68, heightM * 0.52, 0);
-      pivot.add(wheel);
+      // Realistic heavy circular machined-steel vault blast door mounted on recessed steel slab
+      const discRadius = Math.min(leafW * 0.72, heightM * 0.44);
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(discRadius, discRadius * 1.04, thick + 0.14, 16),
+        this.sideMats.vault,
+      );
+      disc.rotation.x = Math.PI * 0.5;
+      disc.position.set(leafW * 0.56, heightM * 0.5, 0);
+      pivot.add(disc);
+
+      // Outer beveled steel pressure ring
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(discRadius * 0.94, 0.048, 8, 16),
+        this.mats.vault,
+      );
+      ring.position.set(leafW * 0.56, heightM * 0.5, thick * 0.5 + 0.06);
+      pivot.add(ring);
+      const backRing = ring.clone();
+      backRing.position.z = -(thick * 0.5 + 0.06);
+      pivot.add(backRing);
+
+      // 8 radial steel locking lugs/bolts protruding from the vault disc perimeter
+      for (let b = 0; b < 8; b++) {
+        const ang = (b / 8) * Math.PI * 2;
+        const bolt = new THREE.Mesh(this.unitBox, this.vaultWheelMat);
+        bolt.scale.set(0.065, 0.11, thick + 0.18);
+        bolt.position.set(
+          leafW * 0.56 + Math.cos(ang) * discRadius * 0.86,
+          heightM * 0.5 + Math.sin(ang) * discRadius * 0.86,
+          0,
+        );
+        bolt.rotation.z = ang + Math.PI * 0.5;
+        pivot.add(bolt);
+      }
+
+      // Central brass-and-steel spoked gear wheel on both faces
+      const wheelRing = new THREE.Mesh(this.vaultWheelRingGeo, this.vaultWheelMat);
+      wheelRing.scale.setScalar(1.35);
+      wheelRing.position.set(leafW * 0.56, heightM * 0.5, thick * 0.5 + 0.13);
+      pivot.add(wheelRing);
+      for (let s = 0; s < 4; s++) {
+        const spoke = new THREE.Mesh(this.unitBox, this.vaultWheelMat);
+        spoke.scale.set(0.36, 0.032, 0.032);
+        spoke.position.set(leafW * 0.56, heightM * 0.5, thick * 0.5 + 0.13);
+        spoke.rotation.z = (s / 4) * Math.PI;
+        pivot.add(spoke);
+      }
+      const wheelHub = new THREE.Mesh(this.unitBox, this.sideMats.vault);
+      wheelHub.scale.set(0.08, 0.08, 0.09);
+      wheelHub.position.set(leafW * 0.56, heightM * 0.5, thick * 0.5 + 0.12);
+      pivot.add(wheelHub);
     } else {
       const knob = new THREE.Mesh(this.unitBox, this.handleMat);
       knob.scale.set(0.06, 0.06, thick + 0.05);

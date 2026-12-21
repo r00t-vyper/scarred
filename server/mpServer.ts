@@ -62,13 +62,17 @@ import { sanitizeTeamId } from '../src/sim/teams';
 import { spawnWyomingWildlife, stepWildlifeAndBirds, type SkyBirdEntity, type WildlifeEntity } from '../src/sim/wildlife';
 import type { LootDifficultyMode } from '../src/sim/uiTypes';
 import {
+  applyTimeOfDayPreset,
+  applyWeatherPreset,
   generateWyomingWorld,
+  resolveStartingBiome,
+  resolveStartingTime,
+  resolveStartingWeather,
   stepClimate,
   type BiomeId,
   type ClimateState,
   type GeneratedWyomingWorld,
   type WeatherPreset,
-  applyWeatherPreset,
 } from '../src/sim/worldGen';
 
 interface ServerClient {
@@ -241,8 +245,14 @@ export function attachMultiplayerServer(
 
   const initWorld = (nextCfg: NetWorldConfig) => {
     config = nextCfg;
-    genWorld = generateWyomingWorld(config.seed, config.weatherPreset, config.startingBiome);
+    const resolvedBiome = resolveStartingBiome(config.startingBiome);
+    const resolvedWeather = resolveStartingWeather(config.weatherPreset);
+    const resolvedTime = resolveStartingTime(config.startingTime);
+    config = { ...config, startingBiome: resolvedBiome, weatherPreset: resolvedWeather, startingTime: resolvedTime };
+    genWorld = generateWyomingWorld(config.seed, resolvedWeather, resolvedBiome);
     climate = genWorld.climate;
+    applyWeatherPreset(climate, resolvedWeather, true, true);
+    applyTimeOfDayPreset(climate, resolvedTime);
     voxelDeltas.clear();
     blockFacings.clear();
     doors.clear();
@@ -581,6 +591,11 @@ export function attachMultiplayerServer(
             client.state.heldItem = msg.heldItem;
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
+            client.state.lean = msg.lean ?? 0;
+            client.state.vehicle = msg.vehicle ?? 'none';
+            client.state.vehicleSeat = msg.vehicleSeat === 1 ? 1 : 0;
+            client.state.vehicleLean = msg.vehicleLean ?? 0;
+            client.state.pedalPhase = msg.pedalPhase ?? 0;
             if (msg.team !== undefined) {
               client.state.team = sanitizeTeamId(msg.team);
             }
@@ -880,7 +895,7 @@ export function attachMultiplayerServer(
               climate.timeOfDayHours = ((msg.hours % 24) + 24) % 24;
               broadcast({ type: 'admin_effect', cmd: 'set_time', hours: climate.timeOfDayHours });
             } else if (msg.cmd === 'set_weather' && msg.weather) {
-              applyWeatherPreset(climate, msg.weather, true);
+              applyWeatherPreset(climate, msg.weather, true, true);
               broadcast({ type: 'admin_effect', cmd: 'set_weather', weather: msg.weather });
             } else if (msg.cmd === 'set_godmode') {
               const target = clients.get(msg.targetId || id);
@@ -1169,6 +1184,11 @@ export function attachMultiplayerServer(
           timeOfDayHours: round3(climate.timeOfDayHours),
           dayCount: climate.dayCount,
           weatherPreset: climate.preset,
+          rainIntensity: round2(climate.rainIntensity),
+          snowIntensity: round2(climate.snowIntensity),
+          windSpeedMs: round2(climate.windSpeedMs),
+          visibilityM: Math.round(climate.visibilityM),
+          ambientTempC: round2(climate.ambientTempC),
           players: playersOut,
           removedPlayerIds,
           ai: aiOut,
@@ -1214,8 +1234,19 @@ export function attachMultiplayerServer(
         typeof opts.seed === 'number' && Number.isFinite(opts.seed)
           ? Math.floor(clampFinite(opts.seed, 1, 99999999, config.seed))
           : config.seed,
-      weatherPreset: opts.weatherPreset && VALID_WEATHER.has(opts.weatherPreset) ? opts.weatherPreset : config.weatherPreset,
-      startingBiome: opts.startingBiome && VALID_BIOMES.has(opts.startingBiome) ? opts.startingBiome : config.startingBiome,
+      weatherPreset:
+        (opts.weatherPreset as string) === 'random'
+          ? resolveStartingWeather('random')
+          : opts.weatherPreset && VALID_WEATHER.has(opts.weatherPreset)
+            ? opts.weatherPreset
+            : config.weatherPreset,
+      startingBiome:
+        (opts.startingBiome as string) === 'random'
+          ? resolveStartingBiome('random')
+          : opts.startingBiome && VALID_BIOMES.has(opts.startingBiome)
+            ? opts.startingBiome
+            : config.startingBiome,
+      startingTime: typeof opts.startingTime === 'string' ? opts.startingTime : (config.startingTime ?? 'random'),
       playMode: opts.playMode === 'creative' ? 'creative' : 'survival',
       difficulty: opts.difficulty === 'scavenger' || opts.difficulty === 'hardcore' ? opts.difficulty : 'frontier',
       lootDifficulty: opts.lootDifficulty && VALID_LOOT_DIFF.has(opts.lootDifficulty) ? opts.lootDifficulty : (config.lootDifficulty ?? 'scarce'),
