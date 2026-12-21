@@ -138,7 +138,7 @@ export default function App() {
 
     engineRef.current = engine;
     engine.setRuntimeInfoCallback((info) => setRuntimeInfo(info));
-    engine.setBuildRadialListener((state) => setBuildRadial(state));
+    if (typeof (engine as { setBuildRadialListener?: unknown }).setBuildRadialListener === 'function') { engine.setBuildRadialListener((state) => setBuildRadial(state)); }
     setSettings(engine.getSettings());
     setRuntimeInfo(engine.getRuntimeGraphicsInfo());
     setSavedCharacters(engine.getSavedCharacters());
