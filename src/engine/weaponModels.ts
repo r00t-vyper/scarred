@@ -295,12 +295,7 @@ export function upgradeOriginalFirearmsDetail(
     addBox(t22, 0.042, 0.036, 0.014, M.brass, 0, 0.004, -0.28); // barrel band
     addBox(t22, 0.024, 0.042, 0.032, M.dark, 0, -0.024, -0.085); // flush rimfire mag
   }
-  const bow = models.hunting_bow;
-  if (bow) {
-    addCyl(bow, 0.024, 0.024, 0.014, 10, M.brass, -0.08, 0.39, -0.14, 0, 0, Math.PI / 2); // top eccentric cam wheel
-    addCyl(bow, 0.024, 0.024, 0.014, 10, M.brass, -0.08, -0.35, -0.14, 0, 0, Math.PI / 2); // bottom cam wheel
-    addBox(bow, 0.032, 0.022, 0.08, M.alloy, -0.075, -0.11, -0.29); // stabilizer bushing
-  }
+  // hunting_bow cams, stabilizer, cable guard, and sight are built integrally in viewmodel.ts (anchored to moving limb pivots).
   const sling = models.slingshot;
   if (sling) {
     addCyl(sling, 0.019, 0.021, 0.022, 8, M.brass, 0, -0.125, -0.18); // brass pommel cap

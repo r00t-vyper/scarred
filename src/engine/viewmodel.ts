@@ -1900,7 +1900,7 @@ export class ViewmodelRig {
       laserDistM = 28,
       adsSpeedMult = 1.0,
     } = params;
-    this.wristWatchGroup.visible = Boolean(watchEquipped);
+    this.wristWatchGroup.visible = Boolean(watchEquipped) && !(this.activeMode === 'hunting_bow' && this.adsAlpha > 0.25);
 
     const isFirearm =
       this.activeMode === 'rifle_3006' ||

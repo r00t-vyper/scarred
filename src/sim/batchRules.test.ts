@@ -24,6 +24,7 @@ import {
 import { DEFAULT_GAME_SETTINGS } from './uiTypes';
 import { FOOD_COOK_PROFILES } from './cooking';
 import { validateClientMessage } from './netProtocol';
+import { resolveWoodChipPalette } from './materialImpact';
 
 test('resolveMeleeHitZone classifies head, torso, and limbs accurately', () => {
   assert.equal(resolveMeleeHitZone(1.55, 0, 1.72, false), 'head');
@@ -282,5 +283,25 @@ test('validateClientMessage preserves moped vehicle, passenger seat, lean, and p
   assert.equal(msg.vehicleLean, 0.5);
   assert.equal(msg.pedalPhase, 1.25);
 });
+
+test('resolveWoodChipPalette distinguishes bark flakes on logs from wood chips on planks and skips non-wood', () => {
+  const birch = resolveWoodChipPalette(BLOCK_IDS.SILVER_BIRCH_LOG);
+  assert.ok(birch && birch.isBark === true);
+  const pineLog = resolveWoodChipPalette(BLOCK_IDS.LODGEPOLE_LOG);
+  assert.ok(pineLog && pineLog.isBark === true);
+  const redCedar = resolveWoodChipPalette(BLOCK_IDS.RED_CEDAR_LOG);
+  assert.ok(redCedar && redCedar.isBark === true);
+  assert.notEqual(birch.outerColor, pineLog.outerColor, 'birch bark should be paler than conifer bark');
+
+  const plank = resolveWoodChipPalette(BLOCK_IDS.PINE_FLOOR_PLANK);
+  assert.ok(plank && plank.isBark === false, 'milled planks should emit wood chips, not bark flakes');
+  const lumber = resolveWoodChipPalette(BLOCK_IDS.PINE_LUMBER_WALL);
+  assert.ok(lumber && lumber.isBark === false, 'lumber walls should emit wood chips, not bark flakes');
+
+  assert.equal(resolveWoodChipPalette(BLOCK_IDS.WIND_RIVER_GRANITE), null);
+  assert.equal(resolveWoodChipPalette(BLOCK_IDS.QUAKING_ASPEN_LEAVES), null);
+  assert.equal(resolveWoodChipPalette(undefined), null);
+});
+
 
 
