@@ -21,6 +21,13 @@ contextBridge.exposeInMainWorld('scarredElectron', {
   },
   getGpuInfo: () => ipcRenderer.invoke('scarred:get-gpu-info'),
   getUpscalerStatus: () => ipcRenderer.invoke('scarred:get-upscaler-status'),
+  ensureUpscalerDlls: () => ipcRenderer.invoke('scarred:ensure-upscaler-dlls'),
+  onUpscalerDownloadProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_evt, payload) => callback(payload);
+    ipcRenderer.on('scarred:upscaler-download-progress', handler);
+    return () => ipcRenderer.removeListener('scarred:upscaler-download-progress', handler);
+  },
   startHostServer: (options) => ipcRenderer.invoke('scarred:mp-host-start', options),
   stopHostServer: () => ipcRenderer.invoke('scarred:mp-host-stop'),
   getHostStatus: () => ipcRenderer.invoke('scarred:mp-host-status'),

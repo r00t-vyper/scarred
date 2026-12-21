@@ -275,6 +275,7 @@ import {
 } from '../sim/buildTools';
 import {
   type NativeUpscalerStatus,
+  type UpscalerDownloadProgress,
   detectBackendFromRendererString,
   detectWebGLRendererString,
   getElectronBridge,
@@ -833,6 +834,8 @@ export class HighlineGameEngine {
   private fxaaComposer: EffectComposer | null = null;
   private fsrUpscaler: FsrSpatialUpscaler | null = null;
   private nativeUpscalerStatus: NativeUpscalerStatus | null = null;
+  private upscalerDownloadProgress: UpscalerDownloadProgress | null = null;
+  private unsubUpscalerProgress?: () => void;
   private onRuntimeInfo?: (info: RuntimeGraphicsInfo) => void;
   private fsrFgSubFrame = 0;
   private lastCrackStageIdx = -1;
@@ -1191,6 +1194,16 @@ export class HighlineGameEngine {
     this.detectedRendererName = detectWebGLRendererString(glCtx);
     this.detectedBackendApi = detectBackendFromRendererString(this.detectedRendererName);
     const bridgeForUpscale = getElectronBridge();
+    if (bridgeForUpscale?.onUpscalerDownloadProgress) {
+      this.unsubUpscalerProgress = bridgeForUpscale.onUpscalerDownloadProgress((progress) => {
+        if (this.disposed || !progress) return;
+        this.upscalerDownloadProgress = progress;
+        if (progress.status) {
+          this.nativeUpscalerStatus = progress.status;
+        }
+        this.onRuntimeInfo?.(this.getRuntimeGraphicsInfo());
+      });
+    }
     if (bridgeForUpscale?.getUpscalerStatus) {
       void bridgeForUpscale
         .getUpscalerStatus()
@@ -1881,10 +1894,8 @@ export class HighlineGameEngine {
     const nativeDlssDll = Boolean(this.nativeUpscalerStatus?.dlss4.nativeNgxPresent);
     const nativeDlssFgDll = Boolean(this.nativeUpscalerStatus?.dlss4.frameGenDllPresent);
     const dlss = detectDlss4Capability(this.detectedRendererName, nativeDlssDll, nativeDlssFgDll);
-    const activeFgMode =
-      this.settings.upscalerMode === 'fsr'
-        ? (this.settings.fsrFrameGenMode ?? (this.settings.fsrFrameGen ? '2x' : 'off'))
-        : 'off';
+    const activePipe = this.resolveActiveUpscalerPipeline(dlss);
+    const dlProg = this.upscalerDownloadProgress;
     return {
       rendererName: this.detectedRendererName,
       detectedBackend: this.detectedBackendApi,
@@ -1910,11 +1921,50 @@ export class HighlineGameEngine {
       dlss4FrameGenDllPresent: nativeDlssFgDll,
       dlss4RayReconDllPresent: Boolean(this.nativeUpscalerStatus?.dlss4.rayReconDllPresent),
       dlss4InterposerPresent: Boolean(this.nativeUpscalerStatus?.dlss4.streamlineInterposerPresent),
-      activeFrameGenMode: activeFgMode,
-      ...(this.settings.upscalerMode === 'fsr' && this.lastUpscalerInW > 0
+      activeFrameGenMode: activePipe.fgMode,
+      upscalerDownloadState: dlProg?.state ?? 'idle',
+      ...(dlProg?.file ? { upscalerDownloadFile: dlProg.file } : {}),
+      ...(typeof dlProg?.percent === 'number' ? { upscalerDownloadPercent: dlProg.percent } : {}),
+      ...(dlProg?.error ? { upscalerDownloadError: dlProg.error } : {}),
+      ...(this.nativeUpscalerStatus?.dlssBinDir ? { upscalerBinDir: this.nativeUpscalerStatus.dlssBinDir } : {}),
+      ...(activePipe.active && this.lastUpscalerInW > 0
         ? { upscalerInputWidth: this.lastUpscalerInW, upscalerInputHeight: this.lastUpscalerInH }
         : {}),
     };
+  }
+
+  private resolveActiveUpscalerPipeline(
+    dlssCap?: ReturnType<typeof detectDlss4Capability>,
+  ): { active: boolean; fgMode: 'off' | '2x' | '3x'; sharpness: number } {
+    if (this.isSoftwareGl) {
+      return { active: false, fgMode: 'off', sharpness: this.settings.upscalerSharpness ?? 0.65 };
+    }
+    const baseSharp = this.settings.upscalerSharpness ?? 0.65;
+    if (this.settings.upscalerMode === 'fsr') {
+      const fgMode = this.settings.fsrFrameGenMode ?? (this.settings.fsrFrameGen ? '2x' : 'off');
+      return { active: true, fgMode, sharpness: baseSharp };
+    }
+    if (this.settings.upscalerMode === 'dlss') {
+      const dlss =
+        dlssCap ??
+        detectDlss4Capability(
+          this.detectedRendererName,
+          Boolean(this.nativeUpscalerStatus?.dlss4.nativeNgxPresent),
+          Boolean(this.nativeUpscalerStatus?.dlss4.frameGenDllPresent),
+        );
+      if (!dlss.supported) {
+        return { active: false, fgMode: 'off', sharpness: baseSharp };
+      }
+      const rawFg = this.settings.dlssMultiFrameGen ?? 'off';
+      const factor = rawFg === 'off' ? 1 : Number(rawFg.replace('x', ''));
+      const allowedFg: 'off' | '2x' | '3x' =
+        dlss.mfgSupported && factor <= dlss.maxMfgFactor && (rawFg === '2x' || rawFg === '3x')
+          ? rawFg
+          : 'off';
+      // DLSS 4 profile runs slightly crisper RCAS sharpening matching Transformer-style edge contrast
+      return { active: true, fgMode: allowedFg, sharpness: Math.min(1, baseSharp + 0.1) };
+    }
+    return { active: false, fgMode: 'off', sharpness: baseSharp };
   }
 
   relaunchForGraphicsBackend(): boolean {
@@ -1983,19 +2033,19 @@ export class HighlineGameEngine {
 
     this.applyResolutionAndPixelRatio();
     this.syncFxaaPipeline();
-    if (this.settings.upscalerMode === 'fsr') {
-      const fgMode = this.settings.fsrFrameGenMode ?? (this.settings.fsrFrameGen ? '2x' : 'off');
+    const activePipe = this.resolveActiveUpscalerPipeline();
+    if (activePipe.active) {
       if (!this.fsrUpscaler) {
         this.fsrUpscaler = new FsrSpatialUpscaler({
           renderer: this.renderer,
-          sharpness: this.settings.upscalerSharpness ?? 0.65,
-          frameGenMode: fgMode,
+          sharpness: activePipe.sharpness,
+          frameGenMode: activePipe.fgMode,
         });
         this.fsrFgSubFrame = 0;
       } else {
-        this.fsrUpscaler.setSharpness(this.settings.upscalerSharpness ?? 0.65);
-        if (this.fsrUpscaler.getFrameGenMode() !== fgMode) {
-          this.fsrUpscaler.setFrameGenMode(fgMode);
+        this.fsrUpscaler.setSharpness(activePipe.sharpness);
+        if (this.fsrUpscaler.getFrameGenMode() !== activePipe.fgMode) {
+          this.fsrUpscaler.setFrameGenMode(activePipe.fgMode);
           this.fsrFgSubFrame = 0;
         }
       }
@@ -9519,18 +9569,22 @@ export class HighlineGameEngine {
     }
 
     const _perfRenderStart = performance.now();
-    if (this.settings.upscalerMode === 'fsr' && !this.isSoftwareGl) {
-      const fgMode = this.settings.fsrFrameGenMode ?? (this.settings.fsrFrameGen ? '2x' : 'off');
+    const activeUpscaler = this.resolveActiveUpscalerPipeline();
+    if (activeUpscaler.active) {
+      const fgMode = activeUpscaler.fgMode;
       if (!this.fsrUpscaler) {
         this.fsrUpscaler = new FsrSpatialUpscaler({
           renderer: this.renderer,
-          sharpness: this.settings.upscalerSharpness ?? 0.65,
+          sharpness: activeUpscaler.sharpness,
           frameGenMode: fgMode,
         });
         this.fsrFgSubFrame = 0;
-      } else if (this.fsrUpscaler.getFrameGenMode() !== fgMode) {
-        this.fsrUpscaler.setFrameGenMode(fgMode);
-        this.fsrFgSubFrame = 0;
+      } else {
+        this.fsrUpscaler.setSharpness(activeUpscaler.sharpness);
+        if (this.fsrUpscaler.getFrameGenMode() !== fgMode) {
+          this.fsrUpscaler.setFrameGenMode(fgMode);
+          this.fsrFgSubFrame = 0;
+        }
       }
 
       const totalSlots = fgMode === '3x' ? 3 : fgMode === '2x' ? 2 : 1;
@@ -13219,6 +13273,8 @@ export class HighlineGameEngine {
       this.fxaaComposer = null;
       this.fxaaPass = null;
     }
+    this.unsubUpscalerProgress?.();
+    this.unsubUpscalerProgress = undefined;
     if (this.fsrUpscaler) {
       this.fsrUpscaler.dispose();
       this.fsrUpscaler = null;

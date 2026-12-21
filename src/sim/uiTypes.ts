@@ -309,6 +309,11 @@ export interface RuntimeGraphicsInfo {
   activeFrameGenMode?: FrameGenMode;
   upscalerInputWidth?: number;
   upscalerInputHeight?: number;
+  upscalerDownloadState?: 'idle' | 'checking' | 'downloading' | 'ready' | 'error';
+  upscalerDownloadFile?: string;
+  upscalerDownloadPercent?: number;
+  upscalerDownloadError?: string;
+  upscalerBinDir?: string;
 }
 
 export interface GameSettings {

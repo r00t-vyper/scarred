@@ -333,11 +333,17 @@ function registerIpcHandlers() {
     }
   });
 
+  const sendUpscalerProgress = (payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('scarred:upscaler-download-progress', payload);
+    }
+  };
+
   ipcMain.handle('scarred:get-upscaler-status', () => {
     try {
       // eslint-disable-next-line global-require
       const { scanUpscalerStatus } = require(path.join(__dirname, 'upscaling', 'nativeBridge.cjs'));
-      return scanUpscalerStatus();
+      return scanUpscalerStatus(undefined, app.getPath('userData'));
     } catch (err) {
       return {
         baseDir: path.join(__dirname, 'upscaling'),
@@ -350,6 +356,32 @@ function registerIpcHandlers() {
           files: {},
         },
         error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
+
+  ipcMain.handle('scarred:ensure-upscaler-dlls', async () => {
+    try {
+      // eslint-disable-next-line global-require
+      const { ensureDlss4Dlls } = require(path.join(__dirname, 'upscaling', 'nativeBridge.cjs'));
+      return await ensureDlss4Dlls({
+        userDataDir: app.getPath('userData'),
+        onProgress: sendUpscalerProgress,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      sendUpscalerProgress({ state: 'error', percent: 0, doneCount: 0, totalCount: 3, error: msg });
+      return {
+        baseDir: path.join(__dirname, 'upscaling'),
+        fsr3: { webgl2RuntimeActive: true, shadersPresent: false, nativeDx12Present: false, files: {} },
+        dlss4: {
+          nativeNgxPresent: false,
+          frameGenDllPresent: false,
+          rayReconDllPresent: false,
+          streamlineInterposerPresent: false,
+          files: {},
+        },
+        error: msg,
       };
     }
   });
@@ -436,6 +468,26 @@ app.whenReady().then(() => {
   registerDistProtocol();
   registerIpcHandlers();
   createWindow();
+
+  // Check and auto-download missing official NVIDIA DLSS DLLs in the background (never blocks launch)
+  try {
+    // eslint-disable-next-line global-require
+    const { ensureDlss4Dlls } = require(path.join(__dirname, 'upscaling', 'nativeBridge.cjs'));
+    setTimeout(() => {
+      void ensureDlss4Dlls({
+        userDataDir: app.getPath('userData'),
+        onProgress: (payload) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('scarred:upscaler-download-progress', payload);
+          }
+        },
+      }).catch(() => {
+        // Offline / blocked network must never crash launch
+      });
+    }, 1200);
+  } catch {
+    // ignore if bridge missing
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

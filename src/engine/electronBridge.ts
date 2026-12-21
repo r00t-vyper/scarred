@@ -19,6 +19,7 @@ import { getElectronChromiumFlags, resolveResolutionDimensions } from '../sim/se
 
 export interface NativeUpscalerStatus {
   baseDir: string;
+  dlssBinDir?: string;
   fsr3: {
     webgl2RuntimeActive: boolean;
     shadersPresent: boolean;
@@ -33,6 +34,19 @@ export interface NativeUpscalerStatus {
     files: Record<string, boolean>;
   };
   error?: string;
+}
+
+export interface UpscalerDownloadProgress {
+  state: 'checking' | 'downloading' | 'ready' | 'error';
+  file?: string;
+  receivedBytes?: number;
+  totalBytes?: number;
+  percent: number;
+  doneCount: number;
+  totalCount: number;
+  targetDir?: string;
+  error?: string;
+  status?: NativeUpscalerStatus;
 }
 
 export interface ScarredElectronBridge {
@@ -52,6 +66,8 @@ export interface ScarredElectronBridge {
     gpuDevice?: Array<{ vendorId?: number; deviceId?: number; active?: boolean; description?: string }>;
   }>;
   getUpscalerStatus?: () => Promise<NativeUpscalerStatus>;
+  ensureUpscalerDlls?: () => Promise<NativeUpscalerStatus>;
+  onUpscalerDownloadProgress?: (callback: (progress: UpscalerDownloadProgress) => void) => () => void;
   startHostServer?: (options: {
     seed?: number;
     worldName?: string;

@@ -511,43 +511,112 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               )}
 
               {runtimeInfo?.isElectron && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[8.5px] uppercase tracking-[0.04em]">
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.fsr3NativeDllPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#4d4036] bg-[#100d0b] text-[#c7bbb0]'
-                    }`}
-                  >
-                    FSR 3: {runtimeInfo.fsr3NativeDllPresent ? 'Native DX12 Ready' : 'WebGL2 Temporal Active'}
-                  </span>
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.dlss4NativeDllPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
-                    }`}
-                  >
-                    nvngx_dlss.dll: {runtimeInfo.dlss4NativeDllPresent ? 'Ready' : 'Missing'}
-                  </span>
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.dlss4FrameGenDllPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
-                    }`}
-                  >
-                    nvngx_dlssg.dll: {runtimeInfo.dlss4FrameGenDllPresent ? 'Ready' : 'Missing'}
-                  </span>
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.dlss4InterposerPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
-                    }`}
-                  >
-                    sl.interposer.dll: {runtimeInfo.dlss4InterposerPresent ? 'Ready' : 'Missing'}
-                  </span>
+                <div className="space-y-1.5 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[8.5px] uppercase tracking-[0.04em]">
+                    <span
+                      className={`rounded-[2px] border px-1.5 py-0.5 ${
+                        runtimeInfo.fsr3NativeDllPresent
+                          ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                          : 'border-[#4d4036] bg-[#100d0b] text-[#c7bbb0]'
+                      }`}
+                    >
+                      FSR 3: {runtimeInfo.fsr3NativeDllPresent ? 'Native DX12 Ready' : 'WebGL2 Temporal Active'}
+                    </span>
+                    <span
+                      className={`rounded-[2px] border px-1.5 py-0.5 ${
+                        runtimeInfo.dlss4NativeDllPresent
+                          ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                          : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
+                      }`}
+                    >
+                      nvngx_dlss.dll: {runtimeInfo.dlss4NativeDllPresent ? 'Ready' : 'Missing'}
+                    </span>
+                    <span
+                      className={`rounded-[2px] border px-1.5 py-0.5 ${
+                        runtimeInfo.dlss4FrameGenDllPresent
+                          ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                          : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
+                      }`}
+                    >
+                      nvngx_dlssg.dll: {runtimeInfo.dlss4FrameGenDllPresent ? 'Ready' : 'Missing'}
+                    </span>
+                    <span
+                      className={`rounded-[2px] border px-1.5 py-0.5 ${
+                        runtimeInfo.dlss4RayReconDllPresent
+                          ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                          : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
+                      }`}
+                    >
+                      nvngx_dlssd.dll: {runtimeInfo.dlss4RayReconDllPresent ? 'Ready' : 'Missing'}
+                    </span>
+                    {runtimeInfo.dlss4InterposerPresent && (
+                      <span className="rounded-[2px] border border-[#6f8c4f] bg-[#1e2715] px-1.5 py-0.5 text-[#dcecc8]">
+                        sl.interposer.dll: Ready
+                      </span>
+                    )}
+                  </div>
+
+                  {(runtimeInfo.upscalerDownloadState === 'checking' ||
+                    runtimeInfo.upscalerDownloadState === 'downloading') && (
+                    <div className="space-y-1 rounded-[2px] border border-[#4d4036] bg-[#100d0b] px-2 py-1.5 text-[9px] text-[#e6d6be]">
+                      <div className="flex items-center justify-between">
+                        <span>
+                          {runtimeInfo.upscalerDownloadState === 'checking'
+                            ? 'Checking NVIDIA DLSS binaries...'
+                            : `Downloading ${runtimeInfo.upscalerDownloadFile ?? 'DLSS DLL'}...`}
+                        </span>
+                        <span className="tabular-nums text-[#e08253]">
+                          {Math.max(0, Math.min(100, Math.round(runtimeInfo.upscalerDownloadPercent ?? 0)))}%
+                        </span>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded-[1px] bg-[#241e1a]">
+                        <div
+                          className="h-full bg-[#c95a2e] transition-all duration-150"
+                          style={{ width: `${Math.max(2, Math.min(100, runtimeInfo.upscalerDownloadPercent ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {runtimeInfo.upscalerDownloadState === 'error' && (
+                    <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#6b2a22] bg-[#1a100e] px-2 py-1 text-[9px] text-[#e5a9a2]">
+                      <span className="truncate" title={runtimeInfo.upscalerDownloadError}>
+                        DLL download failed — offline or blocked
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void (window as { scarredElectron?: { ensureUpscalerDlls?: () => Promise<unknown> } }).scarredElectron?.ensureUpscalerDlls?.();
+                        }}
+                        className="shrink-0 rounded-[2px] border border-[#8c3a30] bg-[#2a1512] px-1.5 py-0.5 font-bold uppercase text-[#f8d0ca] hover:bg-[#3a1d19] cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                  {settings.upscalerMode === 'dlss' && runtimeInfo.dlssSupported && (
+                    <div className="text-[9px] text-[#8f8479]">
+                      DLSS 4 DLLs verified locally &bull; Active via WebGL2 temporal + forward-order FG backend.
+                    </div>
+                  )}
+
+                  {(!runtimeInfo.dlss4NativeDllPresent ||
+                    !runtimeInfo.dlss4FrameGenDllPresent ||
+                    !runtimeInfo.dlss4RayReconDllPresent) &&
+                    runtimeInfo.upscalerDownloadState !== 'downloading' &&
+                    runtimeInfo.upscalerDownloadState !== 'checking' &&
+                    runtimeInfo.upscalerDownloadState !== 'error' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void (window as { scarredElectron?: { ensureUpscalerDlls?: () => Promise<unknown> } }).scarredElectron?.ensureUpscalerDlls?.();
+                        }}
+                        className="rounded-[2px] border border-[#4d4036] bg-[#100d0b] px-2 py-1 text-[9px] font-bold uppercase text-[#e0c8a8] hover:border-[#c95a2e] hover:text-[#f5ebdc] cursor-pointer"
+                      >
+                        Auto-Download Missing DLSS DLLs
+                      </button>
+                    )}
                 </div>
               )}
             </div>

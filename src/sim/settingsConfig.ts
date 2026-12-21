@@ -234,7 +234,7 @@ export function detectDlss4Capability(
       rtxSeries,
       mfgSupported: false,
       maxMfgFactor: hardwareMaxMfg,
-      reason: `${tierNote} detected, but official nvngx_dlss.dll is not installed in resources/upscaling/dlss4/bin/ — use FSR 3`,
+      reason: `${tierNote} detected — downloading official nvngx_dlss.dll automatically on launch (use FSR 3 meanwhile)`,
     };
   }
   const mfgSupported = hardwareMaxMfg >= 2 && hasFrameGenDll;
@@ -246,8 +246,8 @@ export function detectDlss4Capability(
     mfgSupported,
     maxMfgFactor: hardwareMaxMfg,
     reason: mfgSupported
-      ? `DLSS 4 ready (RTX ${rtxSeries} — up to ${hardwareMaxMfg}× MFG)`
-      : `DLSS 4 Transformer SR ready${hardwareMaxMfg >= 2 ? ' (install nvngx_dlssg.dll for MFG)' : ''}`,
+      ? `DLSS 4 DLLs verified (RTX ${rtxSeries} — up to ${hardwareMaxMfg}× FG active)`
+      : `DLSS 4 DLLs verified${hardwareMaxMfg >= 2 ? ' (downloading nvngx_dlssg.dll for FG)' : ''}`,
   };
 }
 
