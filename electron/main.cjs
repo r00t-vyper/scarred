@@ -1,0 +1,420 @@
+'use strict';
+
+/**
+ * SCARRED — Windows / Desktop Electron Main Process
+ *
+ * - Reads saved GPU preferences synchronously BEFORE app.whenReady() so Chromium
+ *   initializes with the exact selected ANGLE backend (DirectX 11 / Vulkan / OpenGL).
+ * - Automatically falls back from Vulkan -> DirectX 11 if a GPU driver crashes at startup.
+ * - Serves dist/ over a privileged `app://scarred` origin (preserving localStorage saves
+ *   across restarts with zero open TCP ports or firewall warnings).
+ * - Disables background throttling and sleep dimming for full Windows hardware speed.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { app, BrowserWindow, ipcMain, powerSaveBlocker, protocol } = require('electron');
+const {
+  DEFAULT_GPU_PREFS,
+  applyCliOverrides,
+  buildChromiumGpuSwitches,
+  sanitizeGpuPrefs,
+} = require('./gpuFlags.cjs');
+
+const DIST_DIR = path.resolve(__dirname, '..', 'dist');
+const PREFS_FILE = () => path.join(app.getPath('userData'), 'electron-gpu-prefs.json');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+};
+
+function loadGpuPrefsSync() {
+  try {
+    const file = PREFS_FILE();
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return sanitizeGpuPrefs(parsed);
+    }
+  } catch (err) {
+    console.warn('[SCARRED GPU] Failed to read saved GPU prefs, using defaults:', err.message);
+  }
+  return { ...DEFAULT_GPU_PREFS };
+}
+
+function saveGpuPrefsSync(prefs) {
+  try {
+    const file = PREFS_FILE();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(sanitizeGpuPrefs(prefs), null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[SCARRED GPU] Failed to persist GPU prefs:', err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pre-ready GPU & ANGLE Backend Initialization (MUST run before app.whenReady)
+// ---------------------------------------------------------------------------
+const initialPrefs = applyCliOverrides(loadGpuPrefsSync(), process.argv);
+const gpuLaunch = buildChromiumGpuSwitches(initialPrefs, process.platform);
+let currentPrefs = gpuLaunch.prefs;
+
+for (const [key, value] of gpuLaunch.switches) {
+  if (value === null) {
+    app.commandLine.appendSwitch(key);
+  } else {
+    app.commandLine.appendSwitch(key, value);
+  }
+}
+
+// Prevent Chromium from permanently blocking WebGL after transient driver resets
+app.disableDomainBlockingFor3DAPIs();
+
+// Register stable privileged origin so saves, audio, and pointer lock behave identically to HTTPS
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+]);
+
+console.log(
+  `[SCARRED GPU] Backend=${gpuLaunch.effectiveBackend.toUpperCase()} Flags=${gpuLaunch.cliFlags.join(' ')}`,
+);
+
+let mainWindow = null;
+let sleepBlockerId = null;
+let bootStabilityTimer = null;
+let rendererStable = false;
+let embeddedMpHost = null;
+
+async function stopEmbeddedHost() {
+  if (!embeddedMpHost) return;
+  const active = embeddedMpHost;
+  embeddedMpHost = null;
+  try {
+    await active.stop();
+  } catch (err) {
+    console.warn('[SCARRED HOST] Error stopping embedded server:', err.message);
+  }
+}
+
+// Automatic Vulkan -> DirectX 11 crash guard
+app.on('child-process-gone', (_event, details) => {
+  if (details.type !== 'GPU') return;
+  console.warn('[SCARRED GPU] GPU process exited unexpectedly:', details.reason, details.exitCode);
+  if (gpuLaunch.effectiveBackend === 'vulkan' && !rendererStable) {
+    const fallbackPrefs = {
+      ...currentPrefs,
+      vulkanFailedOnce: true,
+      graphicsBackend: process.platform === 'win32' ? 'dx11' : 'opengl',
+    };
+    saveGpuPrefsSync(fallbackPrefs);
+    app.relaunch({ args: process.argv.slice(1).filter((a) => !a.startsWith('--backend=')) });
+    app.exit(0);
+  }
+});
+
+function registerDistProtocol() {
+  protocol.handle('app', async (request) => {
+    try {
+      const url = new URL(request.url);
+      let reqPath = decodeURIComponent(url.pathname || '/');
+      if (reqPath === '/' || reqPath === '') reqPath = '/index.html';
+      const normalized = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
+      let filePath = path.join(DIST_DIR, normalized);
+
+      if (!filePath.startsWith(DIST_DIR)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        filePath = path.join(DIST_DIR, 'index.html');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      const data = await fs.promises.readFile(filePath);
+      return new Response(data, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+        },
+      });
+    } catch (err) {
+      return new Response(`Asset load error: ${err.message}`, { status: 500 });
+    }
+  });
+}
+
+function createWindow() {
+  const width = currentPrefs.resolutionWidth || 1280;
+  const height = currentPrefs.resolutionHeight || 720;
+
+  mainWindow = new BrowserWindow({
+    width,
+    height,
+    minWidth: 960,
+    minHeight: 540,
+    title: 'Scarred',
+    icon: path.join(__dirname, '..', 'icon.ico'),
+    backgroundColor: '#0e0b09',
+    fullscreen: Boolean(currentPrefs.fullscreen),
+    fullscreenable: true,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      webgl: true,
+      spellcheck: false,
+    },
+  });
+
+  // Never spawn an external browser window or extra tab
+  mainWindow.setMenu(null);
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  const notifyFullscreen = (isFs) => {
+    currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, fullscreen: Boolean(isFs) });
+    saveGpuPrefsSync(currentPrefs);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('scarred:fullscreen-changed', Boolean(isFs));
+    }
+  };
+  mainWindow.on('enter-full-screen', () => notifyFullscreen(true));
+  mainWindow.on('leave-full-screen', () => notifyFullscreen(false));
+
+  // Keep Escape strictly inside the game (pause/menus) — only F11 or Settings exits fullscreen
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11' && mainWindow) {
+      const next = !mainWindow.isFullScreen();
+      mainWindow.setFullScreen(next);
+    }
+  });
+
+  mainWindow.once('ready-to-show', () => {
+    if (!mainWindow) return;
+    mainWindow.show();
+    // Mark Vulkan healthy after 8 seconds of live rendering
+    bootStabilityTimer = setTimeout(() => {
+      rendererStable = true;
+      if (currentPrefs.vulkanFailedOnce && gpuLaunch.effectiveBackend === 'vulkan') {
+        currentPrefs = { ...currentPrefs, vulkanFailedOnce: false };
+        saveGpuPrefsSync(currentPrefs);
+      }
+    }, 8000);
+  });
+
+  mainWindow.on('closed', () => {
+    if (bootStabilityTimer) {
+      clearTimeout(bootStabilityTimer);
+      bootStabilityTimer = null;
+    }
+    mainWindow = null;
+  });
+
+  const devUrl = process.env.SCARRED_DEV_URL;
+  if (devUrl) {
+    mainWindow.loadURL(devUrl);
+  } else {
+    mainWindow.loadURL('app://scarred/index.html');
+  }
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('scarred:set-vsync', (_evt, enabled) => {
+    currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, vsyncEnabled: Boolean(enabled) });
+    saveGpuPrefsSync(currentPrefs);
+    return { ok: true };
+  });
+
+  ipcMain.handle('scarred:set-frame-limit', (_evt, fps) => {
+    currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, frameLimitFps: Number(fps) || 0 });
+    saveGpuPrefsSync(currentPrefs);
+    return { ok: true };
+  });
+
+  ipcMain.handle('scarred:set-resolution', (_evt, payload) => {
+    const w = payload && payload.width ? Number(payload.width) : null;
+    const h = payload && payload.height ? Number(payload.height) : null;
+    const preset = payload && payload.preset ? String(payload.preset) : 'native';
+    currentPrefs = sanitizeGpuPrefs({
+      ...currentPrefs,
+      resolutionWidth: w,
+      resolutionHeight: h,
+      resolutionPreset: preset,
+    });
+    saveGpuPrefsSync(currentPrefs);
+    if (mainWindow && !mainWindow.isFullScreen() && w && h) {
+      mainWindow.setContentSize(w, h, true);
+      mainWindow.center();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('scarred:set-latency-mode', (_evt, mode) => {
+    currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, nvidiaReflex: String(mode || 'on') });
+    saveGpuPrefsSync(currentPrefs);
+    return { ok: true };
+  });
+
+  ipcMain.handle('scarred:set-graphics-backend', (_evt, payload) => {
+    const api = payload && payload.api ? String(payload.api) : 'auto';
+    currentPrefs = sanitizeGpuPrefs({
+      ...currentPrefs,
+      graphicsBackend: api,
+      vulkanFailedOnce: api === 'vulkan' ? false : currentPrefs.vulkanFailedOnce,
+    });
+    saveGpuPrefsSync(currentPrefs);
+    return { ok: true, effectiveBackend: gpuLaunch.effectiveBackend };
+  });
+
+  ipcMain.handle('scarred:set-fullscreen', (_evt, fullscreen) => {
+    const flag = Boolean(fullscreen);
+    currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, fullscreen: flag });
+    saveGpuPrefsSync(currentPrefs);
+    if (mainWindow) mainWindow.setFullScreen(flag);
+    return { ok: true, fullscreen: flag };
+  });
+
+  ipcMain.handle('scarred:get-fullscreen', () => {
+    return Boolean(mainWindow ? mainWindow.isFullScreen() : currentPrefs.fullscreen);
+  });
+
+  ipcMain.handle('scarred:get-gpu-info', async () => {
+    try {
+      const [info, features] = await Promise.all([
+        app.getGPUInfo('basic'),
+        Promise.resolve(app.getGPUFeatureStatus()),
+      ]);
+      return {
+        effectiveBackend: gpuLaunch.effectiveBackend,
+        fallbackTriggered: gpuLaunch.fallbackTriggered,
+        cliFlags: gpuLaunch.cliFlags,
+        features,
+        gpuDevice: info && Array.isArray(info.gpuDevice) ? info.gpuDevice : [],
+      };
+    } catch (err) {
+      return {
+        effectiveBackend: gpuLaunch.effectiveBackend,
+        fallbackTriggered: gpuLaunch.fallbackTriggered,
+        cliFlags: gpuLaunch.cliFlags,
+        error: err.message,
+      };
+    }
+  });
+
+  ipcMain.handle('scarred:mp-host-start', async (_evt, options) => {
+    try {
+      await stopEmbeddedHost();
+      const bundlePath = path.join(__dirname, 'mpServerBundle.cjs');
+      if (!fs.existsSync(bundlePath)) {
+        return { ok: false, error: 'Embedded multiplayer server bundle not found. Rebuild with BUILD_WINDOWS_EXE.bat.' };
+      }
+      // eslint-disable-next-line global-require
+      const mpBundle = require(bundlePath);
+      if (typeof mpBundle.startEmbeddedMpServer !== 'function') {
+        return { ok: false, error: 'Embedded multiplayer server export missing.' };
+      }
+      const safeOpts = options && typeof options === 'object' ? options : {};
+      embeddedMpHost = await mpBundle.startEmbeddedMpServer({
+        seed: Number.isFinite(Number(safeOpts.seed)) ? Number(safeOpts.seed) : 430720,
+        worldName: typeof safeOpts.worldName === 'string' ? safeOpts.worldName.slice(0, 32) : 'Scarred Valley',
+        weatherPreset: typeof safeOpts.weatherPreset === 'string' ? safeOpts.weatherPreset : 'clear',
+        startingBiome: typeof safeOpts.startingBiome === 'string' ? safeOpts.startingBiome : 'sage_plains',
+        playMode: safeOpts.playMode === 'creative' ? 'creative' : 'survival',
+        difficulty: safeOpts.difficulty === 'scavenger' || safeOpts.difficulty === 'hardcore' ? safeOpts.difficulty : 'frontier',
+        lootDifficulty: typeof safeOpts.lootDifficulty === 'string' ? safeOpts.lootDifficulty : 'scarce',
+        maxPlayers: Number.isFinite(Number(safeOpts.maxPlayers)) ? Math.max(2, Math.min(32, Number(safeOpts.maxPlayers))) : 12,
+        password: typeof safeOpts.password === 'string' ? safeOpts.password.slice(0, 128) : '',
+        host: '127.0.0.1',
+        port: 0,
+      });
+      return {
+        ok: true,
+        port: embeddedMpHost.port,
+        wsUrl: embeddedMpHost.wsUrl,
+        status: embeddedMpHost.handle.getStatus(false),
+      };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle('scarred:mp-host-stop', async () => {
+    await stopEmbeddedHost();
+    return { ok: true };
+  });
+
+  ipcMain.handle('scarred:mp-host-status', () => {
+    if (!embeddedMpHost) return { running: false };
+    return {
+      running: true,
+      port: embeddedMpHost.port,
+      wsUrl: embeddedMpHost.wsUrl,
+      status: embeddedMpHost.handle.getStatus(false),
+    };
+  });
+
+  ipcMain.handle('scarred:relaunch', () => {
+    saveGpuPrefsSync(currentPrefs);
+    const cleanedArgs = process.argv
+      .slice(1)
+      .filter((a) => !a.startsWith('--backend=') && a !== '--unlock-fps' && a !== '--disable-vsync');
+    app.relaunch({ args: cleanedArgs });
+    app.exit(0);
+    return { ok: true };
+  });
+}
+
+app.whenReady().then(() => {
+  try {
+    sleepBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+  } catch {
+    // ignore if unsupported
+  }
+  registerDistProtocol();
+  registerIpcHandlers();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  void stopEmbeddedHost();
+  if (sleepBlockerId !== null && powerSaveBlocker.isStarted(sleepBlockerId)) {
+    powerSaveBlocker.stop(sleepBlockerId);
+  }
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  void stopEmbeddedHost();
+});

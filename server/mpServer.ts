@@ -1,0 +1,1250 @@
+/**
+ * Hardened Authoritative Express + WebSocket Multiplayer Server
+ *
+ * Internet-safe security posture:
+ * - CSWSH Origin check (`verifyClient`), per-IP socket limits, unjoined cap, duplicate hello block
+ * - Per-message-type rate limits, strict UTF-8 byte & schema validation (shared `src/sim/netProtocol.ts`)
+ * - Server-authoritative playMode (no creative escalation), HP/alive/respawn, bedrock protection,
+ *   distance/alive/cooldown checks on combat, voxels, doors, containers, and loot pickups
+ * - Admin guard on `POST /api/mp/host` (MP_ADMIN_TOKEN or loopback-only when unset)
+ * - Syncs voxel deltas, structural collapses, wood breaches, doors, block facings, atomic container
+ *   locks & loot, cooking stations, world drops, explosions, weather, day/time, sleep consensus,
+ *   attachments, and multi-player AI with accurate victim attribution & removedPlayerIds tracking.
+ */
+
+import http, { type IncomingMessage, type Server as HttpServer } from 'node:http';
+import os from 'node:os';
+import express, { type Express, type Request, type Response } from 'express';
+import { WebSocket, WebSocketServer } from 'ws';
+import { derivePasswordProof, generateSaltHex, verifyPasswordProof } from '../src/sim/roomCode';
+import { BLOCK_IDS } from '../src/sim/catalog';
+import { createInitialCharacter, type CharacterState } from '../src/sim/character';
+import { stepCookingStation, type CookingStationState } from '../src/sim/cooking';
+import { VOXEL_SIZE } from '../src/sim/voxelWorld';
+import {
+  maintainInfiniteInfected,
+  resetInfectedAiCaches,
+  spawnWyomingInfected,
+  stepInfectedAI,
+  type InfectedEntity,
+} from '../src/sim/infected';
+import type { InventorySlotItem } from '../src/sim/inventory';
+import {
+  ContainerLockManager,
+  MP_HEARTBEAT_TIMEOUT_MS,
+  MP_INTEREST_RADIUS_AI,
+  MP_INTEREST_RADIUS_PLAYERS,
+  MP_MAX_MESSAGE_BYTES,
+  MP_MAX_PLAYERS_DEFAULT,
+  MP_PROTOCOL_VERSION,
+  MP_TICK_HZ,
+  PLAYER_OUTFIT_COLORS,
+  clampFinite,
+  computeSleepConsensus,
+  quantizePlayerState,
+  round2,
+  round3,
+  sanitizeOutfitHex,
+  sanitizePlayerName,
+  validateClientMessage,
+  type NetAiSnapshot,
+  type NetBlockFacing,
+  type NetDoorState,
+  type NetPlayerState,
+  type NetVoxelDelta,
+  type NetWorldConfig,
+  type NetWorldDrop,
+  type ServerNetMessage,
+} from '../src/sim/netProtocol';
+import { resetRaiderAiCaches, spawnRaidersAtCamps, stepRaidersAI, type RaiderEntity } from '../src/sim/raiders';
+import { solveStructuralCollapse } from '../src/sim/structuralPhysics';
+import { spawnWyomingWildlife, stepWildlifeAndBirds, type SkyBirdEntity, type WildlifeEntity } from '../src/sim/wildlife';
+import type { LootDifficultyMode } from '../src/sim/uiTypes';
+import {
+  generateWyomingWorld,
+  stepClimate,
+  type BiomeId,
+  type ClimateState,
+  type GeneratedWyomingWorld,
+  type WeatherPreset,
+  applyWeatherPreset,
+} from '../src/sim/worldGen';
+
+interface ServerClient {
+  id: string;
+  ip: string;
+  ws: WebSocket;
+  joined: boolean;
+  lastHeartbeatMs: number;
+  msgWindowStartMs: number;
+  msgCountInWindow: number;
+  lastActionMs: Record<string, number>;
+  state: NetPlayerState;
+  simChar: CharacterState;
+  activeLockedContainerId: string | null;
+  visiblePlayerIds: Set<string>;
+  authSalt: string;
+  failedAuthAttempts: number;
+}
+
+const VALID_BIOMES: ReadonlySet<BiomeId> = new Set([
+  'conifer_forest', 'sage_plains', 'river_meadow', 'red_badlands', 'alpine_ridge', 'frontier_town',
+  'scorched_timber_burn', 'alkali_salt_flats', 'peat_bog_mire', 'alpine_talus_ridge',
+  'ashfall_exclusion_zone', 'flooded_quarry_flats',
+]);
+
+const VALID_WEATHER: ReadonlySet<WeatherPreset> = new Set([
+  'clear', 'dawn', 'noon', 'fog', 'chinook', 'squall', 'blizzard', 'night', 'full_moon',
+]);
+
+const VALID_LOOT_DIFF: ReadonlySet<LootDifficultyMode> = new Set([
+  'scarce', 'balanced', 'plentiful', 'hardcore',
+]);
+
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+);
+const MP_ADMIN_TOKEN = process.env.MP_ADMIN_TOKEN || '';
+const MAX_CONNS_PER_IP = Math.max(2, Number(process.env.MP_MAX_PER_IP || 6));
+const MAX_VOXEL_DELTAS = 8000;
+const MAX_WORLD_DROPS = 300;
+const MAX_PICKED_LOOT = 10000;
+
+function isLoopbackIp(ip: string): boolean {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function getClientIp(req: IncomingMessage): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if ((process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') && typeof fwd === 'string') {
+    return fwd.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function isOriginAllowed(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true; // Non-browser CLI/native WS clients
+  const lower = origin.toLowerCase();
+  if (ALLOWED_ORIGINS.has(lower)) return true;
+  try {
+    const parsed = new URL(origin);
+    const reqHost = (req.headers.host || '').toLowerCase();
+    if (parsed.host.toLowerCase() === reqHost) return true;
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function getLanJoinAddresses(port: number): string[] {
+  const out: string[] = [`localhost:${port}`];
+  try {
+    const nets = os.networkInterfaces();
+    for (const ifList of Object.values(nets)) {
+      if (!ifList) continue;
+      for (const info of ifList) {
+        if (info.family === 'IPv4' && !info.internal && info.address) {
+          out.push(`${info.address}:${port}`);
+        }
+      }
+    }
+  } catch {
+    // ignore network interface read errors
+  }
+  return Array.from(new Set(out));
+}
+
+function sendJson(ws: WebSocket, msg: ServerNetMessage): void {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  try {
+    ws.send(JSON.stringify(msg));
+  } catch (err) {
+    console.warn('[MP sendJson]', err instanceof Error ? err.message : err);
+  }
+}
+
+export interface ScarredMpServerHandle {
+  wss: WebSocketServer;
+  getStatus: (includeLanIps?: boolean) => {
+    available: true;
+    port: number;
+    wsPath: string;
+    wsUrl: string;
+    lanAddress: string;
+    joinAddress: string;
+    playerCount: number;
+    maxPlayers: number;
+    seed: number;
+    worldName: string;
+    weatherPreset: WeatherPreset;
+    startingBiome: BiomeId;
+    lootDifficulty: LootDifficultyMode;
+    playMode: 'survival' | 'creative';
+    requiresPassword: boolean;
+    uptimeSec: number;
+    joinAddresses: string[];
+  };
+  configureWorld: (opts: Partial<NetWorldConfig> & { password?: string }) => void;
+  close: () => void;
+}
+
+export function attachMultiplayerServer(
+  app: Express,
+  httpServer: HttpServer,
+  port: number,
+  initialConfig?: Partial<NetWorldConfig> & { password?: string },
+): ScarredMpServerHandle {
+  const startedAtMs = Date.now();
+  const wsPath = '/ws';
+  let serverPassword = typeof initialConfig?.password === 'string' ? initialConfig.password : '';
+
+  let config: NetWorldConfig = {
+    seed: initialConfig?.seed ?? 430720,
+    weatherPreset: initialConfig?.weatherPreset ?? 'clear',
+    startingBiome: initialConfig?.startingBiome ?? 'sage_plains',
+    playMode: initialConfig?.playMode ?? 'survival',
+    difficulty: initialConfig?.difficulty ?? 'frontier',
+    lootDifficulty: initialConfig?.lootDifficulty ?? 'scarce',
+    worldName: (initialConfig?.worldName ?? 'Scarred Valley').slice(0, 32),
+    maxPlayers: Math.max(2, Math.min(32, initialConfig?.maxPlayers ?? MP_MAX_PLAYERS_DEFAULT)),
+  };
+
+  let genWorld!: GeneratedWyomingWorld;
+  let climate!: ClimateState;
+  let infected: InfectedEntity[] = [];
+  let raiders: RaiderEntity[] = [];
+  let wildlife: WildlifeEntity[] = [];
+  let birds: SkyBirdEntity[] = [];
+  const voxelDeltas = new Map<string, NetVoxelDelta>();
+  const blockFacings = new Map<string, NetBlockFacing>();
+  const doors = new Map<string, NetDoorState>();
+  const pickedLootIds = new Set<string>();
+  const worldDrops = new Map<string, NetWorldDrop>();
+  const cookingStations = new Map<string, CookingStationState>();
+  const containerStates = new Map<string, Array<InventorySlotItem | null>>();
+  const containerPositions = new Map<string, { x: number; y: number; z: number }>();
+  const lockManager = new ContainerLockManager();
+  const clients = new Map<string, ServerClient>();
+  let nextPlayerNum = 1;
+  let tick = 0;
+  let lastCollapseMs = 0;
+  let sleepFastForwarding = false;
+
+  const initWorld = (nextCfg: NetWorldConfig) => {
+    config = nextCfg;
+    genWorld = generateWyomingWorld(config.seed, config.weatherPreset, config.startingBiome);
+    climate = genWorld.climate;
+    voxelDeltas.clear();
+    blockFacings.clear();
+    doors.clear();
+    pickedLootIds.clear();
+    worldDrops.clear();
+    cookingStations.clear();
+    containerStates.clear();
+    containerPositions.clear();
+    lockManager.clear();
+
+    for (const c of genWorld.containers) {
+      containerPositions.set(c.id, { x: c.x, y: c.y, z: c.z });
+      if (c.slots) {
+        containerStates.set(c.id, c.slots.map((s) => (s ? { ...s } : null)));
+      }
+    }
+    const diffHpMult =
+      config.difficulty === 'scavenger' ? 0.8 : config.difficulty === 'hardcore' ? 1.25 : 1.0;
+    infected = spawnWyomingInfected(
+      genWorld.world,
+      genWorld.spawn.x,
+      genWorld.spawn.z,
+      config.seed,
+      diffHpMult,
+    );
+    const safeCamps = genWorld.raiderCamps
+      .filter((c) => Math.hypot(c.x - genWorld.spawn.x, c.z - genWorld.spawn.z) >= 58)
+      .map((c) => ({ x: c.x, z: c.z, count: 3 }));
+    resetInfectedAiCaches();
+    resetRaiderAiCaches();
+    raiders = spawnRaidersAtCamps(genWorld.world, safeCamps, diffHpMult, false);
+    const wSpawn = spawnWyomingWildlife(genWorld.world, config.seed, genWorld.spawn.x, genWorld.spawn.z);
+    wildlife = wSpawn.animals;
+    birds = wSpawn.birds;
+    sleepFastForwarding = false;
+  };
+
+  initWorld(config);
+
+  const broadcast = (msg: ServerNetMessage, excludeId?: string) => {
+    const encoded = JSON.stringify(msg);
+    for (const client of clients.values()) {
+      if (!client.joined || client.id === excludeId) continue;
+      if (client.ws.readyState === WebSocket.OPEN) {
+        try {
+          client.ws.send(encoded);
+        } catch (err) {
+          console.warn('[MP broadcast]', err instanceof Error ? err.message : err);
+        }
+      }
+    }
+  };
+
+  const getSleepStatus = () => {
+    const list = Array.from(clients.values())
+      .filter((c) => c.joined)
+      .map((c) => c.state);
+    return computeSleepConsensus(list);
+  };
+
+  const canDoAction = (client: ServerClient, action: string, minIntervalMs: number): boolean => {
+    const now = Date.now();
+    const last = client.lastActionMs[action] ?? 0;
+    if (now - last < minIntervalMs) return false;
+    client.lastActionMs[action] = now;
+    return true;
+  };
+
+  const disconnectClient = (client: ServerClient, reason = 'left') => {
+    if (!clients.has(client.id)) return;
+    clients.delete(client.id);
+    const released = lockManager.releaseAllForPlayer(client.id);
+    for (const cid of released) {
+      broadcast({ type: 'container_lock', containerId: cid, byPlayerId: null });
+    }
+    if (client.joined) {
+      broadcast({ type: 'player_leave', playerId: client.id, name: client.state.name });
+      const status = getSleepStatus();
+      sleepFastForwarding = status.fastForwarding;
+      broadcast({ type: 'sleep_state', status });
+      broadcast({
+        type: 'chat',
+        speaker: 'SERVER',
+        text: `${client.state.name} ${reason}.`,
+        colorHex: 0x9aa6b0,
+      });
+    }
+    try { client.ws.terminate(); } catch { /* ignore */ }
+  };
+
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: wsPath,
+    maxPayload: MP_MAX_MESSAGE_BYTES,
+    verifyClient: (
+      info: { origin: string; secure: boolean; req: IncomingMessage },
+      cb: (res: boolean, code?: number, message?: string) => void,
+    ) => {
+      if (!isOriginAllowed(info.req)) {
+        cb(false, 403, 'Origin not allowed');
+        return;
+      }
+      const ip = getClientIp(info.req);
+      let ipCount = 0;
+      let unjoined = 0;
+      for (const c of clients.values()) {
+        if (c.ip === ip) ipCount++;
+        if (!c.joined) unjoined++;
+      }
+      if (ipCount >= MAX_CONNS_PER_IP || unjoined >= 12) {
+        cb(false, 429, 'Too many connections');
+        return;
+      }
+      cb(true);
+    },
+  });
+
+  wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
+    if (clients.size >= config.maxPlayers + 4) {
+      sendJson(ws, { type: 'error', code: 'server_full', message: 'Server is full.' });
+      ws.close();
+      return;
+    }
+
+    const id = `p_${nextPlayerNum++}_${Date.now().toString(36).slice(-4)}`;
+    const ip = getClientIp(req);
+    const defaultOutfit = PLAYER_OUTFIT_COLORS[(nextPlayerNum - 1) % PLAYER_OUTFIT_COLORS.length].hex;
+    const sp = genWorld.spawn;
+    const client: ServerClient = {
+      id,
+      ip,
+      ws,
+      joined: false,
+      lastHeartbeatMs: Date.now(),
+      msgWindowStartMs: Date.now(),
+      msgCountInWindow: 0,
+      lastActionMs: {},
+      activeLockedContainerId: null,
+      visiblePlayerIds: new Set(),
+      authSalt: generateSaltHex(16),
+      failedAuthAttempts: 0,
+      simChar: createInitialCharacter(sp.x, sp.y, sp.z, sp.yaw),
+      state: {
+        id,
+        name: `Survivor ${nextPlayerNum - 1}`,
+        outfitHex: defaultOutfit,
+        x: sp.x, y: sp.y, z: sp.z,
+        vx: 0, vy: 0, vz: 0,
+        yaw: sp.yaw, pitch: 0,
+        stance: 'stand', anim: 'idle',
+        heldItem: 'empty_hand',
+        hp: 100, alive: true, sleeping: false,
+        playMode: config.playMode,
+        lastSeq: 0, pingMs: 0,
+      },
+    };
+    clients.set(id, client);
+
+    sendJson(ws, {
+      type: 'auth_challenge',
+      salt: client.authSalt,
+      requiresPassword: serverPassword.length > 0,
+    });
+
+    ws.on('pong', () => {
+      client.lastHeartbeatMs = Date.now();
+    });
+
+    ws.on('message', (data: string | Buffer | ArrayBuffer | Buffer[]) => {
+      try {
+        const now = Date.now();
+        client.lastHeartbeatMs = now;
+        if (now - client.msgWindowStartMs >= 1000) {
+          client.msgWindowStartMs = now;
+          client.msgCountInWindow = 0;
+        }
+        client.msgCountInWindow++;
+        if (client.msgCountInWindow > 120) {
+          if (client.msgCountInWindow > 220) disconnectClient(client, 'kicked (flood)');
+          return;
+        }
+
+        const raw =
+          typeof data === 'string'
+            ? data
+            : Array.isArray(data)
+              ? Buffer.concat(data).toString('utf8')
+              : data instanceof ArrayBuffer
+                ? Buffer.from(data).toString('utf8')
+                : data.toString('utf8');
+
+        const msg = validateClientMessage(raw);
+        if (!msg) return;
+
+        if (msg.type === 'ping') {
+          sendJson(ws, { type: 'pong', clientTimeMs: msg.clientTimeMs, serverTimeMs: now });
+          return;
+        }
+
+        if (msg.type === 'hello') {
+          // Reject duplicate hello packets (prevents amplification DoS!)
+          if (client.joined) return;
+          const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
+          if (joinedCount >= config.maxPlayers) {
+            sendJson(ws, { type: 'error', code: 'server_full', message: 'Server is full.' });
+            ws.close();
+            return;
+          }
+          if (msg.protocolVersion !== MP_PROTOCOL_VERSION) {
+            sendJson(ws, {
+              type: 'error',
+              code: 'version_mismatch',
+              message: `Protocol mismatch (expected v${MP_PROTOCOL_VERSION}). Refresh client.`,
+            });
+            ws.close();
+            return;
+          }
+          if (serverPassword.length > 0) {
+            void (async () => {
+              const expected = await derivePasswordProof(serverPassword, client.authSalt);
+              const ok = await verifyPasswordProof(msg.passwordProof || '', expected);
+              if (!ok) {
+                client.failedAuthAttempts++;
+                sendJson(ws, {
+                  type: 'error',
+                  code: 'auth_failed',
+                  message: msg.passwordProof ? 'Incorrect server password.' : 'This server requires a password.',
+                });
+                if (client.failedAuthAttempts >= 2 || !msg.passwordProof) {
+                  ws.close();
+                }
+                return;
+              }
+              finishJoin();
+            })();
+            return;
+          }
+          finishJoin();
+          return;
+        }
+
+        function finishJoin() {
+          if (!clients.has(client.id) || client.joined) return;
+          const curMsg = msg as Extract<typeof msg, { type: 'hello' }>;
+          const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
+          client.state.name = sanitizePlayerName(curMsg.name);
+          client.state.outfitHex = sanitizeOutfitHex(curMsg.outfitHex);
+          // Strict server playMode authority — clients CANNOT escalate to creative!
+          client.state.playMode = config.playMode;
+          if (curMsg.gear) client.state.gear = curMsg.gear;
+          client.joined = true;
+
+          const offsetAng = ((nextPlayerNum - 2) % 8) * (Math.PI / 4);
+          const ox = sp.x + Math.cos(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
+          const oz = sp.z + Math.sin(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
+          const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
+          const oy = Number.isFinite(rawGroundY) && rawGroundY > 0 ? rawGroundY : sp.y;
+          client.state.x = ox; client.state.y = oy; client.state.z = oz;
+          client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
+
+          sendJson(ws, {
+            type: 'welcome',
+            playerId: id,
+            serverTimeMs: now,
+            tickHz: MP_TICK_HZ,
+            config,
+            timeOfDayHours: climate.timeOfDayHours,
+            dayCount: climate.dayCount,
+            weatherPreset: climate.preset,
+            spawn: { x: ox, y: oy, z: oz, yaw: sp.yaw },
+            players: Array.from(clients.values()).filter((c) => c.joined).map((c) => quantizePlayerState(c.state)),
+            voxelDeltas: Array.from(voxelDeltas.values()).slice(-4000),
+            blockFacings: Array.from(blockFacings.values()),
+            doors: Array.from(doors.values()),
+            pickedLootIds: Array.from(pickedLootIds).slice(-2000),
+            worldDrops: Array.from(worldDrops.values()),
+            cookingStations: Array.from(cookingStations.values()),
+            containerStates: Array.from(containerStates.entries()).map(([containerId, slots]) => ({ containerId, slots })),
+            lockedContainers: lockManager.entries(),
+            sleepStatus: getSleepStatus(),
+          });
+
+          broadcast({ type: 'player_join', player: quantizePlayerState(client.state) }, id);
+          broadcast({
+            type: 'chat',
+            speaker: 'SERVER',
+            text: `${client.state.name} joined the valley.`,
+            colorHex: 0xd4a259,
+          });
+        }
+
+        if (!client.joined) return;
+
+        switch (msg.type) {
+          case 'input': {
+            if (!client.state.alive) return; // Ignore movement updates while dead
+            const maxStep = client.state.playMode === 'creative' ? 28 : 12;
+            const dStep = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            const dY = Math.abs(msg.y - client.state.y);
+            if (dStep <= maxStep && dY <= 16) {
+              client.state.x = msg.x;
+              client.state.y = Math.max(-10, Math.min(64, msg.y));
+              client.state.z = msg.z;
+            }
+            client.state.vx = msg.vx;
+            client.state.vy = msg.vy;
+            client.state.vz = msg.vz;
+            client.state.yaw = msg.yaw;
+            client.state.pitch = msg.pitch;
+            client.state.stance = msg.stance;
+            client.state.anim = client.state.sleeping ? 'sleep' : msg.anim === 'dead' ? 'idle' : msg.anim;
+            client.state.heldItem = msg.heldItem;
+            client.state.attachments = msg.attachments;
+            client.state.lightOn = msg.lightOn;
+            // Server-authoritative HP/alive: honor godMode/creative invincibility and prevent instant-heal cheats
+            if (client.state.godMode || client.state.playMode === 'creative') {
+              client.state.hp = 100;
+              client.state.alive = true;
+            } else {
+              const clampedHp = Math.min(client.state.hp + 2, msg.hp);
+              if (msg.hp < client.state.hp) client.state.hp = Math.max(0, msg.hp);
+              else if (client.state.hp < 100 && canDoAction(client, 'hp_regen', 450)) client.state.hp = Math.min(100, clampedHp);
+              if (client.state.hp <= 0) {
+                client.state.alive = false;
+                client.state.anim = 'dead';
+                client.state.sleeping = false;
+              }
+            }
+            if (msg.gear) client.state.gear = msg.gear;
+            client.state.lastSeq = msg.seq;
+
+            client.simChar.x = client.state.x;
+            client.simChar.y = client.state.y;
+            client.simChar.z = client.state.z;
+            client.simChar.yaw = client.state.yaw;
+            client.simChar.stance = client.state.stance;
+            client.simChar.bio.alive = client.state.alive;
+            client.simChar.stealthVisibility = client.state.invisible
+              ? 0
+              : client.state.stance === 'prone' ? 0.38 : client.state.stance === 'crouch' ? 0.65 : 1.0;
+
+            if (!client.state.alive && client.state.sleeping) {
+              client.state.sleeping = false;
+              const status = getSleepStatus();
+              sleepFastForwarding = status.fastForwarding;
+              broadcast({ type: 'sleep_state', status });
+            }
+            break;
+          }
+
+          case 'voxel_edit': {
+            if (!client.state.alive || !canDoAction(client, 'voxel_edit', 45)) return;
+            if (msg.vy <= 1 || msg.vy > 127) return; // Protect bedrock & world height ceiling
+            const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
+            if (d > (client.state.playMode === 'creative' ? 28 : 16)) return;
+            const key = `${msg.vx},${msg.vy},${msg.vz}`;
+            if (genWorld.world.isUnbreakableAt(msg.vx, msg.vy, msg.vz) && client.state.playMode !== 'creative') return;
+            const delta: NetVoxelDelta = { vx: msg.vx, vy: msg.vy, vz: msg.vz, blockId: msg.blockId };
+            genWorld.world.ensureColumn(Math.floor(msg.vx / 16), Math.floor(msg.vz / 16));
+            genWorld.world.setBlock(msg.vx, msg.vy, msg.vz, msg.blockId, false);
+            const setVoxelDeltaCapped = (dk: string, dVal: NetVoxelDelta) => {
+              if (voxelDeltas.size >= MAX_VOXEL_DELTAS && !voxelDeltas.has(dk)) {
+                const oldest = voxelDeltas.keys().next().value;
+                if (oldest) voxelDeltas.delete(oldest);
+              }
+              voxelDeltas.set(dk, dVal);
+            };
+            setVoxelDeltaCapped(key, delta);
+            broadcast({ type: 'voxel_delta', delta, byPlayerId: id });
+
+            if (msg.blockId === BLOCK_IDS.AIR && now - lastCollapseMs >= 160) {
+              lastCollapseMs = now;
+              const collapse = solveStructuralCollapse(genWorld.world, [{ vx: msg.vx, vy: msg.vy, vz: msg.vz }]);
+              const removedVoxels: Array<{ vx: number; vy: number; vz: number }> = [];
+              for (const body of collapse.detachedBodies) {
+                for (const cell of body.cells) {
+                  const rv = {
+                    vx: Math.floor((body.cx + cell.rx) / VOXEL_SIZE),
+                    vy: Math.floor((body.cy + cell.ry) / VOXEL_SIZE),
+                    vz: Math.floor((body.cz + cell.rz) / VOXEL_SIZE),
+                  };
+                  removedVoxels.push(rv);
+                  setVoxelDeltaCapped(`${rv.vx},${rv.vy},${rv.vz}`, { vx: rv.vx, vy: rv.vy, vz: rv.vz, blockId: BLOCK_IDS.AIR });
+                }
+              }
+              if (removedVoxels.length > 0) {
+                broadcast({ type: 'collapse', event: { sourceVx: msg.vx, sourceVy: msg.vy, sourceVz: msg.vz, removedVoxels } });
+              }
+            }
+            break;
+          }
+
+          case 'block_facing': {
+            if (!client.state.alive || !canDoAction(client, 'block_facing', 50)) return;
+            const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
+            if (d > 16) return;
+            const facing: NetBlockFacing = { vx: msg.vx, vy: msg.vy, vz: msg.vz, yaw: msg.yaw };
+            blockFacings.set(`${msg.vx},${msg.vy},${msg.vz}`, facing);
+            broadcast({ type: 'block_facing', facing, byPlayerId: id }, id);
+            break;
+          }
+
+          case 'door_toggle': {
+            if (!client.state.alive || !canDoAction(client, 'door_toggle', 120)) return;
+            const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
+            if (d > 10) return;
+            const key = `${msg.vx},${msg.vy},${msg.vz}`;
+            const door: NetDoorState = { vx: msg.vx, vy: msg.vy, vz: msg.vz, open: msg.open };
+            doors.set(key, door);
+            broadcast({ type: 'door_toggle', door, byPlayerId: id });
+            break;
+          }
+
+          case 'container_open': {
+            if (!client.state.alive) return;
+            const pos = containerPositions.get(msg.containerId);
+            if (pos && Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            // Enforce max 1 locked container per player
+            if (client.activeLockedContainerId && client.activeLockedContainerId !== msg.containerId) {
+              if (lockManager.release(client.activeLockedContainerId, id)) {
+                broadcast({ type: 'container_lock', containerId: client.activeLockedContainerId, byPlayerId: null });
+              }
+              client.activeLockedContainerId = null;
+            }
+            if (lockManager.tryLock(msg.containerId, id)) {
+              client.activeLockedContainerId = msg.containerId;
+              broadcast({ type: 'container_lock', containerId: msg.containerId, byPlayerId: id });
+              const curSlots = containerStates.get(msg.containerId);
+              if (curSlots) sendJson(ws, { type: 'container_update', containerId: msg.containerId, slots: curSlots });
+            } else {
+              sendJson(ws, {
+                type: 'container_lock',
+                containerId: msg.containerId,
+                byPlayerId: lockManager.getHolder(msg.containerId),
+                denied: true,
+              });
+            }
+            break;
+          }
+
+          case 'container_close': {
+            if (lockManager.release(msg.containerId, id)) {
+              if (client.activeLockedContainerId === msg.containerId) client.activeLockedContainerId = null;
+              broadcast({ type: 'container_lock', containerId: msg.containerId, byPlayerId: null });
+            }
+            break;
+          }
+
+          case 'container_transfer': {
+            if (!client.state.alive || !lockManager.isLockedBy(msg.containerId, id)) return;
+            if (!canDoAction(client, 'container_tx', 40)) return;
+            const cur = containerStates.get(msg.containerId) ?? [];
+            const next = [...cur];
+            while (next.length <= msg.slotIndex) next.push(null);
+            next[msg.slotIndex] = msg.nextSlot;
+            containerStates.set(msg.containerId, next);
+            broadcast({ type: 'container_update', containerId: msg.containerId, slots: next, requestId: msg.requestId });
+            break;
+          }
+
+          case 'container_sync': {
+            if (!client.state.alive || !lockManager.isLockedBy(msg.containerId, id)) return;
+            if (!canDoAction(client, 'container_sync', 60)) return;
+            containerStates.set(msg.containerId, [...msg.slots]);
+            broadcast({ type: 'container_update', containerId: msg.containerId, slots: msg.slots });
+            break;
+          }
+
+          case 'cooking_sync': {
+            if (!client.state.alive || !canDoAction(client, 'cooking_sync', 120)) return;
+            cookingStations.set(msg.station.stationKey, msg.station);
+            broadcast({ type: 'cooking_sync', station: msg.station, byPlayerId: id }, id);
+            break;
+          }
+
+          case 'loot_pickup': {
+            if (!client.state.alive || !canDoAction(client, 'loot_pickup', 60)) return;
+            if (pickedLootIds.has(msg.lootId)) {
+              sendJson(ws, { type: 'loot_picked', lootId: msg.lootId, byPlayerId: id, accepted: false });
+              return;
+            }
+            if (pickedLootIds.size < MAX_PICKED_LOOT) pickedLootIds.add(msg.lootId);
+            worldDrops.delete(msg.lootId);
+            broadcast({ type: 'loot_picked', lootId: msg.lootId, byPlayerId: id, accepted: true });
+            break;
+          }
+
+          case 'world_drop': {
+            if (!client.state.alive || !canDoAction(client, 'world_drop', 100)) return;
+            const d = Math.hypot(msg.drop.x - client.state.x, msg.drop.z - client.state.z);
+            if (d > 10) return;
+            if (worldDrops.size >= MAX_WORLD_DROPS) {
+              const oldest = worldDrops.keys().next().value;
+              if (oldest) worldDrops.delete(oldest);
+            }
+            worldDrops.set(msg.drop.lootId, msg.drop);
+            broadcast({ type: 'world_drop', drop: msg.drop, byPlayerId: id }, id);
+            break;
+          }
+
+          case 'projectile_fire': {
+            if (!client.state.alive || !canDoAction(client, 'fire', 55)) return;
+            const p = { ...msg.proj, ownerId: id };
+            broadcast({ type: 'projectile', proj: p }, id);
+            break;
+          }
+
+          case 'player_hit': {
+            if (!client.state.alive || !canDoAction(client, 'pvp_hit', 70)) return;
+            const target = clients.get(msg.targetId);
+            if (!target || !target.joined || !target.state.alive || target.id === id || target.state.playMode === 'creative' || target.state.godMode) return;
+            const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
+            if (dist > 140) return;
+            const dmg = Math.max(1, Math.min(85, Math.round(msg.damage)));
+            const nextHp = Math.max(0, target.state.hp - dmg);
+            target.state.hp = nextHp;
+            if (nextHp <= 0) {
+              target.state.alive = false;
+              target.state.anim = 'dead';
+              target.state.sleeping = false;
+            }
+            broadcast({ type: 'player_damage', targetId: target.id, attackerId: id, damage: dmg, hp: nextHp, zone: msg.zone });
+            break;
+          }
+
+          case 'ai_damage': {
+            if (!client.state.alive || !canDoAction(client, 'ai_hit', 40)) return;
+            const dmg = Math.max(1, Math.min(250, msg.damage));
+            if (msg.kind === 'infected') {
+              const target = infected.find((inf) => inf.id === msg.id);
+              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
+                target.hp = Math.max(0, target.hp - dmg);
+                if (target.hp <= 0) target.alive = false;
+              }
+            } else if (msg.kind === 'raider') {
+              const target = raiders.find((r) => r.id === msg.id);
+              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
+                target.hp = Math.max(0, target.hp - dmg);
+                if (target.hp <= 0) target.alive = false;
+              }
+            } else if (msg.kind === 'wildlife') {
+              const target = wildlife.find((w) => w.id === msg.id);
+              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
+                target.hp = Math.max(0, target.hp - dmg);
+                if (target.hp <= 0) target.alive = false;
+              }
+            }
+            break;
+          }
+
+          case 'explosion': {
+            if (!client.state.alive || !canDoAction(client, 'explosion', 250)) return;
+            if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 100) return;
+            broadcast({ type: 'explosion', x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
+            break;
+          }
+
+          case 'sleep_set': {
+            if (!canDoAction(client, 'sleep', 250)) return;
+            client.state.sleeping = msg.sleeping && client.state.alive;
+            client.state.anim = client.state.sleeping ? 'sleep' : 'idle';
+            const status = getSleepStatus();
+            sleepFastForwarding = status.fastForwarding;
+            if (sleepFastForwarding) {
+              const nextDay = climate.timeOfDayHours >= 6.5 ? climate.dayCount + 1 : climate.dayCount;
+              climate.dayCount = nextDay;
+              climate.timeOfDayHours = 6.5;
+              sleepFastForwarding = false;
+              for (const c of clients.values()) {
+                if (c.joined) {
+                  c.state.sleeping = false;
+                  if (c.state.alive) c.state.anim = 'idle';
+                }
+              }
+              broadcast({ type: 'sleep_state', status: getSleepStatus(), wakeupHours: 6.5 });
+            } else {
+              broadcast({ type: 'sleep_state', status });
+            }
+            break;
+          }
+
+          case 'respawn': {
+            // Only allow respawn when actually dead (prevents free heal/teleport exploits!)
+            if (client.state.alive) return;
+            const ox = genWorld.spawn.x + (Math.random() - 0.5) * 3;
+            const oz = genWorld.spawn.z + (Math.random() - 0.5) * 3;
+            const oy = genWorld.world.getGroundHeightAt(ox, oz) || genWorld.spawn.y;
+            client.state.x = ox; client.state.y = oy; client.state.z = oz;
+            client.state.vx = 0; client.state.vy = 0; client.state.vz = 0;
+            client.state.hp = 100; client.state.alive = true;
+            client.state.sleeping = false; client.state.anim = 'idle';
+            client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
+            client.simChar.bio.alive = true;
+            broadcast({ type: 'player_respawn', playerId: id, x: ox, y: oy, z: oz, yaw: genWorld.spawn.yaw, hp: 100 });
+            break;
+          }
+
+          case 'chat': {
+            if (!canDoAction(client, 'chat', 400)) return;
+            broadcast({ type: 'chat', speaker: client.state.name, text: msg.text, colorHex: client.state.outfitHex });
+            break;
+          }
+
+          case 'admin_cmd': {
+            if (client.state.playMode !== 'creative') return;
+            if (!canDoAction(client, 'admin_cmd', 120)) return;
+            if (msg.cmd === 'set_time' && typeof msg.hours === 'number' && Number.isFinite(msg.hours)) {
+              climate.timeOfDayHours = ((msg.hours % 24) + 24) % 24;
+              broadcast({ type: 'admin_effect', cmd: 'set_time', hours: climate.timeOfDayHours });
+            } else if (msg.cmd === 'set_weather' && msg.weather) {
+              applyWeatherPreset(climate, msg.weather, true);
+              broadcast({ type: 'admin_effect', cmd: 'set_weather', weather: msg.weather });
+            } else if (msg.cmd === 'set_godmode') {
+              const target = clients.get(msg.targetId || id);
+              if (target && target.joined) {
+                target.state.godMode = Boolean(msg.enabled);
+                if (target.state.godMode) {
+                  target.state.hp = 100;
+                  target.state.alive = true;
+                }
+                broadcast({ type: 'admin_effect', cmd: 'set_godmode', targetId: target.state.id, enabled: target.state.godMode });
+              }
+            } else if (msg.cmd === 'set_invisible') {
+              const target = clients.get(msg.targetId || id);
+              if (target && target.joined) {
+                target.state.invisible = Boolean(msg.enabled);
+                target.simChar.stealthVisibility = target.state.invisible ? 0 : 1.0;
+                broadcast({ type: 'admin_effect', cmd: 'set_invisible', targetId: target.state.id, enabled: target.state.invisible });
+              }
+            } else if (msg.cmd === 'tp_to_player' && msg.targetId) {
+              const target = clients.get(msg.targetId);
+              if (target && target.joined) {
+                client.state.x = target.state.x + 1.2;
+                client.state.y = target.state.y;
+                client.state.z = target.state.z;
+                client.simChar.x = client.state.x;
+                client.simChar.y = client.state.y;
+                client.simChar.z = client.state.z;
+                broadcast({
+                  type: 'admin_effect',
+                  cmd: 'teleport',
+                  targetId: id,
+                  x: client.state.x,
+                  y: client.state.y,
+                  z: client.state.z,
+                });
+              }
+            } else if (msg.cmd === 'tp_player_to_me' && msg.targetId) {
+              const target = clients.get(msg.targetId);
+              if (target && target.joined) {
+                target.state.x = client.state.x + 1.2;
+                target.state.y = client.state.y;
+                target.state.z = client.state.z;
+                target.simChar.x = target.state.x;
+                target.simChar.y = target.state.y;
+                target.simChar.z = target.state.z;
+                broadcast({
+                  type: 'admin_effect',
+                  cmd: 'teleport',
+                  targetId: target.state.id,
+                  x: target.state.x,
+                  y: target.state.y,
+                  z: target.state.z,
+                });
+              }
+            }
+            break;
+          }
+        }
+      } catch (err) {
+        console.warn('[MP msg guard]', err instanceof Error ? err.message : err);
+      }
+    });
+
+    ws.on('close', () => disconnectClient(client, 'disconnected'));
+    ws.on('error', () => disconnectClient(client, 'lost connection'));
+  });
+
+  const tickIntervalMs = Math.round(1000 / MP_TICK_HZ);
+  const dt = 1 / MP_TICK_HZ;
+  const simTimer = setInterval(() => {
+    try {
+      tick++;
+      const now = Date.now();
+
+      for (const c of Array.from(clients.values())) {
+        if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
+          disconnectClient(c, 'timed out');
+        } else if (tick % 40 === 0 && c.ws.readyState === WebSocket.OPEN) {
+          try { c.ws.ping(); } catch { /* ignore */ }
+        }
+      }
+
+      const activeClients = Array.from(clients.values()).filter((c) => c.joined);
+      if (activeClients.length === 0) return;
+
+      stepClimate(climate, dt * (sleepFastForwarding ? 20 : 1));
+
+      // Authoritative tick for active cooking stations (so fires progress consistently across MP)
+      if (tick % 4 === 0 && cookingStations.size > 0) {
+        for (const st of cookingStations.values()) {
+          stepCookingStation(st, dt * 4, climate.ambientTempC);
+        }
+      }
+
+      const isClientVulnerable = (c: ServerClient): boolean =>
+        c.joined && c.state.alive && c.state.playMode !== 'creative' && !c.state.godMode && !c.state.invisible;
+
+      const primaryClient = activeClients.find(isClientVulnerable) ?? activeClients[0];
+      const primary = primaryClient.simChar;
+      const extras: CharacterState[] = [];
+      let anyVulnerable = false;
+      for (const c of activeClients) {
+        if (isClientVulnerable(c)) {
+          anyVulnerable = true;
+          if (c.simChar !== primary) extras.push(c.simChar);
+        }
+      }
+
+      if (tick % 60 === 0) {
+        const diffHpMult = config.difficulty === 'scavenger' ? 0.8 : config.difficulty === 'hardcore' ? 1.25 : 1.0;
+        maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, config.seed + tick, diffHpMult);
+      }
+
+      const infRes = stepInfectedAI(
+        infected, primary, genWorld.world, climate, [], [], dt, anyVulnerable, 1.0, raiders, [], extras,
+      );
+      if (infRes.woodBreachedList && infRes.woodBreachedList.length > 0) {
+        for (const b of infRes.woodBreachedList) {
+          const bk = `${b.vx},${b.vy},${b.vz}`;
+          const delta: NetVoxelDelta = { vx: b.vx, vy: b.vy, vz: b.vz, blockId: BLOCK_IDS.AIR };
+          if (voxelDeltas.size >= MAX_VOXEL_DELTAS && !voxelDeltas.has(bk)) {
+            const oldest = voxelDeltas.keys().next().value;
+            if (oldest) voxelDeltas.delete(oldest);
+          }
+          voxelDeltas.set(bk, delta);
+          broadcast({ type: 'voxel_delta', delta, byPlayerId: 'infected' });
+        }
+      }
+      if (infRes.playerHit) {
+        const victim = activeClients.find((c) => c.simChar === infRes.playerHit?.victimChar) ?? primaryClient;
+        if (victim && isClientVulnerable(victim)) {
+          const dmg = Math.max(2, Math.round(infRes.playerHit.damage));
+          victim.state.hp = Math.max(0, victim.state.hp - dmg);
+          if (victim.state.hp <= 0) victim.state.alive = false;
+          broadcast({
+            type: 'player_damage',
+            targetId: victim.id,
+            attackerId: `infected:${infRes.playerHit.attackerLabel}`,
+            damage: dmg,
+            hp: victim.state.hp,
+            zone: infRes.playerHit.zone,
+          });
+        }
+      }
+
+      const raiderRes = stepRaidersAI(
+        raiders, primary, genWorld.world, dt, anyVulnerable, 0, infected, [], 1.0, 1.0, extras,
+      );
+      for (const sh of raiderRes.shots) {
+        if (!sh.hitPlayer) continue;
+        const victim =
+          (sh.victimChar ? activeClients.find((c) => c.simChar === sh.victimChar) : undefined) ??
+          activeClients.find((c) => isClientVulnerable(c) && Math.hypot(c.state.x - sh.toX, c.state.z - sh.toZ) < 1.5);
+        if (victim && isClientVulnerable(victim)) {
+          const dmg = Math.max(1, Math.round(sh.damage));
+          victim.state.hp = Math.max(0, victim.state.hp - dmg);
+          if (victim.state.hp <= 0) victim.state.alive = false;
+          broadcast({
+            type: 'player_damage',
+            targetId: victim.id,
+            attackerId: `raider:${sh.raiderName}`,
+            damage: dmg,
+            hp: victim.state.hp,
+            zone: sh.zone ?? 'thorax',
+          });
+        }
+      }
+
+      const wildRes = stepWildlifeAndBirds(
+        wildlife, birds, genWorld.world, primary, infected, dt,
+        climate.timeOfDayHours < 6 || climate.timeOfDayHours >= 20, false, anyVulnerable, 0, 1.0, 1.0, 1.0,
+      );
+      if (wildRes.predatorHit && isClientVulnerable(primaryClient)) {
+        const dmg = Math.max(2, Math.round(wildRes.predatorHit.damage));
+        primaryClient.state.hp = Math.max(0, primaryClient.state.hp - dmg);
+        if (primaryClient.state.hp <= 0) primaryClient.state.alive = false;
+        broadcast({
+          type: 'player_damage',
+          targetId: primaryClient.id,
+          attackerId: `wildlife:${wildRes.predatorHit.label}`,
+          damage: dmg,
+          hp: primaryClient.state.hp,
+          zone: wildRes.predatorHit.zone,
+        });
+      }
+
+      const sleepStatus = getSleepStatus();
+      // Pre-quantize each active player once per tick instead of once per recipient
+      const quantizedPlayers = activeClients.map((c) => quantizePlayerState(c.state));
+
+      for (let ri = 0; ri < activeClients.length; ri++) {
+        const recipient = activeClients[ri];
+        if (recipient.ws.readyState !== WebSocket.OPEN) continue;
+        const rx = recipient.state.x;
+        const rz = recipient.state.z;
+        const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
+        const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
+
+        const playersOut: NetPlayerState[] = [];
+        const nextVisible = new Set<string>();
+        for (let pi = 0; pi < activeClients.length; pi++) {
+          const p = activeClients[pi];
+          if (p.id === recipient.id) continue;
+          const dx = p.state.x - rx;
+          const dz = p.state.z - rz;
+          if (dx * dx + dz * dz <= rSq) {
+            nextVisible.add(p.id);
+            playersOut.push(quantizedPlayers[pi]);
+          }
+        }
+        const removedPlayerIds: string[] = [];
+        for (const prevId of recipient.visiblePlayerIds) {
+          if (!nextVisible.has(prevId)) removedPlayerIds.push(prevId);
+        }
+        recipient.visiblePlayerIds = nextVisible;
+
+        const aiOut: NetAiSnapshot[] = [];
+        for (const inf of infected) {
+          const dx = inf.x - rx; const dz = inf.z - rz;
+          if (dx * dx + dz * dz <= aiRSq) {
+            aiOut.push({
+              id: inf.id, kind: 'infected',
+              x: round2(inf.x), y: round2(inf.y), z: round2(inf.z), yaw: round3(inf.yaw),
+              hp: Math.round(inf.hp), alive: inf.alive, state: inf.state,
+              archetype: inf.archetype, outfitId: inf.outfitId,
+              isSwimming: Boolean((inf as { isSwimming?: boolean }).isSwimming),
+              deathImpulseX: (inf as { deathImpulseX?: number }).deathImpulseX,
+              deathImpulseZ: (inf as { deathImpulseZ?: number }).deathImpulseZ,
+              deathZone: (inf as { deathZone?: string }).deathZone,
+            });
+          }
+        }
+        for (const r of raiders) {
+          const dx = r.x - rx; const dz = r.z - rz;
+          if (dx * dx + dz * dz <= aiRSq) {
+            aiOut.push({
+              id: r.id, kind: 'raider',
+              x: round2(r.x), y: round2(r.y), z: round2(r.z), yaw: round3(r.yaw),
+              hp: Math.round(r.hp), alive: r.alive, state: r.state,
+              weaponCode: r.weaponCode, inCover: r.inCover,
+              role: r.role,
+              isSwimming: Boolean((r as { isSwimming?: boolean }).isSwimming),
+              meleeSwingTimer: (r as { meleeSwingTimer?: number }).meleeSwingTimer,
+            });
+          }
+        }
+        for (const w of wildlife) {
+          const dx = w.x - rx; const dz = w.z - rz;
+          if (dx * dx + dz * dz <= aiRSq) {
+            aiOut.push({
+              id: w.id, kind: 'wildlife',
+              x: round2(w.x), y: round2(w.y), z: round2(w.z), yaw: round3(w.yaw),
+              hp: Math.round(w.hp), alive: w.alive, state: w.state, species: w.species,
+              isSwimming: Boolean((w as { isSwimming?: boolean }).isSwimming),
+            });
+          }
+        }
+
+        sendJson(recipient.ws, {
+          type: 'snapshot',
+          tick,
+          serverTimeMs: now,
+          timeOfDayHours: round3(climate.timeOfDayHours),
+          dayCount: climate.dayCount,
+          weatherPreset: climate.preset,
+          players: playersOut,
+          removedPlayerIds,
+          ai: aiOut,
+          sleepStatus,
+          localAckSeq: recipient.state.lastSeq,
+        });
+      }
+    } catch (err) {
+      console.error('[MP tick]', err instanceof Error ? err.message : err);
+    }
+  }, tickIntervalMs);
+
+  const getStatus = (includeLanIps = true) => {
+    const addrs = includeLanIps ? getLanJoinAddresses(port) : [`localhost:${port}`];
+    const lan = addrs.find((a) => !a.startsWith('localhost')) ?? addrs[0];
+    return {
+      available: true as const,
+      port,
+      wsPath,
+      wsUrl: `ws://${lan}${wsPath}`,
+      lanAddress: lan,
+      joinAddress: lan,
+      playerCount: Array.from(clients.values()).filter((c) => c.joined).length,
+      maxPlayers: config.maxPlayers,
+      seed: config.seed,
+      worldName: config.worldName,
+      weatherPreset: climate.preset,
+      startingBiome: config.startingBiome,
+      lootDifficulty: config.lootDifficulty ?? 'scarce',
+      playMode: config.playMode,
+      requiresPassword: serverPassword.length > 0,
+      uptimeSec: Math.round((Date.now() - startedAtMs) / 1000),
+      joinAddresses: addrs,
+    };
+  };
+
+  const configureWorld = (opts: Partial<NetWorldConfig> & { password?: string }) => {
+    if (typeof opts.password === 'string') {
+      serverPassword = opts.password.slice(0, 128);
+    }
+    const nextCfg: NetWorldConfig = {
+      seed:
+        typeof opts.seed === 'number' && Number.isFinite(opts.seed)
+          ? Math.floor(clampFinite(opts.seed, 1, 99999999, config.seed))
+          : config.seed,
+      weatherPreset: opts.weatherPreset && VALID_WEATHER.has(opts.weatherPreset) ? opts.weatherPreset : config.weatherPreset,
+      startingBiome: opts.startingBiome && VALID_BIOMES.has(opts.startingBiome) ? opts.startingBiome : config.startingBiome,
+      playMode: opts.playMode === 'creative' ? 'creative' : 'survival',
+      difficulty: opts.difficulty === 'scavenger' || opts.difficulty === 'hardcore' ? opts.difficulty : 'frontier',
+      lootDifficulty: opts.lootDifficulty && VALID_LOOT_DIFF.has(opts.lootDifficulty) ? opts.lootDifficulty : (config.lootDifficulty ?? 'scarce'),
+      worldName: typeof opts.worldName === 'string' && opts.worldName.trim() ? opts.worldName.trim().slice(0, 32) : config.worldName,
+      maxPlayers: Math.max(2, Math.min(32, Math.floor(clampFinite(opts.maxPlayers, 2, 32, config.maxPlayers)))),
+    };
+    const activeJoined = Array.from(clients.values()).filter((c) => c.joined);
+    if (activeJoined.length === 0) {
+      initWorld(nextCfg);
+    } else {
+      config.maxPlayers = nextCfg.maxPlayers;
+      config.worldName = nextCfg.worldName;
+      config.lootDifficulty = nextCfg.lootDifficulty;
+    }
+  };
+
+  app.get('/api/mp/status', (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    res.json(getStatus(isLoopbackIp(ip)));
+  });
+
+  app.post('/api/mp/host', (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    const provided = String(req.headers['x-mp-admin-token'] || '');
+    const authorized = MP_ADMIN_TOKEN ? provided === MP_ADMIN_TOKEN : isLoopbackIp(ip);
+    if (!authorized || !isOriginAllowed(req)) {
+      res.status(403).json({ error: 'forbidden', message: 'Host reconfiguration requires admin token or localhost.' });
+      return;
+    }
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Partial<NetWorldConfig>;
+    configureWorld(body);
+    res.json(getStatus(isLoopbackIp(ip)));
+  });
+
+  return {
+    wss,
+    getStatus,
+    configureWorld,
+    close: () => {
+      clearInterval(simTimer);
+      for (const c of Array.from(clients.values())) {
+        try { c.ws.close(); } catch { /* ignore */ }
+      }
+      clients.clear();
+      wss.close();
+    },
+  };
+}
+
+/**
+ * Starts a self-contained loopback authoritative MP server directly inside
+ * Electron's main process (zero external Node.js or npm required on Windows).
+ */
+export async function startEmbeddedMpServer(
+  options?: Partial<NetWorldConfig> & { password?: string; host?: string; port?: number },
+): Promise<{
+  port: number;
+  wsUrl: string;
+  handle: ScarredMpServerHandle;
+  stop: () => Promise<void>;
+}> {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '32kb' }));
+  const httpServer = http.createServer(app);
+  const host = options?.host || '127.0.0.1';
+  const reqPort = typeof options?.port === 'number' ? options.port : 0;
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(reqPort, host, () => resolve());
+  });
+
+  const addr = httpServer.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : reqPort;
+  const handle = attachMultiplayerServer(app, httpServer, actualPort, options);
+  return {
+    port: actualPort,
+    wsUrl: `ws://127.0.0.1:${actualPort}/ws`,
+    handle,
+    stop: async () => {
+      handle.close();
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    },
+  };
+}

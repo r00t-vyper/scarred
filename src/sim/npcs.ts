@@ -1,0 +1,1295 @@
+/**
+ * Frontier Townsfolk NPCs, Quests & Native Plants/Fungi Field Guide
+ *
+ * - Named quest-giving survivors in Frontier Towns:
+ *   1. Randy (Botanist & Outfitter): Wild Hemp & Yarrow harvest + Frontier Botany notes.
+ *   2. Carol (Clinic Medic): Roadside Ambulance Trauma Medcase + Hemp CBD relief.
+ *   3. Dale (Gun Shop & Rancher): Clear Outlaw Raiders / Bring Frontier Venison.
+ * - Non-quest ordinary townsfolk (Harlan, Marge) adding lived-in frontier dialogue.
+ * - Comprehensive Native Wyoming Plants & Fungi Guide rendered inside the [J] Notepad.
+ */
+
+import { BLOCK_IDS } from './catalog';
+import { InfectedEntity, applyInfectedBallisticHit } from './infected';
+import { RaiderEntity, applyRaiderHit } from './raiders';
+import { HalfVoxelWorld, VOXEL_SIZE, findSafeTerrainSpawnY } from './voxelWorld';
+import { sharedNpcTrappedRegister } from './aiTrappedRegister';
+import { sharedNpcPathCache, resolveEntityVerticalMove } from './aiPathfinding';
+
+export type QuestStatus = 'available' | 'active' | 'completed';
+
+export interface FrontierQuest {
+  id: string;
+  giverNpcId: string;
+  giverName: string;
+  title: string;
+  summary: string;
+  objectiveText: string;
+  status: QuestStatus;
+  kind: 'gather_hemp_yarrow' | 'ambulance_medcase' | 'clear_raiders' | 'bring_venison';
+  targetCount: number;
+  currentCount: number;
+  rewardText: string;
+}
+
+export interface FrontierNpc {
+  id: string;
+  name: string;
+  role: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  shirtHex: number;
+  pantsHex: number;
+  hatHex?: number;
+  questIds: string[];
+  greeting: string;
+  idleLines: string[];
+  homeX: number;
+  homeZ: number;
+  townCenterX?: number;
+  townCenterZ?: number;
+  streetY?: number;
+  vy?: number;
+  routineState?: 'stroll' | 'pause' | 'chat' | 'visit_house' | 'indoors' | 'exit_house';
+  chatPartnerId?: string;
+  chatCooldown?: number;
+  chatReplyPending?: { partnerId: string; text: string; delay: number };
+  indoorTimer?: number;
+  houseVisitCooldown?: number;
+  activeDoor?: {
+    vx: number;
+    vy: number;
+    vz: number;
+    outX: number;
+    outZ: number;
+    inX: number;
+    inZ: number;
+    opened?: boolean;
+  };
+  pendingDoorClose?: { vx: number; vy: number; vz: number; timer: number };
+  targetX: number;
+  targetZ: number;
+  patrolTimer: number;
+  stridePhase: number;
+  moveSpeed: number;
+  isAiming: boolean;
+  fireCooldown: number;
+  muzzleFlashTimer: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  hitFlashTimer: number;
+  isSwimming?: boolean;
+  isShopkeeper?: boolean;
+  weaponCode?: string;
+}
+
+export interface PlantGuideEntry {
+  id: string;
+  name: string;
+  latinName: string;
+  habitat: string;
+  uses: string;
+  caution: string;
+  accentHex: string;
+}
+
+export const FRONTIER_PLANT_GUIDE: readonly PlantGuideEntry[] = [
+  {
+    id: 'wild_hemp',
+    name: 'Wild Basin Hemp',
+    latinName: 'Cannabis ruderalis',
+    habitat: 'Abandoned ranch weed farms, sunlit creek bottoms, and dry meadows.',
+    uses: 'Weave into Hemp Cloth, Hemp Tunic, and 20-slot Hemp Rucksack; roll calming Joints or distill CBD Tincture Oil at a Cooking & Herbal Bench.',
+    caution: 'Highly flammable — torches and explosive blasts turn standing hemp fields into smoldering burnt ash.',
+    accentHex: '#6fa458',
+  },
+  {
+    id: 'psilocybin_cap',
+    name: 'Psilocybin Meadow Cap',
+    latinName: 'Psilocybe alpina',
+    habitat: 'Sprouts organically beside fresh Cow Patties left by grazing pasture cattle.',
+    uses: 'Heightens Perception & focus (+permanent Perception bonus), sharpens terrain contrast, and shifts depth-of-field.',
+    caution: 'Strong sensory distortion for 75 seconds; harvest carefully in open daylight.',
+    accentHex: '#a982d8',
+  },
+  {
+    id: 'mountain_yarrow',
+    name: 'Mountain Yarrow',
+    latinName: 'Achillea millefolium',
+    habitat: 'Sage plains, cabin clearings, and rocky foothills across the basin.',
+    uses: 'Core clotting herb for Yarrow Field Bandages, Willow Painkillers, and CBD infusions.',
+    caution: 'Safe raw in poultices; pair with clean cloth to halt heavy bleeding.',
+    accentHex: '#d8c868',
+  },
+  {
+    id: 'alpine_huckleberry',
+    name: 'Wild Mountain Huckleberry',
+    latinName: 'Vaccinium membranaceum',
+    habitat: 'Understory of Old-Growth Ponderosa Pines, Blue Spruce, and Red Cedar groves.',
+    uses: 'Immediate hydration and trail calories; key ingredient in Venison Pemmican.',
+    caution: 'Gathering noise can startle nearby mule deer or elk.',
+    accentHex: '#7e6ec4',
+  },
+  {
+    id: 'old_growth_ponderosa',
+    name: 'Old-Growth Ponderosa Pine',
+    latinName: 'Pinus ponderosa',
+    habitat: 'Deep conifer forests and ridge lines — massive 2×2 trunks towering over the valley.',
+    uses: 'Cut with an Axe for Timber Logs or saw with a Carpenter Handsaw for bonus Milled Lumber.',
+    caution: 'Felling the trunk collapses the full canopy cleanly — watch for falling needles.',
+    accentHex: '#648a54',
+  },
+];
+
+export function createInitialQuests(): FrontierQuest[] {
+  return [
+    {
+      id: 'q_randy_botany',
+      giverNpcId: 'npc_randy',
+      giverName: 'Randy',
+      title: 'Frontier Botany & Hemp Harvest',
+      summary: 'Randy needs wild hemp and mountain yarrow to restock the town apothecary and mend canvas packs.',
+      objectiveText: 'Harvest or hold 4 Wild Hemp & 2 Yarrow Herbs, then report to Randy.',
+      status: 'available',
+      kind: 'gather_hemp_yarrow',
+      targetCount: 4,
+      currentCount: 0,
+      rewardText: 'Canvas Trail Daypack (18 slots) + Field Wristwatch + 120 Crafting XP',
+    },
+    {
+      id: 'q_carol_ambulance',
+      giverNpcId: 'npc_carol',
+      giverName: 'Carol',
+      title: 'Roadside Ambulance Medcase',
+      summary: 'A county ambulance broke down along the valley road. Carol needs the Sealed Trauma Medcase inside its cabinet.',
+      objectiveText: 'Loot the Sealed Trauma Medcase from the Roadside Ambulance and return to Carol.',
+      status: 'available',
+      kind: 'ambulance_medcase',
+      targetCount: 1,
+      currentCount: 0,
+      rewardText: '3× CBD Tincture Oil + 3× Painkillers + 2× KI Tablets + 140 XP',
+    },
+    {
+      id: 'q_dale_raiders',
+      giverNpcId: 'npc_dale',
+      giverName: 'Dale',
+      title: 'Push Back the Outlaw Raiders',
+      summary: 'Bandits moved into the nearby silo and crop farm. Dale is offering ammunition and a sidearm to whoever clears 2 raiders.',
+      objectiveText: 'Defeat 2 Frontier Raiders and check back with Dale at the Gun Shop.',
+      status: 'available',
+      kind: 'clear_raiders',
+      targetCount: 2,
+      currentCount: 0,
+      rewardText: 'Model 94 .30-30 Lever + 24 Rifle Rounds + 160 Combat XP',
+    },
+    {
+      id: 'q_dale_venison',
+      giverNpcId: 'npc_dale',
+      giverName: 'Dale',
+      title: 'Winter Smokehouse Rations',
+      summary: 'The town larder is running thin before the next squall. Bring Dale 3 cuts of Raw Venison or Frontier Beef.',
+      objectiveText: 'Hunt game for 3 Raw Venison and deliver them to Dale.',
+      status: 'available',
+      kind: 'bring_venison',
+      targetCount: 3,
+      currentCount: 0,
+      rewardText: 'Compound Hunting Bow + 16 Broadhead Arrows + 150 Hunting XP',
+    },
+  ];
+}
+
+export function spawnFrontierTownNpcs(
+  world: HalfVoxelWorld,
+  townCenterX: number,
+  townCenterZ: number,
+): FrontierNpc[] {
+  const specs: Array<{
+    id: string;
+    name: string;
+    role: string;
+    ox: number;
+    oz: number;
+    yaw: number;
+    shirtHex: number;
+    pantsHex: number;
+    hatHex?: number;
+    questIds: string[];
+    greeting: string;
+    idleLines: string[];
+  }> = [
+    {
+      id: 'npc_randy',
+      name: 'Randy',
+      role: 'Botanist & Outfitter',
+      ox: -5.5,
+      oz: 3.5,
+      yaw: 0.7,
+      shirtHex: 0x5c754c,
+      pantsHex: 0x453d34,
+      hatHex: 0x735b3d,
+      questIds: ['q_randy_botany'],
+      greeting: "You walked away from that bush plane? Press [J] anytime for my plant notes — bring me Wild Hemp and Yarrow and I'll set you up with a real pack and wristwatch.",
+      idleLines: [
+        'Watch the pasture cows — meadow caps sprout right beside their patties.',
+        'Torch fire will burn a dry hemp crop straight down to black ash.',
+      ],
+    },
+    {
+      id: 'npc_carol',
+      name: 'Carol',
+      role: 'Frontier Clinic Medic',
+      ox: 4.5,
+      oz: 4.2,
+      yaw: -0.9,
+      shirtHex: 0x4a6c7a,
+      pantsHex: 0x363b42,
+      questIds: ['q_carol_ambulance'],
+      greeting: "Thank goodness another steady hand made it into town. If you spot the wrecked county ambulance down the road, grab the Trauma Medcase for me.",
+      idleLines: [
+        'Keep KI tablets handy if you go down into the subterranean Continuity Vault reactor shelters.',
+        'Hemp CBD oil steadies your pulse better than whiskey ever did.',
+      ],
+    },
+    {
+      id: 'npc_dale',
+      name: 'Dale',
+      role: 'Gunsmith & Rancher',
+      ox: 7.2,
+      oz: -4.8,
+      yaw: -2.2,
+      shirtHex: 0x854c38,
+      pantsHex: 0x333c4a,
+      hatHex: 0x4a3b2c,
+      questIds: ['q_dale_raiders', 'q_dale_venison'],
+      greeting: "Outlaws have been skulking around the silos and farms. Stay low in tall grass — they don't spot you unless you step in their sights or fire loud within thirty blocks.",
+      idleLines: [
+        'Full Moon nights make the dead twice as stubborn and bring timber wolves close.',
+        'A handsaw on pine logs gives you clean milled lumber for stairs and ladders.',
+      ],
+    },
+    {
+      id: 'npc_harlan',
+      name: 'Harlan',
+      role: 'Townsfolk Mechanic',
+      ox: -9.0,
+      oz: -5.5,
+      yaw: 1.4,
+      shirtHex: 0x625a4e,
+      pantsHex: 0x383a40,
+      questIds: [],
+      greeting: "Heard there's an old doomsday vault tucked under a backyard shed somewhere out past the timberline. Heavy blast door and a long ladder drop.",
+      idleLines: [
+        'Red fuel barrels around the old wrecks will blow sky-high if a bullet clips them.',
+        'Never swim deep until your endurance lungs build up.',
+      ],
+    },
+    {
+      id: 'npc_marge',
+      name: 'Marge',
+      role: 'General Store Keeper',
+      ox: -1.2,
+      oz: -7.0,
+      yaw: 0.1,
+      shirtHex: 0x7d5d63,
+      pantsHex: 0x3f3c3a,
+      questIds: [],
+      greeting: "Grocery shelves are picked over, but you'll still find canned stew and huckleberries if you search the back rooms.",
+      idleLines: [
+        'Keep a watch on your wrist so you know when nightfall is rolling in.',
+        'Stay warm when the chinook drops out.',
+      ],
+    },
+    {
+      id: 'npc_jed',
+      name: 'Jed',
+      role: 'Town Sheriff',
+      ox: 2.8,
+      oz: -1.8,
+      yaw: 2.4,
+      shirtHex: 0x3f4c59,
+      pantsHex: 0x262d36,
+      hatHex: 0x3d3326,
+      questIds: [],
+      greeting: "Keep your holster buttoned inside town limits. Raiders have been sending shotgun breathers and SMG flankers straight down the highway.",
+      idleLines: [
+        'Hear a sharp ping on your PDA? Check your map right away — could be a supply drop or an ambush.',
+        'Watch for wolf packs after dusk; listen for their snarl before they lunge.',
+      ],
+    },
+    {
+      id: 'npc_tessa',
+      name: 'Tessa',
+      role: 'Town Blacksmith',
+      ox: -11.5,
+      oz: 1.5,
+      yaw: 1.1,
+      shirtHex: 0x5c3c2e,
+      pantsHex: 0x2c2926,
+      questIds: [],
+      greeting: "The hotter your forge and the sharper your crafting skill, the better alloys and scrap you'll spot buried in the ore veins.",
+      idleLines: [
+        'Steel salvaged out past the mine adit holds an edge twice as long as iron.',
+        'Keep a crowbar or pickaxe handy — bare hands won’t crack a heavy log or vein fast.',
+      ],
+    },
+    {
+      id: 'npc_otis',
+      name: 'Otis',
+      role: 'Homestead Cook',
+      ox: 8.6,
+      oz: 5.5,
+      yaw: -1.5,
+      shirtHex: 0xb8ad9c,
+      pantsHex: 0x423e39,
+      questIds: [],
+      greeting: "Bring Lion's Mane or Reishi back from the conifers and I'll boil a broth that steadies your nerves better than canned beans.",
+      idleLines: [
+        'Avoid red-spotted Amanita caps unless you want a rough night.',
+        'Cook your venison over open coals or it’ll turn your stomach.',
+      ],
+    },
+    {
+      id: 'npc_vera',
+      name: 'Vera',
+      role: 'Ridge Scout',
+      ox: -3.2,
+      oz: 9.8,
+      yaw: 0.2,
+      shirtHex: 0x4d5e42,
+      pantsHex: 0x3b352c,
+      hatHex: 0x594a38,
+      questIds: [],
+      greeting: "Every survivor gets a field PDA at the crash. Hit [M] to check fog-of-war routes, landmarks, and live radio event pings.",
+      idleLines: [
+        'Airdrops draw outlaw squads like flies — let the dead thin them out first.',
+        'Kayaks sit moored along the riverbanks if you want to paddle quiet.',
+      ],
+    },
+    {
+      id: 'npc_buck',
+      name: 'Buck',
+      role: 'Radio Operator',
+      ox: 11.0,
+      oz: -2.0,
+      yaw: -2.5,
+      shirtHex: 0x52616e,
+      pantsHex: 0x33383e,
+      questIds: [],
+      greeting: "My relay picks up supply drop beacons and bandit chatter across the basin. Your PDA pings automatically whenever a drop hits the sky.",
+      idleLines: [
+        'A slingshot and pocket rocks from the creek bed stay dead quiet near town.',
+        'Fireflies drift closer if you hold still in the meadow at night.',
+      ],
+    },
+  ];
+
+  const isValidStreetSpawn = (wx: number, wz: number): { ok: boolean; y: number } => {
+    world.ensureColumn(Math.floor(wx / 8), Math.floor(wz / 8));
+    const gy = world.getGroundHeightAt(wx, wz);
+    const vx = Math.floor(wx / VOXEL_SIZE);
+    const vz = Math.floor(wz / VOXEL_SIZE);
+    const vy = Math.floor((gy - 0.08) / VOXEL_SIZE);
+    const floorBlk = world.getBlock(vx, vy, vz);
+    // Reject roof tiles, shingles, roof stairs, water, or elevated walls (only spawn on street/plaza/natural ground!)
+    const isStreetOrGround =
+      floorBlk === BLOCK_IDS.ASPHALT_HIGHWAY ||
+      floorBlk === BLOCK_IDS.CRACKED_ASPHALT ||
+      floorBlk === BLOCK_IDS.PACKED_RANCH_DIRT ||
+      floorBlk === BLOCK_IDS.POURED_CONCRETE ||
+      world.isNaturalTerrainBlock(floorBlk);
+    if (!isStreetOrGround) return { ok: false, y: gy };
+    // Verify clear headroom and no solid blocks directly above (prevents spawning inside roofs or clipped in walls)
+    if (world.collidesBox(wx, gy + 0.06, wz, 0.34, 1.75)) return { ok: false, y: gy };
+    // Ensure not perched high above street level (> 1.6m above town center street height)
+    world.ensureColumn(Math.floor(townCenterX / 8), Math.floor(townCenterZ / 8));
+    const centerStreetY = world.getGroundHeightAt(townCenterX, townCenterZ);
+    if (gy > centerStreetY + 1.6) return { ok: false, y: gy };
+    return { ok: true, y: gy };
+  };
+
+  return specs.map((s, idx) => {
+    let x = townCenterX + s.ox;
+    let z = townCenterZ + s.oz;
+    let check = isValidStreetSpawn(x, z);
+    if (!check.ok) {
+      // Spiral search along Main Street & town plaza (z near townCenterZ ± 3m) for clean ground
+      outer: for (let r = 1; r <= 14; r++) {
+        for (let a = 0; a < 12; a++) {
+          const ang = (a / 12) * Math.PI * 2 + idx * 0.5;
+          const cx = townCenterX + Math.cos(ang) * r * 1.4;
+          const cz = townCenterZ + Math.sin(ang) * Math.min(3.0, r * 0.5);
+          const candidate = isValidStreetSpawn(cx, cz);
+          if (candidate.ok) {
+            x = cx;
+            z = cz;
+            check = candidate;
+            break outer;
+          }
+        }
+      }
+    }
+    const y = check.ok ? check.y : findSafeTerrainSpawnY(world, x, z, 0.32, 1.75, world.getGroundHeightAt(townCenterX, townCenterZ) + 1.5).y;
+    return {
+      id: s.id,
+      name: s.name,
+      role: s.role,
+      x,
+      y,
+      z,
+      yaw: s.yaw,
+      shirtHex: s.shirtHex,
+      pantsHex: s.pantsHex,
+      hatHex: s.hatHex,
+      questIds: s.questIds,
+      greeting: s.greeting,
+      idleLines: s.idleLines,
+      homeX: x,
+      homeZ: z,
+      townCenterX,
+      townCenterZ,
+      streetY: y,
+      vy: 0,
+      routineState: idx % 2 === 0 ? 'stroll' : 'pause',
+      targetX: x,
+      targetZ: z,
+      patrolTimer: 2.5 + (s.name.length % 4),
+      stridePhase: 0,
+      moveSpeed: 0,
+      isAiming: false,
+      fireCooldown: 0.4,
+      muzzleFlashTimer: 0,
+      hp: 120,
+      maxHp: 120,
+      alive: true,
+      hitFlashTimer: 0,
+      isShopkeeper: s.id === 'npc_marge' || s.id === 'npc_carol' || s.id === 'npc_dale',
+      weaponCode:
+        s.id === 'npc_jed'
+          ? 'wpn_trench_1897'
+          : s.id === 'npc_dale'
+            ? 'wpn_3030_lever'
+            : s.id === 'npc_buck'
+              ? 'wpn_mp5_smg'
+              : s.id === 'npc_vera'
+                ? 'wpn_ar15_556'
+                : s.id === 'npc_carol'
+                  ? 'wpn_9mm_pistol'
+                  : s.id === 'npc_marge'
+                    ? 'wpn_dbl_12ga'
+                    : s.id === 'npc_tessa'
+                      ? 'melee_axe'
+                      : s.id === 'npc_harlan'
+                        ? 'melee_pipe'
+                        : s.id === 'npc_otis'
+                          ? 'melee_machete'
+                          : 'melee_bat',
+    };
+  });
+}
+
+export interface TownNpcShotEvent {
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  hitInfectedId?: number;
+  killedInfectedId?: number;
+  hitRaiderId?: number;
+  killedRaiderId?: number;
+  npcName: string;
+}
+
+export interface TownNpcDoorEvent {
+  vx: number;
+  vy: number;
+  vz: number;
+  open: boolean;
+  npcName: string;
+}
+
+export interface TownNpcSpeechEvent {
+  npcId: string;
+  speaker: string;
+  text: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface TownNpcOutEvents {
+  doorEvents: TownNpcDoorEvent[];
+  speechEvents: TownNpcSpeechEvent[];
+}
+
+interface TownDoorwayEntry {
+  vx: number;
+  vy: number;
+  vz: number;
+  outX: number;
+  outZ: number;
+  inX: number;
+  inZ: number;
+}
+
+const TOWN_NPC_CHAT_EXCHANGES: ReadonlyArray<[string, string]> = [
+  ['Quiet morning so far.', 'Too quiet. Keep your rifle handy by dusk.'],
+  ['Saw smoke past the north ridge last night.', 'Could be raiders, or another stray camp.'],
+  ['Storehouse is low on clean bandages.', 'Marge mentioned trading extra herbs for brass.'],
+  ['Heard wolves down by the creek bend.', 'Good thing the lanterns stay lit till dawn.'],
+  ['Did you patch that porch shutter yet?', 'Got timber stacked inside. Doing it after watch.'],
+  ['Any word on the supply road?', 'Still washed out near the timber bridge.'],
+  ['Smells like rain rolling off the valley.', 'Fine by me—keeps the dust down on Main Street.'],
+  ['Someone spotted a stranger near the crash site.', 'If they keep their barrel down, they’re welcome here.'],
+];
+
+/**
+ * Grounded Frontier Townsfolk plaza patrol, house visits with doors,
+ * ambient town conversations & mutual carbine defense against zombies or raiders.
+ */
+let npcAiTick = 0;
+let globalNpcChatCooldown = 0;
+const npcThreatCache = new Map<string, { kind: 'none' | 'infected' | 'raider'; infId?: number; raiderId?: number; dist: number }>();
+const townDoorwayCache = new Map<string, { lastScanTick: number; doors: TownDoorwayEntry[] }>();
+
+export function resetNpcAiCaches(): void {
+  npcAiTick = 0;
+  globalNpcChatCooldown = 0;
+  npcThreatCache.clear();
+  townDoorwayCache.clear();
+  sharedNpcTrappedRegister.resetAll();
+  sharedNpcPathCache.resetAll();
+}
+
+function isPineDoorBlock(id: number): boolean {
+  return id === BLOCK_IDS.PINE_DOOR_PANEL || id === BLOCK_IDS.PINE_DOOR_OPEN;
+}
+
+function hasRoofOverhead(world: HalfVoxelWorld, vx: number, startVy: number, vz: number): boolean {
+  const maxVy = Math.min(world.sizeY - 1, startVy + 14);
+  for (let y = startVy + 3; y <= maxVy; y++) {
+    const id = world.getBlock(vx, y, vz);
+    if (id !== BLOCK_IDS.AIR && id !== BLOCK_IDS.SNOWMELT_WATER && world.isSolid(vx, y, vz)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getTownDoorways(world: HalfVoxelWorld, centerX: number, centerZ: number, refY: number): TownDoorwayEntry[] {
+  const key = `${Math.round(centerX)},${Math.round(centerZ)}`;
+  const cached = townDoorwayCache.get(key);
+  if (cached && npcAiTick - cached.lastScanTick < 900) {
+    return cached.doors;
+  }
+  const doors: TownDoorwayEntry[] = [];
+  const cvx = Math.floor(centerX / VOXEL_SIZE);
+  const cvz = Math.floor(centerZ / VOXEL_SIZE);
+  const baseVy = Math.max(2, Math.floor(refY / VOXEL_SIZE));
+  const minVy = Math.max(1, baseVy - 3);
+  const maxVy = Math.min(world.sizeY - 3, baseVy + 4);
+  const scanRadVox = 38; // 19m radius around town center
+
+  for (let vz = cvz - scanRadVox; vz <= cvz + scanRadVox; vz += 1) {
+    for (let vx = cvx - scanRadVox; vx <= cvx + scanRadVox; vx += 1) {
+      for (let vy = minVy; vy <= maxVy; vy++) {
+        const id = world.getBlock(vx, vy, vz);
+        if (!isPineDoorBlock(id)) continue;
+        // Anchor only at the bottom voxel of a contiguous doorway column
+        if (isPineDoorBlock(world.getBlock(vx, vy - 1, vz))) continue;
+        // Determine perpendicular axis (open air on both sides vs solid wall jambs)
+        const wSolid = world.isSolid(vx - 1, vy, vz) && !isPineDoorBlock(world.getBlock(vx - 1, vy, vz));
+        const eSolid = world.isSolid(vx + 1, vy, vz) && !isPineDoorBlock(world.getBlock(vx + 1, vy, vz));
+        const nSolid = world.isSolid(vx, vy, vz - 1) && !isPineDoorBlock(world.getBlock(vx, vy, vz - 1));
+        const sSolid = world.isSolid(vx, vy, vz + 1) && !isPineDoorBlock(world.getBlock(vx, vy, vz + 1));
+
+        let dx = 0;
+        let dz = 0;
+        if (wSolid && eSolid && !nSolid && !sSolid) {
+          dz = 1;
+        } else if (nSolid && sSolid && !wSolid && !eSolid) {
+          dx = 1;
+        } else if (!nSolid && !sSolid) {
+          dz = 1;
+        } else if (!wSolid && !eSolid) {
+          dx = 1;
+        } else {
+          continue;
+        }
+
+        const roofPos = hasRoofOverhead(world, vx + dx * 2, vy, vz + dz * 2);
+        const roofNeg = hasRoofOverhead(world, vx - dx * 2, vy, vz - dz * 2);
+        if (roofPos === roofNeg && !roofPos) continue; // Skip free-standing doors with no roof
+
+        const inSign = roofPos && !roofNeg ? 1 : roofNeg && !roofPos ? -1 : 1;
+        const outSign = -inSign;
+        const cxM = (vx + 0.5) * VOXEL_SIZE;
+        const czM = (vz + 0.5) * VOXEL_SIZE;
+        doors.push({
+          vx,
+          vy,
+          vz,
+          inX: cxM + dx * inSign * 1.45,
+          inZ: czM + dz * inSign * 1.45,
+          outX: cxM + dx * outSign * 1.45,
+          outZ: czM + dz * outSign * 1.45,
+        });
+        if (doors.length >= 24) break;
+      }
+      if (doors.length >= 24) break;
+    }
+    if (doors.length >= 24) break;
+  }
+
+  townDoorwayCache.set(key, { lastScanTick: npcAiTick, doors });
+  return doors;
+}
+
+function findClosedDoorBetween(
+  world: HalfVoxelWorld,
+  x: number,
+  y: number,
+  z: number,
+  ang: number,
+): { vx: number; vy: number; vz: number } | null {
+  const feetVy = Math.max(0, Math.floor((y + 0.25) / VOXEL_SIZE));
+  const checkX = x + Math.sin(ang) * 0.72;
+  const checkZ = z + Math.cos(ang) * 0.72;
+  const vx = Math.floor(checkX / VOXEL_SIZE);
+  const vz = Math.floor(checkZ / VOXEL_SIZE);
+  for (let dy = 0; dy <= 2; dy++) {
+    const bid = world.getBlock(vx, feetVy + dy, vz);
+    if (bid === BLOCK_IDS.PINE_DOOR_PANEL) {
+      let botVy = feetVy + dy;
+      while (botVy > 0 && world.getBlock(vx, botVy - 1, vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+        botVy--;
+      }
+      return { vx, vy: botVy, vz };
+    }
+  }
+  return null;
+}
+
+export function stepTownNpcsCombat(
+  npcs: FrontierNpc[],
+  infected: InfectedEntity[],
+  raiders: RaiderEntity[],
+  world: HalfVoxelWorld,
+  dt: number,
+  playerX?: number,
+  playerZ?: number,
+  outEvents?: TownNpcOutEvents,
+): TownNpcShotEvent[] {
+  npcAiTick = (npcAiTick + 1) | 0;
+  if (globalNpcChatCooldown > 0) globalNpcChatCooldown = Math.max(0, globalNpcChatCooldown - dt);
+  const shots: TownNpcShotEvent[] = [];
+
+  const npcRadius = 0.21;
+  const applyNpcGravity = (npc: FrontierNpc) => {
+    const floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58);
+    resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
+  };
+
+  const isWalkableTownSurface = (wx: number, wy: number, wz: number, streetBaseY: number): boolean => {
+    if (wy > streetBaseY + 1.65) return false; // Never climb roofs or upper stories
+    const vx = Math.floor(wx / VOXEL_SIZE);
+    const vz = Math.floor(wz / VOXEL_SIZE);
+    const vy = Math.max(0, Math.floor((wy - 0.06) / VOXEL_SIZE));
+    const blk = world.getBlock(vx, vy, vz);
+    if (
+      blk === BLOCK_IDS.CEDAR_SHINGLE_ROOF ||
+      blk === BLOCK_IDS.SLATE_ROOF_TILE ||
+      blk === BLOCK_IDS.CEDAR_ROOF_STAIRS ||
+      blk === BLOCK_IDS.SLATE_ROOF_STAIRS ||
+      blk === BLOCK_IDS.CORRUGATED_TIN_SHEET ||
+      blk === BLOCK_IDS.SNOWMELT_WATER ||
+      blk === BLOCK_IDS.NUCLEAR_SLUDGE ||
+      blk === 177 ||
+      blk === 178 ||
+      blk === 179
+    ) {
+      return false;
+    }
+    const above = world.getBlock(vx, vy + 1, vz);
+    if (above === BLOCK_IDS.SNOWMELT_WATER || above === BLOCK_IDS.NUCLEAR_SLUDGE) return false;
+    return true;
+  };
+
+  for (let nIdx = 0; nIdx < npcs.length; nIdx++) {
+    const npc = npcs[nIdx];
+    if (npc.hitFlashTimer > 0) npc.hitFlashTimer = Math.max(0, npc.hitFlashTimer - dt);
+    if (!npc.alive) {
+      npc.moveSpeed = 0;
+      npc.isAiming = false;
+      npcThreatCache.delete(npc.id);
+      sharedNpcTrappedRegister.clear(npc.id);
+      sharedNpcPathCache.clear(npc.id);
+      continue;
+    }
+    if (npc.muzzleFlashTimer > 0) npc.muzzleFlashTimer = Math.max(0, npc.muzzleFlashTimer - dt);
+    if (npc.fireCooldown > 0) npc.fireCooldown = Math.max(0, npc.fireCooldown - dt);
+    if (npc.chatCooldown && npc.chatCooldown > 0) npc.chatCooldown = Math.max(0, npc.chatCooldown - dt);
+    if (npc.houseVisitCooldown && npc.houseVisitCooldown > 0) npc.houseVisitCooldown = Math.max(0, npc.houseVisitCooldown - dt);
+
+    // Handle delayed auto-close of a door the NPC just walked through
+    if (npc.pendingDoorClose) {
+      npc.pendingDoorClose.timer -= dt;
+      if (npc.pendingDoorClose.timer <= 0) {
+        const dc = npc.pendingDoorClose;
+        npc.pendingDoorClose = undefined;
+        if (world.getBlock(dc.vx, dc.vy, dc.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+          outEvents?.doorEvents.push({ vx: dc.vx, vy: dc.vy, vz: dc.vz, open: false, npcName: npc.name });
+        }
+      }
+    }
+
+    // Handle pending 2nd-line conversational reply to a fellow townsperson
+    if (npc.chatReplyPending) {
+      npc.chatReplyPending.delay -= dt;
+      if (npc.chatReplyPending.delay <= 0) {
+        const rep = npc.chatReplyPending;
+        npc.chatReplyPending = undefined;
+        if (npc.routineState === 'chat') {
+          outEvents?.speechEvents.push({
+            npcId: npc.id,
+            speaker: npc.name,
+            text: rep.text,
+            x: npc.x,
+            y: npc.y,
+            z: npc.z,
+          });
+        }
+      }
+    }
+
+    // Throttled closest threat scan within 22m (recasts every 3 ticks unless target died/missing)
+    let threatKind: 'none' | 'infected' | 'raider' = 'none';
+    let targetInf: InfectedEntity | null = null;
+    let targetRaider: RaiderEntity | null = null;
+    let bestD = 22.0;
+    const eyeY = npc.y + 1.48;
+    const cached = npcThreatCache.get(npc.id);
+    const shouldRescan = !cached || ((nIdx + npcAiTick) % 3 === 0);
+
+    if (!shouldRescan && cached && cached.kind !== 'none') {
+      if (cached.kind === 'raider' && cached.raiderId !== undefined) {
+        const r = raiders.find((x) => x.id === cached.raiderId && x.alive);
+        if (r) {
+          const d = Math.hypot(r.x - npc.x, r.z - npc.z);
+          if (d < 22) {
+            threatKind = 'raider';
+            targetRaider = r;
+            bestD = d;
+          }
+        }
+      } else if (cached.kind === 'infected' && cached.infId !== undefined) {
+        const inf = infected.find((x) => x.id === cached.infId && x.alive);
+        if (inf) {
+          const d = Math.hypot(inf.x - npc.x, inf.z - npc.z);
+          if (d < 22) {
+            threatKind = 'infected';
+            targetInf = inf;
+            bestD = d;
+          }
+        }
+      }
+    }
+
+    if (shouldRescan) {
+      for (const r of raiders) {
+        if (!r.alive) continue;
+        const d = Math.hypot(r.x - npc.x, r.z - npc.z);
+        if (d < bestD) {
+          const dx = r.x - npc.x;
+          const dy = r.y + 1.25 - eyeY;
+          const dz = r.z - npc.z;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          if (!world.raycast(npc.x, eyeY, npc.z, dx / len, dy / len, dz / len, Math.max(0.2, d - 0.35), true)) {
+            bestD = d;
+            threatKind = 'raider';
+            targetRaider = r;
+            targetInf = null;
+          }
+        }
+      }
+
+      for (const inf of infected) {
+        if (!inf.alive) continue;
+        const d = Math.hypot(inf.x - npc.x, inf.z - npc.z);
+        if (d < bestD) {
+          const dx = inf.x - npc.x;
+          const dy = inf.y + (inf.archetype === 'crawler' ? 0.35 : 1.2) - eyeY;
+          const dz = inf.z - npc.z;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          if (!world.raycast(npc.x, eyeY, npc.z, dx / len, dy / len, dz / len, Math.max(0.2, d - 0.35), true)) {
+            bestD = d;
+            threatKind = 'infected';
+            targetInf = inf;
+            targetRaider = null;
+          }
+        }
+      }
+      npcThreatCache.set(npc.id, {
+        kind: threatKind,
+        infId: targetInf?.id,
+        raiderId: targetRaider?.id,
+        dist: bestD,
+      });
+    }
+
+    if (threatKind !== 'none') {
+      npc.isAiming = true;
+      npc.moveSpeed = 0;
+      npc.chatPartnerId = undefined;
+      npc.chatReplyPending = undefined;
+      const tx = threatKind === 'raider' ? targetRaider!.x : targetInf!.x;
+      const ty = threatKind === 'raider' ? targetRaider!.y + 1.2 : targetInf!.y + (targetInf!.archetype === 'crawler' ? 0.35 : 1.2);
+      const tz = threatKind === 'raider' ? targetRaider!.z : targetInf!.z;
+
+      // Kite / retreat safely with A* & gravity when wounded (<50% HP) or closed inside 5.0m
+      const shouldRetreat = npc.hp < npc.maxHp * 0.5 || bestD < 5.0;
+      if (shouldRetreat) {
+        const streetBaseY = npc.streetY ?? npc.y;
+        const awayYaw = Math.atan2(npc.x - tx, npc.z - tz);
+        const goalX = npc.x + Math.sin(awayYaw) * 6.0;
+        const goalZ = npc.z + Math.cos(awayYaw) * 6.0;
+        const wp = sharedNpcPathCache.getNextWaypoint(npc.id, world, npc.x, npc.y, npc.z, goalX, goalZ, dt, {
+          radius: npcRadius,
+          height: 1.72,
+          maxStepM: 0.58,
+          maxJumpM: 0.58,
+          maxDropM: 1.8,
+          allowWater: false,
+          avoidSludge: true,
+          avoidRoofs: true,
+          maxExpansions: 80,
+          maxRadiusM: 10,
+        });
+        const rBaseYaw = Math.atan2(wp.x - npc.x, wp.z - npc.z);
+        const retreatSpeed = 2.05;
+        const steerAngles = [0, 0.55, -0.55, 1.15, -1.15];
+        let retreated = false;
+        for (const off of steerAngles) {
+          const ang = rBaseYaw + off;
+          const nx = npc.x + Math.sin(ang) * retreatSpeed * dt;
+          const nz = npc.z + Math.cos(ang) * retreatSpeed * dt;
+          world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
+          const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
+          if (
+            floorY - npc.y <= 0.58 &&
+            npc.y - floorY <= 1.8 &&
+            isWalkableTownSurface(nx, floorY, nz, streetBaseY) &&
+            !world.collidesBox(nx, Math.max(npc.y, floorY) + 0.03, nz, npcRadius, 1.72)
+          ) {
+            npc.x = nx;
+            npc.z = nz;
+            resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
+            npc.moveSpeed = retreatSpeed;
+            npc.stridePhase += retreatSpeed * dt * 2.5;
+            retreated = true;
+            break;
+          }
+        }
+        if (!retreated) applyNpcGravity(npc);
+      } else {
+        applyNpcGravity(npc);
+      }
+
+      const aimYaw = Math.atan2(tx - npc.x, tz - npc.z);
+      let dyaw = aimYaw - npc.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      npc.yaw += dyaw * Math.min(1, dt * 6.5);
+
+      if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.35) {
+        // Re-verify LOS right before pulling trigger
+        const sdx = tx - npc.x;
+        const sdy = ty - eyeY;
+        const sdz = tz - npc.z;
+        const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+        if (!world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
+          npc.fireCooldown = 0.72 + Math.random() * 0.45;
+          npc.muzzleFlashTimer = 0.08;
+          const hitRoll = Math.random() < 0.62;
+          const shot: TownNpcShotEvent = {
+            fromX: npc.x,
+            fromY: eyeY,
+            fromZ: npc.z,
+            toX: tx + (hitRoll ? 0 : (Math.random() - 0.5) * 1.4),
+            toY: ty + (hitRoll ? 0 : (Math.random() - 0.5) * 0.5),
+            toZ: tz + (hitRoll ? 0 : (Math.random() - 0.5) * 1.4),
+            npcName: npc.name,
+          };
+          if (hitRoll) {
+            const dx = sdx / Math.max(0.1, bestD);
+            const dz = sdz / Math.max(0.1, bestD);
+            if (threatKind === 'infected' && targetInf) {
+              const hit = applyInfectedBallisticHit(targetInf, Math.random() < 0.25 ? 'head' : 'torso', 1550, 2, dx, dz);
+              shot.hitInfectedId = targetInf.id;
+              if (hit.killed) shot.killedInfectedId = targetInf.id;
+            } else if (threatKind === 'raider' && targetRaider) {
+              const hit = applyRaiderHit(targetRaider, Math.random() < 0.25 ? 'head' : 'torso', 1350, dx, dz, world);
+              shot.hitRaiderId = targetRaider.id;
+              if (hit.killed) shot.killedRaiderId = targetRaider.id;
+            }
+          }
+          shots.push(shot);
+        }
+      }
+      continue;
+    }
+
+    npc.isAiming = false;
+    npc.patrolTimer -= dt;
+    const centerX = npc.townCenterX ?? npc.homeX;
+    const centerZ = npc.townCenterZ ?? npc.homeZ;
+    const streetBaseY = npc.streetY ?? npc.y;
+
+    const isShopkeeper = npc.id === 'npc_marge' || npc.id === 'npc_carol' || npc.id === 'npc_dale';
+    npc.isShopkeeper = isShopkeeper;
+
+    // Only pause and turn politely when a player walks right up close (< 2.2m), never creeping the whole town!
+    const distToPlayer =
+      playerX !== undefined && playerZ !== undefined
+        ? Math.hypot(playerX - npc.x, playerZ - npc.z)
+        : Infinity;
+    const busyWithHouse = npc.routineState === 'visit_house' || npc.routineState === 'indoors' || npc.routineState === 'exit_house';
+    const nearPlayer =
+      !busyWithHouse &&
+      distToPlayer < (isShopkeeper ? 3.2 : 2.1) &&
+      (isShopkeeper || (npc.routineState !== 'stroll' && npc.routineState !== 'chat'));
+
+    if (nearPlayer && playerX !== undefined && playerZ !== undefined) {
+      npc.moveSpeed = 0;
+      const curW = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+      const curFloor = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.54);
+      npc.isSwimming = curW > 0 && curW - curFloor > 0.62;
+      if (npc.isSwimming) {
+        resolveEntityVerticalMove(npc, Math.max(curFloor, curW - 0.94), 0.54, true, dt);
+      } else {
+        applyNpcGravity(npc);
+      }
+      const lookYaw = Math.atan2(playerX - npc.x, playerZ - npc.z);
+      let dyaw = lookYaw - npc.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      npc.yaw += dyaw * Math.min(1, dt * 4.4);
+      continue;
+    }
+
+    // Natural NPC-to-NPC conversation pairing when strolling townsfolk pass within 4.5m!
+    if (
+      !isShopkeeper &&
+      !busyWithHouse &&
+      npc.routineState !== 'chat' &&
+      (!npc.chatCooldown || npc.chatCooldown <= 0) &&
+      globalNpcChatCooldown <= 0
+    ) {
+      for (let j = nIdx + 1; j < npcs.length; j++) {
+        const other = npcs[j];
+        if (!other.alive || other.isAiming || other.routineState === 'chat') continue;
+        if (other.routineState === 'visit_house' || other.routineState === 'indoors' || other.routineState === 'exit_house') continue;
+        if (other.chatCooldown && other.chatCooldown > 0) continue;
+        const dMate = Math.hypot(other.x - npc.x, other.z - npc.z);
+        if (dMate >= 1.1 && dMate <= 4.5) {
+          const ex = TOWN_NPC_CHAT_EXCHANGES[Math.floor(Math.random() * TOWN_NPC_CHAT_EXCHANGES.length)];
+          const chatDur = 6.2 + Math.random() * 2.5;
+          npc.routineState = 'chat';
+          npc.chatPartnerId = other.id;
+          npc.patrolTimer = chatDur;
+          npc.chatCooldown = 28 + Math.random() * 18;
+          other.routineState = 'chat';
+          other.chatPartnerId = npc.id;
+          other.patrolTimer = chatDur;
+          other.chatCooldown = 28 + Math.random() * 18;
+          other.chatReplyPending = { partnerId: npc.id, text: ex[1], delay: 2.6 + Math.random() * 0.8 };
+          globalNpcChatCooldown = 14 + Math.random() * 10;
+          outEvents?.speechEvents.push({
+            npcId: npc.id,
+            speaker: npc.name,
+            text: ex[0],
+            x: npc.x,
+            y: npc.y,
+            z: npc.z,
+          });
+          break;
+        }
+      }
+    }
+
+    // Shopkeepers stay inside/near their shop post so players can always walk in and barter!
+    if (isShopkeeper) {
+      const distHome = Math.hypot(npc.homeX - npc.x, npc.homeZ - npc.z);
+      if (distHome > 2.2) {
+        npc.targetX = npc.homeX;
+        npc.targetZ = npc.homeZ;
+        npc.routineState = 'stroll';
+      } else if (npc.patrolTimer <= 0) {
+        if (npc.routineState === 'stroll') {
+          npc.routineState = 'pause';
+          npc.patrolTimer = 4.5 + Math.random() * 5.0;
+        } else {
+          npc.routineState = 'stroll';
+          npc.patrolTimer = 3.0 + Math.random() * 3.0;
+          const ang = Math.random() * Math.PI * 2;
+          npc.targetX = npc.homeX + Math.cos(ang) * 1.4;
+          npc.targetZ = npc.homeZ + Math.sin(ang) * 1.4;
+        }
+      }
+    } else if (npc.routineState === 'indoors') {
+      npc.indoorTimer = (npc.indoorTimer ?? 0) - dt;
+      npc.moveSpeed = 0;
+      applyNpcGravity(npc);
+      if (npc.indoorTimer <= 0) {
+        if (npc.activeDoor) {
+          // Step back out through the doorway and close it behind us!
+          npc.routineState = 'exit_house';
+          npc.targetX = npc.activeDoor.outX;
+          npc.targetZ = npc.activeDoor.outZ;
+          npc.activeDoor.opened = false;
+          npc.patrolTimer = 9.0;
+        } else {
+          npc.routineState = 'stroll';
+          npc.patrolTimer = 5.0;
+        }
+      }
+      continue;
+    } else if (npc.patrolTimer <= 0) {
+      const prev = npc.routineState;
+      npc.chatPartnerId = undefined;
+      npc.activeDoor = undefined;
+      const roll = Math.random();
+      if (prev === 'stroll' && roll < 0.28) {
+        npc.routineState = 'pause';
+        npc.patrolTimer = 2.0 + Math.random() * 3.2;
+      } else if (
+        prev !== 'visit_house' &&
+        (!npc.houseVisitCooldown || npc.houseVisitCooldown <= 0) &&
+        roll < 0.58
+      ) {
+        const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
+        if (doorways.length > 0) {
+          const picked = doorways[Math.floor(Math.random() * doorways.length)];
+          npc.activeDoor = { ...picked, opened: false };
+          npc.routineState = 'visit_house';
+          npc.targetX = picked.outX;
+          npc.targetZ = picked.outZ;
+          npc.patrolTimer = 14.0;
+          npc.houseVisitCooldown = 26 + Math.random() * 24;
+        } else {
+          npc.routineState = 'stroll';
+          npc.patrolTimer = 6.0 + Math.random() * 6.5;
+          npc.targetX = centerX + (Math.random() * 2 - 1) * 16.5;
+          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 5.2;
+        }
+      } else {
+        npc.routineState = 'stroll';
+        npc.patrolTimer = 6.0 + Math.random() * 7.5;
+        if (Math.random() < 0.72) {
+          npc.targetX = centerX + (Math.random() * 2 - 1) * 16.5;
+          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 5.2;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 2.5 + Math.random() * 8.0;
+          npc.targetX = npc.homeX + Math.cos(ang) * rad;
+          npc.targetZ = npc.homeZ + Math.sin(ang) * rad;
+        }
+      }
+    }
+
+    if (npc.routineState === 'pause' || npc.routineState === 'chat') {
+      npc.moveSpeed = 0;
+      const curW = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+      const curFloor = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.54);
+      npc.isSwimming = curW > 0 && curW - curFloor > 0.62;
+      if (npc.isSwimming) {
+        resolveEntityVerticalMove(npc, Math.max(curFloor, curW - 0.94), 0.54, true, dt);
+      } else {
+        applyNpcGravity(npc);
+      }
+      if (npc.routineState === 'chat') {
+        let mate: FrontierNpc | null = npc.chatPartnerId
+          ? npcs.find((o) => o.id === npc.chatPartnerId && o.alive) ?? null
+          : null;
+        if (!mate) {
+          let bestMateD = 6.0;
+          for (const other of npcs) {
+            if (other.id === npc.id || !other.alive) continue;
+            const d = Math.hypot(other.x - npc.x, other.z - npc.z);
+            if (d < bestMateD) {
+              bestMateD = d;
+              mate = other;
+            }
+          }
+        }
+        if (mate) {
+          const chatYaw = Math.atan2(mate.x - npc.x, mate.z - npc.z);
+          let dyaw = chatYaw - npc.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          npc.yaw += dyaw * Math.min(1, dt * 4.2);
+        }
+      }
+      continue;
+    }
+
+    // Open house door when approaching threshold during visit_house or exit_house!
+    if ((npc.routineState === 'visit_house' || npc.routineState === 'exit_house') && npc.activeDoor) {
+      const door = npc.activeDoor;
+      const dDoor = Math.hypot((door.vx + 0.5) * VOXEL_SIZE - npc.x, (door.vz + 0.5) * VOXEL_SIZE - npc.z);
+      if (dDoor < 2.25 && !door.opened) {
+        door.opened = true;
+        if (world.getBlock(door.vx, door.vy, door.vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+          outEvents?.doorEvents.push({ vx: door.vx, vy: door.vy, vz: door.vz, open: true, npcName: npc.name });
+        }
+        if (npc.routineState === 'visit_house') {
+          npc.targetX = door.inX;
+          npc.targetZ = door.inZ;
+        } else {
+          npc.targetX = door.outX;
+          npc.targetZ = door.outZ;
+        }
+      }
+    }
+
+    const dx = npc.targetX - npc.x;
+    const dz = npc.targetZ - npc.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.55) {
+      const trapState = sharedNpcTrappedRegister.get(npc.id);
+      if (trapState?.trapped && trapState.relaxTimerSec > 0) {
+        sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, false, false, dt, 1.3);
+        npc.moveSpeed = 0;
+        npc.routineState = 'pause';
+        npc.activeDoor = undefined;
+        applyNpcGravity(npc);
+        continue;
+      }
+      const wp =
+        trapState?.trapped || busyWithHouse
+          ? { x: npc.targetX, z: npc.targetZ }
+          : sharedNpcPathCache.getNextWaypoint(npc.id, world, npc.x, npc.y, npc.z, npc.targetX, npc.targetZ, dt, {
+              radius: npcRadius,
+              height: 1.72,
+              maxStepM: 0.58,
+              maxJumpM: 0.58,
+              maxDropM: 1.8,
+              allowWater: true,
+              avoidSludge: true,
+              avoidRoofs: true,
+              maxExpansions: 90,
+              maxRadiusM: 14,
+            });
+      const baseAng = trapState?.trapped ? trapState.paceAngleRad : Math.atan2(wp.x - npc.x, wp.z - npc.z);
+
+      // Automatically open any closed pine house door directly in the NPC's walking path!
+      const aheadDoor = findClosedDoorBetween(world, npc.x, npc.y, npc.z, baseAng);
+      if (aheadDoor) {
+        outEvents?.doorEvents.push({ vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, open: true, npcName: npc.name });
+        npc.pendingDoorClose = { vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, timer: 2.6 };
+      }
+
+      const speed = trapState?.trapped ? 0.65 : isShopkeeper ? 0.85 : 1.24;
+      const steerOffsets = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
+      let moved = false;
+      for (const off of steerOffsets) {
+        const ang = baseAng + off;
+        const nx = npc.x + Math.sin(ang) * speed * dt;
+        const nz = npc.z + Math.cos(ang) * speed * dt;
+        world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
+        const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
+        const waterY = world.getWaterSurfaceY(nx, npc.y + 0.45, nz, 2.8, true);
+        const inWater = waterY > 0 && waterY - solidFloor > 0.62;
+        const floorY = inWater ? Math.max(solidFloor, waterY - 0.94) : solidFloor;
+        const climb = floorY - npc.y;
+        const drop = npc.y - floorY;
+        if (
+          climb <= 0.58 &&
+          (drop <= 1.8 || inWater) &&
+          (inWater || isWalkableTownSurface(nx, floorY, nz, streetBaseY)) &&
+          !world.collidesBox(nx, Math.max(npc.y, floorY) + 0.03, nz, npcRadius, 1.72)
+        ) {
+          const effSpeed = inWater ? speed * 0.64 : speed;
+          npc.x = npc.x + Math.sin(ang) * effSpeed * dt;
+          npc.z = npc.z + Math.cos(ang) * effSpeed * dt;
+          npc.isSwimming = inWater;
+          resolveEntityVerticalMove(npc, floorY, 0.58, inWater, dt);
+          let dyaw = ang - npc.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          npc.yaw += dyaw * Math.min(1, dt * 5.2);
+          npc.moveSpeed = effSpeed;
+          npc.stridePhase += effSpeed * dt * (inWater ? 3.5 : 2.5);
+          moved = true;
+          break;
+        }
+      }
+      const trRes = sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, true, moved, dt, 1.3);
+      if (!moved || (trRes.trapped && trRes.relax)) {
+        npc.moveSpeed = 0;
+        npc.routineState = 'pause';
+        npc.activeDoor = undefined;
+        sharedNpcPathCache.clear(npc.id);
+        applyNpcGravity(npc);
+        if (!trRes.trapped) npc.patrolTimer = 1.4;
+      }
+    } else {
+      sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, false, false, dt, 1.3);
+      applyNpcGravity(npc);
+      npc.moveSpeed = 0;
+      if (npc.routineState === 'visit_house' && npc.activeDoor) {
+        if (!npc.activeDoor.opened) {
+          npc.activeDoor.opened = true;
+          if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+            outEvents?.doorEvents.push({
+              vx: npc.activeDoor.vx,
+              vy: npc.activeDoor.vy,
+              vz: npc.activeDoor.vz,
+              open: true,
+              npcName: npc.name,
+            });
+          }
+          npc.targetX = npc.activeDoor.inX;
+          npc.targetZ = npc.activeDoor.inZ;
+        } else {
+          // Arrived inside the house — close the door behind us and browse indoors!
+          if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+            outEvents?.doorEvents.push({
+              vx: npc.activeDoor.vx,
+              vy: npc.activeDoor.vy,
+              vz: npc.activeDoor.vz,
+              open: false,
+              npcName: npc.name,
+            });
+          }
+          npc.routineState = 'indoors';
+          npc.indoorTimer = 5.0 + Math.random() * 5.0;
+        }
+      } else if (npc.routineState === 'exit_house' && npc.activeDoor) {
+        // Stepped back outside — close door behind us and resume town stroll!
+        if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+          outEvents?.doorEvents.push({
+            vx: npc.activeDoor.vx,
+            vy: npc.activeDoor.vy,
+            vz: npc.activeDoor.vz,
+            open: false,
+            npcName: npc.name,
+          });
+        }
+        npc.activeDoor = undefined;
+        npc.routineState = 'pause';
+        npc.patrolTimer = 2.0 + Math.random() * 2.5;
+      } else {
+        npc.routineState = 'pause';
+        npc.patrolTimer = 2.2 + Math.random() * 3.0;
+      }
+    }
+  }
+
+  return shots;
+}
+

@@ -1,0 +1,907 @@
+/**
+ * Shared Multiplayer Protocol, Strict Input/Schema Validators, Delta Helpers, Sleep Consensus & Container Locks
+ *
+ * Used identically by both the authoritative Express/WebSocket server (`server/mpServer.ts`)
+ * and the browser client (`src/engine/mpClient.ts`). Zero Node or Three.js dependencies so
+ * unit tests, server, and Vite client all share a single source of truth.
+ */
+
+import { GEAR_REGISTRY, type NetGearSignature } from './gearRegistry';
+import { sanitizeNetWeaponAttachments, type NetWeaponAttachments } from './attachments';
+import { sanitizeCookingStationState, type CookingStationState } from './cooking';
+import type { InventorySlotItem, InventoryItemCategory } from './inventory';
+import type { BiomeId, WeatherPreset } from './worldGen';
+import type { PlayMode, DifficultyMode, LootDifficultyMode } from './uiTypes';
+
+export const MP_PROTOCOL_VERSION = 2;
+export const MP_TICK_HZ = 20;
+export const MP_MAX_MESSAGE_BYTES = 16384;
+export const MP_MAX_PLAYERS_DEFAULT = 12;
+export const MP_INTEREST_RADIUS_PLAYERS = 110;
+export const MP_INTEREST_RADIUS_AI = 96;
+export const MP_HEARTBEAT_TIMEOUT_MS = 12000;
+export const MP_PING_INTERVAL_MS = 2000;
+
+export type PlayerAnimState =
+  | 'idle'
+  | 'walk'
+  | 'sprint'
+  | 'crouch'
+  | 'prone'
+  | 'swim'
+  | 'ladder'
+  | 'aim'
+  | 'swing'
+  | 'hurt'
+  | 'dead'
+  | 'sleep';
+
+export const VALID_HIT_ZONES = new Set([
+  'head',
+  'neck',
+  'thorax',
+  'abdomen',
+  'pelvis',
+  'leftArm',
+  'rightArm',
+  'leftLeg',
+  'rightLeg',
+  'torso',
+]);
+
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_:.,-]{1,80}$/;
+
+export interface PlayerOutfitPreset {
+  id: string;
+  label: string;
+  hex: number;
+  css: string;
+  accentHex: number;
+}
+
+export const PLAYER_OUTFIT_COLORS: readonly PlayerOutfitPreset[] = [
+  { id: 'olive', label: 'Ranger Olive', hex: 0x4f6343, css: '#4f6343', accentHex: 0x35442d },
+  { id: 'amber', label: 'Timber Amber', hex: 0xb87a38, css: '#b87a38', accentHex: 0x7a4d20 },
+  { id: 'cobalt', label: 'Denim Cobalt', hex: 0x3c5f87, css: '#3c5f87', accentHex: 0x263f5b },
+  { id: 'rust', label: 'Signal Rust', hex: 0x9b4638, css: '#9b4638', accentHex: 0x672c22 },
+  { id: 'slate', label: 'Ash Slate', hex: 0x56626c, css: '#56626c', accentHex: 0x363e45 },
+  { id: 'sage', label: 'Pine Sage', hex: 0x527a66, css: '#527a66', accentHex: 0x324d40 },
+  { id: 'tan', label: 'Ochre Tan', hex: 0x9e8860, css: '#9e8860', accentHex: 0x6d5c3e },
+  { id: 'oxblood', label: 'Oxblood Red', hex: 0x753238, css: '#753238', accentHex: 0x4d1e23 },
+];
+
+export const DEFAULT_OUTFIT_HEX = PLAYER_OUTFIT_COLORS[0].hex;
+
+export interface NetVoxelDelta {
+  vx: number;
+  vy: number;
+  vz: number;
+  blockId: number;
+}
+
+export interface NetPlayerState {
+  id: string;
+  name: string;
+  outfitHex: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+  pitch: number;
+  stance: 'stand' | 'crouch' | 'prone';
+  anim: PlayerAnimState;
+  heldItem: string; // weaponCode, meleeId, block:<id>, or 'empty_hand'
+  attachments?: NetWeaponAttachments;
+  lightOn?: boolean;
+  hp: number;
+  alive: boolean;
+  sleeping: boolean;
+  playMode: PlayMode;
+  gear?: NetGearSignature;
+  lastSeq: number;
+  pingMs: number;
+  godMode?: boolean;
+  invisible?: boolean;
+}
+
+export interface NetAiSnapshot {
+  id: number | string;
+  kind: 'infected' | 'raider' | 'wildlife' | 'npc';
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  hp: number;
+  alive: boolean;
+  state: string;
+  species?: string;
+  hordeId?: number;
+  archetype?: string;
+  outfitId?: string;
+  weaponCode?: string;
+  inCover?: boolean;
+  isSwimming?: boolean;
+  headYaw?: number;
+  meleeSwingTimer?: number;
+  role?: string;
+  deathImpulseX?: number;
+  deathImpulseZ?: number;
+  deathZone?: string;
+}
+
+export interface NetProjectileEvent {
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  weaponCode: string;
+  suppressed: boolean;
+  speedMs?: number;
+  attachments?: NetWeaponAttachments;
+}
+
+export interface NetSleepStatus {
+  sleeping: number;
+  total: number;
+  fastForwarding: boolean;
+}
+
+export interface NetDoorState {
+  vx: number;
+  vy: number;
+  vz: number;
+  open: boolean;
+}
+
+export interface NetCollapseEvent {
+  sourceVx: number;
+  sourceVy: number;
+  sourceVz: number;
+  removedVoxels: Array<{ vx: number; vy: number; vz: number }>;
+}
+
+export interface NetBlockFacing {
+  vx: number;
+  vy: number;
+  vz: number;
+  yaw: number;
+}
+
+export interface NetWorldDrop {
+  lootId: string;
+  kind: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  label: string;
+  weaponCode?: string;
+  attachmentId?: string;
+  attachments?: NetWeaponAttachments;
+  cookwareId?: string;
+  expansionItemId?: string;
+  ammoAmount?: number;
+}
+
+export interface NetWorldConfig {
+  seed: number;
+  weatherPreset: WeatherPreset;
+  startingBiome: BiomeId;
+  playMode: PlayMode;
+  difficulty: DifficultyMode;
+  lootDifficulty?: LootDifficultyMode; // serverside loot scarcity setting
+  worldName: string;
+  maxPlayers: number;
+}
+
+// ============================================================================
+// Client -> Server Messages
+// ============================================================================
+
+export type ClientNetMessage =
+  | {
+      type: 'hello';
+      protocolVersion: number;
+      name: string;
+      outfitHex: number;
+      playMode?: PlayMode;
+      gear?: NetGearSignature;
+      passwordProof?: string;
+    }
+  | {
+      type: 'input';
+      seq: number;
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      yaw: number;
+      pitch: number;
+      stance: 'stand' | 'crouch' | 'prone';
+      anim: PlayerAnimState;
+      heldItem: string;
+      attachments?: NetWeaponAttachments;
+      lightOn?: boolean;
+      hp: number;
+      alive: boolean;
+      gear?: NetGearSignature;
+    }
+  | { type: 'ping'; clientTimeMs: number }
+  | { type: 'voxel_edit'; vx: number; vy: number; vz: number; blockId: number }
+  | { type: 'block_facing'; vx: number; vy: number; vz: number; yaw: number }
+  | { type: 'door_toggle'; vx: number; vy: number; vz: number; open: boolean }
+  | { type: 'container_open'; containerId: string }
+  | { type: 'container_close'; containerId: string }
+  | {
+      type: 'container_transfer';
+      containerId: string;
+      slotIndex: number;
+      nextSlot: InventorySlotItem | null;
+      requestId: string;
+    }
+  | {
+      type: 'container_sync';
+      containerId: string;
+      slots: Array<InventorySlotItem | null>;
+    }
+  | { type: 'cooking_sync'; station: CookingStationState }
+  | { type: 'loot_pickup'; lootId: string }
+  | { type: 'world_drop'; drop: NetWorldDrop }
+  | { type: 'projectile_fire'; proj: NetProjectileEvent }
+  | { type: 'player_hit'; targetId: string; damage: number; zone: string }
+  | { type: 'ai_damage'; kind: 'infected' | 'raider' | 'wildlife'; id: number; damage: number }
+  | { type: 'explosion'; x: number; y: number; z: number; radiusM: number }
+  | { type: 'sleep_set'; sleeping: boolean }
+  | { type: 'respawn' }
+  | { type: 'chat'; text: string }
+  | {
+      type: 'admin_cmd';
+      cmd: 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'tp_to_player' | 'tp_player_to_me';
+      hours?: number;
+      weather?: WeatherPreset;
+      targetId?: string;
+      enabled?: boolean;
+    };
+
+// ============================================================================
+// Server -> Client Messages
+// ============================================================================
+
+export type ServerNetMessage =
+  | {
+      type: 'welcome';
+      playerId: string;
+      serverTimeMs: number;
+      tickHz: number;
+      config: NetWorldConfig;
+      timeOfDayHours: number;
+      dayCount: number;
+      weatherPreset: WeatherPreset;
+      spawn: { x: number; y: number; z: number; yaw: number };
+      players: NetPlayerState[];
+      voxelDeltas: NetVoxelDelta[];
+      blockFacings?: NetBlockFacing[];
+      doors: NetDoorState[];
+      pickedLootIds: string[];
+      worldDrops?: NetWorldDrop[];
+      cookingStations?: CookingStationState[];
+      containerStates: Array<{ containerId: string; slots: Array<InventorySlotItem | null> }>;
+      lockedContainers: Array<{ containerId: string; byPlayerId: string }>;
+      sleepStatus: NetSleepStatus;
+    }
+  | {
+      type: 'snapshot';
+      tick: number;
+      serverTimeMs: number;
+      timeOfDayHours: number;
+      dayCount: number;
+      weatherPreset: WeatherPreset;
+      players: NetPlayerState[];
+      removedPlayerIds: string[];
+      ai: NetAiSnapshot[];
+      sleepStatus: NetSleepStatus;
+      localAckSeq: number;
+    }
+  | { type: 'pong'; clientTimeMs: number; serverTimeMs: number }
+  | { type: 'player_join'; player: NetPlayerState }
+  | { type: 'player_leave'; playerId: string; name: string }
+  | { type: 'voxel_delta'; delta: NetVoxelDelta; byPlayerId: string }
+  | { type: 'block_facing'; facing: NetBlockFacing; byPlayerId: string }
+  | { type: 'collapse'; event: NetCollapseEvent }
+  | { type: 'door_toggle'; door: NetDoorState; byPlayerId: string }
+  | { type: 'container_lock'; containerId: string; byPlayerId: string | null; denied?: boolean }
+  | {
+      type: 'container_update';
+      containerId: string;
+      slots: Array<InventorySlotItem | null>;
+      requestId?: string;
+    }
+  | { type: 'cooking_sync'; station: CookingStationState; byPlayerId: string }
+  | { type: 'loot_picked'; lootId: string; byPlayerId: string; accepted: boolean }
+  | { type: 'world_drop'; drop: NetWorldDrop; byPlayerId: string }
+  | { type: 'projectile'; proj: NetProjectileEvent }
+  | { type: 'explosion'; x: number; y: number; z: number; radiusM: number; byPlayerId: string }
+  | { type: 'player_damage'; targetId: string; attackerId: string; damage: number; hp: number; zone: string }
+  | { type: 'sleep_state'; status: NetSleepStatus; wakeupHours?: number }
+  | { type: 'player_respawn'; playerId: string; x: number; y: number; z: number; yaw: number; hp: number }
+  | { type: 'chat'; speaker: string; text: string; colorHex: number }
+  | {
+      type: 'admin_effect';
+      cmd: 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'teleport';
+      hours?: number;
+      weather?: WeatherPreset;
+      targetId?: string;
+      enabled?: boolean;
+      x?: number;
+      y?: number;
+      z?: number;
+    }
+  | { type: 'auth_challenge'; salt: string; requiresPassword: boolean }
+  | { type: 'error'; code: string; message: string };
+
+// ============================================================================
+// Pure Validation, Quantization & Consensus Helpers
+// ============================================================================
+
+export function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function round3(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
+export function clampFinite(val: unknown, min: number, max: number, fallback: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+
+const TEXT_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+const VALID_ANIMS: ReadonlySet<PlayerAnimState> = new Set([
+  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'swing', 'hurt', 'dead', 'sleep',
+]);
+
+const VALID_ADMIN_CMDS: ReadonlySet<string> = new Set([
+  'set_time', 'set_weather', 'set_godmode', 'set_invisible', 'tp_to_player', 'tp_player_to_me',
+]);
+
+const VALID_ADMIN_WEATHERS: ReadonlySet<WeatherPreset> = new Set([
+  'clear', 'dawn', 'noon', 'fog', 'chinook', 'squall', 'blizzard', 'night', 'full_moon',
+]);
+
+function hasOwnEntries(obj: Record<string, unknown>): boolean {
+  for (const k in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, k)) return true;
+  }
+  return false;
+}
+
+export function utf8ByteLength(str: string): number {
+  if (TEXT_ENCODER) return TEXT_ENCODER.encode(str).byteLength;
+  return str.length * 3;
+}
+
+export function sanitizePlayerName(raw: unknown, fallback = 'Survivor'): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.replace(/[^\x20-\x7E]/g, '').trim().slice(0, 20);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export function sanitizeOutfitHex(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const masked = Math.floor(raw) & 0xffffff;
+    if (PLAYER_OUTFIT_COLORS.some((c) => c.hex === masked)) return masked;
+  }
+  return DEFAULT_OUTFIT_HEX;
+}
+
+export function sanitizeChatText(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[^\x20-\x7E]/g, '').trim().slice(0, 140);
+}
+
+export function sanitizeNetGearSignature(raw: unknown): NetGearSignature | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const src = raw as Record<string, unknown>;
+  const out: NetGearSignature = {};
+  const keys: Array<keyof NetGearSignature> = [
+    'head', 'face', 'vest', 'jacket', 'undersuit', 'pants', 'boots',
+    'backpack', 'watch', 'trinket1', 'trinket2', 'trinket3', 'trinket4',
+  ];
+  let any = false;
+  for (const k of keys) {
+    const v = src[k];
+    if (typeof v === 'string' && v.length > 0 && v.length <= 40) {
+      const clean = v.replace(/[^a-zA-Z0-9_]/g, '');
+      // Verify gear ID actually exists in GEAR_REGISTRY (prevents arbitrary spoof/cache DoS)
+      if (clean && GEAR_REGISTRY[clean]) {
+        out[k] = clean;
+        any = true;
+      }
+    }
+  }
+  return any ? out : undefined;
+}
+
+const VALID_INV_CATEGORIES = new Set<InventoryItemCategory>([
+  'weapon', 'melee', 'ammo', 'block', 'food', 'medical', 'material', 'equipable', 'quest', 'attachment', 'cookware',
+]);
+
+/**
+ * Strictly validates & reconstructs an InventorySlotItem from untrusted network JSON.
+ * Strips prototype-pollution keys (`__proto__`, `constructor`, `prototype`) and clamps all bounds.
+ */
+export function sanitizeInventorySlotItem(raw: unknown): InventorySlotItem | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.code !== 'string' || typeof o.name !== 'string' || typeof o.category !== 'string') return null;
+  if (!VALID_INV_CATEGORIES.has(o.category as InventoryItemCategory)) return null;
+  const safeStr = (v: unknown, maxLen: number): string | undefined =>
+    typeof v === 'string' && v.length <= maxLen ? v.replace(/[^\x20-\x7E]/g, '') : undefined;
+
+  const maxStack = Math.max(1, Math.min(999, Math.floor(clampFinite(o.maxStack, 1, 999, 1))));
+  const item: InventorySlotItem = {
+    id: safeStr(o.id, 48) || `net_${Math.floor(Math.random() * 1e8)}`,
+    code: safeStr(o.code, 48) || 'item',
+    name: safeStr(o.name, 64) || 'Item',
+    category: o.category as InventoryItemCategory,
+    quantity: Math.max(1, Math.min(maxStack, Math.floor(clampFinite(o.quantity, 1, maxStack, 1)))),
+    maxStack,
+    iconColor: typeof o.iconColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(o.iconColor) ? o.iconColor : '#7c8288',
+    iconGlyph: (safeStr(o.iconGlyph, 6) || 'ITM').toUpperCase(),
+    summary: safeStr(o.summary, 180) || '',
+  };
+  if (typeof o.blockId === 'number' && Number.isFinite(o.blockId)) item.blockId = Math.floor(clampFinite(o.blockId, 0, 511, 0));
+  if (typeof o.wytexTileId === 'number' && Number.isFinite(o.wytexTileId)) item.wytexTileId = Math.floor(clampFinite(o.wytexTileId, 0, 255, 0));
+  const wc = safeStr(o.weaponCode, 48); if (wc) item.weaponCode = wc;
+  const mid = safeStr(o.meleeId, 32); if (mid) item.meleeId = mid as InventorySlotItem['meleeId'];
+  const ak = safeStr(o.ammoKey, 24); if (ak) item.ammoKey = ak as InventorySlotItem['ammoKey'];
+  const ek = safeStr(o.equipKind, 24); if (ek) item.equipKind = ek as InventorySlotItem['equipKind'];
+  const ev = safeStr(o.equipValue, 32); if (ev) item.equipValue = ev as InventorySlotItem['equipValue'];
+  const gid = safeStr(o.gearId, 48); if (gid) item.gearId = gid;
+  const aid = safeStr(o.attachmentId, 48); if (aid) item.attachmentId = aid;
+  const cid = safeStr(o.cookwareId, 24); if (cid) item.cookwareId = cid as InventorySlotItem['cookwareId'];
+  const eff = safeStr(o.effectKind, 32); if (eff) item.effectKind = eff as InventorySlotItem['effectKind'];
+  const rk = safeStr(o.resourceKey, 32); if (rk) item.resourceKey = rk as InventorySlotItem['resourceKey'];
+  const eid = safeStr(o.expansionItemId, 64); if (eid) item.expansionItemId = eid;
+  if (typeof o.durability === 'number' && Number.isFinite(o.durability)) item.durability = clampFinite(o.durability, 0, 5000, 100);
+  if (typeof o.maxDurability === 'number' && Number.isFinite(o.maxDurability)) item.maxDurability = clampFinite(o.maxDurability, 1, 5000, 100);
+  if (typeof o.weightKg === 'number' && Number.isFinite(o.weightKg)) item.weightKg = clampFinite(o.weightKg, 0, 100, 0.2);
+  const fkey = safeStr(o.foodItemKey, 32); if (fkey) item.foodItemKey = fkey;
+  const fdon = safeStr(o.foodDoneness, 16); if (fdon) item.foodDoneness = fdon as InventorySlotItem['foodDoneness'];
+  const ffresh = safeStr(o.foodFreshness, 16); if (ffresh) item.foodFreshness = ffresh as InventorySlotItem['foodFreshness'];
+  if (typeof o.foodProgress === 'number' && Number.isFinite(o.foodProgress)) item.foodProgress = clampFinite(o.foodProgress, 0, 1.5, 0);
+  if (typeof o.foodTempC === 'number' && Number.isFinite(o.foodTempC)) item.foodTempC = clampFinite(o.foodTempC, -30, 260, 22);
+  if (typeof o.foodPurified === 'boolean') item.foodPurified = o.foodPurified;
+  if (typeof o.foodSalted === 'boolean') item.foodSalted = o.foodSalted;
+  if (typeof o.foodFatAdded === 'boolean') item.foodFatAdded = o.foodFatAdded;
+  if (typeof o.foodSmoked === 'boolean') item.foodSmoked = o.foodSmoked;
+  if (typeof o.foodAgeHours === 'number' && Number.isFinite(o.foodAgeHours)) item.foodAgeHours = clampFinite(o.foodAgeHours, 0, 9999, 0);
+  return item;
+}
+
+export function normalizeServerUrl(raw: string): string {
+  let trimmed = raw.trim();
+  if (!trimmed) return '';
+  const isSecurePage =
+    typeof window !== 'undefined' && window.location?.protocol === 'https:';
+  if (trimmed.startsWith('http://')) {
+    if (isSecurePage) return ''; // Never allow insecure downgrade from HTTPS pages!
+    trimmed = `ws://${trimmed.slice('http://'.length)}`;
+  } else if (trimmed.startsWith('https://')) {
+    trimmed = `wss://${trimmed.slice('https://'.length)}`;
+  } else if (trimmed.startsWith('ws://')) {
+    if (isSecurePage && !trimmed.includes('localhost') && !trimmed.includes('127.0.0.1')) {
+      return '';
+    }
+  } else if (!trimmed.startsWith('wss://')) {
+    if (/^[a-zA-Z]+:/.test(trimmed) && !/^localhost:\d+/.test(trimmed)) return ''; // reject javascript:, ftp:, file:, etc.
+    trimmed = `${isSecurePage ? 'wss' : 'ws'}://${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') return '';
+    if (!parsed.pathname || parsed.pathname === '/') {
+      parsed.pathname = '/ws';
+    }
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+export function computeSleepConsensus(
+  players: ReadonlyArray<{ alive: boolean; sleeping: boolean }>,
+): NetSleepStatus {
+  let total = 0;
+  let sleeping = 0;
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (!p.alive) continue;
+    total++;
+    if (p.sleeping) sleeping++;
+  }
+  return {
+    sleeping,
+    total,
+    fastForwarding: total > 0 && sleeping === total,
+  };
+}
+
+export function filterByRadius<T extends { x: number; z: number }>(
+  items: ReadonlyArray<T>,
+  cx: number,
+  cz: number,
+  radius: number,
+): T[] {
+  const rSq = radius * radius;
+  const out: T[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const dx = it.x - cx;
+    const dz = it.z - cz;
+    if (dx * dx + dz * dz <= rSq) out.push(it);
+  }
+  return out;
+}
+
+export function selectNearestPlayerTarget<
+  T extends { x: number; y: number; z: number; bio: { alive: boolean }; stealthVisibility?: number },
+>(
+  originX: number,
+  originZ: number,
+  players: ReadonlyArray<T>,
+  maxRange: number,
+  noiseBonusFn?: (p: T) => number,
+): { target: T; dist: number } | null {
+  let best: T | null = null;
+  let bestScore = Infinity;
+  let bestDist = Infinity;
+
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (!p.bio.alive) continue;
+    const dist = Math.hypot(p.x - originX, p.z - originZ);
+    if (dist > maxRange) continue;
+    const stealth = p.stealthVisibility ?? 1.0;
+    const noiseBonus = noiseBonusFn ? noiseBonusFn(p) : 0;
+    const effectiveScore = dist / Math.max(0.35, stealth) - noiseBonus;
+    if (effectiveScore < bestScore) {
+      bestScore = effectiveScore;
+      bestDist = dist;
+      best = p;
+    }
+  }
+  return best ? { target: best, dist: bestDist } : null;
+}
+
+export class ContainerLockManager {
+  private readonly locks = new Map<string, string>();
+
+  tryLock(containerId: string, playerId: string): boolean {
+    if (!containerId || !playerId) return false;
+    const holder = this.locks.get(containerId);
+    if (holder && holder !== playerId) return false;
+    this.locks.set(containerId, playerId);
+    return true;
+  }
+
+  isLockedBy(containerId: string, playerId: string): boolean {
+    return this.locks.get(containerId) === playerId;
+  }
+
+  getHolder(containerId: string): string | null {
+    return this.locks.get(containerId) ?? null;
+  }
+
+  release(containerId: string, playerId: string): boolean {
+    if (this.locks.get(containerId) !== playerId) return false;
+    this.locks.delete(containerId);
+    return true;
+  }
+
+  releaseAllForPlayer(playerId: string): string[] {
+    const released: string[] = [];
+    for (const [cid, holder] of this.locks.entries()) {
+      if (holder === playerId) {
+        this.locks.delete(cid);
+        released.push(cid);
+      }
+    }
+    return released;
+  }
+
+  clear(): void {
+    this.locks.clear();
+  }
+
+  entries(): Array<{ containerId: string; byPlayerId: string }> {
+    const out: Array<{ containerId: string; byPlayerId: string }> = [];
+    for (const [containerId, byPlayerId] of this.locks.entries()) {
+      out.push({ containerId, byPlayerId });
+    }
+    return out;
+  }
+}
+
+export function validateClientMessage(raw: string): ClientNetMessage | null {
+  if (typeof raw !== 'string' || raw.length === 0 || utf8ByteLength(raw) > MP_MAX_MESSAGE_BYTES) {
+    return null;
+  }
+  let obj: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    obj = parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+
+  const type = obj.type;
+  if (typeof type !== 'string') return null;
+
+  switch (type) {
+    case 'hello':
+      return {
+        type: 'hello',
+        protocolVersion: clampFinite(obj.protocolVersion, 0, 999, 0),
+        name: sanitizePlayerName(obj.name),
+        outfitHex: sanitizeOutfitHex(obj.outfitHex),
+        playMode: obj.playMode === 'creative' ? 'creative' : 'survival',
+        gear: sanitizeNetGearSignature(obj.gear),
+        passwordProof:
+          typeof obj.passwordProof === 'string' && /^[0-9a-fA-F]{32,128}$/.test(obj.passwordProof)
+            ? obj.passwordProof.toLowerCase()
+            : undefined,
+      };
+    case 'ping':
+      return {
+        type: 'ping',
+        clientTimeMs: clampFinite(obj.clientTimeMs, 0, Number.MAX_SAFE_INTEGER, 0),
+      };
+    case 'input': {
+      const stanceRaw = obj.stance;
+      const stance: 'stand' | 'crouch' | 'prone' =
+        stanceRaw === 'crouch' ? 'crouch' : stanceRaw === 'prone' ? 'prone' : 'stand';
+      const animRaw = obj.anim;
+      const anim: PlayerAnimState = typeof animRaw === 'string' && VALID_ANIMS.has(animRaw as PlayerAnimState)
+        ? (animRaw as PlayerAnimState)
+        : 'idle';
+      const heldItem = typeof obj.heldItem === 'string' ? obj.heldItem.replace(/[^a-zA-Z0-9_:]/g, '').slice(0, 40) : 'empty_hand';
+      return {
+        type: 'input',
+        seq: Math.floor(clampFinite(obj.seq, 0, 1e9, 0)),
+        x: clampFinite(obj.x, -50000, 50000, 0),
+        y: clampFinite(obj.y, -20, 128, 24),
+        z: clampFinite(obj.z, -50000, 50000, 0),
+        vx: clampFinite(obj.vx, -60, 60, 0),
+        vy: clampFinite(obj.vy, -80, 80, 0),
+        vz: clampFinite(obj.vz, -60, 60, 0),
+        yaw: clampFinite(obj.yaw, -Math.PI * 100, Math.PI * 100, 0),
+        pitch: clampFinite(obj.pitch, -Math.PI * 0.55, Math.PI * 0.55, 0),
+        stance,
+        anim,
+        heldItem: heldItem || 'empty_hand',
+        attachments: sanitizeNetWeaponAttachments(obj.attachments, heldItem.startsWith('wpn_') ? heldItem : undefined),
+        lightOn: Boolean(obj.lightOn),
+        hp: clampFinite(obj.hp, 0, 100, 100),
+        alive: Boolean(obj.alive),
+        gear: sanitizeNetGearSignature(obj.gear),
+      };
+    }
+    case 'voxel_edit': {
+      const vy = Math.floor(clampFinite(obj.vy, 0, 127, 0));
+      return {
+        type: 'voxel_edit',
+        vx: Math.floor(clampFinite(obj.vx, -100000, 100000, 0)),
+        vy,
+        vz: Math.floor(clampFinite(obj.vz, -100000, 100000, 0)),
+        blockId: Math.floor(clampFinite(obj.blockId, 0, 511, 0)),
+      };
+    }
+    case 'block_facing':
+      return {
+        type: 'block_facing',
+        vx: Math.floor(clampFinite(obj.vx, -100000, 100000, 0)),
+        vy: Math.floor(clampFinite(obj.vy, 0, 127, 0)),
+        vz: Math.floor(clampFinite(obj.vz, -100000, 100000, 0)),
+        yaw: clampFinite(obj.yaw, -Math.PI * 4, Math.PI * 4, 0),
+      };
+    case 'door_toggle':
+      return {
+        type: 'door_toggle',
+        vx: Math.floor(clampFinite(obj.vx, -100000, 100000, 0)),
+        vy: Math.floor(clampFinite(obj.vy, 0, 127, 0)),
+        vz: Math.floor(clampFinite(obj.vz, -100000, 100000, 0)),
+        open: Boolean(obj.open),
+      };
+    case 'container_open':
+      if (typeof obj.containerId !== 'string' || !SAFE_ID_REGEX.test(obj.containerId)) return null;
+      return { type: 'container_open', containerId: obj.containerId };
+    case 'container_close':
+      if (typeof obj.containerId !== 'string' || !SAFE_ID_REGEX.test(obj.containerId)) return null;
+      return { type: 'container_close', containerId: obj.containerId };
+    case 'container_transfer':
+      if (
+        typeof obj.containerId !== 'string' ||
+        !SAFE_ID_REGEX.test(obj.containerId) ||
+        typeof obj.requestId !== 'string' ||
+        !SAFE_ID_REGEX.test(obj.requestId)
+      ) {
+        return null;
+      }
+      if (obj.nextSlot !== null && obj.nextSlot !== undefined) {
+        const sanitized = sanitizeInventorySlotItem(obj.nextSlot);
+        if (!sanitized) return null;
+        return {
+          type: 'container_transfer',
+          containerId: obj.containerId,
+          slotIndex: Math.floor(clampFinite(obj.slotIndex, 0, 63, 0)),
+          nextSlot: sanitized,
+          requestId: obj.requestId,
+        };
+      }
+      return {
+        type: 'container_transfer',
+        containerId: obj.containerId,
+        slotIndex: Math.floor(clampFinite(obj.slotIndex, 0, 63, 0)),
+        nextSlot: null,
+        requestId: obj.requestId,
+      };
+    case 'container_sync':
+      if (typeof obj.containerId !== 'string' || !SAFE_ID_REGEX.test(obj.containerId) || !Array.isArray(obj.slots)) {
+        return null;
+      }
+      return {
+        type: 'container_sync',
+        containerId: obj.containerId,
+        slots: obj.slots.slice(0, 64).map((s) => sanitizeInventorySlotItem(s)),
+      };
+    case 'cooking_sync': {
+      const station = sanitizeCookingStationState(obj.station);
+      if (!station) return null;
+      return { type: 'cooking_sync', station };
+    }
+    case 'loot_pickup':
+      if (typeof obj.lootId !== 'string' || !SAFE_ID_REGEX.test(obj.lootId)) return null;
+      return { type: 'loot_pickup', lootId: obj.lootId };
+    case 'world_drop': {
+      const d = obj.drop as Record<string, unknown> | undefined;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+      if (typeof d.lootId !== 'string' || !SAFE_ID_REGEX.test(d.lootId)) return null;
+      const wc = typeof d.weaponCode === 'string' ? d.weaponCode.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40) : undefined;
+      return {
+        type: 'world_drop',
+        drop: {
+          lootId: d.lootId,
+          kind: typeof d.kind === 'string' ? d.kind.replace(/[^a-z_]/g, '').slice(0, 20) || 'scrap' : 'scrap',
+          x: clampFinite(d.x, -50000, 50000, 0),
+          y: clampFinite(d.y, -20, 128, 24),
+          z: clampFinite(d.z, -50000, 50000, 0),
+          yaw: clampFinite(d.yaw, -Math.PI * 4, Math.PI * 4, 0),
+          label: typeof d.label === 'string' ? d.label.replace(/[^\x20-\x7E]/g, '').slice(0, 64) : 'Item',
+          weaponCode: wc,
+          attachmentId: typeof d.attachmentId === 'string' ? d.attachmentId.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40) : undefined,
+          attachments: sanitizeNetWeaponAttachments(d.attachments, wc),
+          cookwareId: typeof d.cookwareId === 'string' ? d.cookwareId.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 24) : undefined,
+          expansionItemId: typeof d.expansionItemId === 'string' ? d.expansionItemId.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 64) : undefined,
+          ammoAmount: typeof d.ammoAmount === 'number' ? Math.floor(clampFinite(d.ammoAmount, 1, 200, 1)) : undefined,
+        },
+      };
+    }
+    case 'projectile_fire': {
+      const p = obj.proj as Record<string, unknown> | undefined;
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+      const dx = clampFinite(p.dx, -2, 2, 0);
+      const dy = clampFinite(p.dy, -2, 2, 0);
+      const dz = clampFinite(p.dz, -2, 2, 1);
+      const dLen = Math.hypot(dx, dy, dz) || 1;
+      const weaponCode = typeof p.weaponCode === 'string' ? p.weaponCode.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40) : 'wpn_9mm_pistol';
+      return {
+        type: 'projectile_fire',
+        proj: {
+          ownerId: '',
+          x: clampFinite(p.x, -50000, 50000, 0),
+          y: clampFinite(p.y, -20, 128, 24),
+          z: clampFinite(p.z, -50000, 50000, 0),
+          dx: dx / dLen,
+          dy: dy / dLen,
+          dz: dz / dLen,
+          weaponCode,
+          suppressed: Boolean(p.suppressed),
+          speedMs: typeof p.speedMs === 'number' ? clampFinite(p.speedMs, 40, 1200, 450) : undefined,
+          attachments: sanitizeNetWeaponAttachments(p.attachments, weaponCode),
+        },
+      };
+    }
+    case 'player_hit': {
+      if (typeof obj.targetId !== 'string' || !SAFE_ID_REGEX.test(obj.targetId)) return null;
+      const zRaw = typeof obj.zone === 'string' ? obj.zone : 'thorax';
+      return {
+        type: 'player_hit',
+        targetId: obj.targetId,
+        damage: clampFinite(obj.damage, 0, 100, 0),
+        zone: VALID_HIT_ZONES.has(zRaw) ? zRaw : 'thorax',
+      };
+    }
+    case 'ai_damage':
+      if (obj.kind !== 'infected' && obj.kind !== 'raider' && obj.kind !== 'wildlife') return null;
+      return {
+        type: 'ai_damage',
+        kind: obj.kind,
+        id: Math.floor(clampFinite(obj.id, 0, 1e9, 0)),
+        damage: clampFinite(obj.damage, 0, 350, 0),
+      };
+    case 'explosion':
+      return {
+        type: 'explosion',
+        x: clampFinite(obj.x, -50000, 50000, 0),
+        y: clampFinite(obj.y, -20, 128, 24),
+        z: clampFinite(obj.z, -50000, 50000, 0),
+        radiusM: clampFinite(obj.radiusM, 1, 10, 4),
+      };
+    case 'sleep_set':
+      return { type: 'sleep_set', sleeping: Boolean(obj.sleeping) };
+    case 'respawn':
+      return { type: 'respawn' };
+    case 'chat': {
+      const text = sanitizeChatText(obj.text);
+      if (!text) return null;
+      return { type: 'chat', text };
+    }
+    case 'admin_cmd': {
+      if (typeof obj.cmd !== 'string' || !VALID_ADMIN_CMDS.has(obj.cmd)) return null;
+      const targetId = typeof obj.targetId === 'string' && SAFE_ID_REGEX.test(obj.targetId) ? obj.targetId : undefined;
+      return {
+        type: 'admin_cmd',
+        cmd: obj.cmd as 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'tp_to_player' | 'tp_player_to_me',
+        hours: typeof obj.hours === 'number' && Number.isFinite(obj.hours) ? ((obj.hours % 24) + 24) % 24 : undefined,
+        weather: typeof obj.weather === 'string' && VALID_ADMIN_WEATHERS.has(obj.weather as WeatherPreset) ? (obj.weather as WeatherPreset) : undefined,
+        targetId,
+        enabled: typeof obj.enabled === 'boolean' ? obj.enabled : undefined,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
+  return {
+    id: p.id,
+    name: p.name,
+    outfitHex: p.outfitHex,
+    x: round2(p.x),
+    y: round2(p.y),
+    z: round2(p.z),
+    vx: round2(p.vx),
+    vy: round2(p.vy),
+    vz: round2(p.vz),
+    yaw: round3(p.yaw),
+    pitch: round3(p.pitch),
+    stance: p.stance,
+    anim: p.anim,
+    heldItem: p.heldItem,
+    ...(p.attachments && hasOwnEntries(p.attachments as Record<string, unknown>) ? { attachments: p.attachments } : {}),
+    ...(p.lightOn ? { lightOn: true } : {}),
+    hp: Math.round(p.hp),
+    alive: p.alive,
+    sleeping: p.sleeping,
+    playMode: p.playMode,
+    ...(p.gear ? { gear: p.gear } : {}),
+    lastSeq: p.lastSeq,
+    pingMs: Math.round(p.pingMs),
+    ...(p.godMode ? { godMode: true } : {}),
+    ...(p.invisible ? { invisible: true } : {}),
+  };
+}

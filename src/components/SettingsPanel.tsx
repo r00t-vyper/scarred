@@ -1,0 +1,809 @@
+import React, { useState } from 'react';
+import {
+  Monitor,
+  Sliders,
+  Gamepad2,
+  Keyboard,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Eye,
+  AlertTriangle,
+  RotateCw,
+  Cloud,
+} from 'lucide-react';
+import {
+  AA_MODE_OPTIONS,
+  CLOUD_QUALITY_OPTIONS,
+  FRAME_LIMIT_OPTIONS,
+  GRAPHICS_BACKEND_OPTIONS,
+  LEAF_QUALITY_OPTIONS,
+  NVIDIA_REFLEX_OPTIONS,
+  REFLECTION_QUALITY_OPTIONS,
+  RESOLUTION_OPTIONS,
+  SHADOW_QUALITY_OPTIONS,
+  TEXTURE_FILTERING_OPTIONS,
+  UPSCALER_MODE_OPTIONS,
+  UPSCALER_QUALITY_OPTIONS,
+  resolveUpscalerScale,
+} from '../sim/settingsConfig';
+import {
+  AntiAliasingMode,
+  COLOR_LUT_OPTIONS,
+  CloudQualitySetting,
+  ColorLutPreset,
+  DisplayResolutionPreset,
+  FrameLimitOption,
+  GameSettings,
+  GraphicsBackendApi,
+  LeafQuality,
+  NvidiaReflexMode,
+  ReflectionQuality,
+  RuntimeGraphicsInfo,
+  ShadowQuality,
+  TextureFilteringMode,
+  UpscalerMode,
+  UpscalerQuality,
+} from '../sim/uiTypes';
+
+export type SettingsTabId = 'display' | 'graphics' | 'gameplay' | 'controls' | 'audio';
+
+interface SettingsPanelProps {
+  idPrefix: string;
+  settings: GameSettings;
+  isFullscreen: boolean;
+  onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onToggleFullscreen: () => void;
+  onOpenControls: () => void;
+  onRelaunch?: () => void;
+  runtimeInfo?: RuntimeGraphicsInfo | null;
+  combatDifficulty?: 'scavenger' | 'frontier' | 'hardcore';
+  onSetCombatDifficulty?: (diff: 'scavenger' | 'frontier' | 'hardcore') => void;
+  activeInputLabel?: string;
+}
+
+const TABS: Array<{ id: SettingsTabId; label: string; icon: React.FC<{ className?: string }> }> = [
+  { id: 'display', label: 'Display', icon: Monitor },
+  { id: 'graphics', label: 'Graphics', icon: Sliders },
+  { id: 'gameplay', label: 'Gameplay', icon: Gamepad2 },
+  { id: 'controls', label: 'Controls', icon: Keyboard },
+  { id: 'audio', label: 'Audio', icon: Volume2 },
+];
+
+export const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  idPrefix,
+  settings,
+  isFullscreen,
+  onUpdateSettings,
+  onToggleFullscreen,
+  onOpenControls,
+  onRelaunch,
+  runtimeInfo,
+  combatDifficulty,
+  onSetCombatDifficulty,
+  activeInputLabel,
+}) => {
+  const [activeTab, setActiveTab] = useState<SettingsTabId>('display');
+
+  const btnActive = 'border-[#d15a2d] bg-[#2e1c14] text-[#f6ead9]';
+  const btnIdle = 'border-[#3a3029] bg-[#14110f] text-[#9d9286] hover:border-[#6e5847]';
+  const greenActive = 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]';
+  const selectCls =
+    'w-full rounded-[2px] border border-[#4d4036] bg-[#14110f] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#f2e8d9] outline-none transition-colors hover:border-[#786352] focus:border-[#d15a2d] cursor-pointer';
+
+  const currentLut =
+    COLOR_LUT_OPTIONS.find((o) => o.id === (settings.colorLut ?? 'default')) ?? COLOR_LUT_OPTIONS[0];
+
+  return (
+    <div className="font-mono text-xs text-[#ebe2d3]">
+      {/* 5-Category Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="Settings categories"
+        className="mb-3 grid grid-cols-5 gap-1 border-b border-[#3a3029] pb-2"
+      >
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-[2px] border py-1.5 text-[9px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
+                active
+                  ? 'border-[#d15a2d] bg-[#2c1a12] text-[#f6ead9]'
+                  : 'border-[#2f2722] bg-[#120f0d] text-[#8f8479] hover:border-[#5e4d41] hover:text-[#d7cbc0]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab Body */}
+      <div className="max-h-[54vh] space-y-3 overflow-y-auto pr-1 scarred-scroll">
+        {/* DISPLAY TAB */}
+        {activeTab === 'display' && (
+          <>
+            <div className="flex items-center justify-between rounded-[2px] border border-[#3a3029] bg-[#14110f] px-3 py-2">
+              <div className="flex items-center gap-2 text-[11px]">
+                <Maximize2 className="h-3.5 w-3.5 text-[#d15a2d]" />
+                <span>Fullscreen [F11]</span>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className="scarred-bevel-btn px-3 py-1 text-[10px] font-bold uppercase text-[#ebe2d3] cursor-pointer"
+              >
+                {isFullscreen ? 'Exit' : 'Enter'}
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${idPrefix}-resolution`}
+                className="mb-1 flex items-center justify-between text-[11px]"
+              >
+                <span className="text-[#a89d91]">Resolution</span>
+                {runtimeInfo && (
+                  <span className="tabular-nums text-[10px] text-[#e08253]">
+                    {runtimeInfo.bufferWidth}×{runtimeInfo.bufferHeight}
+                  </span>
+                )}
+              </label>
+              <select
+                id={`${idPrefix}-resolution`}
+                value={settings.resolutionPreset}
+                onChange={(e) =>
+                  onUpdateSettings({ resolutionPreset: e.target.value as DisplayResolutionPreset })
+                }
+                className={selectCls}
+              >
+                {RESOLUTION_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">Render Resolution Scale</span>
+                <span className="tabular-nums text-[#e08253]">
+                  {Math.round((settings.resolutionScale ?? 1) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={settings.resolutionScale ?? 1}
+                onChange={(e) => onUpdateSettings({ resolutionScale: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ vsyncEnabled: !settings.vsyncEnabled })}
+                className={`h-[34px] rounded-[2px] border px-2 text-[10px] font-bold uppercase cursor-pointer ${
+                  settings.vsyncEnabled ? greenActive : btnIdle
+                }`}
+              >
+                VSync: {settings.vsyncEnabled ? 'ON' : 'OFF'}
+              </button>
+
+              <div>
+                <label htmlFor={`${idPrefix}-fps-limit`} className="sr-only">
+                  Frame Limit
+                </label>
+                <select
+                  id={`${idPrefix}-fps-limit`}
+                  value={settings.frameLimitFps}
+                  onChange={(e) =>
+                    onUpdateSettings({ frameLimitFps: Number(e.target.value) as FrameLimitOption })
+                  }
+                  className={`${selectCls} h-[34px] py-0`}
+                >
+                  {FRAME_LIMIT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                      Limit: {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="text-[#a89d91]">NVIDIA Reflex Low Latency</span>
+                <span className="text-[9px] uppercase text-[#8f8479]">Windows / Desktop</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {NVIDIA_REFLEX_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ nvidiaReflex: opt.id as NvidiaReflexMode })}
+                    className={`rounded-[2px] border py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                      settings.nvidiaReflex === opt.id ? btnActive : btnIdle
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="text-[#a89d91]">Renderer API</span>
+                <span className="text-[9px] uppercase text-[#8f8479]">
+                  Active: {runtimeInfo?.detectedBackend.toUpperCase() ?? 'AUTO'}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {GRAPHICS_BACKEND_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ graphicsBackend: opt.id as GraphicsBackendApi })
+                    }
+                    className={`rounded-[2px] border py-1.5 text-[9.5px] font-bold uppercase cursor-pointer ${
+                      settings.graphicsBackend === opt.id ? btnActive : btnIdle
+                    }`}
+                  >
+                    {opt.id === 'dx11' ? 'DX11' : opt.id === 'opengl' ? 'OpenGL' : opt.id}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {runtimeInfo?.restartRequired && (
+              <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#b87b33] bg-[#2a1d0f] px-2.5 py-2 text-[10px] text-[#f0d098]">
+                <div className="flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#e8a64d]" />
+                  <span>Restart required for {runtimeInfo.restartReasons.join(' & ')}.</span>
+                </div>
+                {runtimeInfo.isElectron && onRelaunch && (
+                  <button
+                    type="button"
+                    onClick={onRelaunch}
+                    className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#e8a64d] bg-[#3d2814] px-2 py-1 text-[9px] font-bold uppercase text-[#f8e7c2] cursor-pointer"
+                  >
+                    <RotateCw className="h-3 w-3" />
+                    Relaunch
+                  </button>
+                )}
+              </div>
+            )}
+
+            {runtimeInfo && (
+              <div className="rounded-[2px] border border-[#2f2722] bg-[#100d0b] px-2.5 py-2 text-[9.5px] text-[#8f8479]">
+                <div className="truncate">
+                  GPU: <span className="text-[#c7bbb0]">{runtimeInfo.rendererName}</span>
+                </div>
+                <div className="mt-0.5 flex items-center justify-between">
+                  <span>
+                    Host: <span className="text-[#c7bbb0]">{runtimeInfo.isElectron ? 'Electron (Windows)' : 'Web Browser'}</span>
+                  </span>
+                  <span className="tabular-nums">
+                    DPR {runtimeInfo.pixelRatio.toFixed(2)}×
+                  </span>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* GRAPHICS TAB */}
+        {activeTab === 'graphics' && (
+          <>
+            <div>
+              <div className="mb-1 text-[11px] text-[#a89d91]">Graphics Preset</div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(['low', 'medium', 'high', 'ultra'] as const).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => onUpdateSettings({ graphicsPreset: preset })}
+                    className={`rounded-[2px] border py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                      (settings.graphicsPreset ?? 'high') === preset ? btnActive : btnIdle
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Upscaling (AMD FSR 1.0 + NVIDIA DLSS auto-detection) */}
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-[#c7bbb0]">Upscaling (FSR / DLSS)</span>
+                <span className="tabular-nums text-[9.5px] text-[#e08253]">
+                  {settings.upscalerMode === 'fsr'
+                    ? `FSR ${Math.round(resolveUpscalerScale(settings.upscalerQuality) * 100)}%`
+                    : settings.upscalerMode === 'dlss' && runtimeInfo?.dlssSupported
+                      ? 'DLSS Active'
+                      : 'Native'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {UPSCALER_MODE_OPTIONS.map((opt) => {
+                  const isDlss = opt.id === 'dlss';
+                  const dlssDisabled = isDlss && !runtimeInfo?.dlssSupported;
+                  const active = settings.upscalerMode === opt.id && !dlssDisabled;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={dlssDisabled}
+                      title={dlssDisabled ? runtimeInfo?.dlssReason || 'Requires NVIDIA RTX + native NGX runtime' : opt.hint}
+                      onClick={() => {
+                        if (!dlssDisabled) onUpdateSettings({ upscalerMode: opt.id as UpscalerMode });
+                      }}
+                      className={`rounded-[2px] border py-1.5 text-[10px] font-bold uppercase transition-colors ${
+                        dlssDisabled
+                          ? 'border-[#2b241f] bg-[#100d0b] text-[#5c534c] cursor-not-allowed opacity-60'
+                          : active
+                            ? `${btnActive} cursor-pointer`
+                            : `${btnIdle} cursor-pointer`
+                      }`}
+                    >
+                      {opt.label}
+                      {dlssDisabled ? ' (N/A)' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+              {!runtimeInfo?.dlssSupported && (
+                <div className="text-[9.5px] leading-snug text-[#8f8479]">
+                  {runtimeInfo?.dlssReason || 'DLSS unavailable on this GPU — use FSR 1.0 for smooth high FPS.'}
+                </div>
+              )}
+              {settings.upscalerMode !== 'off' && (
+                <>
+                  <div className="grid grid-cols-5 gap-1">
+                    {UPSCALER_QUALITY_OPTIONS.map((q) => (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => onUpdateSettings({ upscalerQuality: q.id as UpscalerQuality })}
+                        className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                          settings.upscalerQuality === q.id ? btnActive : btnIdle
+                        }`}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <div className="mb-1 flex justify-between text-[10px]">
+                      <span className="text-[#a89d91]">RCAS Sharpness</span>
+                      <span className="tabular-nums text-[#e08253]">
+                        {Math.round((settings.upscalerSharpness ?? 0.65) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={settings.upscalerSharpness ?? 0.65}
+                      onChange={(e) => onUpdateSettings({ upscalerSharpness: Number(e.target.value) })}
+                      className="w-full accent-[#c95a2e]"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="flex items-center gap-1.5 text-[#a89d91]">
+                  <Cloud className="h-3.5 w-3.5 text-[#d15a2d]" />
+                  Cloud Quality
+                </span>
+                <span className="text-[9.5px] text-[#e08253]">
+                  {settings.cloudQuality === 'flat' ? '2D Plane Silhouettes' : settings.cloudQuality.toUpperCase()}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {CLOUD_QUALITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ cloudQuality: opt.id as CloudQualitySetting })
+                    }
+                    className={`rounded-[2px] border py-1.5 text-[9px] font-bold uppercase cursor-pointer ${
+                      settings.cloudQuality === opt.id ? btnActive : btnIdle
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor={`${idPrefix}-aa-mode`} className="mb-1 block text-[11px] text-[#a89d91]">
+                  Anti-Aliasing
+                </label>
+                <select
+                  id={`${idPrefix}-aa-mode`}
+                  value={settings.antiAliasingMode}
+                  onChange={(e) =>
+                    onUpdateSettings({ antiAliasingMode: e.target.value as AntiAliasingMode })
+                  }
+                  className={selectCls}
+                >
+                  {AA_MODE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor={`${idPrefix}-tex-filter`} className="mb-1 block text-[11px] text-[#a89d91]">
+                  Texture Filtering
+                </label>
+                <select
+                  id={`${idPrefix}-tex-filter`}
+                  value={settings.textureFiltering}
+                  onChange={(e) =>
+                    onUpdateSettings({ textureFiltering: e.target.value as TextureFilteringMode })
+                  }
+                  className={selectCls}
+                >
+                  {TEXTURE_FILTERING_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 text-[11px] text-[#a89d91]">Shadow Quality</div>
+              <div className="grid grid-cols-5 gap-1">
+                {SHADOW_QUALITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ shadowQuality: opt.id as ShadowQuality })}
+                    className={`rounded-[2px] border py-1.5 text-[9.5px] font-bold uppercase cursor-pointer ${
+                      settings.shadowQuality === opt.id ? btnActive : btnIdle
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <div className="mb-1 text-[11px] text-[#a89d91]">Reflection Quality</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {REFLECTION_QUALITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({ reflectionQuality: opt.id as ReflectionQuality })
+                      }
+                      className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                        settings.reflectionQuality === opt.id ? btnActive : btnIdle
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 text-[11px] text-[#a89d91]">Leaf Quality</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {LEAF_QUALITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ leafQuality: opt.id as LeafQuality })}
+                      className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                        settings.leafQuality === opt.id ? btnActive : btnIdle
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">Chunk Render Distance</span>
+                <span className="tabular-nums text-[#e08253]">
+                  {settings.renderDistanceChunks ?? 6} chunks ({(settings.renderDistanceChunks ?? 6) * 8}m)
+                </span>
+              </div>
+              <input
+                type="range"
+                min={4}
+                max={10}
+                step={1}
+                value={settings.renderDistanceChunks ?? 6}
+                onChange={(e) => onUpdateSettings({ renderDistanceChunks: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ normalDofEnabled: !settings.normalDofEnabled })}
+                className={`flex items-center justify-center gap-1 rounded-[2px] border px-2 py-2 text-[10px] font-bold uppercase cursor-pointer ${
+                  settings.normalDofEnabled ? btnActive : btnIdle
+                }`}
+              >
+                <Eye className="h-3 w-3" />
+                DOF: {settings.normalDofEnabled ? 'ON' : 'OFF'}
+              </button>
+
+              <div>
+                <label
+                  htmlFor={`${idPrefix}-color-lut`}
+                  className="sr-only"
+                >
+                  Color Grading (LUT)
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="h-6 w-3 shrink-0 rounded-[1px] border border-[#f2e8d9]/30"
+                    style={{ backgroundColor: currentLut.swatch }}
+                    title={`LUT: ${currentLut.label}`}
+                  />
+                  <select
+                    id={`${idPrefix}-color-lut`}
+                    value={settings.colorLut ?? 'default'}
+                    onChange={(e) => onUpdateSettings({ colorLut: e.target.value as ColorLutPreset })}
+                    className={selectCls}
+                  >
+                    {COLOR_LUT_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                        LUT: {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* GAMEPLAY TAB */}
+        {activeTab === 'gameplay' && (
+          <>
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">Field of View</span>
+                <span className="tabular-nums text-[#e08253]">{settings.fov}°</span>
+              </div>
+              <input
+                type="range"
+                min={65}
+                max={105}
+                step={1}
+                value={settings.fov}
+                onChange={(e) => onUpdateSettings({ fov: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+            </div>
+
+            {onSetCombatDifficulty && combatDifficulty && (
+              <div>
+                <div className="mb-1 flex justify-between text-[11px]">
+                  <span className="text-[#a89d91]">Combat Difficulty</span>
+                  <span className="text-[9.5px] text-[#8f8479]">Clientside</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['scavenger', 'frontier', 'hardcore'] as const).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => onSetCombatDifficulty(d)}
+                      className={`rounded-[2px] border py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                        combatDifficulty === d
+                          ? 'border-[#e0a858] bg-[#2b1b13] text-[#f8ecd6]'
+                          : btnIdle
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className="mb-1 flex justify-between text-[11px]">
+                  <span className="text-[#a89d91]">HUD Scale</span>
+                  <span className="tabular-nums text-[#e08253]">
+                    {Math.round((settings.hudScale ?? 1) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.8}
+                  max={1.25}
+                  step={0.05}
+                  value={settings.hudScale ?? 1}
+                  onChange={(e) => onUpdateSettings({ hudScale: Number(e.target.value) })}
+                  className="w-full accent-[#c95a2e]"
+                />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between text-[11px]">
+                  <span className="text-[#a89d91]">HUD Opacity</span>
+                  <span className="tabular-nums text-[#e08253]">
+                    {Math.round((settings.hudOpacity ?? 0.92) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.35}
+                  max={1.0}
+                  step={0.05}
+                  value={settings.hudOpacity ?? 0.92}
+                  onChange={(e) => onUpdateSettings({ hudOpacity: Number(e.target.value) })}
+                  className="w-full accent-[#c95a2e]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">HUD Element Size (50% – 100%)</span>
+                <span className="tabular-nums text-[#e08253]">
+                  {Math.round((settings.hudElementScale ?? 1) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={1.0}
+                step={0.05}
+                value={settings.hudElementScale ?? 1}
+                onChange={(e) => onUpdateSettings({ hudElementScale: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ autoHideVitals: !settings.autoHideVitals })}
+                className={`rounded-[2px] border px-2 py-2 text-[10px] font-bold uppercase cursor-pointer ${
+                  settings.autoHideVitals ? btnActive : btnIdle
+                }`}
+              >
+                Auto Vitals: {settings.autoHideVitals ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({ showWorldMessages: settings.showWorldMessages === false })
+                }
+                className={`rounded-[2px] border px-2 py-2 text-[10px] font-bold uppercase cursor-pointer ${
+                  settings.showWorldMessages !== false ? greenActive : btnIdle
+                }`}
+              >
+                World Feed: {settings.showWorldMessages !== false ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* CONTROLS TAB */}
+        {activeTab === 'controls' && (
+          <>
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">Mouse Sensitivity (Raw)</span>
+                <span className="tabular-nums text-[#e08253]">
+                  {settings.mouseSensitivity.toFixed(2)}×
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.35}
+                max={2.4}
+                step={0.05}
+                value={settings.mouseSensitivity}
+                onChange={(e) => onUpdateSettings({ mouseSensitivity: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+            </div>
+
+            {activeInputLabel && (
+              <div className="flex items-center justify-between rounded-[2px] border border-[#3a3029] bg-[#14110f] px-3 py-2 text-[11px]">
+                <span className="text-[#a89d91]">Active Input Device</span>
+                <span className="font-bold uppercase text-[#e08253]">{activeInputLabel}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenControls}
+              className="scarred-bevel-btn flex w-full items-center justify-center gap-2 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#f2e8d9] cursor-pointer"
+            >
+              <Keyboard className="h-4 w-4 text-[#d97646]" />
+              Configure Keys &amp; Xbox Controller
+            </button>
+          </>
+        )}
+
+        {/* AUDIO TAB */}
+        {activeTab === 'audio' && (
+          <>
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+              <div className="mb-2 flex items-center justify-between text-[11px]">
+                <span className="flex items-center gap-1.5 text-[#c7bbb0]">
+                  {settings.masterVolume <= 0.001 ? (
+                    <VolumeX className="h-4 w-4 text-[#c25444]" />
+                  ) : (
+                    <Volume2 className="h-4 w-4 text-[#d97646]" />
+                  )}
+                  Master Volume
+                </span>
+                <span className="tabular-nums font-bold text-[#e08253]">
+                  {Math.round(settings.masterVolume * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={settings.masterVolume}
+                onChange={(e) => onUpdateSettings({ masterVolume: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+              <div className="mt-3 flex gap-1.5">
+                {[0, 0.25, 0.5, 0.88, 1].map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => onUpdateSettings({ masterVolume: lvl })}
+                    className={`flex-1 rounded-[2px] border py-1 text-[9.5px] font-bold uppercase cursor-pointer ${
+                      Math.abs(settings.masterVolume - lvl) < 0.03 ? btnActive : btnIdle
+                    }`}
+                  >
+                    {lvl === 0 ? 'Mute' : `${Math.round(lvl * 100)}%`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};

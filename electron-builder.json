@@ -1,0 +1,43 @@
+{
+  "appId": "com.scarred.wyoming.survival",
+  "productName": "Scarred",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "icon.ico",
+    "package.json"
+  ],
+  "win": {
+    "icon": "icon.ico",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ],
+    "executableName": "Scarred"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "shortcutName": "Scarred"
+  },
+  "extraResources": [
+    {
+      "from": "electron/launchers",
+      "to": "launchers"
+    },
+    {
+      "from": "electron/upscaling",
+      "to": "upscaling"
+    }
+  ]
+}

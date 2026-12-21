@@ -1,0 +1,1013 @@
+/**
+ * Frontier Raiders with Realistic Aim, Cover/Peek & Mutual Faction Combat
+ *
+ * - Spawn rarely at Weed Farms, Grain Silos, and Bandit Camps (>= 65m from crash spawn).
+ * - Realistic stealth detection (<= 22m daylight FOV, close proximity, 24m gunshot hearing).
+ * - Aimbot removed: uses angular yaw slew + physical spread cone + voxel-occluded raycast (max 20m).
+ * - Tactical combat rhythm: 3-round bursts, crouch cover/peek pauses, strafing, hit-zone stumble
+ *   animations, directional detection arcs, and audible chatter callouts.
+ * - Engages zombies AND armed Frontier Townsfolk in mutual battles!
+ */
+
+import { CharacterState, HitZoneId, applyPlayerTrauma } from './character';
+import { InfectedEntity, applyInfectedBallisticHit } from './infected';
+import { InventorySlotItem } from './inventory';
+import { HalfVoxelWorld, VOXEL_SIZE, findSafeTerrainSpawnY } from './voxelWorld';
+import { generateCorpseLootGrid } from './worldLoot';
+import { sharedRaiderTrappedRegister } from './aiTrappedRegister';
+import { sharedRaiderPathCache, resolveEntityVerticalMove } from './aiPathfinding';
+
+export type RaiderAIState = 'patrol' | 'suspicious' | 'investigate' | 'combat';
+export type RaiderRole = 'smg' | 'shotgunner' | 'pistol' | 'lever' | 'bat' | 'machete' | 'pipe' | 'axe';
+
+export interface RaiderEntity {
+  id: number;
+  name: string;
+  role: RaiderRole;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy?: number;
+  vz: number;
+  yaw: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  koTimer: number;
+  hitFlashTimer: number;
+  state: RaiderAIState;
+  detectionMeter: number;
+  alertTimer: number;
+  homeX: number;
+  homeZ: number;
+  targetX: number;
+  targetZ: number;
+  patrolTimer: number;
+  fireCooldown: number;
+  burstLeft: number;
+  strafeDir: number;
+  stridePhase: number;
+  inCover: boolean;
+  coverTimer: number;
+  muzzleFlashTimer: number;
+  weaponCode: string;
+  lootGrid: Array<InventorySlotItem | null>;
+  looted: boolean;
+  stumbleTimer: number;
+  stumbleDirX: number;
+  stumbleDirZ: number;
+  stumbleZone: 'head' | 'torso' | 'limbs' | 'none';
+  chatterCooldown: number;
+  pitch?: number;
+  aimDelayTimer?: number;
+  reloadTimer?: number;
+  roundsFired?: number;
+  isSwimming?: boolean;
+  meleeSwingTimer?: number;
+  eventObjective?: { x: number; z: number; kind: 'airdrop' | 'ambush' };
+}
+
+const RAIDER_ROLE_CONFIG: Record<RaiderRole, { label: string; weaponCode: string; hpMult: number; burst: number; isMelee?: boolean }> = {
+  smg: { label: 'SMG Flanker', weaponCode: 'wpn_mp5_smg', hpMult: 0.92, burst: 3 },
+  shotgunner: { label: 'Shotgun Breacher', weaponCode: 'wpn_trench_1897', hpMult: 1.05, burst: 1 },
+  pistol: { label: 'Pistol Lookout', weaponCode: 'wpn_9mm_pistol', hpMult: 0.82, burst: 2 },
+  lever: { label: 'Rifle Scout', weaponCode: 'wpn_3030_lever', hpMult: 0.9, burst: 1 },
+  bat: { label: 'Bat Bruiser', weaponCode: 'melee_bat', hpMult: 0.85, burst: 1, isMelee: true },
+  machete: { label: 'Machete Stalker', weaponCode: 'melee_machete', hpMult: 0.8, burst: 1, isMelee: true },
+  pipe: { label: 'Pipe Scrapper', weaponCode: 'melee_pipe', hpMult: 0.82, burst: 1, isMelee: true },
+  axe: { label: 'Axe Raider', weaponCode: 'melee_axe', hpMult: 0.9, burst: 1, isMelee: true },
+};
+
+const RANGED_ROLES: RaiderRole[] = ['pistol', 'smg', 'shotgunner', 'lever'];
+const MELEE_ROLES: RaiderRole[] = ['bat', 'machete', 'pipe', 'axe'];
+
+const RAIDER_NAMES = [
+  'Red-Rock',
+  'Highway',
+  'Silo',
+  'Canyon',
+  'Basin',
+  'Rust',
+];
+
+let nextRaiderId = 1;
+let raiderAiTick = 0;
+const raiderLastLosPlayer = new Map<number, boolean>();
+const raiderLastLosInfId = new Map<number, number>();
+const raiderLastLosInfVisible = new Map<number, boolean>();
+
+export function resetRaiderAiCaches(): void {
+  raiderAiTick = 0;
+  raiderLastLosPlayer.clear();
+  raiderLastLosInfId.clear();
+  raiderLastLosInfVisible.clear();
+  sharedRaiderTrappedRegister.resetAll();
+  sharedRaiderPathCache.resetAll();
+}
+
+export function spawnRaiderSquadAt(
+  world: HalfVoxelWorld,
+  cx: number,
+  cz: number,
+  count: number,
+  hpMult = 1.0,
+  objective?: { x: number; z: number; kind: 'airdrop' | 'ambush' },
+  playerHasGuns = true,
+): RaiderEntity[] {
+  const squad: RaiderEntity[] = [];
+  // When player is limited to melee / starter gear, heavily favor melee raiders so fights stay fair & tense
+  const meleeChance = playerHasGuns ? 0.34 : 0.78;
+  for (let i = 0; i < count; i++) {
+    const ang = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.4;
+    const rx = cx + Math.cos(ang) * (2.2 + i * 1.4);
+    const rz = cz + Math.sin(ang) * (2.2 + i * 1.4);
+    world.ensureColumn(Math.floor(rx / 8), Math.floor(rz / 8));
+    const safeSpawn = findSafeTerrainSpawnY(world, rx, rz, 0.22, 1.72);
+    const id = nextRaiderId++;
+    const pickMelee = ((id * 37 + i * 13) % 100) / 100 < meleeChance;
+    const role = pickMelee
+      ? MELEE_ROLES[(id + i) % MELEE_ROLES.length]
+      : RANGED_ROLES[(id + i) % RANGED_ROLES.length];
+    const rcfg = RAIDER_ROLE_CONFIG[role];
+    const scaledHp = Math.round(88 * hpMult * rcfg.hpMult);
+    squad.push({
+      id,
+      name: `${RAIDER_NAMES[id % RAIDER_NAMES.length]} ${rcfg.label}`,
+      role,
+      x: safeSpawn.x,
+      y: safeSpawn.y,
+      z: safeSpawn.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: ang,
+      hp: scaledHp,
+      maxHp: scaledHp,
+      alive: true,
+      koTimer: 0,
+      hitFlashTimer: 0,
+      state: objective ? 'investigate' : 'patrol',
+      detectionMeter: objective ? 0.4 : 0,
+      alertTimer: objective ? 45 : 0,
+      homeX: objective ? objective.x : cx,
+      homeZ: objective ? objective.z : cz,
+      targetX: objective ? objective.x : safeSpawn.x,
+      targetZ: objective ? objective.z : safeSpawn.z,
+      patrolTimer: 2 + (id % 4),
+      fireCooldown: role === 'smg' ? 0.65 : role === 'shotgunner' ? 1.15 : 0.8,
+      burstLeft: rcfg.burst,
+      strafeDir: id % 2 === 0 ? 1 : -1,
+      stridePhase: 0,
+      inCover: false,
+      coverTimer: 0,
+      muzzleFlashTimer: 0,
+      weaponCode: rcfg.weaponCode,
+      lootGrid: generateCorpseLootGrid('raider', id),
+      looted: false,
+      stumbleTimer: 0,
+      stumbleDirX: 0,
+      stumbleDirZ: 0,
+      stumbleZone: 'none',
+      chatterCooldown: 2 + (id % 5) * 1.4,
+      eventObjective: objective,
+    });
+  }
+  return squad;
+}
+
+export function spawnRaidersAtCamps(
+  world: HalfVoxelWorld,
+  camps: Array<{ x: number; z: number; count: number }>,
+  hpMult = 1.0,
+  playerHasGuns = true,
+): RaiderEntity[] {
+  const list: RaiderEntity[] = [];
+  for (let c = 0; c < camps.length; c++) {
+    const camp = camps[c];
+    const squad = spawnRaiderSquadAt(world, camp.x, camp.z, camp.count, hpMult, undefined, playerHasGuns);
+    list.push(...squad);
+  }
+  return list;
+}
+
+/**
+ * Alerts raiders when a weapon is fired within hearing range (scaled by suppression & optional voxel occlusion).
+ */
+export function notifyRaidersOfGunshot(
+  raiders: RaiderEntity[],
+  shotX: number,
+  shotZ: number,
+  suppressed: boolean,
+  world?: HalfVoxelWorld,
+  shotY?: number,
+): number {
+  const hearRadiusM = suppressed ? 12.0 : 24.0;
+  const hearRadiusM2 = hearRadiusM * hearRadiusM;
+  let alerted = 0;
+  for (const r of raiders) {
+    if (!r.alive) continue;
+    const dx = r.x - shotX;
+    const dz = r.z - shotZ;
+    const dist2 = dx * dx + dz * dz;
+    if (dist2 <= hearRadiusM2) {
+      if (world && shotY !== undefined && dist2 > 36) {
+        const dy = r.y + 1.4 - shotY;
+        const len = Math.hypot(dx, dy, dz) || 1;
+        // Rough wall muffling: thick terrain drops hearing range unless very close
+        const hit = world.raycast(shotX, shotY, shotZ, dx / len, dy / len, dz / len, Math.max(0.5, len - 0.5), false);
+        if (hit && dist2 > (suppressed ? 49 : 225)) continue;
+      }
+      r.targetX = shotX;
+      r.targetZ = shotZ;
+      r.detectionMeter = Math.min(1, r.detectionMeter + (dist2 < 169 ? 0.78 : 0.48));
+      r.alertTimer = Math.max(r.alertTimer, 14);
+      r.state = r.detectionMeter >= 0.95 ? 'combat' : 'investigate';
+      alerted++;
+    }
+  }
+  return alerted;
+}
+
+export function applyRaiderHit(
+  raider: RaiderEntity,
+  zone: 'head' | 'torso' | 'limbs',
+  energyJ: number,
+  hitDirX = 0,
+  hitDirZ = 0,
+  world?: HalfVoxelWorld,
+): { damageDealt: number; killed: boolean } {
+  if (!raider.alive) return { damageDealt: 0, killed: false };
+  const mult = zone === 'head' ? 2.6 : zone === 'torso' ? 1.1 : 0.72;
+  const dmg = Math.min(220, Math.max(12, energyJ * 0.052 * mult));
+  raider.hp = Math.max(0, raider.hp - dmg);
+  raider.hitFlashTimer = 0.14;
+  raider.detectionMeter = 1.0;
+  raider.state = 'combat';
+  raider.alertTimer = 18;
+  raider.stumbleTimer = zone === 'head' ? 0.52 : zone === 'limbs' ? 0.42 : 0.3;
+  raider.stumbleDirX = hitDirX || -Math.sin(raider.yaw);
+  raider.stumbleDirZ = hitDirZ || -Math.cos(raider.yaw);
+  raider.stumbleZone = zone;
+  // Collision-safe knockback flinch from hit direction
+  if (raider.hp > 0) {
+    const push = zone === 'head' ? 0.22 : 0.14;
+    const nx = raider.x + raider.stumbleDirX * push;
+    const nz = raider.z + raider.stumbleDirZ * push;
+    if (!world || !world.collidesBox(nx, raider.y + 0.04, nz, 0.21, 1.72)) {
+      raider.x = nx;
+      raider.z = nz;
+    }
+    if (Math.random() < 0.42) {
+      raider.inCover = true;
+      raider.coverTimer = Math.max(raider.coverTimer, 0.75);
+    }
+  }
+  if (raider.hp <= 0) {
+    raider.alive = false;
+    raider.koTimer = 0.01;
+    sharedRaiderTrappedRegister.clear(raider.id);
+    sharedRaiderPathCache.clear(raider.id);
+    return { damageDealt: dmg, killed: true };
+  }
+  return { damageDealt: dmg, killed: false };
+}
+
+export interface RaiderShotEvent {
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  hitPlayer: boolean;
+  victimChar?: CharacterState;
+  hitInfectedId?: number;
+  killedInfectedId?: number;
+  hitNpcId?: string;
+  killedNpcId?: string;
+  damage: number;
+  zone?: HitZoneId;
+  raiderName: string;
+}
+
+export interface RaiderNpcTarget {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface RaiderDetectionArc {
+  id: string;
+  bearingDeg: number; // -180..180 relative to player facing (0 = ahead)
+  amount: number; // 0..1
+  state: 'suspicious' | 'alert';
+  distanceM: number;
+}
+
+export interface RaiderSpeechEvent {
+  raiderId: number;
+  speaker: string;
+  text: string;
+  x: number;
+  y: number;
+  z: number;
+  distanceM: number;
+  bearingDeg: number;
+}
+
+const RAIDER_LINES_PATROL = [
+  'Stay sharp out by the fence line.',
+  'Thought I heard gravel shifting west.',
+  'Quiet out here today... too quiet.',
+  'Check the barrels before dusk hits.',
+  'Keep the lantern low.',
+];
+const RAIDER_LINES_SUSPICIOUS = [
+  'Hold up... somebody move over there?',
+  'Wait—I saw motion by the brush!',
+  'Hey! Who is creeping on the ridge?',
+];
+const RAIDER_LINES_COMBAT = [
+  'Contact! Pin them down!',
+  'Open up! Don’t let them flank!',
+  'Over there—lights out!',
+  'Reloading—cover the line!',
+];
+
+export function stepRaidersAI(
+  raiders: RaiderEntity[],
+  player: CharacterState,
+  world: HalfVoxelWorld,
+  dt: number,
+  playerVulnerable = true,
+  armorDamageReduction = 0,
+  infected: InfectedEntity[] = [],
+  npcs: RaiderNpcTarget[] = [],
+  damageMult = 1.0,
+  detectMult = 1.0,
+  extraPlayers: CharacterState[] = [],
+): {
+  maxDetectionMeter: number;
+  shots: RaiderShotEvent[];
+  detectionArcs: RaiderDetectionArc[];
+  speechEvents: RaiderSpeechEvent[];
+} {
+  raiderAiTick = (raiderAiTick + 1) | 0;
+  let maxDetectionMeter = 0;
+  const shots: RaiderShotEvent[] = [];
+  const detectionArcs: RaiderDetectionArc[] = [];
+  const speechEvents: RaiderSpeechEvent[] = [];
+  const pEyeY = player.y + player.eyeHeight;
+
+  const allCandidatePlayers: CharacterState[] =
+    extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
+
+  for (const r of raiders) {
+    if (r.hitFlashTimer > 0) r.hitFlashTimer = Math.max(0, r.hitFlashTimer - dt);
+    if (r.muzzleFlashTimer > 0) r.muzzleFlashTimer = Math.max(0, r.muzzleFlashTimer - dt);
+    if (r.stumbleTimer > 0) {
+      r.stumbleTimer = Math.max(0, r.stumbleTimer - dt);
+      if (r.stumbleTimer <= 0) r.stumbleZone = 'none';
+    }
+    if (r.chatterCooldown > 0) r.chatterCooldown = Math.max(0, r.chatterCooldown - dt);
+
+    if (!r.alive) {
+      if (r.koTimer < 1) r.koTimer = Math.min(1, r.koTimer + dt * 2.1);
+      if (raiderLastLosPlayer.has(r.id)) {
+        raiderLastLosPlayer.delete(r.id);
+        raiderLastLosInfId.delete(r.id);
+        raiderLastLosInfVisible.delete(r.id);
+      }
+      continue;
+    }
+
+    if (r.fireCooldown > 0) r.fireCooldown = Math.max(0, r.fireCooldown - dt);
+    if (r.coverTimer > 0) {
+      r.coverTimer = Math.max(0, r.coverTimer - dt);
+      if (r.coverTimer <= 0) r.inCover = false;
+    }
+
+    let activePlayer = player;
+    if (allCandidatePlayers.length > 1) {
+      let bestPScore2 = Infinity;
+      for (const cp of allCandidatePlayers) {
+        if (!cp.bio.alive) continue;
+        const cdx = cp.x - r.x;
+        const cdz = cp.z - r.z;
+        const invVis = 1 / Math.max(0.4, cp.stealthVisibility || 1);
+        const eff2 = (cdx * cdx + cdz * cdz) * invVis * invVis;
+        if (eff2 < bestPScore2) {
+          bestPScore2 = eff2;
+          activePlayer = cp;
+        }
+      }
+    }
+
+    const dxP = activePlayer.x - r.x;
+    const dzP = activePlayer.z - r.z;
+    const distP2 = dxP * dxP + dzP * dzP;
+    const distP = Math.sqrt(distP2);
+    const dyP = activePlayer.y + activePlayer.eyeHeight - (r.y + 1.52);
+
+    // 1. Realistic Stealth Perception (<= 22m daylight FOV Cone + Close Proximity + Voxel LOS)
+    let hasClearLosPlayer = false;
+    if (playerVulnerable && activePlayer.bio.alive && distP2 <= 484) {
+      const fwdX = Math.sin(r.yaw);
+      const fwdZ = Math.cos(r.yaw);
+      const cosFov = distP > 0.05 ? (dxP * fwdX + dzP * fwdZ) / distP : 1;
+      const proxRadius = activePlayer.stance === 'prone' ? 2.0 : activePlayer.stance === 'crouch' ? 2.8 : 4.0;
+      const inFov = cosFov >= 0.48 || distP < proxRadius || (r.state === 'combat' && cosFov >= -0.2);
+
+      if (inFov) {
+        const shouldCastPlayerLos =
+          r.state === 'combat' ||
+          distP <= 6 ||
+          ((r.id + raiderAiTick) & 1) === 0 ||
+          !raiderLastLosPlayer.has(r.id);
+        if (shouldCastPlayerLos) {
+          const len = Math.sqrt(dxP * dxP + dyP * dyP + dzP * dzP) || 1;
+          const losHit = world.raycast(
+            r.x,
+            r.y + 1.52,
+            r.z,
+            dxP / len,
+            dyP / len,
+            dzP / len,
+            Math.max(0.2, distP - 0.35),
+            true,
+          );
+          hasClearLosPlayer = !losHit;
+          raiderLastLosPlayer.set(r.id, hasClearLosPlayer);
+        } else {
+          hasClearLosPlayer = raiderLastLosPlayer.get(r.id) ?? false;
+        }
+      } else {
+        raiderLastLosPlayer.set(r.id, false);
+      }
+
+      if (hasClearLosPlayer) {
+        const distFactor = Math.max(0.15, 1 - distP / 22);
+        const proxBoost = distP < proxRadius ? 2.4 : 1.0;
+        const fillRate = (0.44 + distFactor * 0.92) * activePlayer.stealthVisibility * proxBoost * detectMult;
+        r.detectionMeter = Math.min(1, r.detectionMeter + fillRate * dt);
+        if (r.detectionMeter >= 1.0) {
+          r.state = 'combat';
+          r.targetX = activePlayer.x;
+          r.targetZ = activePlayer.z;
+          r.alertTimer = 14;
+          // Squad callout alerts nearby raiders in the same camp
+          for (const mate of raiders) {
+            if (!mate.alive || mate.id === r.id) continue;
+            const mdx = mate.x - r.x;
+            const mdz = mate.z - r.z;
+            if (mdx * mdx + mdz * mdz < 256) {
+              mate.detectionMeter = Math.max(mate.detectionMeter, 0.55);
+              mate.targetX = activePlayer.x;
+              mate.targetZ = activePlayer.z;
+              mate.alertTimer = Math.max(mate.alertTimer, 10);
+              if (mate.state === 'patrol' || mate.state === 'suspicious') mate.state = 'investigate';
+            }
+          }
+        } else if (r.detectionMeter >= 0.3 && r.state === 'patrol') {
+          r.state = 'suspicious';
+          r.targetX = activePlayer.x;
+          r.targetZ = activePlayer.z;
+        }
+      } else {
+        r.detectionMeter = Math.max(0, r.detectionMeter - 0.32 * dt);
+      }
+    } else if (!playerVulnerable) {
+      // Creative mode: raiders completely ignore the player
+      r.detectionMeter = 0;
+      raiderLastLosPlayer.set(r.id, false);
+    } else {
+      r.detectionMeter = Math.max(0, r.detectionMeter - 0.36 * dt);
+      raiderLastLosPlayer.set(r.id, false);
+    }
+
+    // Relative bearing angle for Far Cry-style directional detection arc & spatial chatter
+    const angleToRaider = Math.atan2(-(r.x - player.x), -(r.z - player.z));
+    let relRad = angleToRaider - player.yaw;
+    while (relRad > Math.PI) relRad -= Math.PI * 2;
+    while (relRad < -Math.PI) relRad += Math.PI * 2;
+    const bearingDeg = (relRad * 180) / Math.PI;
+
+    if (playerVulnerable && distP < 28 && r.detectionMeter > 0.08) {
+      detectionArcs.push({
+        id: `raider_${r.id}`,
+        bearingDeg,
+        amount: r.detectionMeter,
+        state: r.state === 'combat' || r.detectionMeter >= 0.92 ? 'alert' : 'suspicious',
+        distanceM: Math.round(distP),
+      });
+    }
+    if (distP < 26 && r.chatterCooldown <= 0) {
+      const bank =
+        r.state === 'combat'
+          ? RAIDER_LINES_COMBAT
+          : r.state === 'suspicious' || r.state === 'investigate'
+            ? RAIDER_LINES_SUSPICIOUS
+            : RAIDER_LINES_PATROL;
+      const line = bank[Math.floor((r.id * 7 + Math.random() * bank.length) % bank.length)];
+      speechEvents.push({
+        raiderId: r.id,
+        speaker: r.name,
+        text: line,
+        x: r.x,
+        y: r.y + 1.65,
+        z: r.z,
+        distanceM: distP,
+        bearingDeg,
+      });
+      r.chatterCooldown = r.state === 'combat' ? 4.8 + Math.random() * 3.2 : 8.5 + Math.random() * 6.5;
+    }
+
+    if (distP < 28 && r.detectionMeter > maxDetectionMeter) {
+      maxDetectionMeter = r.detectionMeter;
+    }
+
+    if (r.alertTimer > 0) {
+      r.alertTimer = Math.max(0, r.alertTimer - dt);
+      if (r.alertTimer <= 0 && !hasClearLosPlayer) {
+        r.state = 'patrol';
+        r.inCover = false;
+      }
+    }
+
+    // 2. Scan nearby Zombies & Armed Townsfolk for Mutual Faction Combat
+    let nearestInf: InfectedEntity | null = null;
+    let nearestInfDist2 = 576; // 24m^2
+    for (const inf of infected) {
+      if (!inf.alive) continue;
+      const idx = inf.x - r.x;
+      const idz = inf.z - r.z;
+      const d2 = idx * idx + idz * idz;
+      if (d2 <= nearestInfDist2) {
+        nearestInfDist2 = d2;
+        nearestInf = inf;
+      }
+    }
+    let nearestInfDist = Infinity;
+    if (nearestInf) {
+      const candDist = Math.sqrt(nearestInfDist2);
+      const cachedInfId = raiderLastLosInfId.get(r.id);
+      const shouldCastInfLos =
+        cachedInfId !== nearestInf.id ||
+        candDist < 9.5 ||
+        ((r.id + raiderAiTick) & 3) === 0;
+      let infVisible: boolean;
+      if (shouldCastInfLos) {
+        const eyeY = r.y + 1.48;
+        const tx = nearestInf.x - r.x;
+        const ty = nearestInf.y + (nearestInf.archetype === 'crawler' ? 0.35 : 1.2) - eyeY;
+        const tz = nearestInf.z - r.z;
+        const len = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+        const blk = world.raycast(r.x, eyeY, r.z, tx / len, ty / len, tz / len, Math.max(0.2, candDist - 0.35), true);
+        infVisible = !blk;
+        raiderLastLosInfId.set(r.id, nearestInf.id);
+        raiderLastLosInfVisible.set(r.id, infVisible);
+      } else {
+        infVisible = raiderLastLosInfVisible.get(r.id) ?? false;
+      }
+      if (infVisible) {
+        nearestInfDist = candDist;
+      } else {
+        nearestInf = null;
+      }
+    } else {
+      raiderLastLosInfId.delete(r.id);
+      raiderLastLosInfVisible.delete(r.id);
+    }
+
+    let nearestNpc: RaiderNpcTarget | null = null;
+    let nearestNpcDist2 = 576; // 24m^2
+    for (const npc of npcs) {
+      if ((npc as { alive?: boolean }).alive === false) continue;
+      const ndx = npc.x - r.x;
+      const ndz = npc.z - r.z;
+      const d2 = ndx * ndx + ndz * ndz;
+      if (d2 <= nearestNpcDist2) {
+        const d = Math.sqrt(d2);
+        const eyeY0 = r.y + 1.45;
+        const dyN = npc.y + 1.25 - eyeY0;
+        const lenN = Math.hypot(ndx, dyN, ndz) || 1;
+        if (!world.raycast(r.x, eyeY0, r.z, ndx / lenN, dyN / lenN, ndz / lenN, Math.max(0.2, d - 0.3), false)) {
+          nearestNpcDist2 = d2;
+          nearestNpc = npc;
+        }
+      }
+    }
+    const nearestNpcDist = nearestNpc ? Math.sqrt(nearestNpcDist2) : Infinity;
+
+    // Target priority: zombie pushing close (< 9m) OR spotted player OR visible zombie/NPC
+    let aimTargetKind: 'none' | 'player' | 'infected' | 'npc' = 'none';
+    let aimX = r.targetX;
+    let aimY = r.y + 1.25;
+    let aimZ = r.targetZ;
+    let aimDist = 999;
+
+    if (nearestInf && (nearestInfDist < 9.5 || !hasClearLosPlayer || r.state !== 'combat')) {
+      aimTargetKind = 'infected';
+      aimX = nearestInf.x;
+      aimY = nearestInf.y + (nearestInf.archetype === 'crawler' ? 0.35 : 1.18);
+      aimZ = nearestInf.z;
+      aimDist = nearestInfDist;
+      r.state = 'combat';
+      r.alertTimer = Math.max(r.alertTimer, 10);
+    } else if (r.state === 'combat' && hasClearLosPlayer && playerVulnerable && activePlayer.bio.alive) {
+      aimTargetKind = 'player';
+      aimX = activePlayer.x;
+      aimY = activePlayer.y + (activePlayer.stance === 'prone' ? 0.35 : activePlayer.stance === 'crouch' ? 0.92 : 1.22);
+      aimZ = activePlayer.z;
+      aimDist = distP;
+    } else if (nearestNpc && nearestNpcDist < 22) {
+      aimTargetKind = 'npc';
+      aimX = nearestNpc.x;
+      aimY = nearestNpc.y + 1.25;
+      aimZ = nearestNpc.z;
+      aimDist = nearestNpcDist;
+      r.state = 'combat';
+      r.alertTimer = Math.max(r.alertTimer, 10);
+    }
+
+    // 3. Realistic Aim Lag + Spread Cone Firing (Zero Aimbot!) + Cover Peek Cadence
+    if (aimTargetKind !== 'none') {
+      const targetYaw = Math.atan2(aimX - r.x, aimZ - r.z);
+      let dy = targetYaw - r.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      r.yaw += dy * Math.min(1, dt * 4.6);
+      const eyeY = r.y + 1.45;
+      const tdx = aimX - r.x;
+      const tdy = aimY - eyeY;
+      const tdz = aimZ - r.z;
+      const tLen = Math.hypot(tdx, tdy, tdz) || 1;
+      const targetPitch = Math.asin(Math.max(-0.85, Math.min(0.85, tdy / tLen)));
+      r.pitch = (r.pitch ?? 0) + (targetPitch - (r.pitch ?? 0)) * Math.min(1, dt * 6.0);
+
+      const wCode = r.weaponCode || 'wpn_akm_762';
+      const isMeleeRaider = wCode.startsWith('melee_') || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
+      if (r.meleeSwingTimer && r.meleeSwingTimer > 0) {
+        r.meleeSwingTimer = Math.max(0, r.meleeSwingTimer - dt);
+      }
+
+      if (isMeleeRaider) {
+        r.inCover = false;
+        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85) {
+          r.meleeSwingTimer = 0.34;
+          r.fireCooldown = 1.05 + Math.random() * 0.35;
+          const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
+          if (aimTargetKind === 'player') {
+            const zone: HitZoneId = Math.random() < 0.35 ? 'leftArm' : 'thorax';
+            applyPlayerTrauma(activePlayer, zone, mDmg, 0.22, 0);
+            shots.push({
+              fromX: r.x, fromY: eyeY, fromZ: r.z,
+              toX: aimX, toY: aimY, toZ: aimZ,
+              hitPlayer: true, victimChar: activePlayer, damage: mDmg, zone, raiderName: r.name,
+            });
+          } else if (aimTargetKind === 'infected' && nearestInf) {
+            const zRes = applyInfectedBallisticHit(nearestInf, 'torso', 650, 1, tdx / tLen, tdz / tLen);
+            shots.push({
+              fromX: r.x, fromY: eyeY, fromZ: r.z,
+              toX: aimX, toY: aimY, toZ: aimZ,
+              hitPlayer: false, hitInfectedId: nearestInf.id, killedInfectedId: zRes.killed ? nearestInf.id : undefined, damage: Math.round(zRes.damageDealt), raiderName: r.name,
+            });
+          } else if (aimTargetKind === 'npc' && nearestNpc) {
+            const mutableNpc = nearestNpc as { hp?: number; alive?: boolean; hitFlashTimer?: number };
+            if (typeof mutableNpc.hp === 'number' && mutableNpc.alive !== false) {
+              mutableNpc.hp = Math.max(0, mutableNpc.hp - mDmg);
+              mutableNpc.hitFlashTimer = 0.14;
+              if (mutableNpc.hp <= 0) mutableNpc.alive = false;
+            }
+          }
+        }
+      } else {
+        const isShotgun = wCode.includes('12ga') || wCode.includes('trench');
+        const isSmg = wCode.includes('mp5');
+        const isLever = wCode.includes('3030') || wCode.includes('3006');
+        const isPistol = wCode.includes('9mm') || wCode.includes('357');
+        const wBurstMax = isShotgun ? 1 : isSmg ? 3 : isLever ? 1 : isPistol ? 2 : 2;
+        const wShotDelay = isSmg ? 0.15 : isPistol ? 0.28 : 0.22;
+        const wBaseDmg = isShotgun ? 5 : isLever ? 15 : isSmg ? 7 : isPistol ? 8 : 10;
+        const wSpread = isShotgun ? 0.17 : isSmg ? 0.115 : isLever ? 0.068 : 0.095;
+        const wPenClass = isLever ? 2 : wCode.includes('akm') || wCode.includes('ar15') ? 2 : isShotgun ? 1 : 1;
+        const wPellets = isShotgun ? 4 : 1;
+        const wEnergyJ = isLever ? 1850 : isShotgun ? 520 : isSmg ? 480 : 1200;
+
+        if ((r.reloadTimer ?? 0) > 0) {
+          r.reloadTimer = Math.max(0, (r.reloadTimer ?? 0) - dt);
+          if (r.reloadTimer === 0) r.roundsFired = 0;
+        } else if (!r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < (isShotgun ? 14 : 24) && Math.abs(dy) < 0.38) {
+        // Brief readable aim telegraph before opening burst
+        if (r.burstLeft <= 0 && (r.aimDelayTimer ?? 0) <= 0) {
+          r.aimDelayTimer = isLever ? 0.42 : 0.28;
+        } else if ((r.aimDelayTimer ?? 0) > 0) {
+          r.aimDelayTimer = Math.max(0, (r.aimDelayTimer ?? 0) - dt);
+          if ((r.aimDelayTimer ?? 0) > 0) {
+            // Still lining up sight
+          }
+        }
+        if ((r.aimDelayTimer ?? 0) <= 0) {
+          r.muzzleFlashTimer = 0.08;
+          if (r.burstLeft <= 0) r.burstLeft = wBurstMax;
+          r.burstLeft -= 1;
+          r.roundsFired = (r.roundsFired ?? 0) + 1;
+
+          const magLimit = isShotgun ? 4 : isLever ? 5 : 12;
+          if (r.roundsFired >= magLimit) {
+            r.reloadTimer = isShotgun ? 2.6 : 2.1;
+            r.inCover = true;
+            r.coverTimer = r.reloadTimer;
+            r.fireCooldown = r.reloadTimer;
+          } else if (r.burstLeft === 0) {
+            r.inCover = true;
+            r.coverTimer = (isLever ? 1.1 : 1.45) + Math.random() * 0.8;
+            r.fireCooldown = r.coverTimer;
+          } else {
+            r.fireCooldown = wShotDelay + Math.random() * 0.08;
+          }
+
+          const stanceSpread =
+            aimTargetKind === 'player'
+              ? activePlayer.stance === 'prone'
+                ? 1.5
+                : activePlayer.stance === 'crouch'
+                  ? 1.25
+                  : 1.0
+              : 1.0;
+
+          for (let pel = 0; pel < wPellets; pel++) {
+            const spreadAngle = (wSpread + (aimDist / 28) * 0.05) * stanceSpread;
+            const yawErr = (Math.random() - 0.5) * 2 * spreadAngle;
+            const pitchErr = (Math.random() - 0.5) * 1.4 * spreadAngle;
+
+            const baseAng = r.yaw + yawErr;
+            const flatCos = Math.cos(Math.asin(Math.max(-0.9, Math.min(0.9, tdy / tLen))) + pitchErr);
+            const rayX = Math.sin(baseAng) * flatCos;
+            const rayY = Math.max(-0.85, Math.min(0.85, tdy / tLen + pitchErr));
+            const rayZ = Math.cos(baseAng) * flatCos;
+            const rNorm = Math.hypot(rayX, rayY, rayZ) || 1;
+            const dirX = rayX / rNorm;
+            const dirY = rayY / rNorm;
+            const dirZ = rayZ / rNorm;
+
+            const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, true);
+            const maxFlight = voxStop ? voxStop.distanceM : aimDist + 4;
+
+            let endX = r.x + dirX * maxFlight;
+            let endY = eyeY + dirY * maxFlight;
+            let endZ = r.z + dirZ * maxFlight;
+            let hitPlayer = false;
+            let dmg = 0;
+            let hitZone: HitZoneId | undefined;
+            let hitInfectedId: number | undefined;
+            let killedInfectedId: number | undefined;
+            let hitNpcId: string | undefined;
+            let killedNpcId: string | undefined;
+
+            if (aimTargetKind === 'player' && maxFlight >= aimDist - 0.25) {
+              const cx = r.x + dirX * aimDist;
+              const cy = eyeY + dirY * aimDist;
+              const cz = r.z + dirZ * aimDist;
+              const horizErr = Math.hypot(cx - activePlayer.x, cz - activePlayer.z);
+              const capRadius = activePlayer.stance === 'prone' ? 0.34 : 0.32;
+              if (horizErr <= capRadius && cy >= activePlayer.y && cy <= activePlayer.y + activePlayer.eyeHeight + 0.22) {
+                hitPlayer = true;
+                endX = cx; endY = cy; endZ = cz;
+                const zones: HitZoneId[] =
+                  cy >= activePlayer.y + activePlayer.eyeHeight - 0.14
+                    ? ['head', 'thorax']
+                    : ['thorax', 'abdomen', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+                hitZone = zones[Math.floor(Math.random() * zones.length)];
+                const zoneScale = hitZone === 'head' ? 1.5 : hitZone === 'thorax' ? 1.0 : 0.72;
+                dmg = Math.max(2, Math.round(wBaseDmg * zoneScale * damageMult * (1 - Math.min(0.68, armorDamageReduction))));
+                applyPlayerTrauma(activePlayer, hitZone, dmg, isShotgun ? 0.14 : 0.22, 0);
+              }
+            } else if (aimTargetKind === 'infected' && nearestInf && maxFlight >= nearestInfDist - 0.25) {
+              const cx = r.x + dirX * nearestInfDist;
+              const cy = eyeY + dirY * nearestInfDist;
+              const cz = r.z + dirZ * nearestInfDist;
+              const infH = nearestInf.archetype === 'crawler' ? 0.65 : 1.8;
+              const headY = nearestInf.archetype === 'crawler' ? 0.42 : 1.35;
+              if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
+                const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? 'head' : 'torso', wEnergyJ, wPenClass, dirX, dirZ);
+                hitInfectedId = nearestInf.id;
+                dmg = Math.round(zRes.damageDealt);
+                if (zRes.killed) killedInfectedId = nearestInf.id;
+                endX = cx; endY = cy; endZ = cz;
+              }
+            } else if (aimTargetKind === 'npc' && nearestNpc && maxFlight >= nearestNpcDist - 0.25) {
+              const cx = r.x + dirX * nearestNpcDist;
+              const cy = eyeY + dirY * nearestNpcDist;
+              const cz = r.z + dirZ * nearestNpcDist;
+              if (Math.hypot(cx - nearestNpc.x, cz - nearestNpc.z) <= 0.42 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
+                const mutableNpc = nearestNpc as { hp?: number; alive?: boolean; hitFlashTimer?: number };
+                if (typeof mutableNpc.hp === 'number' && mutableNpc.alive !== false) {
+                  dmg = Math.round(wBaseDmg * damageMult);
+                  mutableNpc.hp = Math.max(0, mutableNpc.hp - dmg);
+                  mutableNpc.hitFlashTimer = 0.14;
+                  hitNpcId = nearestNpc.id;
+                  if (mutableNpc.hp <= 0) {
+                    mutableNpc.alive = false;
+                    killedNpcId = nearestNpc.id;
+                  }
+                }
+                endX = cx; endY = cy; endZ = cz;
+              }
+            }
+
+            shots.push({
+              fromX: r.x, fromY: eyeY, fromZ: r.z,
+              toX: endX, toY: endY, toZ: endZ,
+              hitPlayer,
+              victimChar: hitPlayer ? activePlayer : undefined,
+              hitInfectedId,
+              killedInfectedId,
+              hitNpcId,
+              killedNpcId,
+              damage: dmg,
+              zone: hitZone,
+              raiderName: r.name,
+            });
+          }
+        }
+      }
+      }
+    }
+
+    // 4. Movement: Stumble pause, Backpedal Kiting, Cover Peek Strafe, Investigate & Patrol + 2.5D A* Pathfinding
+    let moveSpeed = 1.2;
+    if (r.stumbleTimer > 0) {
+      moveSpeed = 0;
+    } else if (nearestInf && nearestInfDist < 8.0) {
+      const awayYaw = Math.atan2(r.x - nearestInf.x, r.z - nearestInf.z);
+      r.targetX = r.x + Math.sin(awayYaw) * 5.0;
+      r.targetZ = r.z + Math.cos(awayYaw) * 5.0;
+      r.inCover = false;
+      moveSpeed = 2.45;
+    } else if (r.state === 'patrol') {
+      r.patrolTimer -= dt;
+      if (r.patrolTimer <= 0) {
+        r.patrolTimer = 3.5 + Math.random() * 4.5;
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 2.5 + Math.random() * 6.5;
+        r.targetX = r.homeX + Math.cos(ang) * rad;
+        r.targetZ = r.homeZ + Math.sin(ang) * rad;
+      }
+      moveSpeed = 1.15;
+    } else if (r.state === 'suspicious') {
+      moveSpeed = 0.4;
+      const lookYaw = Math.atan2(r.targetX - r.x, r.targetZ - r.z);
+      let dy = lookYaw - r.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      r.yaw += dy * Math.min(1, dt * 4.5);
+    } else if (r.state === 'investigate') {
+      moveSpeed = 2.1;
+    } else if (r.state === 'combat') {
+      const isMeleeChase = (r.weaponCode || '').startsWith('melee_') || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
+      if (isMeleeChase && aimTargetKind !== 'none') {
+        r.targetX = aimX;
+        r.targetZ = aimZ;
+        moveSpeed = aimDist > 1.7 ? 2.85 : 0.6;
+      } else if (r.inCover) {
+        moveSpeed = 0.35;
+      } else if (aimTargetKind !== 'none' && aimDist < 20 && aimDist > 7.5) {
+        const perpX = Math.cos(r.yaw) * r.strafeDir;
+        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+        r.targetX = r.x + perpX * 3.2;
+        r.targetZ = r.z + perpZ * 3.2;
+        if (Math.random() < dt * 0.45) r.strafeDir *= -1;
+        moveSpeed = 1.75;
+      } else if (aimTargetKind !== 'none' && aimDist <= 7.5) {
+        const backAng = Math.atan2(r.x - aimX, r.z - aimZ);
+        r.targetX = r.x + Math.sin(backAng) * 4;
+        r.targetZ = r.z + Math.cos(backAng) * 4;
+        moveSpeed = 1.95;
+      } else {
+        moveSpeed = 2.35;
+      }
+    }
+
+    if (!playerVulnerable && aimTargetKind === 'none' && r.state !== 'patrol') {
+      r.state = 'patrol';
+      r.inCover = false;
+      r.alertTimer = 0;
+    }
+
+    // Raider-to-raider separation so raiders don't stack
+    let sepX = 0;
+    let sepZ = 0;
+    for (let j = 0; j < raiders.length; j++) {
+      const other = raiders[j];
+      if (other.id === r.id || !other.alive || Math.abs(other.y - r.y) > 1.7) continue;
+      const sx = r.x - other.x;
+      const sz = r.z - other.z;
+      const sd2 = sx * sx + sz * sz;
+      if (sd2 > 0.0001 && sd2 < 1.0) {
+        const sd = Math.sqrt(sd2);
+        const push = (1.0 - sd);
+        sepX += (sx / sd) * push * 0.55;
+        sepZ += (sz / sd) * push * 0.55;
+      }
+    }
+
+    const raiderRadius = 0.21;
+    const tx = r.targetX - r.x;
+    const tz = r.targetZ - r.z;
+    const tDist = Math.hypot(tx, tz);
+    if (tDist > 0.65 && moveSpeed > 0.45) {
+      const trapState = sharedRaiderTrappedRegister.get(r.id);
+      if (trapState?.trapped && trapState.relaxTimerSec > 0) {
+        sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
+        r.vx = 0;
+        r.vz = 0;
+        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+        resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+        continue;
+      }
+      const effSpeed = trapState?.trapped ? Math.min(moveSpeed, 0.78) : moveSpeed;
+      const wp = trapState?.trapped
+        ? { x: r.targetX, z: r.targetZ }
+        : sharedRaiderPathCache.getNextWaypoint(r.id, world, r.x, r.y, r.z, r.targetX, r.targetZ, dt, {
+            radius: raiderRadius,
+            height: 1.72,
+            maxStepM: 0.54,
+            maxJumpM: 1.08,
+            maxDropM: 3.6,
+            allowWater: true,
+            avoidSludge: true,
+            maxExpansions: r.state === 'combat' ? 140 : 90,
+            maxRadiusM: 15,
+          });
+      const wpDx = wp.x - r.x;
+      const wpDz = wp.z - r.z;
+      const wpLen = Math.hypot(wpDx, wpDz) || 1;
+      const baseAng = trapState?.trapped
+        ? trapState.paceAngleRad
+        : Math.atan2(wpDx / wpLen + sepX * 0.3, wpDz / wpLen + sepZ * 0.3);
+      const steerAngles = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
+      let moved = false;
+      for (const off of steerAngles) {
+        const ang = baseAng + off;
+        const nx = r.x + Math.sin(ang) * effSpeed * dt;
+        const nz = r.z + Math.cos(ang) * effSpeed * dt;
+        world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
+        let floorY = world.getSupportFloorY(nx, r.y + 0.06, nz, raiderRadius * 0.75, 1.08);
+        const solidFloor = floorY;
+        const waterY = world.getWaterSurfaceY(nx, r.y + 0.45, nz, 2.8, true);
+        const inWater = waterY > 0 && waterY - solidFloor > 0.62;
+        if (inWater) {
+          const swimFloor = waterY - 0.94;
+          if (swimFloor > floorY) floorY = swimFloor;
+        }
+        const climb = floorY - r.y;
+        const drop = r.y - floorY;
+        const destCheckY = climb > 0.54 ? floorY + 0.03 : Math.max(r.y, floorY) + 0.03;
+        if (climb <= 1.08 && (drop <= 3.6 || inWater) && !world.collidesBox(nx, destCheckY, nz, raiderRadius, 1.72)) {
+          const waterSpd = inWater ? effSpeed * 0.64 : effSpeed;
+          const vRes = resolveEntityVerticalMove(r, floorY, 0.54, inWater, dt);
+          r.isSwimming = inWater;
+          if (vRes.horizontalAllowed) {
+            r.x = r.x + Math.sin(ang) * waterSpd * dt;
+            r.z = r.z + Math.cos(ang) * waterSpd * dt;
+            r.vx = Math.sin(ang) * waterSpd;
+            r.vz = Math.cos(ang) * waterSpd;
+          } else {
+            r.vx = 0;
+            r.vz = 0;
+          }
+          if (r.state !== 'combat') {
+            let dy = ang - r.yaw;
+            while (dy > Math.PI) dy -= Math.PI * 2;
+            while (dy < -Math.PI) dy += Math.PI * 2;
+            r.yaw += dy * Math.min(1, dt * 6.5);
+          }
+          r.stridePhase += (vRes.horizontalAllowed ? waterSpd : waterSpd * 0.3) * dt * (inWater ? 3.4 : 2.4);
+          moved = true;
+          break;
+        }
+      }
+      const trRes = sharedRaiderTrappedRegister.update(r.id, r.x, r.z, true, moved, dt, 2.7);
+      if (!moved || (trRes.trapped && trRes.relax)) {
+        r.vx = 0;
+        r.vz = 0;
+        r.strafeDir *= -1;
+        sharedRaiderPathCache.clear(r.id);
+        if (!trRes.trapped && r.state === 'patrol') r.patrolTimer = 0.2;
+        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+        resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+      }
+    } else {
+      sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
+      r.vx = 0;
+      r.vz = 0;
+      const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+      resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+    }
+  }
+
+  return { maxDetectionMeter, shots, detectionArcs, speechEvents };
+}
