@@ -7,7 +7,7 @@ cd /d "%~dp0"
 
 echo ================================================================
 echo   Scarred - Optimized Windows x64 Standalone EXE Builder
-echo   Standalone app + built-in encrypted multiplayer + FSR 1.0
+echo   Standalone app + built-in encrypted multiplayer + FSR 3 / DLSS 4
 echo ================================================================
 echo.
 
@@ -136,7 +136,9 @@ if exist "%SHORTCUT_PATH%" echo   Shortcut:      %SHORTCUT_PATH%
 echo.
 echo   - Zero Node.js or npm required on player PCs (all bundled)
 echo   - Encrypted room-code multiplayer + optional password built in
-echo   - AMD FSR 1.0 upscaler included + NVIDIA RTX DLSS auto-check
+echo   - AMD FSR 3 Temporal + Frame Gen included (runs on all GPUs)
+echo   - DLSS 4 RTX tier check + Streamline/NGX drop-in folder ready
+echo     (Run resources\upscaling\INSTALL_FSR3_DLSS4_DLLS.bat for official DLLs)
 echo   - Starts in native fullscreen; Escape opens menus only
 echo   - Press F11 or use Settings -> Display to toggle fullscreen
 echo   - Switch DirectX 11 / Vulkan / OpenGL inside Settings -> Display

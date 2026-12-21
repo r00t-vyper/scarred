@@ -1,0 +1,4 @@
+# Place official AMD FidelityFX FSR 3.1 x64 DLLs here (optional for native DX12 acceleration):
+#   - amd_fidelityfx_dx12.dll
+#   - ffx_fsr3_x64.dll
+# Note: Scarred's built-in WebGL2 FSR 3 Temporal + Frame Gen works on all GPUs with zero DLLs.

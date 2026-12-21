@@ -1,0 +1,6 @@
+# Place official NVIDIA DLSS 4 / Streamline signed x64 DLLs here:
+#   - nvngx_dlss.dll      (DLSS 4 Transformer Super Resolution, Preset K)
+#   - nvngx_dlssg.dll     (DLSS 4 Multi-Frame Generation — RTX 40: 2x, RTX 50: up to 4x)
+#   - nvngx_dlssd.dll     (Optional Ray Reconstruction)
+#   - sl.interposer.dll   (NVIDIA Streamline DX12 interposer)
+# Download officially from https://developer.nvidia.com/rtx/dlss or Streamline SDK releases.

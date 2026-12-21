@@ -11,6 +11,7 @@ import {
   resolveTargetFrameIntervalMs,
   resolveTextureFilterSpec,
   detectDlssCapability,
+  detectDlss4Capability,
   resolveUpscalerScale,
 } from './settingsConfig';
 
@@ -115,7 +116,7 @@ describe('settingsConfig', () => {
     assert.equal(resolvePresetBundle('low').cloudQuality, 'flat');
   });
 
-  it('resolves FSR 1.0 scales and gates NVIDIA DLSS honestly', () => {
+  it('resolves FSR 3 scales and gates NVIDIA DLSS 4 RTX tiers honestly', () => {
     assert.equal(resolveUpscalerScale('ultra_perf'), 0.5);
     assert.equal(resolveUpscalerScale('performance'), 0.59);
     assert.equal(resolveUpscalerScale('balanced'), 0.67);
@@ -125,17 +126,45 @@ describe('settingsConfig', () => {
     const amd = detectDlssCapability('ANGLE (AMD, Radeon RX 7800 XT Direct3D11)');
     assert.equal(amd.supported, false);
     assert.equal(amd.isNvidiaGpu, false);
+    assert.equal(amd.rtxSeries, 0);
+    assert.equal(amd.maxMfgFactor, 1);
 
     const gtx = detectDlssCapability('ANGLE (NVIDIA, GeForce GTX 1080 Ti Direct3D11)');
     assert.equal(gtx.supported, false);
     assert.equal(gtx.isNvidiaGpu, true);
     assert.equal(gtx.isRtxGpu, false);
+    assert.equal(gtx.rtxSeries, 0);
 
-    const rtxNoNgx = detectDlssCapability('ANGLE (NVIDIA, GeForce RTX 4080 Direct3D11)', false);
-    assert.equal(rtxNoNgx.supported, false);
-    assert.equal(rtxNoNgx.isRtxGpu, true);
+    const rtx3080 = detectDlss4Capability('ANGLE (NVIDIA, GeForce RTX 3080 Direct3D11)', true, true);
+    assert.equal(rtx3080.supported, true);
+    assert.equal(rtx3080.rtxSeries, 30);
+    assert.equal(rtx3080.mfgSupported, false);
+    assert.equal(rtx3080.maxMfgFactor, 1);
 
-    const rtxWithNgx = detectDlssCapability('ANGLE (NVIDIA, GeForce RTX 4080 Direct3D11)', true);
-    assert.equal(rtxWithNgx.supported, true);
+    const rtx4080NoDll = detectDlss4Capability('ANGLE (NVIDIA, GeForce RTX 4080 Direct3D11)', false, false);
+    assert.equal(rtx4080NoDll.supported, false);
+    assert.equal(rtx4080NoDll.isRtxGpu, true);
+    assert.equal(rtx4080NoDll.rtxSeries, 40);
+    assert.equal(rtx4080NoDll.maxMfgFactor, 2);
+
+    const rtx4080Ready = detectDlss4Capability('ANGLE (NVIDIA, GeForce RTX 4080 Direct3D11)', true, true);
+    assert.equal(rtx4080Ready.supported, true);
+    assert.equal(rtx4080Ready.mfgSupported, true);
+    assert.equal(rtx4080Ready.maxMfgFactor, 2);
+
+    const rtx5090SrOnly = detectDlss4Capability('ANGLE (NVIDIA, GeForce RTX 5090 Direct3D11)', true, false);
+    assert.equal(rtx5090SrOnly.supported, true);
+    assert.equal(rtx5090SrOnly.rtxSeries, 50);
+    assert.equal(rtx5090SrOnly.mfgSupported, false);
+    assert.equal(rtx5090SrOnly.maxMfgFactor, 4);
+
+    const rtx5090Full = detectDlss4Capability('ANGLE (NVIDIA, GeForce RTX 5090 Direct3D11)', true, true);
+    assert.equal(rtx5090Full.supported, true);
+    assert.equal(rtx5090Full.mfgSupported, true);
+    assert.equal(rtx5090Full.maxMfgFactor, 4);
+
+    const migrated = migrateLegacySettings({ fsrFrameGen: true, dlssMultiFrameGen: '99x' as never });
+    assert.equal(migrated.fsrFrameGen, true);
+    assert.equal(migrated.dlssMultiFrameGen, 'off');
   });
 });

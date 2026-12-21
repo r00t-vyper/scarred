@@ -17,6 +17,24 @@ import {
 } from '../sim/uiTypes';
 import { getElectronChromiumFlags, resolveResolutionDimensions } from '../sim/settingsConfig';
 
+export interface NativeUpscalerStatus {
+  baseDir: string;
+  fsr3: {
+    webgl2RuntimeActive: boolean;
+    shadersPresent: boolean;
+    nativeDx12Present: boolean;
+    files: Record<string, boolean>;
+  };
+  dlss4: {
+    nativeNgxPresent: boolean;
+    frameGenDllPresent: boolean;
+    rayReconDllPresent: boolean;
+    streamlineInterposerPresent: boolean;
+    files: Record<string, boolean>;
+  };
+  error?: string;
+}
+
 export interface ScarredElectronBridge {
   setVSync?: (enabled: boolean) => void | Promise<void>;
   setFrameLimit?: (fps: FrameLimitOption) => void | Promise<void>;
@@ -33,6 +51,7 @@ export interface ScarredElectronBridge {
     features?: Record<string, string>;
     gpuDevice?: Array<{ vendorId?: number; deviceId?: number; active?: boolean; description?: string }>;
   }>;
+  getUpscalerStatus?: () => Promise<NativeUpscalerStatus>;
   startHostServer?: (options: {
     seed?: number;
     worldName?: string;

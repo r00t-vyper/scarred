@@ -1,0 +1,52 @@
+{
+  "name": "NVIDIA DLSS 4 (Transformer Super Resolution + Multi-Frame Generation)",
+  "version": "4.0.0",
+  "streamlineSdk": "2.7+",
+  "superResolutionModel": {
+    "architecture": "Transformer",
+    "preset": "K",
+    "requiredDll": "nvngx_dlss.dll"
+  },
+  "multiFrameGeneration": {
+    "requiredDll": "nvngx_dlssg.dll",
+    "interposerDll": "sl.interposer.dll",
+    "hardwareTiers": {
+      "rtx50": {
+        "series": 50,
+        "dlss4Sr": true,
+        "mfgSupported": true,
+        "maxMfgFactor": 4,
+        "modes": ["off", "2x", "3x", "4x"]
+      },
+      "rtx40": {
+        "series": 40,
+        "dlss4Sr": true,
+        "mfgSupported": true,
+        "maxMfgFactor": 2,
+        "modes": ["off", "2x"]
+      },
+      "rtx20_30": {
+        "series": "20/30",
+        "dlss4Sr": true,
+        "mfgSupported": false,
+        "maxMfgFactor": 1,
+        "modes": ["off"]
+      }
+    }
+  },
+  "optionalRayReconstruction": {
+    "requiredDll": "nvngx_dlssd.dll"
+  },
+  "binDir": "bin",
+  "requiredRuntimeFiles": [
+    "nvngx_dlss.dll",
+    "nvngx_dlssg.dll",
+    "nvngx_dlssd.dll",
+    "sl.interposer.dll"
+  ],
+  "officialSdkUrls": {
+    "streamline": "https://github.com/NVIDIAGameWorks/Streamline/releases",
+    "dlssSdk": "https://developer.nvidia.com/rtx/dlss"
+  },
+  "licensingNote": "NVIDIA proprietary binaries cannot be redistributed inside this repository. Place official signed DLLs from NVIDIA's DLSS 4 / Streamline SDK into resources/upscaling/dlss4/bin/. Scarred scans this folder at startup via nativeBridge.cjs and only enables DLSS 4 when both an RTX GPU and valid nvngx_dlss.dll are detected."
+}

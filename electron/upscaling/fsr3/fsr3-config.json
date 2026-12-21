@@ -1,0 +1,38 @@
+{
+  "name": "AMD FidelityFX Super Resolution 3 (FSR 3)",
+  "version": "3.1.2",
+  "runtimeModes": {
+    "webgl2BuiltIn": {
+      "enabled": true,
+      "supportedGpus": "All NVIDIA, AMD, and Intel GPUs (no external DLLs required)",
+      "passes": [
+        "Halton(2,3) 8-phase sub-pixel projection jitter",
+        "Hardware DepthTexture + exact 3D camera-reprojection motion vectors",
+        "3x3 YCoCg variance-clipped temporal accumulation with disocclusion rejection",
+        "Optional optical-flow motion-vector Frame Generation mid-frame pass",
+        "RCAS contrast-adaptive sharpening"
+      ]
+    },
+    "nativeDx12": {
+      "enabledWhenDllPresent": true,
+      "binDir": "bin",
+      "optionalDlls": [
+        "amd_fidelityfx_dx12.dll",
+        "ffx_fsr3_x64.dll"
+      ],
+      "officialSdkUrl": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases"
+    }
+  },
+  "qualityPresets": {
+    "ultra_perf": { "label": "Ultra Performance", "scale": 0.50 },
+    "performance": { "label": "Performance", "scale": 0.59 },
+    "balanced": { "label": "Balanced", "scale": 0.67 },
+    "quality": { "label": "Quality", "scale": 0.77 },
+    "native_aa": { "label": "Native AA", "scale": 1.00 }
+  },
+  "shaderFiles": [
+    "ffx_fsr3_temporal.glsl",
+    "ffx_fsr3_optical_flow_fg.glsl",
+    "ffx_fsr3_rcas.glsl"
+  ]
+}

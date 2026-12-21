@@ -8,6 +8,7 @@ import {
   CloudQualitySetting,
   DEFAULT_GAME_SETTINGS,
   DisplayResolutionPreset,
+  DlssMultiFrameGenMode,
   FrameLimitOption,
   GameSettings,
   GraphicsBackendApi,
@@ -109,8 +110,15 @@ export const LEAF_QUALITY_OPTIONS: LabeledOption<LeafQuality>[] = [
 
 export const UPSCALER_MODE_OPTIONS: LabeledOption<UpscalerMode>[] = [
   { id: 'off', label: 'Off', hint: 'Native render resolution' },
-  { id: 'fsr', label: 'FSR 1.0', hint: 'AMD EASU + RCAS (All GPUs)' },
-  { id: 'dlss', label: 'DLSS', hint: 'NVIDIA RTX Tensor Cores' },
+  { id: 'fsr', label: 'FSR 3', hint: 'Temporal SR + Frame Gen (All GPUs)' },
+  { id: 'dlss', label: 'DLSS 4', hint: 'NVIDIA RTX Transformer SR + MFG' },
+];
+
+export const DLSS_MFG_OPTIONS: LabeledOption<DlssMultiFrameGenMode>[] = [
+  { id: 'off', label: 'Off', hint: 'No generated frames' },
+  { id: '2x', label: '2×', hint: 'RTX 40 / 50 series' },
+  { id: '3x', label: '3×', hint: 'RTX 50 series' },
+  { id: '4x', label: '4×', hint: 'RTX 50 series' },
 ];
 
 export const UPSCALER_QUALITY_OPTIONS: LabeledOption<UpscalerQuality>[] = [
@@ -137,32 +145,59 @@ export function resolveUpscalerScale(quality: UpscalerQuality): number {
   }
 }
 
-export interface DlssCapability {
+export interface Dlss4Capability {
   supported: boolean;
   isNvidiaGpu: boolean;
   isRtxGpu: boolean;
+  rtxSeries: 0 | 20 | 30 | 40 | 50;
+  mfgSupported: boolean;
+  maxMfgFactor: 1 | 2 | 4;
   reason: string;
 }
 
+export type DlssCapability = Dlss4Capability;
+
 /**
- * Probes whether the current GPU and runtime can genuinely execute NVIDIA DLSS.
- * Always keeps DLSS disabled & grayed out on non-NVIDIA / non-RTX GPUs or in
- * WebGL2 runtimes without a licensed native DX12 NGX (`nvngx_dlss.dll`) bridge.
+ * Probes whether the current GPU and runtime can genuinely execute NVIDIA DLSS 4
+ * (Transformer Super Resolution + RTX 40/50 Multi-Frame Generation).
+ * Keeps DLSS 4 disabled & grayed out on non-NVIDIA / non-RTX GPUs or whenever
+ * the official signed native DX12 NGX (`nvngx_dlss.dll`) module is absent.
  */
-export function detectDlssCapability(
+export function detectDlss4Capability(
   rendererName: string,
   hasNativeNgxBridge = false,
-): DlssCapability {
+  hasFrameGenDll = false,
+): Dlss4Capability {
   const lower = String(rendererName || '').toLowerCase();
   const isNvidiaGpu = /\b(nvidia|geforce|quadro|rtx\s*\d|gtx\s*\d)\b/.test(lower);
   const isRtxGpu = isNvidiaGpu && /\brtx\b|\btitan\s*rtx\b/.test(lower);
+
+  let rtxSeries: 0 | 20 | 30 | 40 | 50 = 0;
+  if (isRtxGpu) {
+    const match = lower.match(/\brtx\s*(?:pro\s*)?([2345])\d{3}\b/);
+    if (match) {
+      const digit = Number(match[1]);
+      if (digit === 5) rtxSeries = 50;
+      else if (digit === 4) rtxSeries = 40;
+      else if (digit === 3) rtxSeries = 30;
+      else if (digit === 2) rtxSeries = 20;
+    } else if (/\btitan\s*rtx\b/.test(lower)) {
+      rtxSeries = 20;
+    }
+  }
+
+  const hardwareMaxMfg: 1 | 2 | 4 =
+    rtxSeries >= 50 ? 4 : rtxSeries === 40 ? 2 : 1;
 
   if (!isNvidiaGpu) {
     return {
       supported: false,
       isNvidiaGpu: false,
       isRtxGpu: false,
-      reason: 'Requires an NVIDIA GeForce RTX GPU (use FSR 1.0 instead)',
+      rtxSeries: 0,
+      mfgSupported: false,
+      maxMfgFactor: 1,
+      reason: 'Requires an NVIDIA GeForce RTX GPU (use FSR 3 instead)',
     };
   }
   if (!isRtxGpu) {
@@ -170,23 +205,51 @@ export function detectDlssCapability(
       supported: false,
       isNvidiaGpu: true,
       isRtxGpu: false,
-      reason: 'Detected non-RTX NVIDIA GPU (no Tensor Cores — use FSR 1.0)',
+      rtxSeries: 0,
+      mfgSupported: false,
+      maxMfgFactor: 1,
+      reason: 'Detected non-RTX NVIDIA GPU (no Tensor Cores — use FSR 3)',
     };
   }
   if (!hasNativeNgxBridge) {
+    const tierNote =
+      rtxSeries >= 50
+        ? 'RTX 50 series (4× MFG capable)'
+        : rtxSeries === 40
+          ? 'RTX 40 series (2× FG capable)'
+          : rtxSeries > 0
+            ? `RTX ${rtxSeries} series (Transformer SR)`
+            : 'RTX GPU';
     return {
       supported: false,
       isNvidiaGpu: true,
       isRtxGpu: true,
-      reason: 'RTX GPU detected, but native DX12 NGX module (nvngx_dlss.dll) is unavailable in WebGL2 runtime — use FSR 1.0',
+      rtxSeries,
+      mfgSupported: false,
+      maxMfgFactor: hardwareMaxMfg,
+      reason: `${tierNote} detected, but official nvngx_dlss.dll is not installed in resources/upscaling/dlss4/bin/ — use FSR 3`,
     };
   }
+  const mfgSupported = hardwareMaxMfg >= 2 && hasFrameGenDll;
   return {
     supported: true,
     isNvidiaGpu: true,
     isRtxGpu: true,
-    reason: 'NVIDIA RTX Tensor Cores ready',
+    rtxSeries,
+    mfgSupported,
+    maxMfgFactor: hardwareMaxMfg,
+    reason: mfgSupported
+      ? `DLSS 4 ready (RTX ${rtxSeries} — up to ${hardwareMaxMfg}× MFG)`
+      : `DLSS 4 Transformer SR ready${hardwareMaxMfg >= 2 ? ' (install nvngx_dlssg.dll for MFG)' : ''}`,
   };
+}
+
+export function detectDlssCapability(
+  rendererName: string,
+  hasNativeNgxBridge = false,
+  hasFrameGenDll = false,
+): Dlss4Capability {
+  return detectDlss4Capability(rendererName, hasNativeNgxBridge, hasFrameGenDll);
 }
 
 export interface GraphicsPresetBundle {
@@ -562,6 +625,10 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
     0,
     Math.min(1, Number.isFinite(Number(merged.upscalerSharpness)) ? Number(merged.upscalerSharpness) : 0.65),
   );
+  merged.fsrFrameGen = Boolean(merged.fsrFrameGen);
+  if (!DLSS_MFG_OPTIONS.some((o) => o.id === merged.dlssMultiFrameGen)) {
+    merged.dlssMultiFrameGen = 'off';
+  }
 
   // Clamp continuous sliders safely
   merged.resolutionScale = Math.max(0.5, Math.min(1.5, Number(merged.resolutionScale) || 1.0));
