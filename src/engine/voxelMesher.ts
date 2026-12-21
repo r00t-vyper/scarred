@@ -527,18 +527,14 @@ float wyValueNoise(vec2 p) {
   solidMaterial.customProgramCacheKey = () => 'wytex-terrain-blend-v4';
 
   // Dedicated Z-fight-free LOD terrain material (polygonOffset pushes distant rings strictly behind LOD0)
-  const lodMaterial = new THREE.MeshStandardMaterial({
+  const lodMaterial = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     map: albedoTexture,
-    roughnessMap: roughnessTexture,
-    roughness: 0.96,
-    metalness: 0.02,
     vertexColors: true,
-    envMapIntensity: 0.32,
     polygonOffset: true,
     polygonOffsetFactor: 3,
     polygonOffsetUnits: 3,
-  });
+  }) as unknown as THREE.MeshStandardMaterial;
 
   // Dedicated 1/8 far-horizon LOD material (zero shadow map cost for maximum distant draw distance!)
   const lodNoShadowMaterial = new THREE.MeshLambertMaterial({
@@ -566,20 +562,14 @@ float wyValueNoise(vec2 p) {
     polygonOffsetUnits: 1,
   });
 
-  // Minecraft "Fancy" cutout material for see-through tree leaves, crisp grass blades & berry bushes
-  const cutoutMaterial = new THREE.MeshStandardMaterial({
+  // Fast cutout material for see-through tree leaves, crisp grass blades & berry bushes (Lambert cuts PBR/IBL overdraw dramatically)
+  const cutoutMaterial = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     map: albedoTexture,
-    normalMap: normalTexture,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: roughnessTexture,
-    roughness: 1.0,
-    metalness: 0.02,
     vertexColors: true,
     alphaTest: 0.5,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.32,
-  });
+  }) as unknown as THREE.MeshStandardMaterial;
 
   // Translucent stained & clear glass material (all 6 faces outward-wound FrontSide to cut overdraw)
   const glassMaterial = new THREE.MeshStandardMaterial({
@@ -643,10 +633,15 @@ float wyValueNoise(vec2 p) {
     const spec = resolveTextureFilterSpec(mode, maxDevAniso);
     const atlasMag = spec.albedoMagLinear ? THREE.LinearFilter : THREE.NearestFilter;
     const atlasMin = toMinFilter(spec.albedoMinMode);
-    for (const tex of [albedoTexture, normalTexture, roughnessTexture]) {
+    const auxAniso = Math.min(2, spec.anisotropy);
+    albedoTexture.magFilter = atlasMag;
+    albedoTexture.minFilter = atlasMin;
+    albedoTexture.anisotropy = spec.anisotropy;
+    albedoTexture.needsUpdate = true;
+    for (const tex of [normalTexture, roughnessTexture]) {
       tex.magFilter = atlasMag;
       tex.minFilter = atlasMin;
-      tex.anisotropy = spec.anisotropy;
+      tex.anisotropy = auxAniso;
       tex.needsUpdate = true;
     }
     const detailMag = spec.detailMagLinear ? THREE.LinearFilter : THREE.NearestFilter;
@@ -654,7 +649,7 @@ float wyValueNoise(vec2 p) {
     for (const tex of [waterNormalTexture, waterRoughnessTexture]) {
       tex.magFilter = detailMag;
       tex.minFilter = detailMin;
-      tex.anisotropy = spec.anisotropy;
+      tex.anisotropy = auxAniso;
       tex.needsUpdate = true;
     }
   };

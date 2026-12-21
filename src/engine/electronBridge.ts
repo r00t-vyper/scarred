@@ -66,6 +66,7 @@ export interface ScarredElectronBridge {
   stopHostServer?: () => Promise<{ ok: boolean }>;
   getHostStatus?: () => Promise<{ running: boolean; port?: number; wsUrl?: string }>;
   relaunch?: (chromiumFlags: string[]) => void | Promise<void>;
+  quitApp?: () => void | Promise<void>;
   platform?: string;
 }
 

@@ -361,7 +361,7 @@ export class WorldDecalManager {
   private readonly meleeDecalTextures: THREE.CanvasTexture[];
   private readonly footprintTex: THREE.CanvasTexture;
   private readonly wallTextures: Record<WallDecalPlacement['kind'], THREE.CanvasTexture>;
-  private readonly wallMats: Record<WallDecalPlacement['kind'], THREE.MeshStandardMaterial>;
+  private readonly wallMats: Record<WallDecalPlacement['kind'], THREE.MeshLambertMaterial>;
   private readonly seenWallKeys = new Set<string>();
   private readonly bloodGeo = new THREE.PlaneGeometry(0.46, 0.46);
   private readonly impactGeo = new THREE.PlaneGeometry(1, 1);
@@ -417,13 +417,11 @@ export class WorldDecalManager {
       map: buildWallDecalTexture('map'),
       warning: buildWallDecalTexture('warning'),
     };
-    const makeWallMat = (kind: WallDecalPlacement['kind']): THREE.MeshStandardMaterial =>
-      new THREE.MeshStandardMaterial({
+    const makeWallMat = (kind: WallDecalPlacement['kind']): THREE.MeshLambertMaterial =>
+      new THREE.MeshLambertMaterial({
         map: this.wallTextures[kind],
         transparent: true,
         alphaTest: 0.25,
-        roughness: kind === 'warning' ? 0.55 : 0.88,
-        metalness: kind === 'warning' ? 0.25 : 0.02,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       });
@@ -467,12 +465,10 @@ export class WorldDecalManager {
     const tex = this.bloodTextures[Math.floor(Math.random() * this.bloodTextures.length)];
     let mesh: THREE.Mesh;
     if (this.bloodPool.length < MAX_BLOOD_DECALS) {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshLambertMaterial({
         map: tex,
         transparent: true,
         alphaTest: 0.14,
-        roughness: 0.45,
-        metalness: 0.05,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
@@ -486,7 +482,7 @@ export class WorldDecalManager {
       this.bloodCursor = (this.bloodCursor + 1) % MAX_BLOOD_DECALS;
       slot.age = 0;
       mesh = slot.mesh;
-      (mesh.material as THREE.MeshStandardMaterial).map = tex;
+      (mesh.material as THREE.MeshLambertMaterial).map = tex;
     }
 
     if (ny > 0.72) {
@@ -525,14 +521,12 @@ export class WorldDecalManager {
 
     let slot: ActiveImpactDecal;
     if (this.impactPool.length < MAX_IMPACT_DECALS) {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshLambertMaterial({
         map: tex,
         color: spec.decalTint,
         transparent: true,
         opacity: baseOpacity,
         alphaTest: 0.12,
-        roughness: spec.decalRoughness,
-        metalness: kind === 'metal' ? 0.55 : kind === 'glass' ? 0.25 : 0.04,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
@@ -548,12 +542,10 @@ export class WorldDecalManager {
       slot.age = 0;
       slot.maxAge = maxAge;
       slot.baseOpacity = baseOpacity;
-      const mat = slot.mesh.material as THREE.MeshStandardMaterial;
+      const mat = slot.mesh.material as THREE.MeshLambertMaterial;
       mat.map = tex;
       mat.color.setHex(spec.decalTint);
       mat.opacity = baseOpacity;
-      mat.roughness = spec.decalRoughness;
-      mat.metalness = kind === 'metal' ? 0.55 : kind === 'glass' ? 0.25 : 0.04;
     }
 
     const nLen = Math.hypot(nx, ny, nz) || 1;
@@ -613,13 +605,12 @@ export class WorldDecalManager {
     const tex = opts?.isPaw ? this.pawPrintTex : this.footprintTex;
     let slot: { mesh: THREE.Mesh; age: number; maxAge: number; baseOpacity: number };
     if (this.footprintPool.length < MAX_FOOT) {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshLambertMaterial({
         map: tex,
         color: tint,
         transparent: true,
         opacity: baseOpacity,
         alphaTest: 0.08,
-        roughness: surface === 'mud' || isWet ? 0.32 : 0.88,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -635,10 +626,9 @@ export class WorldDecalManager {
       slot.age = 0;
       slot.maxAge = surface === 'sand' ? 18 : surface === 'snow' ? 32 : 26;
       slot.baseOpacity = baseOpacity;
-      const mat = slot.mesh.material as THREE.MeshStandardMaterial;
+      const mat = slot.mesh.material as THREE.MeshLambertMaterial;
       mat.map = tex;
       mat.color.setHex(tint);
-      mat.roughness = surface === 'mud' || isWet ? 0.32 : 0.88;
       mat.opacity = baseOpacity;
     }
     const sideIndex = this.footprintPool.length < 128 ? this.footprintPool.length : this.footCursor;
@@ -663,7 +653,7 @@ export class WorldDecalManager {
       const fadeStart = slot.maxAge * 0.55;
       if (slot.age > fadeStart) {
         const t = 1 - (slot.age - fadeStart) / (slot.maxAge - fadeStart);
-        (slot.mesh.material as THREE.MeshStandardMaterial).opacity = slot.baseOpacity * t;
+        (slot.mesh.material as THREE.MeshLambertMaterial).opacity = slot.baseOpacity * t;
       }
     }
     for (let i = 0; i < this.impactPool.length; i++) {
@@ -677,7 +667,7 @@ export class WorldDecalManager {
       const fadeStart = slot.maxAge * 0.62;
       if (slot.age > fadeStart) {
         const t = 1 - (slot.age - fadeStart) / (slot.maxAge - fadeStart);
-        (slot.mesh.material as THREE.MeshStandardMaterial).opacity = slot.baseOpacity * t;
+        (slot.mesh.material as THREE.MeshLambertMaterial).opacity = slot.baseOpacity * t;
       }
     }
   }
@@ -687,13 +677,12 @@ export class WorldDecalManager {
     let mesh: THREE.Mesh;
     const tint = surface === 'snow' ? 0x6f8496 : surface === 'mud' ? 0x261d14 : 0x3b2f22;
     if (this.tireTrackPool.length < MAX_TRACK) {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshLambertMaterial({
         map: this.tireTrackTex,
         color: tint,
         transparent: true,
         opacity: surface === 'snow' ? 0.62 : 0.52,
         alphaTest: 0.1,
-        roughness: 0.9,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -704,7 +693,7 @@ export class WorldDecalManager {
     } else {
       mesh = this.tireTrackPool[this.trackCursor];
       this.trackCursor = (this.trackCursor + 1) % MAX_TRACK;
-      const mat = mesh.material as THREE.MeshStandardMaterial;
+      const mat = mesh.material as THREE.MeshLambertMaterial;
       mat.color.setHex(tint);
       mat.opacity = surface === 'snow' ? 0.62 : 0.52;
     }

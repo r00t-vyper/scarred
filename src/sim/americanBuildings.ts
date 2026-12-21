@@ -1154,8 +1154,9 @@ function stampTownBuilding(
     for (let x = x0 + 2; x <= x1 - 2; x++) {
       world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
     }
-    ctx.registerContainer(makeContainer('grocery_shelf', 'Diner Pantry Shelf', (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'grocery'));
-    ctx.registerContainer(makeContainer('couch', 'Vinyl Diner Booth', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, (z0 + z1) * 0.5 * VOXEL_SIZE, 0, 'civilian', false));
+    const shelfZ = (z0 + z1) * 0.5;
+    ctx.registerContainer(makeContainer('grocery_shelf', 'Diner Pantry Shelf', (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, 'grocery'));
+    ctx.registerContainer(makeContainer('couch', 'Vinyl Diner Booth', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, 'civilian', false));
   } else if (kind === 'motel') {
     // Covered balcony awning + room beds
     for (let x = x0; x <= x1; x++) {
@@ -1192,14 +1193,16 @@ function stampTownBuilding(
     ctx.registerContainer(makeContainer('crate', 'Hardware Surplus Crate', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'civilian'));
   } else if (kind === 'gun_tackle') {
     for (let x = x0 + 2; x <= x1 - 2; x++) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
-    ctx.registerContainer(makeContainer('gun_case', 'Rifle Display Case', (x0 + 4) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'gunshop'));
-    ctx.registerLoot(createWorldLootItem({ kind: 'gun', x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (z0 + z1) * 0.5 * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: 'wpn_ar15_556' }));
+    const aisleZ = (z0 + z1) * 0.5;
+    ctx.registerContainer(makeContainer('gun_case', 'Rifle Display Case', (x0 + 4) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, 'gunshop'));
+    ctx.registerLoot(createWorldLootItem({ kind: 'gun', x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: aisleZ * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: 'wpn_ar15_556' }));
   } else {
     for (let x = x0 + 2; x <= x1 - 2; x++) {
       if (Math.abs(x - doorX) > 1) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
     }
-    ctx.registerContainer(makeContainer('grocery_shelf', 'General Store Shelf', (x0 + 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'grocery'));
-    ctx.registerContainer(makeContainer('grocery_shelf', 'Canned Goods Shelf', (x1 - 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'grocery'));
+    const aisleZ = (z0 + z1) * 0.5;
+    ctx.registerContainer(makeContainer('grocery_shelf', 'General Store Shelf', (x0 + 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, 'grocery'));
+    ctx.registerContainer(makeContainer('grocery_shelf', 'Canned Goods Shelf', (x1 - 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, 'grocery'));
   }
 
   // Grounded realistic loot props inside EVERY town commercial building

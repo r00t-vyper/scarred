@@ -59,7 +59,7 @@ export class WyomingSkyAndClouds {
   private readonly clouds: CloudCluster[] = [];
   private readonly cloudTopMat: THREE.MeshStandardMaterial;
   private readonly cloudBaseMat: THREE.MeshStandardMaterial;
-  private readonly flatCloudMat: THREE.MeshLambertMaterial;
+  private readonly flatCloudMat: THREE.MeshBasicMaterial;
   private readonly cloudTopInst: THREE.InstancedMesh;
   private readonly cloudBaseInst: THREE.InstancedMesh;
   private readonly flatCloudInst: THREE.InstancedMesh;
@@ -227,14 +227,14 @@ export class WyomingSkyAndClouds {
     this.skyMesh.frustumCulled = false;
     scene.add(this.skyMesh);
 
-    this.cloudTopMat = new THREE.MeshLambertMaterial({
+    this.cloudTopMat = new THREE.MeshBasicMaterial({
       color: 0xdadcd8,
       transparent: true,
       opacity: 0.86,
       depthWrite: false,
       fog: true,
     }) as unknown as THREE.MeshStandardMaterial;
-    this.cloudBaseMat = new THREE.MeshLambertMaterial({
+    this.cloudBaseMat = new THREE.MeshBasicMaterial({
       color: 0x6c7a86,
       transparent: true,
       opacity: 0.78,
@@ -243,7 +243,7 @@ export class WyomingSkyAndClouds {
     }) as unknown as THREE.MeshStandardMaterial;
     this.flatPlaneGeo = new THREE.PlaneGeometry(1, 1);
     this.flatPlaneGeo.rotateX(-Math.PI / 2);
-    this.flatCloudMat = new THREE.MeshLambertMaterial({
+    this.flatCloudMat = new THREE.MeshBasicMaterial({
       color: 0xd0d4d2,
       side: THREE.DoubleSide,
       transparent: true,

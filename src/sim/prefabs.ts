@@ -193,16 +193,16 @@ export function clearDoorApproach(
             world.setBlock(vx, y, vz, y === targetGroundY ? groundBlock : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
           }
         }
-        // Carve obstructing hillside/dirt/foliage above the approach path
-        for (let y = targetGroundY + 1; y <= floorY + 5; y++) {
+        // Carve obstructing hillside/dirt/foliage above the approach path (capped at door height)
+        for (let y = targetGroundY + 1; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
           if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
           }
         }
       } else {
-        // Always clear headroom above porch/stairs/road so door swing & player head never hit terrain
-        for (let y = floorY; y <= floorY + 5; y++) {
+        // Clear door-height headroom without punching holes through porch eaves, canopies, or shed roofs
+        for (let y = floorY; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
           if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);

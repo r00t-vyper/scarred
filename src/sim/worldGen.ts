@@ -1412,31 +1412,32 @@ export function generateWyomingWorld(
   };
 
   const registerContainer = (c: WorldContainer): void => {
+    const isBedroll = c.kind === 'bedroll';
+    const isSolidAt = (tx: number, tz: number) =>
+      world.isSolid(Math.floor(tx / VOXEL_SIZE), Math.floor((c.y + 0.2) / VOXEL_SIZE), Math.floor(tz / VOXEL_SIZE));
     const overlapsExisting = (tx: number, tz: number) =>
+      isSolidAt(tx, tz) ||
       containers.some((o) => Math.abs(o.y - c.y) < 1.1 && Math.hypot(o.x - tx, o.z - tz) < 0.92) ||
-      props.some(
-        (p) =>
-          p.kind !== 'skeleton' &&
-          !p.kind.startsWith('corpse_') &&
-          !p.kind.startsWith('broken_') &&
-          Math.abs(p.y - c.y) < 1.1 &&
-          Math.hypot(p.x - tx, p.z - tz) < 0.78,
-      );
+      props.some((p) => {
+        if (p.kind === 'skeleton' || p.kind.startsWith('corpse_')) return false;
+        if (p.kind === 'canvas_tent' && isBedroll) return false;
+        if (Math.abs(p.y - c.y) >= 1.4) return false;
+        const minDist = p.kind.startsWith('broken_') ? 2.15 : 0.78;
+        return Math.hypot(p.x - tx, p.z - tz) < minDist;
+      });
     let placeX = c.x;
     let placeZ = c.z;
     if (overlapsExisting(placeX, placeZ)) {
       const nudges: ReadonlyArray<[number, number]> = [
         [0.65, 0], [-0.65, 0], [0, 0.65], [0, -0.65],
-        [0.65, 0.65], [-0.65, -0.65], [0.65, -0.65], [-0.65, 0.65],
+        [0.85, 0.85], [-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85],
+        [1.25, 0], [-1.25, 0], [0, 1.25], [0, -1.25],
       ];
       let placed = false;
       for (const [ox, oz] of nudges) {
         const tx = c.x + ox;
         const tz = c.z + oz;
-        const tvx = Math.floor(tx / VOXEL_SIZE);
-        const tvy = Math.floor((c.y + 0.2) / VOXEL_SIZE);
-        const tvz = Math.floor(tz / VOXEL_SIZE);
-        if (!overlapsExisting(tx, tz) && !world.isSolid(tvx, tvy, tvz)) {
+        if (!overlapsExisting(tx, tz)) {
           placeX = tx;
           placeZ = tz;
           placed = true;
@@ -1561,14 +1562,16 @@ export function generateWyomingWorld(
     for (let i = 0; i < list.length; i++) {
       const lm = list[i];
       if (lm.kind === 'ranch_farm') {
-        // Ranch cabin spans [vx+2..vx+16, vz-8..vz+4], Red Barn spans [vx-34..vx-21, vz-12..vz+2]
         const pad = 7 + extraPad;
-        if (vx >= lm.vx - 34 - pad && vx <= lm.vx + 18 + pad && vz >= lm.vz - 12 - pad && vz <= lm.vz + 10 + pad) {
+        if (vx >= lm.vx - 42 - pad && vx <= lm.vx + 30 + pad && vz >= lm.vz - 18 - pad && vz <= lm.vz + 16 + pad) {
           return true;
         }
       } else if (lm.kind === 'frontier_town') {
-        const pad = 36 + extraPad;
-        if (Math.abs(vx - lm.vx) <= pad && Math.abs(vz - lm.vz) <= 28 + extraPad) return true;
+        if (Math.abs(vx - lm.vx) <= 44 + extraPad && Math.abs(vz - lm.vz) <= 30 + extraPad) return true;
+      } else if (lm.kind === 'uranium_mine') {
+        if (vx >= lm.vx - 12 - extraPad && vx <= lm.vx + 12 + extraPad && vz >= lm.vz - 28 - extraPad && vz <= lm.vz + 10 + extraPad) {
+          return true;
+        }
       } else if (lm.kind === 'watchtower') {
         const pad = 12 + extraPad;
         if (Math.abs(vx - lm.vx) <= pad && Math.abs(vz - lm.vz) <= pad) return true;
@@ -3366,7 +3369,13 @@ export function generateWyomingWorld(
     const isExpBiome = centerBiome in EXPANSION_BIOME_REGISTRY;
     const spawnRoll = hashInt(cx, cz, effSeed + 8821);
     const centerGy = colGy[(8 << 4) | 8];
-    if (centerGy > WATER_LEVEL_VY && !isInsideAnyLandmarkClearZone(colCenterVx, colCenterVz, 3)) {
+    if (
+      centerGy > WATER_LEVEL_VY &&
+      !isRoadMask[(8 << 4) | 8] &&
+      !isInsideAnyLandmarkClearZone(colCenterVx, colCenterVz, 3) &&
+      world.isNaturalTerrainBlock(world.getBlock(colCenterVx, centerGy, colCenterVz)) &&
+      world.getBlock(colCenterVx, centerGy + 1, colCenterVz) === BLOCK_IDS.AIR
+    ) {
       const worldX = colCenterVx * VOXEL_SIZE;
       const worldY = (centerGy + 1) * VOXEL_SIZE;
       const worldZ = colCenterVz * VOXEL_SIZE;

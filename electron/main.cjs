@@ -415,6 +415,16 @@ function registerIpcHandlers() {
     app.exit(0);
     return { ok: true };
   });
+
+  ipcMain.handle('scarred:quit', async () => {
+    saveGpuPrefsSync(currentPrefs);
+    await stopEmbeddedHost();
+    if (sleepBlockerId !== null && powerSaveBlocker.isStarted(sleepBlockerId)) {
+      powerSaveBlocker.stop(sleepBlockerId);
+    }
+    app.quit();
+    return { ok: true };
+  });
 }
 
 app.whenReady().then(() => {

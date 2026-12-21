@@ -977,7 +977,7 @@ test('Second audit: HL2+DayZ controller, 1-block bike climbing, biome campsites/
     );
   }
   const walkSpeed = Math.hypot(mover.vx, mover.vz);
-  assert.ok(walkSpeed > 2.2 && walkSpeed < 3.4, `Expected DayZ walk speed (~2.48 m/s at Lv.0 Endurance), got ${walkSpeed.toFixed(2)}`);
+  assert.ok(walkSpeed > 2.9 && walkSpeed < 4.4, `Expected crisp walk speed (~3.24 m/s at Lv.0 Endurance), got ${walkSpeed.toFixed(2)}`);
 
   // Jump height ~0.92m (must clear 0.75m and stay below 1.15m)
   let maxJumpDelta = 0;
@@ -3695,9 +3695,12 @@ test('54. Arsenal expansion: +20 firearms, +20 attachments, zero brown-box icons
   const attUrls = new Set(allAttIds.map((id) => getItemIconUrl(id)));
   assert.equal(attUrls.size, allAttIds.length, 'Every attachment icon must be unique');
 
-  // All LUT presets must be softened (subtle wash opacity <= 0.08)
+  // All LUT presets must be clearly visible yet balanced (<= 0.30 wash opacity)
   for (const opt of COLOR_LUT_OPTIONS) {
-    assert.ok(opt.tintOpacity <= 0.08, `LUT "${opt.label}" tintOpacity ${opt.tintOpacity} should be subtle (<= 0.08)`);
+    assert.ok(opt.tintOpacity <= 0.30, `LUT "${opt.label}" tintOpacity ${opt.tintOpacity} should stay balanced (<= 0.30)`);
+    if (opt.id !== 'default') {
+      assert.ok(opt.tintOpacity >= 0.18, `LUT "${opt.label}" tintOpacity ${opt.tintOpacity} should be clearly visible (>= 0.18)`);
+    }
   }
 });
 

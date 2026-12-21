@@ -546,12 +546,12 @@ export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, 
     world.setBlockFacing(tx0 + 6, baseY, stairZ, stairFacing);
     clearDoorApproach(world, tx0 + 5, baseY + 1, t < 2 ? tz1 : tz0, 0, t < 2 ? 1 : -1, 2, 5, naturalGround);
 
-    // Wall-flush trailer furniture
+    // Wall-flush trailer furniture (shifted clear of side/end walls)
     ctx.registerContainer(
-      makeContainer('dresser', `Trailer #${t + 1} Dresser`, (tx0 + 1.45) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 1.65) * VOXEL_SIZE, 0, 'civilian'),
+      makeContainer('dresser', `Trailer #${t + 1} Dresser`, (tx0 + 2.0) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.0) * VOXEL_SIZE, 0, 'civilian'),
     );
     ctx.registerContainer(
-      makeContainer('bed', 'Trailer Bunk', (tx1 - 1.55) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.4) * VOXEL_SIZE, 0, 'civilian', false),
+      makeContainer('bed', 'Trailer Bunk', (tx1 - 2.2) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.8) * VOXEL_SIZE, 0, 'civilian', false),
     );
   }
 
@@ -564,7 +564,7 @@ export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, 
   world.setBlock(cx + 18, baseY, cz - 9, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
 
   ctx.registerProp(makeProp('broken_pickup', (cx + 12) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 6) * VOXEL_SIZE, 0.08, 'Rusted Ranch Pickup'));
-  ctx.registerProp(makeProp('broken_sedan', (cx - 13) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 6) * VOXEL_SIZE, Math.PI - 0.08, 'Abandoned Compact Sedan'));
+  ctx.registerProp(makeProp('broken_sedan', (cx - 1.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 5.2) * VOXEL_SIZE, Math.PI - 0.08, 'Abandoned Compact Sedan'));
   ctx.registerProp(makeProp('street_sign', (cx - 17) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3) * VOXEL_SIZE, 0, 'TRAILER CT'));
   ctx.registerProp(makeProp('street_lamp', (cx - 4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 3.6) * VOXEL_SIZE, -Math.PI * 0.5));
   ctx.registerProp(makeProp('street_lamp', (cx + 10) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3.6) * VOXEL_SIZE, Math.PI * 0.5));
@@ -572,7 +572,7 @@ export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, 
   // Grounded survival loot inside trailer court
   ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (cx - 10) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 8) * VOXEL_SIZE, yaw: 0.4, label: 'Canned Trail Ration' }));
   ctx.registerLoot(createWorldLootItem({ kind: 'drink', x: (cx - 11.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 6.5) * VOXEL_SIZE, yaw: 1.2, label: 'Purified Water Bottle' }));
-  ctx.registerLoot(createWorldLootItem({ kind: 'bandage', x: (cx + 2.5) * VOXEL_SIZE, y: (baseY + 1) * VOXEL_SIZE, z: (cz - 6) * VOXEL_SIZE, yaw: 0.3, label: 'Gauze Bandage' }));
+  ctx.registerLoot(createWorldLootItem({ kind: 'bandage', x: (cx + 2.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz - 6) * VOXEL_SIZE, yaw: 0.3, label: 'Gauze Bandage' }));
 
   ctx.registerSuburbZone(cx * VOXEL_SIZE, baseY * VOXEL_SIZE, cz * VOXEL_SIZE);
   ctx.registerPoi({
@@ -835,20 +835,20 @@ export function stampVaultBunker(
   );
   // West wall: living bunk, footlocker & reserve stash
   ctx.registerContainer(
-    makeContainer('bed', 'Continuity Bunk A', (bx0 + 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.8) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
+    makeContainer('bed', 'Continuity Bunk A', (bx0 + 2.9) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.8) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
   );
   ctx.registerContainer(
-    makeContainer('footlocker', 'Bunk Footlocker', (bx0 + 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.6) * VOXEL_SIZE, Math.PI * 0.5, 'military'),
+    makeContainer('footlocker', 'Bunk Footlocker', (bx0 + 2.0) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 8.3) * VOXEL_SIZE, Math.PI * 0.5, 'military'),
   );
-  // East wall: neat supply crate row & reserve armory locker
+  // East wall: neat supply crate row & reserve armory locker (spaced >= 1.0m apart and clear of forge)
   ctx.registerContainer(
-    makeContainer('vault_locker', 'Vault Continuity Reserve Locker', (bx1 - 1.1) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.4) * VOXEL_SIZE, -Math.PI * 0.5, 'vault'),
-  );
-  ctx.registerContainer(
-    makeContainer('crate', 'Vault Ammo Crate #1', (bx1 - 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.2) * VOXEL_SIZE, 0, 'military'),
+    makeContainer('vault_locker', 'Vault Continuity Reserve Locker', (bx1 - 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 3.6) * VOXEL_SIZE, -Math.PI * 0.5, 'vault'),
   );
   ctx.registerContainer(
-    makeContainer('crate', 'Vault Ration Crate #2', (bx1 - 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 8.6) * VOXEL_SIZE, 0, 'vault'),
+    makeContainer('crate', 'Vault Ammo Crate #1', (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.6) * VOXEL_SIZE, 0, 'military'),
+  );
+  ctx.registerContainer(
+    makeContainer('crate', 'Vault Ration Crate #2', (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.6) * VOXEL_SIZE, 0, 'vault'),
   );
 
   // Clean display weapons laid out along the south display table edge (never blocking doorway!)
@@ -972,7 +972,7 @@ export function stampUraniumSludgeCave(ctx: StructureContext, mX: number, mZ: nu
     makeContainer('vault_locker', 'Reactor Continuity Supply Locker', (mX - 4) * VOXEL_SIZE, vaultY * VOXEL_SIZE, (cz + 1) * VOXEL_SIZE, Math.PI * 0.5, 'vault'),
   );
   ctx.registerContainer(
-    makeContainer('rad_barrel', 'Sealed Reactor Coolant Core Crate', (mX + 2) * VOXEL_SIZE, vaultY * VOXEL_SIZE, (cz - 2) * VOXEL_SIZE, 0.3, 'nuclear'),
+    makeContainer('rad_barrel', 'Sealed Reactor Coolant Core Crate', (mX + 4) * VOXEL_SIZE, vaultY * VOXEL_SIZE, (cz - 1) * VOXEL_SIZE, 0.3, 'nuclear'),
   );
   ctx.registerGhoulCave(mX * VOXEL_SIZE, vaultY * VOXEL_SIZE, cz * VOXEL_SIZE);
 }
@@ -999,10 +999,10 @@ export function stampRoadsideAmbulance(ctx: StructureContext, ax: number, az: nu
   const wz = az * VOXEL_SIZE;
   ctx.registerProp(makeProp('broken_ambulance', wx, wy, wz, 0.35, 'Wrecked County Ambulance #4'));
   ctx.registerContainer(
-    makeContainer('ambulance_med', 'Ambulance Trauma Med Cabinet', wx + 1.8, wy, wz + 0.6, 0.35, 'medical'),
+    makeContainer('ambulance_med', 'Ambulance Trauma Med Cabinet', wx + 2.4, wy, wz - 1.9, 0.35, 'medical'),
   );
   ctx.registerContainer(
-    makeContainer('crate', 'Emergency Triage Supply Crate', wx - 1.9, wy, wz - 0.9, -0.25, 'medical'),
+    makeContainer('crate', 'Emergency Triage Supply Crate', wx - 2.3, wy, wz + 2.0, -0.25, 'medical'),
   );
   ctx.registerProp(makeProp('street_sign', wx - 3.2, wy, wz - 2.0, 0.1, 'RT 9'));
   ctx.registerPoi({
@@ -1143,12 +1143,12 @@ export function stampOutfitterLodge(ctx: StructureContext, cx: number, cz: numbe
   }
   world.setBlock(cx - 4, baseY, cz - 3, BLOCK_IDS.CARPENTRY_BENCH, false);
   world.setBlock(cx + 4, baseY, cz + 1, BLOCK_IDS.COOKING_HERBAL_BENCH, false);
-  world.setBlock(cx - 2, baseY + 3, cz + 6, BLOCK_IDS.TORCH_POST, false);
+  world.setBlock(cx - 1, baseY, cz + 6, BLOCK_IDS.TORCH_POST, false);
   ctx.registerContainer(
     makeContainer('gun_case', 'Outfitter Rifle Cabinet', (cx + 1.0) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.8) * VOXEL_SIZE, 0, 'gunshop'),
   );
   ctx.registerContainer(
-    makeContainer('bed', 'Lodge Guide Bunk', (cx - 4.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 0.5) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
+    makeContainer('bed', 'Lodge Guide Bunk', (cx - 3.1) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 0.5) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
   );
   ctx.registerContainer(
     makeContainer('crate', 'Hunting Supplies & Ammo Crate', (cx + 4.2) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.2) * VOXEL_SIZE, 0, 'military'),

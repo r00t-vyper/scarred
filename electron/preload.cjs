@@ -25,4 +25,5 @@ contextBridge.exposeInMainWorld('scarredElectron', {
   stopHostServer: () => ipcRenderer.invoke('scarred:mp-host-stop'),
   getHostStatus: () => ipcRenderer.invoke('scarred:mp-host-status'),
   relaunch: (chromiumFlags) => ipcRenderer.invoke('scarred:relaunch', chromiumFlags),
+  quitApp: () => ipcRenderer.invoke('scarred:quit'),
 });

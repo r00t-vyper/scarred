@@ -15,6 +15,57 @@ import { pickVehiclePaintVariant } from '../sim/vehicleGeometry';
 import { makeStenciledCanvasMat } from './pbrMaterials';
 import { disposeBatchedGroup, mergeStaticGroupByMaterial } from './meshBatcher';
 
+let sharedBloodPuddlePool: {
+  geo: THREE.PlaneGeometry;
+  texs: THREE.CanvasTexture[];
+  mats: THREE.MeshBasicMaterial[];
+} | null = null;
+
+function getSharedBloodPuddlePool() {
+  if (sharedBloodPuddlePool) return sharedBloodPuddlePool;
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const texs: THREE.CanvasTexture[] = [];
+  const mats: THREE.MeshBasicMaterial[] = [];
+  for (let v = 0; v < 3; v++) {
+    const bc = document.createElement('canvas');
+    bc.width = 24;
+    bc.height = 24;
+    const bctx = bc.getContext('2d');
+    if (bctx) {
+      bctx.imageSmoothingEnabled = false;
+      const seed = 17 + v * 43;
+      for (let py = 0; py < 24; py++) {
+        for (let px = 0; px < 24; px++) {
+          const dx = (px - 11.5) / 8.5;
+          const dy = (py - 11.5) / 7.5;
+          const n = ((px * 31 + py * 57 + seed) & 15) / 15;
+          if (dx * dx + dy * dy < 0.55 + n * 0.45) {
+            bctx.fillStyle = n > 0.5 ? 'rgba(72, 12, 12, 0.82)' : 'rgba(98, 18, 16, 0.72)';
+            bctx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+    }
+    const bTex = new THREE.CanvasTexture(bc);
+    bTex.colorSpace = THREE.SRGBColorSpace;
+    bTex.magFilter = THREE.NearestFilter;
+    bTex.minFilter = THREE.NearestFilter;
+    bTex.generateMipmaps = false;
+    const bMat = new THREE.MeshBasicMaterial({
+      map: bTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    texs.push(bTex);
+    mats.push(bMat);
+  }
+  sharedBloodPuddlePool = { geo, texs, mats };
+  return sharedBloodPuddlePool;
+}
+
 export function applyWorldBoxUVs(
   geo: THREE.BoxGeometry,
   w: number,
@@ -713,40 +764,14 @@ export class WorldPropsRenderer {
       const hairMat = makeCorpseTexMat(hashSeed % 2 === 0 ? 0x3c2c22 : 0x5d4736, 'gear', 0.95);
       const headMats = [skinMat, skinMat, hairMat, skinMat, faceMat, skinMat];
 
-      // Pixelated blood pool around corpse (~65% chance, matching voxel aesthetic)
+      // Pixelated blood pool around corpse (~65% chance, cached across all corpses to prevent VRAM leaks)
       if (hashSeed % 10 < 6 && typeof document !== 'undefined') {
-        const bc = document.createElement('canvas');
-        bc.width = 24;
-        bc.height = 24;
-        const bctx = bc.getContext('2d');
-        if (bctx) {
-          bctx.imageSmoothingEnabled = false;
-          for (let py = 0; py < 24; py++) {
-            for (let px = 0; px < 24; px++) {
-              const dx = (px - 11.5) / 8.5;
-              const dy = (py - 11.5) / 7.5;
-              const n = ((px * 31 + py * 57 + hashSeed) & 15) / 15;
-              if (dx * dx + dy * dy < 0.55 + n * 0.45) {
-                bctx.fillStyle = n > 0.5 ? 'rgba(72, 12, 12, 0.82)' : 'rgba(98, 18, 16, 0.72)';
-                bctx.fillRect(px, py, 1, 1);
-              }
-            }
-          }
-        }
-        const bTex = new THREE.CanvasTexture(bc);
-        bTex.colorSpace = THREE.SRGBColorSpace;
-        bTex.magFilter = THREE.NearestFilter;
-        bTex.minFilter = THREE.NearestFilter;
-        bTex.generateMipmaps = false;
-        const bMat = new THREE.MeshBasicMaterial({
-          map: bTex,
-          transparent: true,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -3,
-          polygonOffsetUnits: -3,
-        });
-        const puddle = new THREE.Mesh(new THREE.PlaneGeometry(1.25 + (hashSeed % 4) * 0.18, 1.2 + ((hashSeed >> 1) % 4) * 0.16), bMat);
+        const puddlePool = getSharedBloodPuddlePool();
+        const puddleMat = puddlePool.mats[hashSeed % puddlePool.mats.length];
+        const puddle = new THREE.Mesh(puddlePool.geo, puddleMat);
+        const sX = 1.25 + (hashSeed % 4) * 0.18;
+        const sZ = 1.2 + ((hashSeed >> 1) % 4) * 0.16;
+        puddle.scale.set(sX, sZ, 1);
         puddle.rotation.x = -Math.PI / 2;
         puddle.rotation.z = (hashSeed % 12) * 0.52;
         puddle.position.set(((hashSeed % 5) - 2) * 0.06, 0.015, -0.3 + ((hashSeed % 3) - 1) * 0.12);

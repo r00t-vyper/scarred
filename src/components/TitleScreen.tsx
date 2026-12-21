@@ -424,7 +424,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setView('quit')}
+                  onClick={() => {
+                    const bridge = (window as { scarredElectron?: { quitApp?: () => void | Promise<void> } }).scarredElectron;
+                    if (bridge?.quitApp) {
+                      void bridge.quitApp();
+                      return;
+                    }
+                    try {
+                      window.close();
+                    } catch {
+                      // ignore
+                    }
+                    setView('quit');
+                  }}
                   className="flex items-center justify-center gap-1.5 rounded-[2px] border border-[#5e2a24] bg-[#211311] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#dfa299] shadow-[inset_0_1px_0_rgba(255,190,175,0.08),0_2px_0_rgba(0,0,0,0.55)] transition-colors duration-100 hover:border-[#9e241b] hover:bg-[#2d1714] hover:text-[#f8d0ca] active:translate-y-[1px] cursor-pointer"
                 >
                   <Power className="h-3.5 w-3.5" />
@@ -445,11 +457,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* SUB-VIEWS: Centered riveted steel frame */}
       {isSubView && (
         <div className="relative z-10 flex w-full flex-col items-center justify-center p-4">
-          <img
-            src="./assets/scarred-logo.png"
-            alt="SCARRED"
-            className="mb-4 h-12 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
-          />
+          {view !== 'singleplayer' && (
+            <img
+              src="./assets/scarred-logo.png"
+              alt="SCARRED"
+              className="mb-4 h-12 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
+            />
+          )}
 
           {/* SINGLEPLAYER EXPEDITION — Left-anchored SCARRED command rail matching Main Menu */}
           {view === 'singleplayer' && (
@@ -1183,10 +1197,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {view === 'quit' && (
             <div className="scarred-panel w-full max-w-sm border-[#6b2a22] p-6 text-center text-[#ebe2d3]">
               <h2 className="font-display text-2xl font-bold uppercase tracking-[0.2em] text-[#e08b80]">
-                Session Suspended
+                Close Tab to Exit
               </h2>
               <p className="mt-2 font-mono text-xs text-[#a5998c]">
-                Your survivor profiles and world saves remain safely stored in this browser.
+                Your browser blocked automatic tab closing. Press <span className="text-[#ebe2d3]">Ctrl+W</span> (or close this tab) — your saves are stored safely.
               </p>
               <button
                 type="button"

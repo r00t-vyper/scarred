@@ -267,6 +267,13 @@ import {
 } from '../sim/settingsConfig';
 import { FsrSpatialUpscaler } from './fsrUpscaler';
 import {
+  type BuildDragMode,
+  type VoxelCoord,
+  MAX_BUILD_DRAG_BLOCKS,
+  computeVoxelLine,
+  computeVoxelWall,
+} from '../sim/buildTools';
+import {
   type NativeUpscalerStatus,
   detectBackendFromRendererString,
   detectWebGLRendererString,
@@ -542,6 +549,8 @@ const LEGACY_SETTINGS_STORAGE_KEY = 'highline_settings_v2';
 const _v1 = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _eye = new THREE.Vector3();
+const _tmpMat4 = new THREE.Matrix4();
+const _tmpColor = new THREE.Color();
 const _m4 = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _euler = new THREE.Euler();
@@ -749,6 +758,16 @@ export class HighlineGameEngine {
   private readonly buildGhostMeshes: THREE.Mesh[] = [];
   private readonly buildGhostMatValid: THREE.MeshBasicMaterial;
   private readonly buildGhostMatBlocked: THREE.MeshBasicMaterial;
+  private readonly buildGhostInstanceMat: THREE.MeshBasicMaterial;
+  private readonly buildGhostInstanced: THREE.InstancedMesh;
+  private buildDragMode: BuildDragMode = 'none';
+  private buildDragStart: VoxelCoord | null = null;
+  private buildDragNormal: VoxelCoord = [0, 1, 0];
+  private buildDragBlockId = 0;
+  private buildDragPreviewCoords: VoxelCoord[] = [];
+  private buildPlaceRepeatTimer = 0;
+  private buildLastPlacedKey = '';
+  private buildLastDragBanner = '';
   private readonly crackOverlayTextures: THREE.CanvasTexture[] = [];
   private readonly crackOverlayMat: THREE.MeshBasicMaterial;
   private readonly crackOverlayMesh: THREE.Mesh;
@@ -1388,6 +1407,22 @@ export class HighlineGameEngine {
     this.buildGhostGroup.visible = false;
     this.scene.add(this.buildGhostGroup);
 
+    this.buildGhostInstanceMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+    });
+    this.buildGhostInstanced = new THREE.InstancedMesh(
+      ghostGeo,
+      this.buildGhostInstanceMat,
+      MAX_BUILD_DRAG_BLOCKS,
+    );
+    this.buildGhostInstanced.count = 0;
+    this.buildGhostInstanced.frustumCulled = false;
+    this.buildGhostInstanced.visible = false;
+    this.scene.add(this.buildGhostInstanced);
+
     // Pooled 4-stage pixel-art crack overlay (16x16 NearestFilter, offset along hit face normal, skipped in Creative)
     const crackPatterns: Array<Array<[number, number, number, number]>> = [
       // Stage 1: light hairline fractures
@@ -1703,10 +1738,11 @@ export class HighlineGameEngine {
     }
   }
 
-  private applyResolutionAndPixelRatio(_presetCap?: number): void {
+  private applyResolutionAndPixelRatio(presetCap?: number): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     if (w < 2 || h < 2) return;
+    const effectivePresetCap = presetCap ?? resolvePresetBundle(this.settings.graphicsPreset).pixelRatioCap;
     const ratio = resolveEffectivePixelRatio(
       window.devicePixelRatio || 1,
       w,
@@ -1715,6 +1751,7 @@ export class HighlineGameEngine {
       this.settings.resolutionScale,
       this.settings.antiAliasingMode,
       this.isSoftwareGl,
+      effectivePresetCap,
     );
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
@@ -5980,8 +6017,16 @@ export class HighlineGameEngine {
 
       if (this.mode === 'title' || this.mode === 'dead') return;
 
+      if (code === 'AltLeft' || code === 'AltRight') {
+        e.preventDefault();
+      }
+
       if (code === kb.pause || code === 'Escape') {
         e.preventDefault();
+        if (this.buildDragMode !== 'none') {
+          this.cancelBuildDrag();
+          return;
+        }
         if (this.activeSearch) {
           this.activeSearch = null;
           this.pushFeed('Cancelled search.');
@@ -6134,6 +6179,10 @@ export class HighlineGameEngine {
       this.lastPointerY = e.clientY;
 
       if (e.button === 0) {
+        if (this.buildDragMode !== 'none') {
+          this.cancelBuildDrag();
+          return;
+        }
         this.mouseLeftDown = true;
         const active = this.hotbarWheel[this.activeHotbarIndex];
         if (this.mountedBikeId !== null || this.mountedKayakId !== null) {
@@ -6175,8 +6224,21 @@ export class HighlineGameEngine {
           this.emitHud();
         }
         if (this.mountedBikeId !== null || this.mountedKayakId !== null) return;
-        if (active?.kind === 'block') {
-          this.tryPlaceSelectedBlock();
+        if (active?.kind === 'block' && active.blockId !== undefined) {
+          const shiftHeld = e.shiftKey || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+          const altHeld = e.altKey || this.keys.has('AltLeft') || this.keys.has('AltRight');
+          const blkId = active.blockId;
+          const isSpecialMulti =
+            blkId === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED ||
+            blkId === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED ||
+            Boolean(getDoorFamily(blkId)) ||
+            isWorkbenchBlock(blkId);
+          if ((shiftHeld || altHeld) && !isSpecialMulti) {
+            this.beginBuildDrag(altHeld ? 'line' : 'wall', blkId);
+          } else {
+            this.tryPlaceSelectedBlock();
+            this.buildPlaceRepeatTimer = 0.16;
+          }
         } else if (active?.kind === 'melee' && active.meleeId === 'shovel') {
           this.tryTerraformWithShovel();
         }
@@ -6212,6 +6274,11 @@ export class HighlineGameEngine {
         this.miningElapsed = 0;
       } else if (e.button === 2) {
         this.mouseRightDown = false;
+        this.buildPlaceRepeatTimer = 0;
+        this.buildLastPlacedKey = '';
+        if (this.buildDragMode !== 'none') {
+          this.commitBuildDrag();
+        }
         if (this.hotbarWheel[this.activeHotbarIndex]?.kind === 'weapon') {
           this.emitHud();
         }
@@ -6936,18 +7003,212 @@ export class HighlineGameEngine {
     }
   }
 
+  private getAvailableBlockCount(blockId: number): number {
+    if (this.playMode === 'creative') return MAX_BUILD_DRAG_BLOCKS;
+    const blkCode = `block_${blockId}`;
+    return this.inventory.slots.reduce((acc, s) => acc + (s?.code === blkCode ? s.quantity : 0), 0);
+  }
+
+  private beginBuildDrag(mode: BuildDragMode, blockId: number): void {
+    _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    _eye.set(this.player.x, this.player.y + this.player.eyeHeight, this.player.z);
+    const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 6.8, false, false);
+    if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) return;
+    const px = hit.vx + hit.nx;
+    const py = hit.vy + hit.ny;
+    const pz = hit.vz + hit.nz;
+    if (!this.world.inBounds(px, py, pz)) return;
+    if (this.getAvailableBlockCount(blockId) <= 0) {
+      this.pushFeed('No remaining blocks of that type in backpack.');
+      return;
+    }
+    this.buildDragMode = mode;
+    this.buildDragStart = [px, py, pz];
+    this.buildDragNormal = [hit.nx, hit.ny, hit.nz];
+    this.buildDragBlockId = blockId;
+    this.buildDragPreviewCoords = [[px, py, pz]];
+    this.buildLastDragBanner = '';
+    this.pushBanner(mode === 'line' ? 'LINE DRAW · Release RMB to place · Esc/LMB cancel' : 'WALL DRAG · Release RMB to place · Esc/LMB cancel');
+  }
+
+  private cancelBuildDrag(): void {
+    this.buildDragMode = 'none';
+    this.buildDragStart = null;
+    this.buildDragPreviewCoords = [];
+    this.buildLastDragBanner = '';
+    this.buildGhostInstanced.count = 0;
+    this.buildGhostInstanced.visible = false;
+    this.buildWireframe.visible = false;
+    this.buildGhostGroup.visible = false;
+  }
+
+  private computeBuildDragEnd(): VoxelCoord {
+    const start = this.buildDragStart!;
+    _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    _eye.set(this.player.x, this.player.y + this.player.eyeHeight, this.player.z);
+    const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 18.0, false, false);
+    if (hit && (hit.nx !== 0 || hit.ny !== 0 || hit.nz !== 0)) {
+      const tx = hit.vx + hit.nx;
+      const ty = hit.vy + hit.ny;
+      const tz = hit.vz + hit.nz;
+      const dx = Math.max(-18, Math.min(18, tx - start[0]));
+      const dy = Math.max(-18, Math.min(18, ty - start[1]));
+      const dz = Math.max(-18, Math.min(18, tz - start[2]));
+      return [start[0] + dx, start[1] + dy, start[2] + dz];
+    }
+    // Virtual plane projection when dragging out into open sky or across a gap
+    const anchorX = (start[0] + 0.5) * VOXEL_SIZE;
+    const anchorY = (start[1] + 0.5) * VOXEL_SIZE;
+    const anchorZ = (start[2] + 0.5) * VOXEL_SIZE;
+    let pnx = 0;
+    let pny = 1;
+    let pnz = 0;
+    if (Math.abs(_fwd.y) < 0.35 || this.buildDragMode === 'wall') {
+      // Vertical plane facing player horizontally so dragging up builds tall walls smoothly
+      const hLen = Math.hypot(_fwd.x, _fwd.z);
+      if (hLen > 1e-4) {
+        pnx = _fwd.x / hLen;
+        pny = 0;
+        pnz = _fwd.z / hLen;
+      }
+    }
+    const denom = _fwd.x * pnx + _fwd.y * pny + _fwd.z * pnz;
+    if (Math.abs(denom) > 1e-4) {
+      const t = ((anchorX - _eye.x) * pnx + (anchorY - _eye.y) * pny + (anchorZ - _eye.z) * pnz) / denom;
+      if (t > 0.25 && t <= 20.0) {
+        const ex = Math.floor((_eye.x + _fwd.x * t) / VOXEL_SIZE);
+        const ey = Math.floor((_eye.y + _fwd.y * t) / VOXEL_SIZE);
+        const ez = Math.floor((_eye.z + _fwd.z * t) / VOXEL_SIZE);
+        return [
+          start[0] + Math.max(-18, Math.min(18, ex - start[0])),
+          start[1] + Math.max(-18, Math.min(18, ey - start[1])),
+          start[2] + Math.max(-18, Math.min(18, ez - start[2])),
+        ];
+      }
+    }
+    return start;
+  }
+
+  private isVoxelBlockedByPlayer(px: number, py: number, pz: number): boolean {
+    const wx = (px + 0.5) * VOXEL_SIZE;
+    const wy = py * VOXEL_SIZE;
+    const wz = (pz + 0.5) * VOXEL_SIZE;
+    return Math.hypot(wx - this.player.x, wz - this.player.z) < 0.34 && wy >= this.player.y - 0.05 && wy < this.player.y + 1.5;
+  }
+
+  private commitBuildDrag(): void {
+    const mode = this.buildDragMode;
+    const coords = this.buildDragPreviewCoords;
+    const blockId = this.buildDragBlockId;
+    this.buildDragMode = 'none';
+    this.buildDragStart = null;
+    this.buildDragPreviewCoords = [];
+    this.buildLastDragBanner = '';
+    this.buildGhostInstanced.count = 0;
+    this.buildGhostInstanced.visible = false;
+    if (mode === 'none' || coords.length === 0) return;
+
+    const blkCode = `block_${blockId}`;
+    let remaining = this.getAvailableBlockCount(blockId);
+    if (remaining <= 0) {
+      this.pushFeed('No remaining blocks of that type in backpack.');
+      return;
+    }
+
+    let placedCount = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let lastZ = 0;
+    for (let i = 0; i < coords.length && remaining > 0; i++) {
+      const [px, py, pz] = coords[i];
+      if (!this.world.inBounds(px, py, pz)) continue;
+      if (this.world.getBlock(px, py, pz) !== BLOCK_IDS.AIR) continue;
+      if (this.isVoxelBlockedByPlayer(px, py, pz)) continue;
+      this.world.setBlock(px, py, pz, blockId, true);
+      this.world.markPlayerPlaced(px, py, pz);
+      this.recordVoxelDelta(px, py, pz, blockId);
+      placedCount++;
+      if (this.playMode !== 'creative') remaining--;
+      lastX = (px + 0.5) * VOXEL_SIZE;
+      lastY = (py + 0.5) * VOXEL_SIZE;
+      lastZ = (pz + 0.5) * VOXEL_SIZE;
+    }
+
+    if (placedCount === 0) return;
+    if (this.playMode !== 'creative') {
+      removeItemCodeFromGrid(this.inventory.slots, blkCode, placedCount);
+    }
+    const placeMat = classifyBlockMaterial(blockId);
+    this.spawnMaterialBurst(lastX, lastY, lastZ, placeMat, 'place');
+    this.audio.playMaterialImpact(placeMat, 'place');
+    if (placedCount > 1) {
+      this.pushFeed(`Placed ${placedCount} blocks (${mode === 'line' ? 'line' : 'wall'}).`);
+    }
+    this.rebuildHotbarWheel();
+    this.remeshAllDirtySubchunks();
+    this.emitHud();
+  }
+
   private updateBlockPreviewAndCracks(): void {
     const active = this.hotbarWheel[this.activeHotbarIndex];
     const isHoldingBlock = active?.kind === 'block' && active.blockId !== undefined;
     if (!isHoldingBlock || this.mountedBikeId !== null || this.mountedKayakId !== null || this.mode !== 'playing' || this.externalModalOpen || Boolean(this.openLootTarget)) {
       this.buildWireframe.visible = false;
       this.buildGhostGroup.visible = false;
+      if (this.buildDragMode !== 'none') this.cancelBuildDrag();
+      else this.buildGhostInstanced.visible = false;
       return;
     }
 
+    // Active Shift-wall / Alt-line drag preview via single-draw-call InstancedMesh
+    if (this.buildDragMode !== 'none' && this.buildDragStart) {
+      if (this.buildDragBlockId !== active.blockId) {
+        this.cancelBuildDrag();
+        return;
+      }
+      const end = this.computeBuildDragEnd();
+      const coords =
+        this.buildDragMode === 'line'
+          ? computeVoxelLine(this.buildDragStart, end, MAX_BUILD_DRAG_BLOCKS)
+          : computeVoxelWall(this.buildDragStart, end, this.buildDragNormal, MAX_BUILD_DRAG_BLOCKS);
+      this.buildDragPreviewCoords = coords;
+      const stock = this.getAvailableBlockCount(this.buildDragBlockId);
+      let validCount = 0;
+      const n = Math.min(coords.length, MAX_BUILD_DRAG_BLOCKS);
+      for (let i = 0; i < n; i++) {
+        const [cx, cy, cz] = coords[i];
+        const canPlace =
+          this.world.inBounds(cx, cy, cz) &&
+          this.world.getBlock(cx, cy, cz) === BLOCK_IDS.AIR &&
+          !this.isVoxelBlockedByPlayer(cx, cy, cz) &&
+          validCount < stock;
+        if (canPlace) validCount++;
+        _tmpMat4.makeTranslation((cx + 0.5) * VOXEL_SIZE, (cy + 0.5) * VOXEL_SIZE, (cz + 0.5) * VOXEL_SIZE);
+        this.buildGhostInstanced.setMatrixAt(i, _tmpMat4);
+        _tmpColor.setHex(canPlace ? 0x7bc96f : 0xd95b52);
+        this.buildGhostInstanced.setColorAt(i, _tmpColor);
+      }
+      this.buildGhostInstanced.count = n;
+      this.buildGhostInstanced.instanceMatrix.needsUpdate = true;
+      if (this.buildGhostInstanced.instanceColor) {
+        this.buildGhostInstanced.instanceColor.needsUpdate = true;
+      }
+      this.buildGhostInstanced.visible = n > 0;
+      this.buildWireframe.visible = false;
+      this.buildGhostGroup.visible = false;
+      const label = `${this.buildDragMode === 'line' ? 'LINE' : 'WALL'} · ${validCount}/${coords.length}`;
+      if (label !== this.buildLastDragBanner) {
+        this.buildLastDragBanner = label;
+        this.pushBanner(label);
+      }
+      return;
+    }
+
+    this.buildGhostInstanced.visible = false;
+
     _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     _eye.set(this.player.x, this.player.y + this.player.eyeHeight, this.player.z);
-    const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 5.2, false, false);
+    const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 6.8, false, false);
     if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) {
       this.buildWireframe.visible = false;
       this.buildGhostGroup.visible = false;
@@ -7064,6 +7325,29 @@ export class HighlineGameEngine {
     this.updateBlockPreviewAndCracks();
 
     const active = this.hotbarWheel[this.activeHotbarIndex];
+    // Smooth Minecraft-style hold-right-click repeat for single-block placement
+    if (
+      this.mouseRightDown &&
+      this.buildDragMode === 'none' &&
+      active?.kind === 'block' &&
+      active.blockId !== undefined &&
+      this.mountedBikeId === null &&
+      this.mountedKayakId === null
+    ) {
+      this.buildPlaceRepeatTimer -= dt;
+      if (this.buildPlaceRepeatTimer <= 0) {
+        const isSpecialMulti =
+          active.blockId === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED ||
+          active.blockId === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED ||
+          Boolean(getDoorFamily(active.blockId)) ||
+          isWorkbenchBlock(active.blockId);
+        if (!isSpecialMulti) {
+          this.tryPlaceSelectedBlock(true);
+        }
+        this.buildPlaceRepeatTimer = 0.14;
+      }
+    }
+
     const isMiningSlot = active && (active.kind === 'melee' || active.kind === 'empty_hand' || active.kind === 'block');
     if (!this.mouseLeftDown || !isMiningSlot || this.isDrawingBow || this.mountedBikeId !== null || this.mountedKayakId !== null) {
       this.miningTargetKey = null;
@@ -7509,7 +7793,7 @@ export class HighlineGameEngine {
     this.remeshAllDirtySubchunks();
   }
 
-  private tryPlaceSelectedBlock(): void {
+  private tryPlaceSelectedBlock(fromRepeat = false): void {
     const active = this.hotbarWheel[this.activeHotbarIndex];
     const blockId = active?.kind === 'block' && active.blockId ? active.blockId : this.selectedBuildBlockId;
     const blkCode = `block_${blockId}`;
@@ -7518,19 +7802,22 @@ export class HighlineGameEngine {
         ? 99
         : this.inventory.slots.reduce((acc, s) => acc + (s?.code === blkCode ? s.quantity : 0), 0);
     if (hasCount <= 0) {
-      this.pushFeed('No remaining blocks of that type in backpack.');
+      if (!fromRepeat) this.pushFeed('No remaining blocks of that type in backpack.');
       return;
     }
 
     _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     _eye.set(this.player.x, this.player.y + this.player.eyeHeight, this.player.z);
-    const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 5.2, false, false);
+    const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 6.8, false, false);
     if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) return;
 
     const px = hit.vx + hit.nx;
     const py = hit.vy + hit.ny;
     const pz = hit.vz + hit.nz;
     if (!this.world.inBounds(px, py, pz)) return;
+    const placeKey = `${px},${py},${pz}`;
+    if (fromRepeat && placeKey === this.buildLastPlacedKey) return;
+    this.buildLastPlacedKey = placeKey;
 
     // Enforce 2×2 hole placement for Vault & Wood Trapdoors (never place as a 1×1 tile!)
     if (blockId === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED || blockId === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED) {
@@ -9600,6 +9887,20 @@ export class HighlineGameEngine {
             this.propsVisDirty = true;
           }
         }
+        if (this.containers.length > 400) {
+          let w = 0;
+          for (let i = 0; i < this.containers.length; i++) {
+            const c = this.containers[i];
+            const dx = c.x - this.player.x;
+            const dz = c.z - this.player.z;
+            if (c.opened || dx * dx + dz * dz <= pruneDistSq) this.containers[w++] = c;
+          }
+          if (w !== this.containers.length) {
+            this.containers.length = w;
+            this.furnitureRenderer.sync(this.containers, this.isSubchunkReadyForProps);
+            this.propsVisDirty = true;
+          }
+        }
       }
       if (streamRes.generatedCols > 0 || streamRes.evictedChunkKeys.length > 0) {
         this.streamedColsSinceLodRebuild += streamRes.generatedCols + streamRes.evictedChunkKeys.length;
@@ -10195,19 +10496,25 @@ export class HighlineGameEngine {
     const handheldOn = this.equipables.lightOn && this.equipables.activeLight !== 'none';
     const isFlashlightHandheld = handheldOn && this.equipables.activeLight === 'flashlight';
     if (railLightActive || isFlashlightHandheld) {
+      this.weaponSpotLight.visible = true;
       this.weaponSpotLight.color.setHex(railLightActive ? 0xfff8e6 : activeLightDef.colorHex);
       this.weaponSpotLight.intensity = railLightActive ? 5.2 : Math.max(4.0, activeLightDef.intensity * 1.45);
       this.weaponSpotLight.distance = railLightActive ? 36 : Math.max(26, activeLightDef.distance * 1.4);
+      this.playerLight.visible = true;
       this.playerLight.color.setHex(railLightActive ? 0xfff8e6 : activeLightDef.colorHex);
       this.playerLight.intensity = 0.65;
       this.playerLight.distance = 8;
     } else if (handheldOn) {
+      this.weaponSpotLight.visible = false;
       this.weaponSpotLight.intensity = 0;
+      this.playerLight.visible = activeLightDef.intensity > 0.01;
       this.playerLight.color.setHex(activeLightDef.colorHex);
       this.playerLight.intensity = activeLightDef.intensity;
       this.playerLight.distance = activeLightDef.distance;
     } else {
+      this.weaponSpotLight.visible = false;
       this.weaponSpotLight.intensity = 0;
+      this.playerLight.visible = false;
       this.playerLight.intensity = 0;
     }
 
@@ -12863,6 +13170,7 @@ export class HighlineGameEngine {
     (this.buildWireframe.material as THREE.Material).dispose();
     this.buildGhostMatValid.dispose();
     this.buildGhostMatBlocked.dispose();
+    this.buildGhostInstanceMat.dispose();
     for (const tr of [...this.activeTracers, ...this.tracerPool]) {
       this.scene.remove(tr.line);
       tr.line.geometry.dispose();

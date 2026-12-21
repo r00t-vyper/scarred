@@ -342,7 +342,7 @@ export function stepCharacterPhysics(
   } else if (char.staminaExhausted && char.bio.stamina >= 10.0) {
     char.staminaExhausted = false;
   }
-  let baseSpeed = char.stance === 'prone' ? 1.18 : char.stance === 'crouch' ? 1.92 : 3.18;
+  let baseSpeed = char.stance === 'prone' ? 1.48 : char.stance === 'crouch' ? 2.55 : 4.15;
   const canSprint =
     input.sprint &&
     char.stance === 'stand' &&
@@ -351,7 +351,7 @@ export function stepCharacterPhysics(
     !char.isSwimming &&
     !char.onLadder &&
     Math.abs(input.moveForward) + Math.abs(input.moveRight) > 0.1;
-  if (canSprint) baseSpeed = 4.95;
+  if (canSprint) baseSpeed = 6.40;
   char.isSprinting = canSprint;
   // ~2.0s post-sprint accuracy settle timer!
   if (canSprint) {

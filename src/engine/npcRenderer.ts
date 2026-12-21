@@ -258,6 +258,7 @@ export class NpcSceneRenderer {
   private readonly parentGroup = new THREE.Group();
   private readonly nodes = new Map<string, NpcVisualNode>();
   private readonly activeIds = new Set<string>();
+  private readonly pendingQuestIds = new Set<string>();
 
   constructor(scene: THREE.Scene) {
     scene.add(this.parentGroup);
@@ -566,7 +567,8 @@ export class NpcSceneRenderer {
 
   sync(npcs: FrontierNpc[], quests: FrontierQuest[], playerX: number, playerZ: number, timeSec: number): void {
     this.activeIds.clear();
-    const pendingQuestIds = new Set<string>();
+    const pendingQuestIds = this.pendingQuestIds;
+    pendingQuestIds.clear();
     for (let i = 0; i < quests.length; i++) {
       const q = quests[i];
       if (q.status !== 'completed') pendingQuestIds.add(q.id);

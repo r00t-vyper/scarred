@@ -356,7 +356,7 @@ export function resolveShadowConfig(quality: ShadowQuality): ShadowConfig {
       return { enabled: true, mapSize: 2048, span: 96, type: 'pcf_soft', solidDistSq: 56 * 56, cutoutDistSq: 28 * 28 };
     case 'high':
     default:
-      return { enabled: true, mapSize: 1024, span: 76, type: 'pcf_soft', solidDistSq: 46 * 46, cutoutDistSq: 20 * 20 };
+      return { enabled: true, mapSize: 1024, span: 76, type: 'pcf', solidDistSq: 44 * 44, cutoutDistSq: 0 };
   }
 }
 
@@ -505,12 +505,14 @@ export function resolveEffectivePixelRatio(
   resolutionScale: number,
   antiAliasingMode: AntiAliasingMode,
   isSoftwareGl: boolean,
+  presetCap?: number,
 ): number {
   const safeDpr = Math.max(0.5, Math.min(3, devicePixelRatio || 1));
   const safeScale = Math.max(0.5, Math.min(1.5, resolutionScale || 1));
   const targetDims = resolveResolutionDimensions(resolutionPreset);
 
-  let baseRatio = isSoftwareGl ? 1.0 : Math.min(safeDpr, 1.5);
+  const cap = isSoftwareGl ? 1.0 : Math.max(0.75, Math.min(1.5, presetCap ?? 1.25));
+  let baseRatio = isSoftwareGl ? 1.0 : Math.min(safeDpr, cap);
   if (targetDims && displayWidth > 0 && displayHeight > 0) {
     const scaleX = targetDims.width / displayWidth;
     const scaleY = targetDims.height / displayHeight;

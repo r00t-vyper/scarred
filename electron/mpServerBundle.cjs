@@ -39241,14 +39241,14 @@ function clearDoorApproach(world, doorVx, floorY, doorVz, outDx, outDz, halfWidt
             world.setBlock(vx, y, vz, y === targetGroundY ? groundBlock : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
           }
         }
-        for (let y = targetGroundY + 1; y <= floorY + 5; y++) {
+        for (let y = targetGroundY + 1; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
           if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
           }
         }
       } else {
-        for (let y = floorY; y <= floorY + 5; y++) {
+        for (let y = floorY; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
           if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
@@ -40160,8 +40160,9 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
     for (let x = x0 + 2; x <= x1 - 2; x++) {
       world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
     }
-    ctx.registerContainer(makeContainer("grocery_shelf", "Diner Pantry Shelf", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "grocery"));
-    ctx.registerContainer(makeContainer("couch", "Vinyl Diner Booth", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, (z0 + z1) * 0.5 * VOXEL_SIZE, 0, "civilian", false));
+    const shelfZ = (z0 + z1) * 0.5;
+    ctx.registerContainer(makeContainer("grocery_shelf", "Diner Pantry Shelf", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, "grocery"));
+    ctx.registerContainer(makeContainer("couch", "Vinyl Diner Booth", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, "civilian", false));
   } else if (kind === "motel") {
     for (let x = x0; x <= x1; x++) {
       world.setBlock(x, y0 + 4, doorZ + outDir, theme.roofFlat, false);
@@ -40196,14 +40197,16 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
     ctx.registerContainer(makeContainer("crate", "Hardware Surplus Crate", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "civilian"));
   } else if (kind === "gun_tackle") {
     for (let x = x0 + 2; x <= x1 - 2; x++) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
-    ctx.registerContainer(makeContainer("gun_case", "Rifle Display Case", (x0 + 4) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "gunshop"));
-    ctx.registerLoot(createWorldLootItem({ kind: "gun", x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (z0 + z1) * 0.5 * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: "wpn_ar15_556" }));
+    const aisleZ = (z0 + z1) * 0.5;
+    ctx.registerContainer(makeContainer("gun_case", "Rifle Display Case", (x0 + 4) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, "gunshop"));
+    ctx.registerLoot(createWorldLootItem({ kind: "gun", x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: aisleZ * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: "wpn_ar15_556" }));
   } else {
     for (let x = x0 + 2; x <= x1 - 2; x++) {
       if (Math.abs(x - doorX) > 1) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
     }
-    ctx.registerContainer(makeContainer("grocery_shelf", "General Store Shelf", (x0 + 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "grocery"));
-    ctx.registerContainer(makeContainer("grocery_shelf", "Canned Goods Shelf", (x1 - 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "grocery"));
+    const aisleZ = (z0 + z1) * 0.5;
+    ctx.registerContainer(makeContainer("grocery_shelf", "General Store Shelf", (x0 + 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, "grocery"));
+    ctx.registerContainer(makeContainer("grocery_shelf", "Canned Goods Shelf", (x1 - 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, "grocery"));
   }
   const midZ = (z0 + z1) * 0.5;
   const bHash = (s) => detHash(x0 + s * 11, z0 + s * 17, ctx.seed + 881);
@@ -40724,10 +40727,10 @@ function stampTrailerPark(ctx, cx, cz, title) {
     world.setBlockFacing(tx0 + 6, baseY, stairZ, stairFacing);
     clearDoorApproach(world, tx0 + 5, baseY + 1, t < 2 ? tz1 : tz0, 0, t < 2 ? 1 : -1, 2, 5, naturalGround);
     ctx.registerContainer(
-      makeContainer("dresser", `Trailer #${t + 1} Dresser`, (tx0 + 1.45) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 1.65) * VOXEL_SIZE, 0, "civilian")
+      makeContainer("dresser", `Trailer #${t + 1} Dresser`, (tx0 + 2) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2) * VOXEL_SIZE, 0, "civilian")
     );
     ctx.registerContainer(
-      makeContainer("bed", "Trailer Bunk", (tx1 - 1.55) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.4) * VOXEL_SIZE, 0, "civilian", false)
+      makeContainer("bed", "Trailer Bunk", (tx1 - 2.2) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.8) * VOXEL_SIZE, 0, "civilian", false)
     );
   }
   world.setBlock(cx - 12, baseY, cz + 7, BLOCK_IDS.CAMPFIRE_HEARTH, false);
@@ -40737,14 +40740,14 @@ function stampTrailerPark(ctx, cx, cz, title) {
   world.setBlock(cx - 1, baseY, cz - 10, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
   world.setBlock(cx + 18, baseY, cz - 9, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
   ctx.registerProp(makeProp("broken_pickup", (cx + 12) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 6) * VOXEL_SIZE, 0.08, "Rusted Ranch Pickup"));
-  ctx.registerProp(makeProp("broken_sedan", (cx - 13) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 6) * VOXEL_SIZE, Math.PI - 0.08, "Abandoned Compact Sedan"));
+  ctx.registerProp(makeProp("broken_sedan", (cx - 1.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 5.2) * VOXEL_SIZE, Math.PI - 0.08, "Abandoned Compact Sedan"));
   ctx.registerProp(makeProp("street_sign", (cx - 17) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3) * VOXEL_SIZE, 0, "TRAILER CT"));
   ctx.registerProp(makeProp("street_lamp", (cx - 4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 3.6) * VOXEL_SIZE, -Math.PI * 0.5));
   ctx.registerProp(makeProp("street_lamp", (cx + 10) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3.6) * VOXEL_SIZE, Math.PI * 0.5));
   world.setBlock(cx + 14, baseY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
   ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (cx - 10) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 8) * VOXEL_SIZE, yaw: 0.4, label: "Canned Trail Ration" }));
   ctx.registerLoot(createWorldLootItem({ kind: "drink", x: (cx - 11.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 6.5) * VOXEL_SIZE, yaw: 1.2, label: "Purified Water Bottle" }));
-  ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (cx + 2.5) * VOXEL_SIZE, y: (baseY + 1) * VOXEL_SIZE, z: (cz - 6) * VOXEL_SIZE, yaw: 0.3, label: "Gauze Bandage" }));
+  ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (cx + 2.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz - 6) * VOXEL_SIZE, yaw: 0.3, label: "Gauze Bandage" }));
   ctx.registerSuburbZone(cx * VOXEL_SIZE, baseY * VOXEL_SIZE, cz * VOXEL_SIZE);
   ctx.registerPoi({
     name: title,
@@ -40947,19 +40950,19 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
     makeContainer("vault_locker", "Vault Hazmat & Medical Locker", (hatchVx + 4.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.8) * VOXEL_SIZE, Math.PI, "vault")
   );
   ctx.registerContainer(
-    makeContainer("bed", "Continuity Bunk A", (bx0 + 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.8) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
+    makeContainer("bed", "Continuity Bunk A", (bx0 + 2.9) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.8) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
   );
   ctx.registerContainer(
-    makeContainer("footlocker", "Bunk Footlocker", (bx0 + 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.6) * VOXEL_SIZE, Math.PI * 0.5, "military")
+    makeContainer("footlocker", "Bunk Footlocker", (bx0 + 2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 8.3) * VOXEL_SIZE, Math.PI * 0.5, "military")
   );
   ctx.registerContainer(
-    makeContainer("vault_locker", "Vault Continuity Reserve Locker", (bx1 - 1.1) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.4) * VOXEL_SIZE, -Math.PI * 0.5, "vault")
+    makeContainer("vault_locker", "Vault Continuity Reserve Locker", (bx1 - 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 3.6) * VOXEL_SIZE, -Math.PI * 0.5, "vault")
   );
   ctx.registerContainer(
-    makeContainer("crate", "Vault Ammo Crate #1", (bx1 - 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.2) * VOXEL_SIZE, 0, "military")
+    makeContainer("crate", "Vault Ammo Crate #1", (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.6) * VOXEL_SIZE, 0, "military")
   );
   ctx.registerContainer(
-    makeContainer("crate", "Vault Ration Crate #2", (bx1 - 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 8.6) * VOXEL_SIZE, 0, "vault")
+    makeContainer("crate", "Vault Ration Crate #2", (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.6) * VOXEL_SIZE, 0, "vault")
   );
   ctx.registerLoot(
     createWorldLootItem({
@@ -41066,7 +41069,7 @@ function stampUraniumSludgeCave(ctx, mX, mZ, mY) {
     makeContainer("vault_locker", "Reactor Continuity Supply Locker", (mX - 4) * VOXEL_SIZE, vaultY * VOXEL_SIZE, (cz + 1) * VOXEL_SIZE, Math.PI * 0.5, "vault")
   );
   ctx.registerContainer(
-    makeContainer("rad_barrel", "Sealed Reactor Coolant Core Crate", (mX + 2) * VOXEL_SIZE, vaultY * VOXEL_SIZE, (cz - 2) * VOXEL_SIZE, 0.3, "nuclear")
+    makeContainer("rad_barrel", "Sealed Reactor Coolant Core Crate", (mX + 4) * VOXEL_SIZE, vaultY * VOXEL_SIZE, (cz - 1) * VOXEL_SIZE, 0.3, "nuclear")
   );
   ctx.registerGhoulCave(mX * VOXEL_SIZE, vaultY * VOXEL_SIZE, cz * VOXEL_SIZE);
 }
@@ -41088,10 +41091,10 @@ function stampRoadsideAmbulance(ctx, ax, az) {
   const wz = az * VOXEL_SIZE;
   ctx.registerProp(makeProp("broken_ambulance", wx, wy, wz, 0.35, "Wrecked County Ambulance #4"));
   ctx.registerContainer(
-    makeContainer("ambulance_med", "Ambulance Trauma Med Cabinet", wx + 1.8, wy, wz + 0.6, 0.35, "medical")
+    makeContainer("ambulance_med", "Ambulance Trauma Med Cabinet", wx + 2.4, wy, wz - 1.9, 0.35, "medical")
   );
   ctx.registerContainer(
-    makeContainer("crate", "Emergency Triage Supply Crate", wx - 1.9, wy, wz - 0.9, -0.25, "medical")
+    makeContainer("crate", "Emergency Triage Supply Crate", wx - 2.3, wy, wz + 2, -0.25, "medical")
   );
   ctx.registerProp(makeProp("street_sign", wx - 3.2, wy, wz - 2, 0.1, "RT 9"));
   ctx.registerPoi({
@@ -41216,12 +41219,12 @@ function stampOutfitterLodge(ctx, cx, cz, title = "Ridge Outfitter Lodge") {
   }
   world.setBlock(cx - 4, baseY, cz - 3, BLOCK_IDS.CARPENTRY_BENCH, false);
   world.setBlock(cx + 4, baseY, cz + 1, BLOCK_IDS.COOKING_HERBAL_BENCH, false);
-  world.setBlock(cx - 2, baseY + 3, cz + 6, BLOCK_IDS.TORCH_POST, false);
+  world.setBlock(cx - 1, baseY, cz + 6, BLOCK_IDS.TORCH_POST, false);
   ctx.registerContainer(
     makeContainer("gun_case", "Outfitter Rifle Cabinet", (cx + 1) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.8) * VOXEL_SIZE, 0, "gunshop")
   );
   ctx.registerContainer(
-    makeContainer("bed", "Lodge Guide Bunk", (cx - 4.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 0.5) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
+    makeContainer("bed", "Lodge Guide Bunk", (cx - 3.1) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 0.5) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
   );
   ctx.registerContainer(
     makeContainer("crate", "Hunting Supplies & Ammo Crate", (cx + 4.2) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.2) * VOXEL_SIZE, 0, "military")
@@ -42359,9 +42362,15 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     pendingNewLoot.push(item);
   };
   const registerContainer = (c) => {
-    const overlapsExisting = (tx, tz) => containers.some((o) => Math.abs(o.y - c.y) < 1.1 && Math.hypot(o.x - tx, o.z - tz) < 0.92) || props.some(
-      (p) => p.kind !== "skeleton" && !p.kind.startsWith("corpse_") && !p.kind.startsWith("broken_") && Math.abs(p.y - c.y) < 1.1 && Math.hypot(p.x - tx, p.z - tz) < 0.78
-    );
+    const isBedroll = c.kind === "bedroll";
+    const isSolidAt = (tx, tz) => world.isSolid(Math.floor(tx / VOXEL_SIZE), Math.floor((c.y + 0.2) / VOXEL_SIZE), Math.floor(tz / VOXEL_SIZE));
+    const overlapsExisting = (tx, tz) => isSolidAt(tx, tz) || containers.some((o) => Math.abs(o.y - c.y) < 1.1 && Math.hypot(o.x - tx, o.z - tz) < 0.92) || props.some((p) => {
+      if (p.kind === "skeleton" || p.kind.startsWith("corpse_")) return false;
+      if (p.kind === "canvas_tent" && isBedroll) return false;
+      if (Math.abs(p.y - c.y) >= 1.4) return false;
+      const minDist = p.kind.startsWith("broken_") ? 2.15 : 0.78;
+      return Math.hypot(p.x - tx, p.z - tz) < minDist;
+    });
     let placeX = c.x;
     let placeZ = c.z;
     if (overlapsExisting(placeX, placeZ)) {
@@ -42370,19 +42379,20 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         [-0.65, 0],
         [0, 0.65],
         [0, -0.65],
-        [0.65, 0.65],
-        [-0.65, -0.65],
-        [0.65, -0.65],
-        [-0.65, 0.65]
+        [0.85, 0.85],
+        [-0.85, -0.85],
+        [0.85, -0.85],
+        [-0.85, 0.85],
+        [1.25, 0],
+        [-1.25, 0],
+        [0, 1.25],
+        [0, -1.25]
       ];
       let placed = false;
       for (const [ox, oz] of nudges) {
         const tx = c.x + ox;
         const tz = c.z + oz;
-        const tvx = Math.floor(tx / VOXEL_SIZE);
-        const tvy = Math.floor((c.y + 0.2) / VOXEL_SIZE);
-        const tvz = Math.floor(tz / VOXEL_SIZE);
-        if (!overlapsExisting(tx, tz) && !world.isSolid(tvx, tvy, tvz)) {
+        if (!overlapsExisting(tx, tz)) {
           placeX = tx;
           placeZ = tz;
           placed = true;
@@ -42481,12 +42491,15 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       const lm = list[i];
       if (lm.kind === "ranch_farm") {
         const pad = 7 + extraPad;
-        if (vx >= lm.vx - 34 - pad && vx <= lm.vx + 18 + pad && vz >= lm.vz - 12 - pad && vz <= lm.vz + 10 + pad) {
+        if (vx >= lm.vx - 42 - pad && vx <= lm.vx + 30 + pad && vz >= lm.vz - 18 - pad && vz <= lm.vz + 16 + pad) {
           return true;
         }
       } else if (lm.kind === "frontier_town") {
-        const pad = 36 + extraPad;
-        if (Math.abs(vx - lm.vx) <= pad && Math.abs(vz - lm.vz) <= 28 + extraPad) return true;
+        if (Math.abs(vx - lm.vx) <= 44 + extraPad && Math.abs(vz - lm.vz) <= 30 + extraPad) return true;
+      } else if (lm.kind === "uranium_mine") {
+        if (vx >= lm.vx - 12 - extraPad && vx <= lm.vx + 12 + extraPad && vz >= lm.vz - 28 - extraPad && vz <= lm.vz + 10 + extraPad) {
+          return true;
+        }
       } else if (lm.kind === "watchtower") {
         const pad = 12 + extraPad;
         if (Math.abs(vx - lm.vx) <= pad && Math.abs(vz - lm.vz) <= pad) return true;
@@ -43939,7 +43952,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       const isExpBiome = centerBiome in EXPANSION_BIOME_REGISTRY;
       const spawnRoll = hashInt(cx, cz, effSeed + 8821);
       const centerGy = colGy[8 << 4 | 8];
-      if (centerGy > WATER_LEVEL_VY && !isInsideAnyLandmarkClearZone(colCenterVx, colCenterVz, 3)) {
+      if (centerGy > WATER_LEVEL_VY && !isRoadMask[8 << 4 | 8] && !isInsideAnyLandmarkClearZone(colCenterVx, colCenterVz, 3) && world.isNaturalTerrainBlock(world.getBlock(colCenterVx, centerGy, colCenterVz)) && world.getBlock(colCenterVx, centerGy + 1, colCenterVz) === BLOCK_IDS.AIR) {
         const worldX = colCenterVx * VOXEL_SIZE;
         const worldY = (centerGy + 1) * VOXEL_SIZE;
         const worldZ = colCenterVz * VOXEL_SIZE;
