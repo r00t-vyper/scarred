@@ -139,6 +139,11 @@ export const VirtualKeyboardModal: React.FC<VirtualKeyboardModalProps> = ({
     [backspace, caps, insertChar, onSubmit, shift, symMode, text],
   );
 
+  const onSubmitRef = useRef(onSubmit);
+  const onCancelRef = useRef(onCancel);
+  onSubmitRef.current = onSubmit;
+  onCancelRef.current = onCancel;
+
   // Full XInput controller navigation inside the virtual keyboard
   useEffect(() => {
     if (!open) return;
@@ -188,11 +193,11 @@ export const VirtualKeyboardModal: React.FC<VirtualKeyboardModalProps> = ({
         setShift((s) => !s);
       } else if (sharedControllerInput.justPressed(XBOX_BTN.START)) {
         sharedControllerInput.consumeButton(XBOX_BTN.START);
-        onSubmit(text);
+        onSubmitRef.current(text);
         return;
       } else if (sharedControllerInput.justPressed(XBOX_BTN.B)) {
         sharedControllerInput.consumeButton(XBOX_BTN.B);
-        onCancel();
+        onCancelRef.current();
         return;
       }
 
@@ -200,7 +205,7 @@ export const VirtualKeyboardModal: React.FC<VirtualKeyboardModalProps> = ({
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [open, row, col, rows, text, activateKey, backspace, insertChar, onCancel, onSubmit]);
+  }, [open, row, col, rows, text, activateKey, backspace, insertChar]);
 
   // Also support physical keyboard fallback cleanly while open
   useEffect(() => {

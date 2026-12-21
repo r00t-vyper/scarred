@@ -16,6 +16,9 @@ export type KeybindActionId =
   | 'leanRight'
   | 'interact'
   | 'reload'
+  | 'switchFireMode'
+  | 'toggleThirdPerson'
+  | 'toggleFreeCam'
   | 'toggleLight'
   | 'spotStructure'
   | 'toggleCustom'
@@ -73,6 +76,9 @@ export const KEYBIND_META: KeybindMeta[] = [
   // Combat & Field Tools
   { id: 'interact', label: 'Interact / Loot', category: 'combat', description: 'Open doors, search crates, talk, mount.' },
   { id: 'reload', label: 'Reload Firearm', category: 'combat', description: 'Reload equipped weapon magazine.' },
+  { id: 'switchFireMode', label: 'Switch Fire Mode', category: 'combat', description: 'Toggle Semi / Burst / Full-Auto on select-fire weapons.' },
+  { id: 'toggleThirdPerson', label: '3rd-Person Camera', category: 'combat', description: 'Switch between First-Person and Over-the-Shoulder 3rd-Person.' },
+  { id: 'toggleFreeCam', label: 'Free Orbit Cam', category: 'combat', description: 'Orbit freely around your character to inspect animations.' },
   { id: 'toggleLight', label: 'Toggle Light', category: 'combat', description: 'Switch headlamp, flashlight, or weapon light.' },
   { id: 'spotStructure', label: 'Spot Landmark', category: 'combat', description: 'Tag structure in crosshair on the map.' },
   { id: 'toggleCustom', label: 'Weapon Bench / Fly', category: 'combat', description: 'Customize gun attachments (or flight in Creative).' },
@@ -114,6 +120,9 @@ export const DEFAULT_KEYBINDINGS: KeybindMap = {
   leanRight: 'KeyE',
   interact: 'KeyF',
   reload: 'KeyR',
+  switchFireMode: 'KeyN',
+  toggleThirdPerson: 'F5',
+  toggleFreeCam: 'F6',
   toggleLight: 'KeyL',
   spotStructure: 'KeyX',
   toggleCustom: 'KeyV',

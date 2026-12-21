@@ -393,6 +393,7 @@ export class WyomingSkyAndClouds {
     fog: THREE.FogExp2,
     sceneBg: THREE.Color,
     moonPhase?: MoonPhaseInfo,
+    shadowFocusPos?: THREE.Vector3,
   ): void {
     this.skyMesh.position.copy(cameraPos);
 
@@ -470,9 +471,10 @@ export class WyomingSkyAndClouds {
     const uy = fz * rx - fx * rz;
     const uz = -fy * rx;
 
-    const focusX = cameraPos.x;
-    const focusY = Math.max(4, cameraPos.y - 2);
-    const focusZ = cameraPos.z;
+    const sFocus = shadowFocusPos ?? cameraPos;
+    const focusX = sFocus.x;
+    const focusY = Math.max(4, Math.round((sFocus.y - 2) / 2) * 2);
+    const focusZ = sFocus.z;
 
     const frustumSpan = sunLight.shadow.camera.right - sunLight.shadow.camera.left || 96;
     const mapRes = sunLight.shadow.mapSize.x || 2048;
@@ -480,7 +482,7 @@ export class WyomingSkyAndClouds {
 
     const projR = Math.round((focusX * rx + focusZ * rz) / texelWorld) * texelWorld;
     const projU = Math.round((focusX * ux + focusY * uy + focusZ * uz) / texelWorld) * texelWorld;
-    const projF = focusX * fx + focusY * fy + focusZ * fz;
+    const projF = Math.round((focusX * fx + focusY * fy + focusZ * fz) / texelWorld) * texelWorld;
 
     const snapX = rx * projR + ux * projU + fx * projF;
     const snapY = uy * projU + fy * projF;

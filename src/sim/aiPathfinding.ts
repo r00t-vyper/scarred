@@ -43,6 +43,7 @@ interface AStarNode {
   f: number;
   parent: number;
   key: number;
+  inWater: boolean;
 }
 
 function xzKey(vx: number, vz: number): number {
@@ -75,17 +76,17 @@ function sampleCellTransition(
   vz: number,
   fromY: number,
   opts: Required<Pick<PathQueryOptions, 'radius' | 'height' | 'maxStepM' | 'maxJumpM' | 'maxDropM' | 'allowWater' | 'avoidSludge' | 'avoidRoofs' | 'breachWood'>>,
-): { y: number; extraCost: number } | null {
+  fromInWater = false,
+): { y: number; extraCost: number; inWater: boolean } | null {
   const wx = (vx + 0.5) * VOXEL_SIZE;
   const wz = (vz + 0.5) * VOXEL_SIZE;
 
-  const waterY = world.getWaterSurfaceY(wx, fromY + 0.3, wz, 2.2, true);
-  let surfaceY = world.getSupportFloorY(wx, fromY + 0.06, wz, Math.min(0.18, opts.radius * 0.72), opts.maxJumpM);
+  const waterY = world.getWaterSurfaceY(wx, fromY + 0.45, wz, 2.6, true);
+  let surfaceY = world.getSupportFloorY(wx, fromY + 0.14, wz, Math.min(0.18, opts.radius * 0.72), Math.max(opts.maxJumpM, 1.65));
 
   let extraCost = 0;
   let inWater = false;
   if (waterY > 0) {
-    // Detect sludge specifically if requested
     const wvx = Math.floor(wx / VOXEL_SIZE);
     const wvz = Math.floor(wz / VOXEL_SIZE);
     const wvy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((waterY - 0.1) / VOXEL_SIZE)));
@@ -96,15 +97,17 @@ function sampleCellTransition(
     if (wId === BLOCK_IDS.SNOWMELT_WATER) {
       if (!opts.allowWater) return null;
       inWater = true;
-      const swimFloor = waterY - (opts.height < 0.7 ? 0.35 : 0.95);
+      const swimFloor = waterY - (opts.height < 0.7 ? 0.34 : 0.78);
       if (swimFloor > surfaceY) surfaceY = swimFloor;
-      extraCost += 1.6;
+      extraCost += 1.8;
     }
   }
 
   const climb = surfaceY - fromY;
   const drop = fromY - surfaceY;
-  if (climb > opts.maxJumpM + 0.02) return null;
+  const exitingWater = !inWater && fromInWater;
+  const allowedClimb = exitingWater ? Math.max(opts.maxJumpM, 1.65) : opts.maxJumpM;
+  if (climb > allowedClimb + 0.04) return null;
   if (!inWater && drop > opts.maxDropM) return null;
 
   if (opts.avoidRoofs && !inWater) {
@@ -139,14 +142,14 @@ function sampleCellTransition(
       const midId = world.getBlock(vx, Math.floor((fromY + 0.45) / VOXEL_SIZE), vz);
       const lowId = world.getBlock(vx, Math.floor((fromY + 0.1) / VOXEL_SIZE), vz);
       if (isBreachableWoodDoor(midId) || isBreachableWoodDoor(lowId)) {
-        return { y: fromY, extraCost: extraCost + 8.0 };
+        return { y: fromY, extraCost: extraCost + 8.0, inWater };
       }
     }
     return null;
   }
 
   // Slight wall-clearance cost near doors/corners keeps steering away from grazing walls
-  return { y: surfaceY, extraCost };
+  return { y: surfaceY, extraCost, inWater };
 }
 
 /**
@@ -166,6 +169,7 @@ export function hasWalkableLine(
   if (dist < 0.05) return true;
   const steps = Math.ceil(dist / 0.32);
   let curY = ay;
+  let curInWater = world.getWaterSurfaceY(ax, ay + 0.45, az, 2.4, true) > 0;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const sx = ax + (bx - ax) * t;
@@ -174,11 +178,12 @@ export function hasWalkableLine(
     const vz = Math.floor(sz / VOXEL_SIZE);
     const tr = sampleCellTransition(world, vx, vz, curY, {
       ...opts,
-      maxJumpM: Math.min(opts.maxJumpM, opts.maxStepM + 0.04),
+      maxJumpM: Math.min(opts.maxJumpM, opts.maxStepM + 0.08),
       breachWood: false,
-    });
-    if (!tr || tr.extraCost >= 3.0) return false;
+    }, curInWater);
+    if (!tr || tr.extraCost >= 5.2) return false;
     curY = tr.y;
+    curInWater = tr.inWater;
   }
   return true;
 }
@@ -261,6 +266,7 @@ export function findLocalPath(
 
   const heuristic = (vx: number, vz: number) => Math.hypot(gVx - vx, gVz - vz);
   const startKey = xzKey(sVx, sVz);
+  const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
   nodes.push({
     vx: sVx,
     vz: sVz,
@@ -269,6 +275,7 @@ export function findLocalPath(
     f: heuristic(sVx, sVz),
     parent: -1,
     key: startKey,
+    inWater: startInWater,
   });
   bestG.set(startKey, 0);
   open.push(0);
@@ -320,7 +327,7 @@ export function findLocalPath(
         cardOk[d] = true;
         continue;
       }
-      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts);
+      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts, cur.inWater);
       if (!tr) continue;
       // Only allow diagonal cutting across low-cost clear cells (never squeeze across breach doors/corners)
       if (tr.extraCost < 6.0) cardOk[d] = true;
@@ -330,7 +337,7 @@ export function findLocalPath(
         bestG.set(nk, ng);
         const h = heuristic(nvx, nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater });
         open.push(idx);
       }
     }
@@ -346,7 +353,7 @@ export function findLocalPath(
       if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
       const nk = xzKey(nvx, nvz);
       if (closed.has(nk)) continue;
-      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts);
+      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts, cur.inWater);
       if (!tr) continue;
       const ng = cur.g + stepCost + tr.extraCost;
       const prevG = bestG.get(nk);
@@ -354,7 +361,7 @@ export function findLocalPath(
         bestG.set(nk, ng);
         const h = heuristic(nvx, nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater });
         open.push(idx);
       }
     }
@@ -404,10 +411,12 @@ interface CachedEntityPath {
   goalZ: number;
   ttlSec: number;
   failCooldownSec: number;
+  lastUsedTick: number;
 }
 
 export class AiPathCache {
   private readonly entries = new Map<number | string, CachedEntityPath>();
+  private tick = 0;
 
   clear(id: number | string): void {
     this.entries.delete(id);
@@ -433,8 +442,17 @@ export class AiPathCache {
     options: PathQueryOptions,
     forceRecompute = false,
   ): { x: number; z: number } {
+    const nowTick = ++this.tick;
+    if ((nowTick & 255) === 0 && this.entries.size > 64) {
+      // Sweep entries untouched for > ~1200 queries (~20s @ 60Hz)
+      const cutoff = nowTick - 1200;
+      for (const [k, v] of this.entries) {
+        if (v.lastUsedTick < cutoff) this.entries.delete(k);
+      }
+    }
     let entry = this.entries.get(id);
     if (entry) {
+      entry.lastUsedTick = nowTick;
       entry.ttlSec = Math.max(0, entry.ttlSec - dt);
       entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
       // Pop waypoints already reached
@@ -465,12 +483,14 @@ export class AiPathCache {
           goalZ,
           ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
+          lastUsedTick: nowTick,
         };
         this.entries.set(id, entry);
       } else if (entry) {
         entry.waypoints = [];
         entry.goalX = goalX;
         entry.goalZ = goalZ;
+        entry.lastUsedTick = nowTick;
       }
     }
 
@@ -506,47 +526,55 @@ export function resolveEntityVerticalMove(
   maxStepM: number,
   inWater: boolean,
   dt: number,
-): { horizontalAllowed: boolean } {
+): { horizontalAllowed: boolean; jumping?: boolean } {
   if (!Number.isFinite(entity.y) || !Number.isFinite(targetFloorY) || !Number.isFinite(dt)) {
     entity.vy = 0;
     return { horizontalAllowed: false };
   }
   const stepDt = Math.min(0.05, Math.max(0.001, dt));
   const climb = targetFloorY - entity.y;
-  if (inWater) {
-    entity.y += climb * (1 - Math.exp(-7.0 * stepDt));
+  const curVy = entity.vy ?? 0;
+  if (inWater && curVy <= 0.25) {
+    if (climb > 0.36 && climb <= 1.72) {
+      // Pressing against a climbable shoreline bank while swimming -> leap onto land!
+      entity.vy = Math.max(6.4, Math.min(8.2, Math.sqrt(2 * 18.0 * (climb + 0.28))));
+      entity.y += entity.vy * stepDt;
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
+    }
+    entity.y += climb * (1 - Math.exp(-8.5 * stepDt));
     entity.vy = 0;
     return { horizontalAllowed: true };
   }
   // Treat tiny elevation ripples as grounded so AI never vibrates vertically on slabs/seams
-  if (Math.abs(climb) <= 0.025 && Math.abs(entity.vy ?? 0) < 0.25) {
+  if (Math.abs(climb) <= 0.03 && Math.abs(curVy) < 0.3 && !inWater) {
     entity.y = targetFloorY;
     entity.vy = 0;
     return { horizontalAllowed: true };
   }
-  const effectiveStep = Math.max(0.56, maxStepM + 0.06);
-  const maxSingleJumpM = 1.56;
-  if (climb > effectiveStep) {
-    // Only initiate a jump if practically stationary vertically and target is reachable in one jump.
-    const curVy = entity.vy ?? 0;
-    if (curVy === 0 && climb <= maxSingleJumpM) {
-      entity.vy = Math.max(5.8, Math.min(7.4, Math.sqrt(2 * 18.0 * (climb + 0.14))));
+  const effectiveStep = Math.max(0.58, maxStepM + 0.06);
+  const maxSingleJumpM = 1.72;
+  if (climb > effectiveStep || (inWater && curVy > 0.25)) {
+    // Allow initiating a jump when nearly stationary vertically (prevents -0.05 drift lock)
+    if (Math.abs(curVy) < 0.35 && climb <= maxSingleJumpM) {
+      entity.vy = Math.max(6.4, Math.min(8.2, Math.sqrt(2 * 18.0 * (climb + 0.26))));
     }
     if (entity.vy && entity.vy !== 0) {
       const nextVy = entity.vy - 18.0 * stepDt;
       const nextY = entity.y + entity.vy * stepDt;
-      if (nextY >= targetFloorY - 0.02) {
+      if (nextY >= targetFloorY - 0.03) {
         entity.y = targetFloorY;
         entity.vy = 0;
-      } else if (nextVy <= 0 && nextY <= entity.y) {
-        // Apex reached without clearing ledge — descend cleanly instead of re-jumping mid-air
-        entity.y = nextY;
-        entity.vy = Math.max(-14, nextVy);
       } else {
         entity.y = nextY;
         entity.vy = Math.max(-14, nextVy);
       }
-      return { horizontalAllowed: entity.y >= targetFloorY - 0.24 };
+      // Allow horizontal entry sooner near apex so entities clear voxel ledges/banks instead of looping
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
+    }
+    // If ledge is slightly over single jump while climbing out, step gently upward to prevent permanent stall
+    if (climb <= maxSingleJumpM) {
+      entity.y += Math.min(climb, 2.2 * stepDt);
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
     }
     return { horizontalAllowed: false };
   }

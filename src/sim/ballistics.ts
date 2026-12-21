@@ -13,7 +13,9 @@ import { BLOCK_IDS, FirearmTrait, getBlockTrait } from './catalog';
 import { InfectedEntity, applyInfectedBallisticHit } from './infected';
 import { RaiderEntity, applyRaiderHit } from './raiders';
 import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
+import { testSegmentAgainstAnimalHitbox } from './worldPolish';
 import { ANIMAL_SPECS, SkyBirdEntity, WildlifeEntity, applyAnimalHit, applyBirdHit } from './wildlife';
+import { testCrawlerHitbox } from './tacticsRules';
 
 export interface ActiveProjectile {
   id: number;
@@ -375,9 +377,28 @@ export function stepBallistics(
     for (const inf of infectedList) {
       if (!inf.alive) continue;
       const isCrawler = inf.archetype === 'crawler';
-      const isSwim = Boolean(inf.isSwimming && !isCrawler);
-      const maxH = isCrawler ? 0.62 : isSwim ? 1.56 : 1.82;
-      const bodyRadius = isCrawler ? 0.44 : 0.36;
+      if (isCrawler) {
+        const hit = testCrawlerHitbox(
+          p.x,
+          p.y,
+          p.z,
+          ndx,
+          ndy,
+          ndz,
+          maxEntityDist,
+          inf.x,
+          inf.y,
+          inf.z,
+          inf.yaw,
+        );
+        if (hit.hit && (!closestInf || hit.dist < closestInf.dist)) {
+          closestInf = { ent: inf, dist: hit.dist, zone: hit.zone, hx: hit.hx, hy: hit.hy, hz: hit.hz };
+        }
+        continue;
+      }
+      const isSwim = Boolean(inf.isSwimming);
+      const maxH = isSwim ? 1.56 : 1.82;
+      const bodyRadius = 0.36;
       const midY = inf.y + maxH * 0.52;
       const proj = (inf.x - p.x) * ndx + (midY - p.y) * ndy + (inf.z - p.z) * ndz;
       if (proj < -0.35 || proj > maxEntityDist + bodyRadius) continue;
@@ -388,11 +409,9 @@ export function stepBallistics(
       const radDist = Math.hypot(cx - inf.x, cz - inf.z);
       if (radDist <= bodyRadius && cy >= inf.y && cy <= inf.y + maxH) {
         const relY = cy - inf.y;
-        const zone: 'head' | 'torso' | 'limbs' = isCrawler
-          ? radDist < 0.24 ? 'head' : 'torso'
-          : isSwim
-            ? relY > 1.08 ? 'head' : relY > 0.55 ? 'torso' : 'limbs'
-            : relY > 1.44 ? 'head' : relY > 0.78 ? 'torso' : 'limbs';
+        const zone: 'head' | 'torso' | 'limbs' = isSwim
+          ? relY > 1.08 ? 'head' : relY > 0.55 ? 'torso' : 'limbs'
+          : relY > 1.44 ? 'head' : relY > 0.78 ? 'torso' : 'limbs';
         if (!closestInf || clampedT < closestInf.dist) {
           closestInf = { ent: inf, dist: clampedT, zone, hx: cx, hy: cy, hz: cz };
         }
@@ -422,24 +441,33 @@ export function stepBallistics(
       }
     }
 
-    // 3. Check biome wildlife hitboxes (3D segment + head bonus zone!)
+    // 3. Check biome wildlife oriented 3D hitboxes (torso + neck/head + legs aligned to animal yaw!)
     let closestAnimal: { ent: WildlifeEntity; dist: number; zone: 'head' | 'torso'; hx: number; hy: number; hz: number } | null = null;
     if (wildlifeList) {
+      const segEndX = p.x + ndx * maxEntityDist;
+      const segEndY = p.y + ndy * maxEntityDist;
+      const segEndZ = p.z + ndz * maxEntityDist;
       for (const a of wildlifeList) {
         if (!a.alive) continue;
         const spec = ANIMAL_SPECS[a.species];
-        const midY = a.y + spec.bodyHeight * 0.5;
-        const proj = (a.x - p.x) * ndx + (midY - p.y) * ndy + (a.z - p.z) * ndz;
-        if (proj < -0.35 || proj > maxEntityDist + spec.bodyRadius + 0.16) continue;
-        const clampedT = Math.max(0, Math.min(maxEntityDist, proj));
-        const cx = p.x + ndx * clampedT;
-        const cy = p.y + ndy * clampedT;
-        const cz = p.z + ndz * clampedT;
-        const radDist = Math.hypot(cx - a.x, cz - a.z);
-        if (radDist <= spec.bodyRadius + 0.16 && cy >= a.y - 0.05 && cy <= a.y + spec.bodyHeight + 0.15) {
-          const zone: 'head' | 'torso' = cy - a.y >= spec.bodyHeight * 0.72 ? 'head' : 'torso';
-          if (!closestAnimal || clampedT < closestAnimal.dist) {
-            closestAnimal = { ent: a, dist: clampedT, zone, hx: cx, hy: cy, hz: cz };
+        const hit = testSegmentAgainstAnimalHitbox(
+          p.x, p.y, p.z,
+          segEndX, segEndY, segEndZ,
+          a.x, a.y, a.z,
+          a.yaw,
+          spec,
+        );
+        if (hit) {
+          const hitDist = hit.t * maxEntityDist;
+          if (!closestAnimal || hitDist < closestAnimal.dist) {
+            closestAnimal = {
+              ent: a,
+              dist: hitDist,
+              zone: hit.zone === 'head' ? 'head' : 'torso',
+              hx: hit.hx,
+              hy: hit.hy,
+              hz: hit.hz,
+            };
           }
         }
       }
@@ -573,8 +601,9 @@ export function stepBallistics(
       const ricochetFactor = trait ? trait.ricochetFactor : 0.1;
 
       const isGlass = Boolean(trait?.isGlass);
-      const dmg = isGlass ? 150 : Math.min(180, keJ * 0.042);
-      const dmgRes = world.damageBlock(voxHit.vx, voxHit.vy, voxHit.vz, dmg);
+      const dmgRes = isGlass
+        ? world.damageBlock(voxHit.vx, voxHit.vy, voxHit.vz, 150)
+        : { broken: false, poppedFoliage: [] };
       const brokenVoxel = dmgRes.broken ? { vx: voxHit.vx, vy: voxHit.vy, vz: voxHit.vz } : undefined;
 
       if (isGlass && dmgRes.broken) {

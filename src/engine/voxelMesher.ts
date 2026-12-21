@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { BLOCK_IDS, WYTEX_TILES, getBlockTrait } from '../sim/catalog';
+import { shouldCactusBridgeHorizontal } from '../sim/worldPolish';
 import {
   DecodedWytexArchive,
   WYTEX_TILE_RES,
@@ -586,27 +587,90 @@ float wyValueNoise(vec2 p) {
     envMapIntensity: 0.9,
   });
 
-  // Textured, deep moving Highline river & lake water (outward-wound FrontSide + polygonOffset stops shoreline Z-fighting)
+  // Textured, deep moving Highline river & lake water with pixel-locked world-space reflection/glints
+  // matching surrounding half-voxel block texel density (no smooth high-res specular ribbons!).
+  const waterUniforms = {
+    uWaterTime: { value: 0 },
+    uWaterFlowX: { value: 0.042 },
+    uWaterFlowZ: { value: 0.068 },
+  };
   const waterMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     normalMap: waterNormalTexture,
-    normalScale: new THREE.Vector2(0.76, 0.76),
+    normalScale: new THREE.Vector2(0.88, 0.88),
     roughnessMap: waterRoughnessTexture,
-    roughness: 0.36, // natural liquid sheen across darker depth-tinted river water
-    metalness: 0.28,
+    roughness: 0.44,
+    metalness: 0.16,
     vertexColors: true,
     transparent: true,
     opacity: 0.88,
     depthWrite: false,
-    envMapIntensity: 0.96,
+    envMapIntensity: 0.56,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
+  waterMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
+    shader.uniforms.uWaterFlowX = waterUniforms.uWaterFlowX;
+    shader.uniforms.uWaterFlowZ = waterUniforms.uWaterFlowZ;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vWaterWorldPos;`,
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uWaterTime;
+        uniform float uWaterFlowX;
+        uniform float uWaterFlowZ;
+        varying vec3 vWaterWorldPos;
+        float wHash2(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // Snap surface position to crisp voxel-block pixel grid (16 px/m = exact half-voxel block feel)
+        vec2 wPx = floor((vWaterWorldPos.xz + vec2(uWaterTime * 0.45, uWaterTime * 0.65)) * 16.0) / 16.0;
+        vec2 wPxSlow = floor((vWaterWorldPos.xz - vec2(uWaterTime * 0.22, -uWaterTime * 0.35)) * 8.0) / 8.0;
+        float wCellA = wHash2(wPx * 2.0);
+        float wCellB = sin(wPxSlow.x * 3.1 + wPxSlow.y * 2.2 + uWaterTime * 1.4) * 0.5 + 0.5;
+        float wRipple = floor((wCellA * 0.45 + wCellB * 0.55) * 4.0) / 4.0;
+        diffuseColor.rgb *= (0.90 + wRipple * 0.20);`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `// Quantize total outgoing lighting / sky reflection into crisp pixel-stepped water shimmer bands
+        vec2 qCell = floor((vWaterWorldPos.xz + vec2(uWaterTime * 0.25, uWaterTime * 0.35)) * 16.0);
+        float qNoise = wHash2(qCell);
+        float luma = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+        // Posterize bright specular/sky reflections so glints lock cleanly to pixel blocks instead of smooth streaks
+        float glintStep = smoothstep(0.46, 0.50, luma + (qNoise - 0.5) * 0.18);
+        float qBand = floor(luma * 7.0 + qNoise * 0.35) / 7.0;
+        float scaleBand = luma > 0.001 ? clamp(qBand / luma, 0.78, 1.18) : 1.0;
+        outgoingLight = mix(outgoingLight * scaleBand, vec3(0.92, 0.96, 1.0) * max(luma, 0.55), glintStep * 0.24);
+        #include <opaque_fragment>`,
+      );
+  };
+  waterMaterial.customProgramCacheKey = () => 'scarred-pixel-water-v1';
 
   const updateWater = (dt: number, windX: number, windZ: number) => {
     const flowU = (0.042 + windX * 0.008) * dt;
     const flowV = (0.068 + windZ * 0.008) * dt;
+    waterUniforms.uWaterTime.value += dt;
+    waterUniforms.uWaterFlowX.value = 0.042 + windX * 0.008;
+    waterUniforms.uWaterFlowZ.value = 0.068 + windZ * 0.008;
+    // Step normal/roughness texture offsets slightly to maintain crisp pixel scroll
     waterNormalTexture.offset.x = (waterNormalTexture.offset.x + flowU) % 1;
     waterNormalTexture.offset.y = (waterNormalTexture.offset.y + flowV) % 1;
     waterRoughnessTexture.offset.x = (waterRoughnessTexture.offset.x - flowU * 0.63 + 0.013 * dt) % 1;
@@ -889,6 +953,203 @@ function padBlendDefaults(acc: GeoAccum): void {
   for (let i = 0; i < missing; i++) {
     acc.blendUvs.push(acc.uvs[uvStart + i * 2] ?? 0, acc.uvs[uvStart + i * 2 + 1] ?? 0);
     acc.blendWeights.push(0);
+  }
+}
+
+function isLiquidAtPadded(
+  world: HalfVoxelWorld,
+  baseVx: number,
+  baseVy: number,
+  baseVz: number,
+  qx: number,
+  qy: number,
+  qz: number,
+): boolean {
+  const qId = getPaddedBlock(world, baseVx, baseVy, baseVz, qx, qy, qz);
+  const qTr = getBlockTrait(qId);
+  if (qTr?.isLiquid) return true;
+  return isWaterPermeableBlock(qId) && world.getWaterLevel(qx, qy, qz) > 0;
+}
+
+function cellLiquidHeightPadded(
+  world: HalfVoxelWorld,
+  baseVx: number,
+  baseVy: number,
+  baseVz: number,
+  qx: number,
+  qy: number,
+  qz: number,
+): number {
+  if (!isLiquidAtPadded(world, baseVx, baseVy, baseVz, qx, qy, qz)) return -1;
+  if (isLiquidAtPadded(world, baseVx, baseVy, baseVz, qx, qy + 1, qz)) return 1.0;
+  const ql = world.getWaterLevel(qx, qy, qz);
+  if (ql >= 8) return 1.0;
+  if (ql === 7) return 0.88;
+  return Math.max(0.14, 0.14 + (ql / 7) * 0.74);
+}
+
+function sampleCornerTopYPadded(
+  world: HalfVoxelWorld,
+  baseVx: number,
+  baseVy: number,
+  baseVz: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  aboveLiquid: boolean,
+  cxOff: number,
+  czOff: number,
+): number {
+  if (aboveLiquid) return (vy + 1) * VOXEL_SIZE;
+  let sum = 0;
+  let weight = 0;
+  for (let dx = -1; dx <= 0; dx++) {
+    for (let dz = -1; dz <= 0; dz++) {
+      const nx = vx + cxOff + dx;
+      const nz = vz + czOff + dz;
+      const hAbove = cellLiquidHeightPadded(world, baseVx, baseVy, baseVz, nx, vy + 1, nz);
+      if (hAbove > 0) return (vy + 1) * VOXEL_SIZE;
+      const h = cellLiquidHeightPadded(world, baseVx, baseVy, baseVz, nx, vy, nz);
+      if (h > 0) {
+        const w = h >= 0.87 ? 8 : 1;
+        sum += h * w;
+        weight += w;
+      } else if (!isSolidPadded(world, baseVx, baseVy, baseVz, nx, vy, nz)) {
+        weight += 1;
+      }
+    }
+  }
+  const frac = weight > 0 ? Math.max(0.12, Math.min(1.0, sum / weight)) : 0.88;
+  return (vy + frac) * VOXEL_SIZE;
+}
+
+function isLogNeighborPadded(
+  world: HalfVoxelWorld,
+  baseVx: number,
+  baseVy: number,
+  baseVz: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  isCactus: boolean,
+  dx: number,
+  dy: number,
+  dz: number,
+): boolean {
+  const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy + dy, vz + dz);
+  if (isCactus) return nb === BLOCK_IDS.SAGUARO_CACTUS;
+  const nt = getBlockTrait(nb);
+  return Boolean(nt?.isTreeLog && !nt?.isSlab && nb !== BLOCK_IDS.SAGUARO_CACTUS);
+}
+
+function isLeafNeighborPadded(
+  world: HalfVoxelWorld,
+  baseVx: number,
+  baseVy: number,
+  baseVz: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  isCactus: boolean,
+  dx: number,
+  dy: number,
+  dz: number,
+): boolean {
+  if (isCactus) return false;
+  const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy + dy, vz + dz);
+  return Boolean(getBlockTrait(nb)?.isTreeLeaf);
+}
+
+function isSolidSupportPadded(
+  world: HalfVoxelWorld,
+  baseVx: number,
+  baseVy: number,
+  baseVz: number,
+  vx: number,
+  vy: number,
+  vz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): boolean {
+  const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy + dy, vz + dz);
+  return nb !== BLOCK_IDS.AIR && Boolean(getBlockTrait(nb)?.isSolid);
+}
+
+function emitStickGeo(
+  solid: GeoAccum,
+  bu0: number,
+  bv0: number,
+  bdu: number,
+  bdv: number,
+  cx: number,
+  cy: number,
+  cz: number,
+  len: number,
+  thick: number,
+  ang: number,
+): void {
+  padBlendDefaults(solid);
+  const ca = Math.cos(ang);
+  const sa = Math.sin(ang);
+  const hl = len * 0.5;
+  const ht = thick * 0.5;
+  for (let fIdx = 0; fIdx < 6; fIdx++) {
+    const face = FACES[fIdx];
+    const fSpanU = face.tangentU[0] !== 0 ? len : thick;
+    const fSpanV = face.tangentV[0] !== 0 ? len : thick;
+    const fu1 = bu0 + bdu * Math.min(1, fSpanU / VOXEL_SIZE);
+    const fv1 = bv0 + bdv * Math.min(1, fSpanV / VOXEL_SIZE);
+    const nrx = face.dir[0] * ca - face.dir[2] * sa;
+    const nrz = face.dir[0] * sa + face.dir[2] * ca;
+    const sh = face.shade * 0.9;
+    for (let c = 0; c < 4; c++) {
+      const corner = face.corners[c];
+      const lx = (corner[0] - 0.5) * 2 * hl;
+      const ly = corner[1] * thick;
+      const lz = (corner[2] - 0.5) * 2 * ht;
+      solid.positions.push(cx + lx * ca - lz * sa, cy + ly, cz + lx * sa + lz * ca);
+      solid.normals.push(nrx, face.dir[1], nrz);
+      solid.colors.push(sh, sh * 0.96, sh * 0.9);
+    }
+    solid.uvs.push(bu0, bv0, fu1, bv0, fu1, fv1, bu0, fv1);
+    solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
+    solid.vCount += 4;
+    padBlendDefaults(solid);
+  }
+}
+
+function emitLogBoxGeo(
+  solid: GeoAccum,
+  u0: number,
+  v0: number,
+  du: number,
+  dv: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  shadeTint = 1.0,
+): void {
+  for (let fIdx = 0; fIdx < 6; fIdx++) {
+    const face = FACES[fIdx];
+    const fSpanU = face.tangentU[0] !== 0 ? sx : face.tangentU[1] !== 0 ? sy : sz;
+    const fSpanV = face.tangentV[0] !== 0 ? sx : face.tangentV[1] !== 0 ? sy : sz;
+    const fu1 = u0 + du * Math.min(1, fSpanU / VOXEL_SIZE);
+    const fv1 = v0 + dv * Math.min(1, fSpanV / VOXEL_SIZE);
+    const sh = face.shade * shadeTint;
+    for (let c = 0; c < 4; c++) {
+      const corner = face.corners[c];
+      solid.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
+      solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+      solid.colors.push(sh, sh * 0.99, sh * 0.97);
+    }
+    solid.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
+    solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
+    solid.vCount += 4;
+    padBlendDefaults(solid);
   }
 }
 
@@ -1242,53 +1503,11 @@ export function buildSubchunkGeometry(
           const wyBot = vy * VOXEL_SIZE;
           const wz = vz * VOXEL_SIZE;
           const isSludge = Boolean(trait.isSludge);
-          const isLiquidAt = (qx: number, qy: number, qz: number): boolean => {
-            const qId = getPaddedBlock(world, baseVx, baseVy, baseVz, qx, qy, qz);
-            const qTr = getBlockTrait(qId);
-            if (qTr?.isLiquid) return true;
-            return isWaterPermeableBlock(qId) && world.getWaterLevel(qx, qy, qz) > 0;
-          };
-          const aboveLiquid = isLiquidAt(vx, vy + 1, vz);
-
-          // Helper: fluid top fraction (0..1) for a single cell
-          const cellLiquidHeight = (qx: number, qy: number, qz: number): number => {
-            if (!isLiquidAt(qx, qy, qz)) return -1;
-            if (isLiquidAt(qx, qy + 1, qz)) return 1.0;
-            const ql = world.getWaterLevel(qx, qy, qz);
-            if (ql >= 8) return 1.0; // falling waterfall column
-            if (ql === 7) return 0.88; // stationary source
-            return Math.max(0.14, 0.14 + (ql / 7) * 0.74);
-          };
-
-          // Smooth Minecraft corner height averaging across the 4 voxels sharing each corner (cxOff, czOff in {0, 1})
-          const sampleCornerTopY = (cxOff: number, czOff: number): number => {
-            if (aboveLiquid) return (vy + 1) * VOXEL_SIZE;
-            let sum = 0;
-            let weight = 0;
-            for (let dx = -1; dx <= 0; dx++) {
-              for (let dz = -1; dz <= 0; dz++) {
-                const nx = vx + cxOff + dx;
-                const nz = vz + czOff + dz;
-                const hAbove = cellLiquidHeight(nx, vy + 1, nz);
-                if (hAbove > 0) return (vy + 1) * VOXEL_SIZE;
-                const h = cellLiquidHeight(nx, vy, nz);
-                if (h > 0) {
-                  const w = h >= 0.87 ? 8 : 1;
-                  sum += h * w;
-                  weight += w;
-                } else if (!isSolidPadded(world, baseVx, baseVy, baseVz, nx, vy, nz)) {
-                  weight += 1;
-                }
-              }
-            }
-            const frac = weight > 0 ? Math.max(0.12, Math.min(1.0, sum / weight)) : 0.88;
-            return (vy + frac) * VOXEL_SIZE;
-          };
-
-          const y01 = sampleCornerTopY(0, 1);
-          const y11 = sampleCornerTopY(1, 1);
-          const y10 = sampleCornerTopY(1, 0);
-          const y00 = sampleCornerTopY(0, 0);
+          const aboveLiquid = isLiquidAtPadded(world, baseVx, baseVy, baseVz, vx, vy + 1, vz);
+          const y01 = sampleCornerTopYPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, aboveLiquid, 0, 1);
+          const y11 = sampleCornerTopYPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, aboveLiquid, 1, 1);
+          const y10 = sampleCornerTopYPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, aboveLiquid, 1, 0);
+          const y00 = sampleCornerTopYPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, aboveLiquid, 0, 0);
 
           const nearBank =
             isSolidPadded(world, baseVx, baseVy, baseVz, vx + 1, vy, vz) ||
@@ -1352,7 +1571,7 @@ export function buildSubchunkGeometry(
           ];
           for (const [dx, dz, x0, z0, x1, z1, topY0, topY1, nx, nz] of sideDefs) {
             if (
-              !isLiquidAt(vx + dx, vy, vz + dz) &&
+              !isLiquidAtPadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz) &&
               !isOpaquePadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz)
             ) {
               water.positions.push(x0, wyBot, z0, x1, wyBot, z1, x1, topY1, z1, x0, topY0, z0);
@@ -1748,47 +1967,10 @@ export function buildSubchunkGeometry(
           const wx = vx * VOXEL_SIZE;
           const wy = vy * VOXEL_SIZE;
           const wz = vz * VOXEL_SIZE;
-          const emitStick = (cx: number, cy: number, cz: number, len: number, thick: number, ang: number) => {
-            padBlendDefaults(solid);
-            const ca = Math.cos(ang);
-            const sa = Math.sin(ang);
-            const hl = len * 0.5;
-            const ht = thick * 0.5;
-            const rotPt = (lx: number, ly: number, lz: number): [number, number, number] => [
-              cx + lx * ca - lz * sa,
-              cy + ly,
-              cz + lx * sa + lz * ca,
-            ];
-            for (let fIdx = 0; fIdx < 6; fIdx++) {
-              const face = FACES[fIdx];
-              const fSpanU = face.tangentU[0] !== 0 ? len : face.tangentU[1] !== 0 ? thick : thick;
-              const fSpanV = face.tangentV[0] !== 0 ? len : face.tangentV[1] !== 0 ? thick : thick;
-              const fu1 = bu0 + bdu * Math.min(1, fSpanU / VOXEL_SIZE);
-              const fv1 = bv0 + bdv * Math.min(1, fSpanV / VOXEL_SIZE);
-              const nrx = face.dir[0] * ca - face.dir[2] * sa;
-              const nrz = face.dir[0] * sa + face.dir[2] * ca;
-              for (let c = 0; c < 4; c++) {
-                const corner = face.corners[c];
-                const [px, py, pz] = rotPt(
-                  (corner[0] - 0.5) * 2 * hl,
-                  corner[1] * thick,
-                  (corner[2] - 0.5) * 2 * ht,
-                );
-                solid.positions.push(px, py, pz);
-                solid.normals.push(nrx, face.dir[1], nrz);
-                const sh = face.shade * 0.9;
-                solid.colors.push(sh, sh * 0.96, sh * 0.9);
-              }
-              solid.uvs.push(bu0, bv0, fu1, bv0, fu1, fv1, bu0, fv1);
-              solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
-              solid.vCount += 4;
-              padBlendDefaults(solid);
-            }
-          };
           const baseAng = (((vx * 41 + vz * 83) & 15) / 15) * Math.PI;
-          emitStick(wx + 0.25, wy, wz + 0.24, 0.42, 0.045, baseAng);
-          emitStick(wx + 0.22, wy + 0.03, wz + 0.28, 0.30, 0.038, baseAng + 0.95);
-          emitStick(wx + 0.30, wy, wz + 0.18, 0.20, 0.032, baseAng - 0.6);
+          emitStickGeo(solid, bu0, bv0, bdu, bdv, wx + 0.25, wy, wz + 0.24, 0.42, 0.045, baseAng);
+          emitStickGeo(solid, bu0, bv0, bdu, bdv, wx + 0.22, wy + 0.03, wz + 0.28, 0.30, 0.038, baseAng + 0.95);
+          emitStickGeo(solid, bu0, bv0, bdu, bdv, wx + 0.30, wy, wz + 0.18, 0.20, 0.032, baseAng - 0.6);
           continue;
         }
 
@@ -1974,28 +2156,12 @@ export function buildSubchunkGeometry(
         // Scans vertical column height so trunks taper gracefully voxel-by-voxel from flared roots to fine spire tips.
         if (trait.isTreeLog && !trait.isSlab) {
           const isCactus = blockId === BLOCK_IDS.SAGUARO_CACTUS;
-          const isLogNeighbor = (dx: number, dy: number, dz: number): boolean => {
-            const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy + dy, vz + dz);
-            if (isCactus) return nb === BLOCK_IDS.SAGUARO_CACTUS;
-            const nt = getBlockTrait(nb);
-            return Boolean(nt?.isTreeLog && !nt?.isSlab && nb !== BLOCK_IDS.SAGUARO_CACTUS);
-          };
-          const isLeafNeighbor = (dx: number, dy: number, dz: number): boolean => {
-            if (isCactus) return false;
-            const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy + dy, vz + dz);
-            return Boolean(getBlockTrait(nb)?.isTreeLeaf);
-          };
-          const isSolidSupport = (dx: number, dy: number, dz: number): boolean => {
-            const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy + dy, vz + dz);
-            return nb !== BLOCK_IDS.AIR && Boolean(getBlockTrait(nb)?.isSolid);
-          };
-
-          const nU = isLogNeighbor(0, 1, 0);
-          const nD = isLogNeighbor(0, -1, 0);
-          const nE = isLogNeighbor(1, 0, 0);
-          const nW = isLogNeighbor(-1, 0, 0);
-          const nS = isLogNeighbor(0, 0, 1);
-          const nN = isLogNeighbor(0, 0, -1);
+          const nU = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 1, 0);
+          const nD = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, -1, 0);
+          const nE = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 1, 0, 0);
+          const nW = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, -1, 0, 0);
+          const nS = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, 1);
+          const nN = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, -1);
           const hCount = (nE ? 1 : 0) + (nW ? 1 : 0) + (nS ? 1 : 0) + (nN ? 1 : 0);
           const totalLogLinks = hCount + (nU ? 1 : 0) + (nD ? 1 : 0);
 
@@ -2008,41 +2174,29 @@ export function buildSubchunkGeometry(
           const du = u1 - u0;
           const dv = v1 - v0;
 
-          const emitLogBox = (x0: number, y0: number, z0: number, sx: number, sy: number, sz: number, shadeTint = 1.0) => {
-            for (let fIdx = 0; fIdx < 6; fIdx++) {
-              const face = FACES[fIdx];
-              const fSpanU = face.tangentU[0] !== 0 ? sx : face.tangentU[1] !== 0 ? sy : sz;
-              const fSpanV = face.tangentV[0] !== 0 ? sx : face.tangentV[1] !== 0 ? sy : sz;
-              const fu1 = u0 + du * Math.min(1, fSpanU / VOXEL_SIZE);
-              const fv1 = v0 + dv * Math.min(1, fSpanV / VOXEL_SIZE);
-              for (let c = 0; c < 4; c++) {
-                const corner = face.corners[c];
-                solid.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
-                solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
-                const sh = face.shade * shadeTint;
-                solid.colors.push(sh, sh * 0.99, sh * 0.97);
-              }
-              solid.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
-              solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
-              solid.vCount += 4;
-              padBlendDefaults(solid);
-            }
-          };
+          const emitLogBox = (x0: number, y0: number, z0: number, sx: number, sy: number, sz: number, shadeTint = 1.0) =>
+            emitLogBoxGeo(solid, u0, v0, du, dv, x0, y0, z0, sx, sy, sz, shadeTint);
 
-          // Compact realistic slimmed Saguaro Cactus (0.31m trunk, 0.22m arms, flush joints!)
+          // Compact realistic slimmed Saguaro Cactus (0.31m trunk, 0.22m arms, elbow-only branch splits!)
           if (isCactus) {
-            const onGround = !nD && isSolidSupport(0, -1, 0);
+            const onGround = !nD && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, 0, -1, 0);
             const isMainStem = onGround || (nD && nU) || (nD && hCount > 0);
             const r = isMainStem ? 0.145 : !nD && hCount > 0 ? 0.105 : 0.115;
             const span = r * 2;
             emitLogBox(cx - r, cy - r, cz - r, span, span, span, 1.0);
             if (nD || onGround) emitLogBox(cx - r, wy, cz - r, span, 0.25 - r + 0.002, span, 0.96);
             if (nU) emitLogBox(cx - r, cy + r - 0.002, cz - r, span, 0.25 - r + 0.002, span, 1.0);
+            // Only bridge horizontally at the base elbow where a branch starts (split upper vertical arms!)
+            const canBridgeDir = (dx: number, dz: number): boolean => {
+              const nbDown = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz, true, 0, -1, 0);
+              const nbOnGround = !nbDown && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz, 0, -1, 0);
+              return shouldCactusBridgeHorizontal(nD, nbDown, onGround, nbOnGround);
+            };
             const ar = 0.10;
-            if (nW) emitLogBox(wx, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
-            if (nE) emitLogBox(cx + r - 0.002, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
-            if (nN) emitLogBox(cx - ar, cy - ar, wz, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
-            if (nS) emitLogBox(cx - ar, cy - ar, cz + r - 0.002, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
+            if (nW && canBridgeDir(-1, 0)) emitLogBox(wx, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
+            if (nE && canBridgeDir(1, 0)) emitLogBox(cx + r - 0.002, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
+            if (nN && canBridgeDir(0, -1)) emitLogBox(cx - ar, cy - ar, wz, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
+            if (nS && canBridgeDir(0, 1)) emitLogBox(cx - ar, cy - ar, cz + r - 0.002, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
             continue;
           }
 
@@ -2073,8 +2227,11 @@ export function buildSubchunkGeometry(
           const hFrac = isTrunkColumn ? distAboveGround / Math.max(1, distAboveGround + distToTop) : 1;
 
           const hasLeafTouch =
-            isLeafNeighbor(0, 1, 0) || isLeafNeighbor(1, 0, 0) || isLeafNeighbor(-1, 0, 0) ||
-            isLeafNeighbor(0, 0, 1) || isLeafNeighbor(0, 0, -1);
+            isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 1, 0) ||
+            isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 1, 0, 0) ||
+            isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, -1, 0, 0) ||
+            isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, 1) ||
+            isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, -1);
 
           // Clean Dynamic Trees radius curve (no awkward overly-thin bevel flares up close!)
           let r = 0.105;
@@ -2115,16 +2272,16 @@ export function buildSubchunkGeometry(
           if (nN) emitLogBox(cx - bRad, cy - bRad, wz, bRad * 2, bRad * 2, 0.25 - r + 0.002, 0.94);
           if (nS) emitLogBox(cx - bRad, cy - bRad, cz + r - 0.002, bRad * 2, bRad * 2, 0.25 - r + 0.002, 0.94);
           // Tuck branches neatly into adjacent leaf blocks
-          if (!nW && isLeafNeighbor(-1, 0, 0) && r <= 0.125) {
+          if (!nW && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, -1, 0, 0) && r <= 0.125) {
             emitLogBox(wx, cy - 0.06, cz - 0.06, 0.25 - r, 0.12, 0.12, 0.9);
           }
-          if (!nE && isLeafNeighbor(1, 0, 0) && r <= 0.125) {
+          if (!nE && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 1, 0, 0) && r <= 0.125) {
             emitLogBox(cx + r, cy - 0.06, cz - 0.06, 0.25 - r, 0.12, 0.12, 0.9);
           }
-          if (!nN && isLeafNeighbor(0, 0, -1) && r <= 0.125) {
+          if (!nN && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, -1) && r <= 0.125) {
             emitLogBox(cx - 0.06, cy - 0.06, wz, 0.12, 0.12, 0.25 - r, 0.9);
           }
-          if (!nS && isLeafNeighbor(0, 0, 1) && r <= 0.125) {
+          if (!nS && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, 1) && r <= 0.125) {
             emitLogBox(cx - 0.06, cy - 0.06, cz + r, 0.12, 0.12, 0.25 - r, 0.9);
           }
           continue;
@@ -2292,7 +2449,7 @@ export function buildSubchunkGeometry(
           }
         }
 
-        // 6. Subtle Grass Tuft Patches on exposed natural meadow/loam tops (removed automatically if foliage sits above!)
+        // 6. Varied Crossed Grass Tuft Patches on exposed natural meadow/loam tops (4 RNG height/width/tint variants, zero stretch!)
         if (
           world.isNaturalTerrainBlock(blockId) &&
           (blockId === BLOCK_IDS.HIGH_PLAINS_LOAM || blockId === BLOCK_IDS.MEADOW_SOD) &&
@@ -2300,7 +2457,9 @@ export function buildSubchunkGeometry(
           world.getDynamicTerrainSlabBlock(vx, vy + 1, vz) === BLOCK_IDS.AIR &&
           (((vx * 73 + vz * 151) & 7) === 0 || ((vx * 31 + vz * 97) & 11) === 0)
         ) {
-          const gtTile = 95; // WYTEX_TILES.GRASS_TUFT
+          const gHash = ((Math.imul(vx, 374761393) ^ Math.imul(vz, 668265263)) >>> 0);
+          const variant = gHash & 3;
+          const gtTile = variant === 1 ? WYTEX_TILES.TALL_GRASS : WYTEX_TILES.GRASS_TUFT;
           const gtCol = gtTile % ATLAS_COLS;
           const gtRow = Math.floor(gtTile / ATLAS_COLS);
           const gu0 = gtCol * uStep + pad;
@@ -2310,21 +2469,33 @@ export function buildSubchunkGeometry(
           const wx = vx * VOXEL_SIZE;
           const wy = (vy + 1) * VOXEL_SIZE;
           const wz = vz * VOXEL_SIZE;
-          const gh = 0.24;
-          const inset = 0.08;
-          cutout.positions.push(
-            wx + inset, wy, wz + inset,
-            wx + VOXEL_SIZE - inset, wy, wz + VOXEL_SIZE - inset,
-            wx + VOXEL_SIZE - inset, wy + gh, wz + VOXEL_SIZE - inset,
-            wx + inset, wy + gh, wz + inset,
-          );
-          for (let k = 0; k < 4; k++) {
-            cutout.normals.push(0.7, 0.4, 0.7);
-            cutout.colors.push(0.86, 0.9, 0.82);
+          const lean = ((((gHash >>> 4) & 15) / 15) - 0.5) * 0.08;
+          const gh = variant === 0 ? 0.21 : variant === 1 ? 0.31 : variant === 2 ? 0.26 : 0.17;
+          const inset = variant === 1 ? 0.05 : variant === 3 ? 0.11 : 0.08;
+          const tr = variant === 0 ? 0.80 : variant === 1 ? 0.68 : variant === 2 ? 0.96 : 0.74;
+          const tg = variant === 0 ? 0.90 : variant === 1 ? 0.84 : variant === 2 ? 0.88 : 0.86;
+          const tb = variant === 0 ? 0.74 : variant === 1 ? 0.62 : variant === 2 ? 0.60 : 0.70;
+          const gQuads: ReadonlyArray<[number, number, number, number]> = variant === 3
+            ? [[wx + inset, wz + inset, wx + VOXEL_SIZE - inset, wz + VOXEL_SIZE - inset]]
+            : [
+                [wx + inset, wz + inset, wx + VOXEL_SIZE - inset, wz + VOXEL_SIZE - inset],
+                [wx + VOXEL_SIZE - inset, wz + inset, wx + inset, wz + VOXEL_SIZE - inset],
+              ];
+          for (const [x0, z0, x1, z1] of gQuads) {
+            cutout.positions.push(
+              x0, wy, z0,
+              x1, wy, z1,
+              x1 + lean, wy + gh, z1 - lean,
+              x0 + lean, wy + gh, z0 - lean,
+            );
+            for (let k = 0; k < 4; k++) {
+              cutout.normals.push(0.45, 0.82, 0.35);
+              cutout.colors.push(tr, tg, tb);
+            }
+            cutout.uvs.push(gu0, gv0, gu1, gv0, gu1, gv1, gu0, gv1);
+            cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
+            cutout.vCount += 4;
           }
-          cutout.uvs.push(gu0, gv0, gu1, gv0, gu1, gv1, gu0, gv1);
-          cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
-          cutout.vCount += 4;
         }
       }
     }
@@ -2458,33 +2629,38 @@ export function buildLodTerrainRing(
       let tnz = 0;
       let topShade = 0.94;
 
+      // Subtle depth darkening on lower-LOD terrain rings so foreground reads crisp against distant ridges
+      const lodShade = step >= 16 ? 0.83 : step >= 8 ? 0.87 : step >= 4 ? 0.91 : 0.95;
+
       if (isWaterCell) {
         const depth = Math.max(0, waterLevelVy - sample.vy);
         const depthT = Math.min(1, depth / 6.0);
         const nearShore = hE >= waterLevelVy || hW >= waterLevelVy || hS >= waterLevelVy || hN >= waterLevelVy;
-        tr = nearShore ? 0.42 : 0.28 + (1 - depthT) * 0.14;
-        tg = nearShore ? 0.64 : 0.50 + (1 - depthT) * 0.12;
-        tb = nearShore ? 0.72 : 0.62 + (1 - depthT) * 0.08;
-        topShade = nearShore ? 1.0 : 0.94;
+        const rimWave = (((sx * 19 + sz * 31) & 7) / 7) * 0.04;
+        tr = (nearShore ? 0.38 : 0.20 + (1 - depthT) * 0.16) + rimWave;
+        tg = (nearShore ? 0.59 : 0.42 + (1 - depthT) * 0.14) + rimWave;
+        tb = (nearShore ? 0.69 : 0.56 + (1 - depthT) * 0.10) + rimWave * 1.1;
+        topShade = (nearShore ? 0.98 : 0.90) * lodShade;
       } else {
         const dHdx = (hE - hW) / (2 * step);
         const dHdz = (hS - hN) / (2 * step);
-        const invL = 1 / Math.hypot(-dHdx * 0.72, 1.0, -dHdz * 0.72);
-        tnx = -dHdx * 0.72 * invL;
+        const invL = 1 / Math.hypot(-dHdx * 0.78, 1.0, -dHdz * 0.78);
+        tnx = -dHdx * 0.78 * invL;
         tny = invL;
-        tnz = -dHdz * 0.72 * invL;
-        const slopeSteep = Math.min(1, Math.hypot(dHdx, dHdz) * 1.4);
+        tnz = -dHdz * 0.78 * invL;
+        const slopeSteep = Math.min(1, Math.hypot(dHdx, dHdz) * 1.45);
         const sunDot = Math.max(-1, Math.min(1, tnx * 0.52 + tny * 0.72 + tnz * 0.46));
-        topShade = 0.78 + sunDot * 0.22;
+        const macroVar = 0.96 + (((sx * 13 + sz * 29) & 7) / 7) * 0.08;
+        topShade = (0.76 + sunDot * 0.23) * macroVar * lodShade;
         if (showRoadOnLand) {
-          tr = 0.92;
-          tg = 0.92;
-          tb = 0.92;
+          tr = 0.88;
+          tg = 0.88;
+          tb = 0.89;
         } else {
-          const cliffFactor = slopeSteep > 0.36 ? (slopeSteep - 0.36) * 0.45 : 0;
-          tr *= 1 - cliffFactor * 0.22;
-          tg *= 1 - cliffFactor * 0.26;
-          tb *= 1 - cliffFactor * 0.24;
+          const cliffFactor = slopeSteep > 0.34 ? (slopeSteep - 0.34) * 0.48 : 0;
+          tr *= 1 - cliffFactor * 0.24;
+          tg *= 1 - cliffFactor * 0.28;
+          tb *= 1 - cliffFactor * 0.25;
         }
       }
 
@@ -2739,6 +2915,9 @@ export function buildLodFoliageAndStructures(
   const vStep = 1 / ATLAS_ROWS;
   const pad = 0.0022;
 
+  // Subtly darken distant LOD trees and structures for grounded atmospheric separation
+  const propLodShade = detailFraction <= 0.2 ? 0.82 : detailFraction < 0.45 ? 0.88 : 0.94;
+
   const emitBox = (
     cx: number,
     y0: number,
@@ -2763,7 +2942,7 @@ export function buildLodFoliageAndStructures(
     for (let fIdx = 0; fIdx < 6; fIdx++) {
       if (skipBottom && fIdx === 1) continue; // skip underside on grounded LOD boxes for perf
       const face = FACES[fIdx];
-      const sh = face.shade;
+      const sh = face.shade * propLodShade;
       for (let k = 0; k < 4; k++) {
         const corner = face.corners[k];
         acc.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
@@ -3034,6 +3213,37 @@ export function buildLodFoliageAndStructures(
     } else if (lm.kind === 'campsite') {
       emitBox(wx - 2.1, wy, wz - 1.8, 2.2, 1.35, 2.4, WYTEX_TILES.SANDBAG, 0.88, 0.84, 0.72);
       emitBox(wx, wy, wz, 0.7, 0.35, 0.7, WYTEX_TILES.CAMPFIRE, 1.0, 0.76, 0.42);
+    } else if (lm.kind === 'raider_camp') {
+      // Barricaded timber/sandbag perimeter + two canvas raider tents + lookout post + central campfire
+      emitBox(wx - 3.6, wy, wz - 2.4, 2.8, 1.75, 2.6, WYTEX_TILES.SANDBAG, 0.78, 0.70, 0.58);
+      emitBox(wx + 3.4, wy, wz - 2.0, 2.6, 1.65, 2.8, WYTEX_TILES.PINE_LUMBER, 0.74, 0.62, 0.52);
+      emitBox(wx, wy, wz + 3.8, 6.2, 1.25, 0.75, WYTEX_TILES.TIMBER_POST, 0.68, 0.58, 0.46);
+      emitBox(wx - 4.4, wy, wz + 2.2, 0.65, 3.6, 0.65, WYTEX_TILES.TIMBER_POST, 0.70, 0.60, 0.48);
+      emitBox(wx - 4.4, wy + 3.6, wz + 2.2, 2.0, 0.4, 2.0, WYTEX_TILES.CORRUGATED_TIN, 0.68, 0.70, 0.72, false);
+      emitBox(wx, wy, wz, 0.9, 0.42, 0.9, WYTEX_TILES.CAMPFIRE, 1.0, 0.72, 0.36);
+    } else if (lm.kind === 'prairie_chapel') {
+      // Whitewashed timber nave + gable roof + iconic steeple bell tower
+      emitBox(wx, wy, wz, 5.4, 3.6, 8.2, WYTEX_TILES.SHIPLAP, 0.90, 0.88, 0.84);
+      emitBox(wx, wy + 3.6, wz, 6.0, 1.1, 8.8, WYTEX_TILES.SLATE_ROOF, 0.72, 0.74, 0.76, false);
+      emitBox(wx, wy + 4.7, wz, 3.4, 0.9, 8.8, WYTEX_TILES.SLATE_ROOF, 0.78, 0.80, 0.82, false);
+      emitBox(wx, wy, wz - 3.6, 2.4, 7.6, 2.4, WYTEX_TILES.SHIPLAP, 0.90, 0.88, 0.84);
+      emitBox(wx, wy + 7.6, wz - 3.6, 1.8, 1.8, 1.8, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.78, false);
+    } else if (lm.kind === 'weather_station') {
+      emitBox(wx, wy, wz, 4.2, 2.8, 4.2, WYTEX_TILES.CINDERBLOCK, 0.84, 0.85, 0.86);
+      emitBox(wx, wy + 2.8, wz, 4.6, 0.45, 4.6, WYTEX_TILES.CORRUGATED_TIN, 0.76, 0.78, 0.80, false);
+      emitBox(wx + 2.6, wy, wz - 2.2, 0.45, 8.2, 0.45, WYTEX_TILES.SILO_METAL, 0.82, 0.84, 0.88);
+    } else if (lm.kind === 'outfitter_lodge') {
+      emitBox(wx, wy, wz, 7.6, 3.6, 6.2, WYTEX_TILES.LODGEPOLE_BARK, 0.86, 0.78, 0.68);
+      emitBox(wx, wy + 3.6, wz, 8.4, 1.1, 7.0, WYTEX_TILES.SHINGLE_ROOF, 0.74, 0.66, 0.58, false);
+      emitBox(wx, wy + 4.7, wz, 4.8, 0.9, 7.0, WYTEX_TILES.SHINGLE_ROOF, 0.80, 0.72, 0.64, false);
+      emitBox(wx - 2.4, wy + 3.6, wz - 2.0, 0.9, 2.4, 0.9, WYTEX_TILES.COBBLESTONE, 0.78, 0.78, 0.76);
+    } else if (lm.kind === 'weigh_station') {
+      emitBox(wx, wy, wz, 10.5, 0.28, 4.8, WYTEX_TILES.ASPHALT, 0.74, 0.74, 0.76);
+      emitBox(wx, wy, wz - 4.0, 5.2, 3.0, 3.6, WYTEX_TILES.CINDERBLOCK, 0.82, 0.84, 0.84);
+      emitBox(wx, wy + 3.0, wz - 4.0, 5.8, 0.5, 4.2, WYTEX_TILES.CORRUGATED_TIN, 0.74, 0.76, 0.78, false);
+    } else if (lm.kind === 'mine_adit') {
+      emitBox(wx, wy, wz - 1.2, 4.4, 3.6, 3.6, WYTEX_TILES.LIMESTONE, 0.80, 0.78, 0.76);
+      emitBox(wx, wy, wz + 0.8, 2.6, 2.7, 0.8, WYTEX_TILES.TIMBER_POST, 0.68, 0.58, 0.46);
     } else if (lm.kind === 'uranium_mine') {
       emitBox(wx, wy, wz - 1.0, 3.8, 3.8, 3.2, WYTEX_TILES.SANDSTONE, 0.9, 0.8, 0.72);
       emitBox(wx, wy, wz + 0.5, 2.4, 2.8, 0.6, WYTEX_TILES.TIMBER_POST, 0.72, 0.62, 0.52);

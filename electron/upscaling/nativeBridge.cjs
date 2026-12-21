@@ -41,7 +41,13 @@ const DLSS4_AUTO_DOWNLOAD_URLS = {
   'nvngx_dlssd.dll': 'https://github.com/NVIDIA/DLSS/raw/main/lib/Windows_x86_64/rel/nvngx_dlssd.dll',
 };
 
-const ALLOWED_DOWNLOAD_HOSTS = new Set(['github.com', 'raw.githubusercontent.com']);
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+  'github.com',
+  'raw.githubusercontent.com',
+  'media.githubusercontent.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+]);
 const MIN_DLL_BYTES = 16 * 1024;
 const MAX_REDIRECTS = 6;
 const SOCKET_TIMEOUT_MS = 30000;
@@ -114,6 +120,28 @@ function isValidNonEmptyTextFile(filePath) {
     return stat.isFile() && stat.size > 32;
   } catch {
     return false;
+  }
+}
+
+function isGitLfsPointer(filePath) {
+  let fd;
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size === 0 || stat.size > 1024) return false;
+    fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(Math.min(stat.size, 64));
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    return buf.toString('utf8', 0, n).startsWith('version https://git-lfs.github.com/spec/');
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore
+      }
+    }
   }
 }
 
@@ -298,7 +326,10 @@ function downloadFileHttps(urlStr, destPath, onProgress, redirectsLeft = MAX_RED
               return;
             }
             if (!isValidPeDll(partPath)) {
-              fail(new Error(`Downloaded file failed PE/MZ header check: ${path.basename(destPath)}`));
+              const reason = isGitLfsPointer(partPath)
+                ? `Git LFS pointer returned instead of binary DLL (verify LFS redirect): ${path.basename(destPath)}`
+                : `Downloaded file failed PE/MZ header check: ${path.basename(destPath)}`;
+              fail(new Error(reason));
               return;
             }
             try {

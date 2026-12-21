@@ -41,6 +41,7 @@ export default function App() {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_GAME_SETTINGS);
   const [runtimeInfo, setRuntimeInfo] = useState<RuntimeGraphicsInfo | null>(null);
   const [activeOverlay, setActiveOverlay] = useState<OverlayKind>('none');
+  const [adminReturnOverlay, setAdminReturnOverlay] = useState<'blocks' | 'pause'>('blocks');
   const [savedCharacters, setSavedCharacters] = useState<SavedCharacterProfile[]>([]);
   const [savedWorlds, setSavedWorlds] = useState<SavedWorldSlot[]>([]);
   const [muted, setMuted] = useState(false);
@@ -56,6 +57,24 @@ export default function App() {
   const [mpJoinAddress, setMpJoinAddress] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
+  const [envPreviewProgress, setEnvPreviewProgress] = useState<{ pct: number; label: string } | null>(null);
+  const handlePreviewEnvironmentChange = useCallback(
+    (biome: import('./sim/worldGen').BiomeId, weatherPreset: import('./sim/worldGen').WeatherPreset) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      void engine.previewTitleEnvironment(biome, weatherPreset, (pct, label) => {
+        if (pct >= 100) {
+          setEnvPreviewProgress({ pct: 100, label: label || 'Environment ready' });
+          window.setTimeout(() => {
+            setEnvPreviewProgress((cur) => (cur && cur.pct >= 100 ? null : cur));
+          }, 180);
+        } else {
+          setEnvPreviewProgress({ pct, label });
+        }
+      });
+    },
+    [],
+  );
   const [vkState, setVkState] = useState<{
     open: boolean;
     title: string;
@@ -127,6 +146,7 @@ export default function App() {
   // Keep engine's externalModalOpen synced whenever overlay, chat, or virtual keyboard changes
   useEffect(() => {
     engineRef.current?.setExternalModalOpen(activeOverlay !== 'none' || chatOpen || vkState.open);
+    engineRef.current?.setMapModalOpen(activeOverlay === 'map');
   }, [activeOverlay, chatOpen, vkState.open]);
 
   // Register controller gameplay modal toggles (Y=Inventory, DPad Left=Craft, DPad Right/Back=Map, Start=Pause)
@@ -369,6 +389,10 @@ export default function App() {
   const handleToggleNotepad = useCallback(() => toggleOverlay('notepad'), [toggleOverlay]);
   const handleToggleDrawer = useCallback(() => toggleOverlay('drawer'), [toggleOverlay]);
   const handleToggleBlockPicker = useCallback(() => toggleOverlay('blocks'), [toggleOverlay]);
+  const handleCycleCameraMode = useCallback(() => {
+    engineRef.current?.cycleCameraMode();
+  }, []);
+
   const handleToggleLight = useCallback(() => {
     engineRef.current?.toggleLight();
   }, []);
@@ -404,6 +428,8 @@ export default function App() {
     onClose: () => {
       if (chatOpen) {
         handleCloseChat();
+      } else if (activeOverlay === 'admin') {
+        setActiveOverlay(adminReturnOverlay === 'pause' ? 'none' : 'blocks');
       } else if (anySubModalOpen) {
         closeOverlayAndResume();
       } else if (hud?.mode === 'paused') {
@@ -414,14 +440,16 @@ export default function App() {
   });
 
   const activeLut = useMemo(() => getColorLutOption(settings.colorLut), [settings.colorLut]);
-  const baseViewportFilter = hud?.psilocybinActive
-    ? 'saturate(1.42) contrast(1.12) hue-rotate(-5deg)'
-    : settings.normalDofEnabled && hud?.isAiming && hud?.scopeType === 'iron'
-      ? 'contrast(1.04) saturate(1.04)'
-      : '';
-  const viewportFilter = activeLut.id !== 'default'
-    ? `${activeLut.cssFilter} ${baseViewportFilter}`.trim()
-    : baseViewportFilter;
+  const handleVkSubmit = useCallback((val: string) => {
+    setVkState((prev) => {
+      const cb = prev.onSubmit;
+      if (cb) queueMicrotask(() => cb(val));
+      return { ...prev, open: false, onSubmit: null };
+    });
+  }, []);
+  const handleVkCancel = useCallback(() => {
+    setVkState((prev) => ({ ...prev, open: false, onSubmit: null }));
+  }, []);
 
   return (
     <main
@@ -429,11 +457,10 @@ export default function App() {
       data-color-lut={activeLut.id}
       className="relative h-screen w-screen overflow-hidden bg-[#0c1014] select-none"
     >
-      {/* Three.js First-Person / Orbital Canvas (pure GPU CSS filter only — never SVG url() readback) */}
+      {/* Three.js First-Person / Orbital Canvas (no CSS filter compositor pass over WebGL) */}
       <div
         ref={canvasMountRef}
         data-testid="scarred-canvas-mount"
-        style={viewportFilter ? { filter: viewportFilter } : undefined}
         className="fixed inset-0 h-full w-full"
       />
 
@@ -482,6 +509,8 @@ export default function App() {
           onConnectMultiplayer={handleConnectMultiplayer}
           onCancelMultiplayer={handleCancelMultiplayer}
           onRegisterP2pHost={handleRegisterP2pHost}
+          onPreviewEnvironmentChange={handlePreviewEnvironmentChange}
+          envPreviewProgress={envPreviewProgress}
         />
       )}
 
@@ -492,6 +521,8 @@ export default function App() {
           scopeVisual={hud.scopeVisual}
           isAiming={hud.isAiming}
           swayFactor={hud.swayFactor ?? hud.accuracyBloomPx / 10}
+          swayOffsetX={hud.scopeSwayX}
+          swayOffsetY={hud.scopeSwayY}
           rangefinderDistM={hud.hasRangefinder ? hud.rangefinderDistM ?? null : null}
         />
       )}
@@ -508,6 +539,7 @@ export default function App() {
           onToggleDrawer={handleToggleDrawer}
           onToggleBlockPicker={handleToggleBlockPicker}
           onToggleLight={handleToggleLight}
+          onCycleCameraMode={handleCycleCameraMode}
           onToggleFullscreen={handleToggleFullscreen}
           onToggleMute={handleToggleMute}
           onPause={handlePause}
@@ -580,6 +612,7 @@ export default function App() {
           }
           onMoveInventorySlot={(fromIdx, toIdx) => engineRef.current?.moveInventorySlot(fromIdx, toIdx)}
           onSelectOutfitHex={(hex) => engineRef.current?.setPlayerOutfitHex(hex)}
+          onSelectTeam={(team) => engineRef.current?.setPlayerTeam(team)}
           onSaveCharacter={handleSaveCharacter}
           onSaveWorld={handleSaveWorld}
           onClose={closeOverlayAndResume}
@@ -604,13 +637,16 @@ export default function App() {
           onUseInventorySlot={(idx) => engineRef.current?.useInventorySlot(idx)}
           onRemoveInventorySlot={(idx) => engineRef.current?.removeInventorySlot(idx)}
           onRemoveHotbarItem={(idx) => engineRef.current?.removeHotbarItem(idx)}
-          onOpenAdmin={() => setActiveOverlay('admin')}
+          onOpenAdmin={() => {
+            setAdminReturnOverlay('blocks');
+            setActiveOverlay('admin');
+          }}
           onClose={closeOverlayAndResume}
         />
       )}
 
-      {/* Creative Admin Commands Modal (Time, Weather, Teleport, Godmode, Invisibility, World Events) */}
-      {hud && hud.mode === 'playing' && activeOverlay === 'admin' && engineRef.current && (
+      {/* Owner / Host & Creative Admin Panel (Time, Weather, Teleport, Godmode, Invisibility, World Events) */}
+      {hud && (hud.mode === 'playing' || hud.mode === 'paused') && activeOverlay === 'admin' && engineRef.current && (
         <CreativeAdminModal
           timeOfDayHours={hud.timeOfDayStr ? (Number(hud.timeOfDayStr.split(':')[0]) || 12) + (Number(hud.timeOfDayStr.split(':')[1]) || 0) / 60 : 12}
           weatherPreset={hud.weatherPreset}
@@ -623,7 +659,7 @@ export default function App() {
           onTeleportToPlayer={(id) => engineRef.current?.teleportToPlayer(id)}
           onTeleportPlayerToMe={(id) => engineRef.current?.teleportPlayerToMe(id)}
           onTriggerEvent={(kind) => engineRef.current?.triggerWorldEvent(kind)}
-          onClose={() => setActiveOverlay('blocks')}
+          onClose={() => setActiveOverlay(adminReturnOverlay === 'pause' ? 'none' : 'blocks')}
         />
       )}
 
@@ -705,7 +741,7 @@ export default function App() {
       )}
 
       {/* Pause Overlay [Esc] */}
-      {hud && hud.mode === 'paused' && (
+      {hud && hud.mode === 'paused' && activeOverlay !== 'admin' && (
         <PauseModal
           hud={hud}
           settings={settings}
@@ -719,6 +755,10 @@ export default function App() {
           onReturnToTitle={handleReturnToTitle}
           onDisconnectMultiplayer={handleReturnToTitle}
           onSetCombatDifficulty={(diff) => engineRef.current?.setCombatDifficulty(diff)}
+          onOpenAdmin={() => {
+            setAdminReturnOverlay('pause');
+            setActiveOverlay('admin');
+          }}
         />
       )}
 
@@ -741,14 +781,8 @@ export default function App() {
         initialValue={vkState.initialValue}
         maxLength={vkState.maxLength}
         placeholder={vkState.placeholder}
-        onSubmit={(val) => {
-          const cb = vkState.onSubmit;
-          setVkState((prev) => ({ ...prev, open: false, onSubmit: null }));
-          cb?.(val);
-        }}
-        onCancel={() => {
-          setVkState((prev) => ({ ...prev, open: false, onSubmit: null }));
-        }}
+        onSubmit={handleVkSubmit}
+        onCancel={handleVkCancel}
       />
 
       {/* Staged Progress Loading Screen */}

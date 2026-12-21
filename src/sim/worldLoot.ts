@@ -741,6 +741,8 @@ export type CorpseLootKind =
   | 'deer'
   | 'elk'
   | 'wolf'
+  | 'coyote'
+  | 'black_bear'
   | 'cow'
   | 'spider';
 
@@ -774,6 +776,23 @@ export function generateCorpseLootGrid(
     addItemToGrid(grid, makeMaterialInventoryItem('hide', 'Timber Wolf Pelt', 1, '#696c72', 'PLT'));
     addItemToGrid(grid, makeFoodInventoryItem('raw_venison', 1, { freshness: 'fresh' }));
     addItemToGrid(grid, makeMaterialInventoryItem('bone', 'Wolf Bone', 1, '#d6cdb8', 'BON'));
+    return grid;
+  }
+
+  if (kind === 'coyote') {
+    addItemToGrid(grid, makeMaterialInventoryItem('coyotePelt', 'Coyote Pelt', 1, '#9e825f', 'CPL'));
+    addItemToGrid(grid, makeMaterialInventoryItem('hide', 'Scrap Hide', 1, '#8c6947', 'HDE'));
+    addItemToGrid(grid, makeFoodInventoryItem('raw_venison', 1, { freshness: 'fresh' }));
+    if (roll(0.65)) addItemToGrid(grid, makeMaterialInventoryItem('bone', 'Coyote Bone', 1, '#d6cdb8', 'BON'));
+    return grid;
+  }
+
+  if (kind === 'black_bear') {
+    addItemToGrid(grid, makeMaterialInventoryItem('bearPelt', 'Black Bear Pelt', 1, '#2d2825', 'BPL'));
+    addItemToGrid(grid, makeMaterialInventoryItem('bearClaw', 'Black Bear Claws', qty(2), '#d6cdb8', 'CLW'));
+    addItemToGrid(grid, makeFoodInventoryItem('raw_venison', qty(3), { freshness: 'fresh' }));
+    addItemToGrid(grid, makeMaterialInventoryItem('fat', 'Rich Bear Fat', qty(2), '#e3cea0', 'FAT'));
+    addItemToGrid(grid, makeMaterialInventoryItem('hide', 'Heavy Bear Hide', 2, '#5c4734', 'HDE'));
     return grid;
   }
 

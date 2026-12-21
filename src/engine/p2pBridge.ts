@@ -24,11 +24,45 @@ import {
   verifyPasswordProof,
 } from '../sim/roomCode';
 
-const PUBLIC_ICE_SERVERS: RTCIceServer[] = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun.cloudflare.com:3478' },
-];
+function buildPublicIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:openrelay.metered.ca:80' },
+  ];
+  const envMeta = (typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string | undefined> }).env) || undefined;
+  const customTurnUrl = envMeta?.VITE_TURN_URL;
+  if (customTurnUrl) {
+    servers.push({
+      urls: customTurnUrl,
+      username: envMeta?.VITE_TURN_USER || undefined,
+      credential: envMeta?.VITE_TURN_CRED || undefined,
+    });
+  } else {
+    // Public Metered OpenRelay TURN fallback for symmetric NAT / online internet connections
+    servers.push(
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+    );
+  }
+  return servers;
+}
+
+const PUBLIC_ICE_SERVERS: RTCIceServer[] = buildPublicIceServers();
 
 type P2pControlFrame =
   | { kind: 'auth_challenge'; salt: string; requiresPassword: boolean }
@@ -38,6 +72,7 @@ type P2pControlFrame =
 
 interface HostedPeerSession {
   conn: DataConnection;
+  fastConn: DataConnection | null;
   salt: string;
   authenticated: boolean;
   localWs: WebSocket | null;
@@ -94,7 +129,7 @@ export class ScarredP2pHost {
       const peer = new Peer(peerId, {
         debug: 0,
         secure: true,
-        config: { iceServers: PUBLIC_ICE_SERVERS },
+        config: { iceServers: PUBLIC_ICE_SERVERS, iceCandidatePoolSize: 4 },
       });
       this.peer = peer;
 
@@ -150,9 +185,32 @@ export class ScarredP2pHost {
   }
 
   private handleIncomingPeer(conn: DataConnection): void {
+    const meta = conn.metadata as { channel?: string } | undefined;
+    if (meta?.channel === 'fast') {
+      const existing = this.sessions.get(conn.peer);
+      if (existing) {
+        existing.fastConn = conn;
+        conn.on('data', (rawData) => {
+          if (this.stopped || !existing.authenticated || !this.cipherKey || !isEncryptedEnvelope(rawData)) return;
+          void decryptNetPacket(this.cipherKey, rawData)
+            .then((json) => {
+              if (existing.localWs && existing.localWs.readyState === WebSocket.OPEN) {
+                existing.localWs.send(json);
+              }
+            })
+            .catch(() => { /* drop invalid ciphertext */ });
+        });
+        conn.on('close', () => {
+          if (existing.fastConn === conn) existing.fastConn = null;
+        });
+      }
+      return;
+    }
+
     const salt = generateSaltHex(16);
     const session: HostedPeerSession = {
       conn,
+      fastConn: null,
       salt,
       authenticated: false,
       localWs: null,
@@ -246,6 +304,19 @@ export class ScarredP2pHost {
         if (!this.cipherKey || typeof evt.data !== 'string' || !session.conn.open) return;
         const payload = evt.data;
         const key = this.cipherKey;
+        const isFast =
+          session.fastConn !== null &&
+          session.fastConn.open &&
+          payload.startsWith('{"type":"snapshot"');
+        if (isFast) {
+          const fc = session.fastConn!;
+          void encryptNetPacket(key, payload)
+            .then((encrypted) => {
+              if (fc.open && !this.stopped) fc.send(encrypted);
+            })
+            .catch(() => { /* ignore closed peer race */ });
+          return;
+        }
         session.sendChain = session.sendChain.then(async () => {
           if (!session.conn.open || this.stopped) return;
           try {
@@ -287,7 +358,7 @@ export class ScarredP2pHost {
 }
 
 export interface P2pTransportSocket {
-  send: (jsonText: string) => void;
+  send: (jsonText: string, unreliable?: boolean) => void;
   close: () => void;
 }
 
@@ -311,10 +382,11 @@ export async function connectScarredP2pClient(opts: {
   let closed = false;
   let authenticated = false;
   let conn: DataConnection | null = null;
+  let fastConn: DataConnection | null = null;
   const peer = new Peer({
     debug: 0,
     secure: true,
-    config: { iceServers: PUBLIC_ICE_SERVERS },
+    config: { iceServers: PUBLIC_ICE_SERVERS, iceCandidatePoolSize: 4 },
   });
 
   const timeoutMs = opts.timeoutMs ?? 12_000;
@@ -324,6 +396,10 @@ export async function connectScarredP2pClient(opts: {
     if (closed) return;
     closed = true;
     window.clearTimeout(timer);
+    if (fastConn) {
+      try { fastConn.close(); } catch { /* ignore */ }
+      fastConn = null;
+    }
     if (conn) {
       try { conn.close(); } catch { /* ignore */ }
       conn = null;
@@ -343,7 +419,20 @@ export async function connectScarredP2pClient(opts: {
 
   peer.on('open', () => {
     if (closed) return;
-    conn = peer.connect(targetPeerId, { reliable: true, serialization: 'json' });
+    conn = peer.connect(targetPeerId, { reliable: true, serialization: 'binary' });
+    fastConn = peer.connect(targetPeerId, {
+      reliable: false,
+      serialization: 'binary',
+      metadata: { channel: 'fast' },
+    });
+    fastConn.on('data', (rawData) => {
+      if (closed || !authenticated || !isEncryptedEnvelope(rawData)) return;
+      void decryptNetPacket(cipherKey, rawData)
+        .then((json) => {
+          if (!closed) opts.onMessage(json);
+        })
+        .catch(() => { /* drop invalid ciphertext */ });
+    });
 
     conn.on('data', (rawData) => {
       if (closed) return;
@@ -408,8 +497,21 @@ export async function connectScarredP2pClient(opts: {
   });
 
   return {
-    send: (jsonText: string) => {
+    send: (jsonText: string, unreliable?: boolean) => {
       if (closed || !authenticated || !conn || !conn.open) return;
+      const isFast =
+        fastConn !== null &&
+        fastConn.open &&
+        (unreliable === true || jsonText.startsWith('{"type":"input"'));
+      if (isFast) {
+        const fc = fastConn!;
+        void encryptNetPacket(cipherKey, jsonText)
+          .then((env) => {
+            if (!closed && fc.open) fc.send(env);
+          })
+          .catch(() => { /* ignore closed channel race */ });
+        return;
+      }
       sendChain = sendChain.then(async () => {
         if (closed || !authenticated || !conn || !conn.open) return;
         try {

@@ -310,27 +310,149 @@ export class FurnitureRenderer {
 
     if (c.kind === 'luggage') {
       addShadow(0.95, 0.72);
-      // Main canvas/hard-shell suitcase + stepped lid seam
-      box(0.68, 0.28, 0.44, 0.145, this.mats.luggage);
-      box(0.695, 0.025, 0.455, 0.19, this.mats.darkSteel);
+      const variant = (c.meta || 'navy').toLowerCase();
+      const palette: Record<string, { main: number; accent: number; strap: number }> = {
+        burgundy: { main: 0x6c272c, accent: 0x421519, strap: 0x4a2b19 },
+        navy: { main: 0x2e4159, accent: 0x1b2736, strap: 0x5c3820 },
+        tan: { main: 0x9b7a52, accent: 0x695033, strap: 0x472c18 },
+        charcoal: { main: 0x3a3e44, accent: 0x202327, strap: 0x2c241f },
+        teal: { main: 0x32696c, accent: 0x1e4345, strap: 0x5c3a22 },
+        olive: { main: 0x4c5838, accent: 0x2f3721, strap: 0x3e2a18 },
+      };
+      const p = palette[variant] ?? palette.navy;
+      const bodyKey = `lug_body_${variant}`;
+      const strapKey = `lug_strap_${variant}`;
+      if (!this.mats[bodyKey]) {
+        this.mats[bodyKey] = makePbrMaterial({ baseHex: p.main, accentHex: p.accent, pattern: 'canvas_weave', roughness: 0.68, metalness: 0.1, bumpScale: 0.02 });
+      }
+      if (!this.mats[strapKey]) {
+        this.mats[strapKey] = makePbrMaterial({ baseHex: p.strap, accentHex: 0x1f120b, pattern: 'leather', roughness: 0.56, metalness: 0.06, bumpScale: 0.016 });
+      }
+      const bodyMat = this.mats[bodyKey];
+      const strapMat = this.mats[strapKey];
+      // Main ribbed suitcase body + zipper seam
+      box(0.68, 0.28, 0.44, 0.145, bodyMat);
+      box(0.695, 0.024, 0.455, 0.185, this.mats.darkSteel);
+      for (const rz of [-0.14, -0.05, 0.05, 0.14]) {
+        box(0.66, 0.012, 0.028, 0.286, bodyMat, 0, rz);
+      }
       // Twin stitched leather cinch straps & brass buckles
       for (const sx of [-0.21, 0.21]) {
-        box(0.055, 0.305, 0.465, 0.15, this.mats.leather, sx, 0);
-        box(0.068, 0.045, 0.035, 0.16, this.mats.brass, sx, 0.232);
+        box(0.052, 0.305, 0.462, 0.15, strapMat, sx, 0);
+        box(0.066, 0.044, 0.032, 0.16, this.mats.brass, sx, 0.232);
       }
       // Riveted brass corner bumpers
       for (const cx of [-0.33, 0.33]) {
         for (const cz of [-0.21, 0.21]) {
-          box(0.055, 0.055, 0.055, 0.28, this.mats.brass, cx, cz);
-          box(0.055, 0.055, 0.055, 0.03, this.mats.brass, cx, cz);
+          box(0.052, 0.052, 0.052, 0.275, this.mats.brass, cx, cz);
+          box(0.052, 0.052, 0.052, 0.03, this.mats.brass, cx, cz);
         }
       }
-      // Arched carry handle & side brass clasps
-      box(0.028, 0.05, 0.028, 0.305, this.mats.darkSteel, -0.09, 0);
-      box(0.028, 0.05, 0.028, 0.305, this.mats.darkSteel, 0.09, 0);
-      box(0.20, 0.032, 0.042, 0.335, this.mats.leather, 0, 0);
+      // Telescopic pull bar & arched carry handle
+      if (variant === 'navy' || variant === 'charcoal') {
+        box(0.024, 0.024, 0.14, 0.17, this.mats.steel, -0.07, -0.26);
+        box(0.024, 0.024, 0.14, 0.17, this.mats.steel, 0.07, -0.26);
+        box(0.18, 0.032, 0.035, 0.17, this.mats.darkSteel, 0, -0.33);
+      }
+      box(0.028, 0.048, 0.028, 0.302, this.mats.darkSteel, -0.09, 0);
+      box(0.028, 0.048, 0.028, 0.302, this.mats.darkSteel, 0.09, 0);
+      box(0.20, 0.030, 0.042, 0.332, strapMat, 0, 0);
       // Airline transit tag sticker
-      box(0.14, 0.008, 0.08, 0.29, this.mats.hazardYellow, 0.04, 0.14, 0, 0.22, 0).castShadow = false;
+      box(0.13, 0.008, 0.075, 0.292, this.mats.hazardYellow, 0.06, 0.13, 0, 0.18, 0).castShadow = false;
+    } else if (c.kind === 'duffle_bag') {
+      addShadow(0.92, 0.56);
+      const variant = (c.meta || 'od_green').toLowerCase();
+      const dColors: Record<string, { base: number; acc: number; web: number }> = {
+        od_green: { base: 0x4b5739, acc: 0x2f3723, web: 0x2c2e25 },
+        woodland_camo: { base: 0x465236, acc: 0x625034, web: 0x282722 },
+        black_tac: { base: 0x2b2f35, acc: 0x181b1f, web: 0x44484f },
+        crimson_gym: { base: 0x7c262b, acc: 0x4d1519, web: 0x242428 },
+        desert_tan: { base: 0x9b8662, acc: 0x6f5d42, web: 0x423828 },
+      };
+      const dc = dColors[variant] ?? dColors.od_green;
+      const dKey = `duf_${variant}`;
+      const wKey = `duf_w_${variant}`;
+      if (!this.mats[dKey]) {
+        this.mats[dKey] = makePbrMaterial({ baseHex: dc.base, accentHex: dc.acc, pattern: 'canvas_weave', roughness: 0.84, metalness: 0.04, bumpScale: 0.024 });
+      }
+      if (!this.mats[wKey]) {
+        this.mats[wKey] = makePbrMaterial({ baseHex: dc.web, accentHex: 0x171717, pattern: 'canvas_weave', roughness: 0.9, metalness: 0.02, bumpScale: 0.015 });
+      }
+      const dMat = this.mats[dKey];
+      const wMat = this.mats[wKey];
+      // Rounded cylindrical barrel duffle + stitched end caps + top zip flap
+      cyl(0.15, 0.15, 0.66, 10, 0.15, dMat, 0, 0, 0, Math.PI / 2);
+      cyl(0.156, 0.156, 0.05, 10, 0.15, wMat, -0.32, 0, 0, Math.PI / 2);
+      cyl(0.156, 0.156, 0.05, 10, 0.15, wMat, 0.32, 0, 0, Math.PI / 2);
+      // Webbing straps wrapping barrel
+      box(0.048, 0.31, 0.315, 0.15, wMat, -0.16, 0);
+      box(0.048, 0.31, 0.315, 0.15, wMat, 0.16, 0);
+      // Side zippered organizer pouch + brass zipper pull
+      box(0.32, 0.14, 0.06, 0.13, dMat, 0, 0.15);
+      box(0.28, 0.018, 0.016, 0.18, this.mats.brass, 0, 0.182);
+      // Carry handles & shoulder D-rings
+      box(0.28, 0.028, 0.036, 0.315, wMat, 0, 0);
+      box(0.032, 0.032, 0.032, 0.25, this.mats.brass, -0.34, 0);
+      box(0.032, 0.032, 0.032, 0.25, this.mats.brass, 0.34, 0);
+    } else if (c.kind === 'backpack_loot') {
+      addShadow(0.62, 0.48);
+      const variant = (c.meta || 'coyote_tac').toLowerCase();
+      const bColors: Record<string, { base: number; acc: number; trim: number }> = {
+        woodland_camo: { base: 0x455336, acc: 0x624d32, trim: 0x262922 },
+        flannel_red: { base: 0x7f2f2b, acc: 0x422020, trim: 0x5c3a22 },
+        coyote_tac: { base: 0x8f744c, acc: 0x5e4a2d, trim: 0x352e22 },
+        navy_hike: { base: 0x314a6b, acc: 0x1d2d44, trim: 0xc2923c },
+        orange_rescue: { base: 0xb85527, acc: 0x753214, trim: 0xd8c89c },
+      };
+      const bc = bColors[variant] ?? bColors.coyote_tac;
+      const bKey = `bpk_${variant}`;
+      const tKey = `bpk_t_${variant}`;
+      if (!this.mats[bKey]) {
+        this.mats[bKey] = makePbrMaterial({ baseHex: bc.base, accentHex: bc.acc, pattern: 'canvas_weave', roughness: 0.85, metalness: 0.04, bumpScale: 0.022 });
+      }
+      if (!this.mats[tKey]) {
+        this.mats[tKey] = makePbrMaterial({ baseHex: bc.trim, accentHex: 0x1c1c1c, pattern: 'leather', roughness: 0.65, metalness: 0.05, bumpScale: 0.014 });
+      }
+      const bMat = this.mats[bKey];
+      const tMat = this.mats[tKey];
+      // Slumped upright pack body, top flap hood, front pouch & bedroll strapped underneath
+      box(0.42, 0.44, 0.24, 0.23, bMat, 0, 0, -0.14);
+      box(0.43, 0.14, 0.26, 0.43, bMat, 0, 0.02, -0.08);
+      box(0.32, 0.20, 0.08, 0.18, bMat, 0, 0.14, -0.14);
+      for (const sx of [-0.11, 0.11]) {
+        box(0.042, 0.34, 0.028, 0.26, tMat, sx, 0.13, -0.14);
+        box(0.052, 0.042, 0.028, 0.12, this.mats.brass, sx, 0.175);
+      }
+      // Rolled blanket/pad tied to bottom of pack
+      cyl(0.068, 0.068, 0.46, 8, 0.068, this.mats.bedrollPad, 0, -0.12, 0, Math.PI / 2);
+      // Shoulder straps resting behind
+      box(0.06, 0.36, 0.035, 0.22, tMat, -0.12, -0.13, -0.16);
+      box(0.06, 0.36, 0.035, 0.22, tMat, 0.12, -0.13, -0.16);
+    } else if (c.kind === 'bird_nest') {
+      addShadow(0.42, 0.42);
+      const twigMat = this.mats.darkWood;
+      const strawMat = this.mats.bedrollBlanket;
+      // Woven twig ring bowl built from stepped voxel segments (zero stretched UVs)
+      cyl(0.17, 0.13, 0.05, 8, 0.025, twigMat);
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2;
+        box(0.14, 0.055, 0.052, 0.068, k % 2 === 0 ? twigMat : strawMat, Math.cos(ang) * 0.12, Math.sin(ang) * 0.12, 0, -ang);
+      }
+      // 3 speckled robin-blue / cream eggs nestled inside
+      const eggGeo = this.getCylGeo(0.028, 0.034, 0.064, 7, false);
+      const eggMat = this.mats.pillow;
+      const eOffs: Array<[number, number, number]> = [
+        [-0.045, 0.03, 0.35],
+        [0.048, 0.022, -0.4],
+        [0.0, -0.048, 0.2],
+      ];
+      for (const [ex, ez, er] of eOffs) {
+        const egg = new THREE.Mesh(eggGeo, eggMat);
+        egg.position.set(ex, 0.062, ez);
+        egg.rotation.z = er;
+        egg.rotation.x = 0.25;
+        root.add(egg);
+      }
     } else if (c.kind === 'ambulance_med') {
       addShadow(1.02, 0.72);
       // Enameled steel med cabinet body + plinth feet
@@ -651,6 +773,23 @@ export class FurnitureRenderer {
         this.group.remove(g);
         this.meshes.delete(id);
         this.containerChunkCoords.delete(id);
+      }
+    }
+  }
+
+  addContainers(containers: WorldContainer[], isSubchunkReady?: (cx: number, cy: number, cz: number) => boolean): void {
+    for (let i = 0; i < containers.length; i++) {
+      const c = containers[i];
+      if (this.meshes.has(c.id)) continue;
+      const g = this.buildMesh(c);
+      this.meshes.set(c.id, g);
+      this.group.add(g);
+      const cx = Math.floor(c.x / 8);
+      const cy = Math.floor(c.y / 8);
+      const cz = Math.floor(c.z / 8);
+      this.containerChunkCoords.set(c.id, { cx, cy, cz });
+      if (isSubchunkReady) {
+        g.visible = isSubchunkReady(cx, cy, cz);
       }
     }
   }

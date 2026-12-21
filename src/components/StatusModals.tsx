@@ -15,6 +15,7 @@ import {
   Wifi,
   Settings,
   ArrowLeft,
+  Shield,
 } from 'lucide-react';
 import { ControlsModal } from './ControlsModal';
 import { SettingsPanel } from './SettingsPanel';
@@ -34,6 +35,7 @@ interface PauseModalProps {
   onReturnToTitle: () => void;
   onDisconnectMultiplayer?: () => void;
   onSetCombatDifficulty?: (diff: 'scavenger' | 'frontier' | 'hardcore') => void;
+  onOpenAdmin?: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -49,6 +51,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onReturnToTitle,
   onDisconnectMultiplayer,
   onSetCombatDifficulty,
+  onOpenAdmin,
 }) => {
   const [copiedAddr, setCopiedAddr] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
@@ -62,8 +65,9 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   };
 
   if (!settingsOpen) {
+    const canOpenAdmin = Boolean(onOpenAdmin && (hud.playMode === 'creative' || !hud.mpConnected || hud.mpIsOwner));
     return (
-      <div className="fixed inset-0 z-45 flex items-center justify-center bg-[#090706]/84 p-4">
+      <div role="dialog" aria-modal="true" className="fixed inset-0 z-45 flex items-center justify-center bg-[#090706]/84 p-4">
         <div className="scarred-panel w-full max-w-[350px] p-5 text-[#ebe2d3]">
           <div className="mb-3 text-center">
             <img
@@ -135,6 +139,17 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <Settings className="h-3.5 w-3.5 text-[#d97646]" />
               Settings
             </button>
+
+            {canOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="flex items-center justify-center gap-2 rounded-[2px] border border-[#6e5232] bg-[#241b11] py-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#f0d192] hover:border-[#c98b3e] hover:bg-[#2f2316] cursor-pointer"
+              >
+                <Shield className="h-3.5 w-3.5 text-[#e3a84f]" />
+                Admin Panel
+              </button>
+            )}
           </div>
 
           <button

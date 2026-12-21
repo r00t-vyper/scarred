@@ -37,6 +37,9 @@ export interface ResourcePouch {
   hemp: number;
   mushrooms: number;
   hide: number;
+  coyotePelt?: number;
+  bearPelt?: number;
+  bearClaw?: number;
   feathers: number;
   cloth: number;
   sticks: number;
@@ -45,6 +48,7 @@ export interface ResourcePouch {
   fat: number;
   bone: number;
   seasonedWood: number;
+  dollars: number;
 }
 
 export type ResourceKey = keyof ResourcePouch;
@@ -104,6 +108,9 @@ export const RESOURCE_LABELS: Record<ResourceKey, string> = {
   hemp: 'Wild Hemp',
   mushrooms: 'Meadow Caps',
   hide: 'Animal Hide',
+  coyotePelt: 'Coyote Pelt',
+  bearPelt: 'Black Bear Pelt',
+  bearClaw: 'Bear Claws',
   feathers: 'Feathers',
   cloth: 'Woven Cloth',
   sticks: 'Green Sticks',
@@ -112,6 +119,7 @@ export const RESOURCE_LABELS: Record<ResourceKey, string> = {
   fat: 'Animal Fat',
   bone: 'Bone',
   seasonedWood: 'Seasoned Wood',
+  dollars: 'Frontier $',
 };
 
 export function createStartingPouch(): ResourcePouch {
@@ -138,6 +146,9 @@ export function createStartingPouch(): ResourcePouch {
     hemp: 1,
     mushrooms: 0,
     hide: 0,
+    coyotePelt: 0,
+    bearPelt: 0,
+    bearClaw: 0,
     feathers: 0,
     cloth: 1,
     sticks: 3,
@@ -146,6 +157,7 @@ export function createStartingPouch(): ResourcePouch {
     fat: 0,
     bone: 0,
     seasonedWood: 1,
+    dollars: 0,
   };
 }
 

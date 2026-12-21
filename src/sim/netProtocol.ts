@@ -12,6 +12,7 @@ import { sanitizeCookingStationState, type CookingStationState } from './cooking
 import type { InventorySlotItem, InventoryItemCategory } from './inventory';
 import type { BiomeId, WeatherPreset } from './worldGen';
 import type { PlayMode, DifficultyMode, LootDifficultyMode } from './uiTypes';
+import { sanitizeTeamId, type TeamId } from './teams';
 
 export const MP_PROTOCOL_VERSION = 2;
 export const MP_TICK_HZ = 20;
@@ -31,6 +32,10 @@ export type PlayerAnimState =
   | 'swim'
   | 'ladder'
   | 'aim'
+  | 'shoot'
+  | 'reload'
+  | 'interact'
+  | 'loot'
   | 'swing'
   | 'hurt'
   | 'dead'
@@ -83,6 +88,7 @@ export interface NetPlayerState {
   id: string;
   name: string;
   outfitHex: number;
+  team?: TeamId | null;
   x: number;
   y: number;
   z: number;
@@ -210,6 +216,7 @@ export type ClientNetMessage =
       protocolVersion: number;
       name: string;
       outfitHex: number;
+      team?: TeamId | null;
       playMode?: PlayMode;
       gear?: NetGearSignature;
       passwordProof?: string;
@@ -233,6 +240,7 @@ export type ClientNetMessage =
       hp: number;
       alive: boolean;
       gear?: NetGearSignature;
+      team?: TeamId | null;
     }
   | { type: 'ping'; clientTimeMs: number }
   | { type: 'voxel_edit'; vx: number; vy: number; vz: number; blockId: number }
@@ -279,6 +287,7 @@ export type ServerNetMessage =
   | {
       type: 'welcome';
       playerId: string;
+      isOwner?: boolean;
       serverTimeMs: number;
       tickHz: number;
       config: NetWorldConfig;
@@ -367,7 +376,7 @@ export function clampFinite(val: unknown, min: number, max: number, fallback: nu
 const TEXT_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
 const VALID_ANIMS: ReadonlySet<PlayerAnimState> = new Set([
-  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'swing', 'hurt', 'dead', 'sleep',
+  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'shoot', 'reload', 'interact', 'loot', 'swing', 'hurt', 'dead', 'sleep',
 ]);
 
 const VALID_ADMIN_CMDS: ReadonlySet<string> = new Set([
@@ -657,6 +666,7 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         protocolVersion: clampFinite(obj.protocolVersion, 0, 999, 0),
         name: sanitizePlayerName(obj.name),
         outfitHex: sanitizeOutfitHex(obj.outfitHex),
+        team: sanitizeTeamId(obj.team),
         playMode: obj.playMode === 'creative' ? 'creative' : 'survival',
         gear: sanitizeNetGearSignature(obj.gear),
         passwordProof:
@@ -697,6 +707,7 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         hp: clampFinite(obj.hp, 0, 100, 100),
         alive: Boolean(obj.alive),
         gear: sanitizeNetGearSignature(obj.gear),
+        team: obj.team === undefined ? undefined : sanitizeTeamId(obj.team),
       };
     }
     case 'voxel_edit': {
@@ -881,6 +892,7 @@ export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
     id: p.id,
     name: p.name,
     outfitHex: p.outfitHex,
+    ...(p.team ? { team: p.team } : {}),
     x: round2(p.x),
     y: round2(p.y),
     z: round2(p.z),

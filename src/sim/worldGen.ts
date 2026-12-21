@@ -37,6 +37,7 @@ import {
   stampOutfitterLodge,
   stampMineAdit,
   stampPrairieChapel,
+  stampRaiderCamp,
   stampWeighStation,
 } from './structures';
 import {
@@ -140,6 +141,7 @@ export interface WorldPoiMetadata {
     | 'trailer_park'
     | 'suburb'
     | 'vault'
+    | 'raider_camp'
     | 'ambulance';
 }
 
@@ -770,6 +772,7 @@ interface LandmarkPlacement {
     | 'outfitter_lodge'
     | 'mine_adit'
     | 'prairie_chapel'
+    | 'raider_camp'
     | 'weigh_station';
   vx: number;
   vz: number;
@@ -850,9 +853,11 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
       return { minX: -24, maxX: 24, minZ: -20, maxZ: 20 };
     case 'suburb':
       return { minX: -36, maxX: 36, minZ: -30, maxZ: 30 };
+    case 'raider_camp':
+      return { minX: -14, maxX: 14, minZ: -14, maxZ: 14 };
     case 'vault_bunker':
-      // Surface hatch/shed + spacious underground steel chamber [hatchVx-8..hatchVx+9, hatchVz-5..hatchVz+11], apron +4
-      return { minX: -12, maxX: 13, minZ: -9, maxZ: 15 };
+      // Deep multi-room procedural underground vault + descending staircase
+      return { minX: -28, maxX: 28, minZ: -10, maxZ: 48 };
     case 'ambulance':
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case 'weather_station':
@@ -1173,6 +1178,13 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
         radiusVx: 22,
         title: `Badlands Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`,
       };
+    } else if (subRoll > 0.10) {
+      chosen = {
+        key: `${cellX},${cellZ}:raider_camp`,
+        kind: 'raider_camp',
+        radiusVx: 13,
+        title: `Red-Rock Raider Camp`,
+      };
     } else {
       chosen = {
         key: `${cellX},${cellZ}:camp`,
@@ -1242,6 +1254,13 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
         radiusVx: 12,
         title: `Iron Creek Mine Adit`,
       };
+    } else if (subRoll > 0.10) {
+      chosen = {
+        key: `${cellX},${cellZ}:raider_camp`,
+        kind: 'raider_camp',
+        radiusVx: 13,
+        title: `Timberline Raider Outpost`,
+      };
     } else {
       chosen = {
         key: `${cellX},${cellZ}:camp`,
@@ -1301,6 +1320,13 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
         kind: 'trailer_park',
         radiusVx: 22,
         title: `Basin Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`,
+      };
+    } else if (subRoll > 0.06) {
+      chosen = {
+        key: `${cellX},${cellZ}:raider_camp`,
+        kind: 'raider_camp',
+        radiusVx: 13,
+        title: `Plains Raider Camp`,
       };
     } else {
       chosen = {
@@ -2128,6 +2154,66 @@ export function generateWyomingWorld(
     });
   };
 
+  let allowAsyncLandmarkQueue = false;
+  let lastEvictCx = Number.NaN;
+  let lastEvictCz = Number.NaN;
+  const pendingLandmarkJobs: Array<{
+    lm: ReturnType<typeof getNearbyLandmarks>[number];
+    minCx: number;
+    maxCx: number;
+    minCz: number;
+    maxCz: number;
+    curCx: number;
+    curCz: number;
+  }> = [];
+
+  const finalizeLandmarkStamp = (
+    lm: ReturnType<typeof getNearbyLandmarks>[number],
+    minCx: number,
+    maxCx: number,
+    minCz: number,
+    maxCz: number,
+  ): void => {
+    if (lm.kind === 'watchtower') stampWatchTower(lm);
+    else if (lm.kind === 'ranch_farm') stampRanchAndBarn(lm);
+    else if (lm.kind === 'frontier_town') stampFrontierTown(lm);
+    else if (lm.kind === 'ranger_cabin') stampRangerCabin(lm);
+    else if (lm.kind === 'uranium_mine') stampUraniumMine(lm);
+    else if (lm.kind === 'weed_farm') stampWeedFarm(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'campsite') stampCampsite(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'grain_silo') stampGrainSilo(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'trailer_park') stampTrailerPark(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'suburb') stampSuburbNeighborhood(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'ambulance') stampRoadsideAmbulance(structCtx, lm.vx, lm.vz);
+    else if (lm.kind === 'weather_station') stampWeatherStation(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'outfitter_lodge') stampOutfitterLodge(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'mine_adit') stampMineAdit(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'prairie_chapel') stampPrairieChapel(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'raider_camp') stampRaiderCamp(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'weigh_station') stampWeighStation(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === 'vault_bunker') {
+      stampVaultBunker(structCtx, lm.vx, lm.vz, lm.title, (lm.variant ?? 0) === 0 ? 'hidden_shed' : 'surface_hatch');
+    }
+
+    // CRITICAL FIX: Pin every column overlapping the stamped landmark so distant chunk eviction
+    // NEVER wipes buildings back to bare dirt while leaving furniture, NPCs & streetlamps behind!
+    for (let tcz = minCz; tcz <= maxCz; tcz++) {
+      for (let tcx = minCx; tcx <= maxCx; tcx++) {
+        world.pinColumn(tcx, tcz);
+      }
+    }
+
+    // Re-mark EVERY subchunk overlapping the newly stamped landmark (+1 border chunk)
+    // dirty so already-meshed chunks rebuild immediately — eliminates half-loaded barns & missing cabin walls!
+    for (let tcz = minCz - 1; tcz <= maxCz + 1; tcz++) {
+      for (let tcx = minCx - 1; tcx <= maxCx + 1; tcx++) {
+        for (let cy = 0; cy < CHUNKS_Y; cy++) {
+          world.markDirtyIfLoaded(tcx, cy, tcz);
+        }
+      }
+    }
+  };
+
   const ensureLandmarksNearColumn = (cx: number, cz: number): void => {
     const centerVx = cx * SUBCHUNK_SIZE + 8;
     const centerVz = cz * SUBCHUNK_SIZE + 8;
@@ -2157,12 +2243,16 @@ export function generateWyomingWorld(
         if (!isStructureFootprintDry(lm.vx, lm.vz, lm.kind, effSeed, STRUCTURE_SHORE_BUFFER_VX)) continue;
         reservedFootprints.push({ x0: fpX0, z0: fpZ0, x1: fpX1, z1: fpZ1, key: lm.key });
 
-        // Pre-generate EVERY chunk column overlapping this landmark's true footprint + apron BEFORE stamping,
-        // guaranteeing later streaming chunks NEVER backfill dirt/clay inside house interiors!
         const minCx = Math.floor((lm.vx + b.minX - 4) / SUBCHUNK_SIZE);
         const maxCx = Math.floor((lm.vx + b.maxX + 4) / SUBCHUNK_SIZE);
         const minCz = Math.floor((lm.vz + b.minZ - 4) / SUBCHUNK_SIZE);
         const maxCz = Math.floor((lm.vz + b.maxZ + 4) / SUBCHUNK_SIZE);
+        if (allowAsyncLandmarkQueue) {
+          pendingLandmarkJobs.push({ lm, minCx, maxCx, minCz, maxCz, curCx: minCx, curCz: minCz });
+          continue;
+        }
+
+        // Pre-generate EVERY chunk column overlapping this landmark's true footprint + apron BEFORE stamping
         for (let tcz = minCz; tcz <= maxCz; tcz++) {
           for (let tcx = minCx; tcx <= maxCx; tcx++) {
             if (!world.isColumnGenerated(tcx, tcz)) {
@@ -2170,44 +2260,7 @@ export function generateWyomingWorld(
             }
           }
         }
-
-        if (lm.kind === 'watchtower') stampWatchTower(lm);
-        else if (lm.kind === 'ranch_farm') stampRanchAndBarn(lm);
-        else if (lm.kind === 'frontier_town') stampFrontierTown(lm);
-        else if (lm.kind === 'ranger_cabin') stampRangerCabin(lm);
-        else if (lm.kind === 'uranium_mine') stampUraniumMine(lm);
-        else if (lm.kind === 'weed_farm') stampWeedFarm(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'campsite') stampCampsite(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'grain_silo') stampGrainSilo(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'trailer_park') stampTrailerPark(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'suburb') stampSuburbNeighborhood(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'ambulance') stampRoadsideAmbulance(structCtx, lm.vx, lm.vz);
-        else if (lm.kind === 'weather_station') stampWeatherStation(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'outfitter_lodge') stampOutfitterLodge(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'mine_adit') stampMineAdit(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'prairie_chapel') stampPrairieChapel(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'weigh_station') stampWeighStation(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === 'vault_bunker') {
-          stampVaultBunker(structCtx, lm.vx, lm.vz, lm.title, (lm.variant ?? 0) === 0 ? 'hidden_shed' : 'surface_hatch');
-        }
-
-        // CRITICAL FIX: Pin every column overlapping the stamped landmark so distant chunk eviction
-        // NEVER wipes buildings back to bare dirt while leaving furniture, NPCs & streetlamps behind!
-        for (let tcz = minCz; tcz <= maxCz; tcz++) {
-          for (let tcx = minCx; tcx <= maxCx; tcx++) {
-            world.pinColumn(tcx, tcz);
-          }
-        }
-
-        // Re-mark EVERY subchunk overlapping the newly stamped landmark (+1 border chunk)
-        // dirty so already-meshed chunks rebuild immediately — eliminates half-loaded barns & missing cabin walls!
-        for (let tcz = minCz - 1; tcz <= maxCz + 1; tcz++) {
-          for (let tcx = minCx - 1; tcx <= maxCx + 1; tcx++) {
-            for (let cy = 0; cy < CHUNKS_Y; cy++) {
-              world.markDirtyIfLoaded(tcx, cy, tcz);
-            }
-          }
-        }
+        finalizeLandmarkStamp(lm, minCx, maxCx, minCz, maxCz);
       }
     }
   };
@@ -3287,16 +3340,16 @@ export function generateWyomingWorld(
           else if (r > 0.950 && nearWater && hashInt(vx, vz, effSeed + 4129) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
           else if (r > 0.946 && nearWater && hashInt(vx, vz, effSeed + 4133) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
           else if (r > 0.86 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.YARROW, false);
-          else if (r > 0.78 && nearWater) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
-          else if (r > 0.64 - lushness * 0.35) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
+          else if (r > 0.91 && nearWater && hashInt(vx, vz, effSeed + 4181) > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+          else if (r > 0.62 - lushness * 0.36) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'conifer_forest') {
           if (r > 0.98 && lushness > 0.55) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.HUCKLEBERRY_BUSH_RIPE, false);
           else if (r > 0.965) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
           else if (r > 0.958 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4139) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
           else if (r > 0.952 && patchMacro > 0.60 && hashInt(vx, vz, effSeed + 4153) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
           else if (r > 0.948 && patchMicro > 0.64 && hashInt(vx, vz, effSeed + 4157) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
-          else if (r > 0.72 - lushness * 0.25 && patchMacro > 0.48) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
-          else if (r > 0.78 - lushness * 0.28) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
+          else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4183) > 0.48) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+          else if (r > 0.74 - lushness * 0.30) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'sage_plains') {
           if (r > 0.984) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
           else if (r > 0.86 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BIG_SAGEBRUSH, false);
@@ -3330,8 +3383,8 @@ export function generateWyomingWorld(
           if (r > 0.962 && hashInt(vx, vz, effSeed + 4159) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
           else if (r > 0.950 && hashInt(vx, vz, effSeed + 4177) > 0.75) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
           else if (r > 0.942 && hashInt(vx, vz, effSeed + 4201) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
-          else if (r > 0.80) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
-          else if (r > 0.68) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
+          else if (r > 0.90 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+          else if (r > 0.66) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'scorched_timber_burn') {
           if (r > 0.968) {
             // Standing charred deadwood snag
@@ -3343,7 +3396,7 @@ export function generateWyomingWorld(
             }
           } else if (r > 0.952) {
             world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LODGEPOLE_LOG, false);
-          } else if (r > 0.93 && nearWater) {
+          } else if (r > 0.96 && nearWater) {
             world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
           }
         } else if (biome === 'ashfall_exclusion_zone' && r > 0.986) {
@@ -3551,6 +3604,8 @@ export function generateWyomingWorld(
   pendingNewContainers.length = 0;
   pendingNewProps.length = 0;
 
+  allowAsyncLandmarkQueue = true;
+
   const streamAround = (
     worldX: number,
     worldZ: number,
@@ -3567,6 +3622,32 @@ export function generateWyomingWorld(
     const invLook = hasLook ? 1 / Math.sqrt(lookLenSq) : 0;
     const lx = lookDirX * invLook;
     const lz = lookDirZ * invLook;
+
+    let generatedCols = 0;
+    // Drain at most 1 queued landmark pre-generation column per tick, stamping when complete
+    if (pendingLandmarkJobs.length > 0) {
+      const job = pendingLandmarkJobs[0];
+      let ensured = false;
+      while (job.curCz <= job.maxCz) {
+        if (job.curCx > job.maxCx) {
+          job.curCx = job.minCx;
+          job.curCz++;
+          continue;
+        }
+        const tx = job.curCx++;
+        const tz = job.curCz;
+        if (!world.isColumnGenerated(tx, tz)) {
+          world.ensureColumn(tx, tz);
+          generatedCols++;
+          ensured = true;
+          break;
+        }
+      }
+      if (!ensured && job.curCz > job.maxCz) {
+        pendingLandmarkJobs.shift();
+        finalizeLandmarkStamp(job.lm, job.minCx, job.maxCx, job.minCz, job.maxCz);
+      }
+    }
 
     // Collect missing chunk candidates within radius and prioritize chunks directly in front of the player's view!
     const candidates: Array<{ cx: number; cz: number; score: number }> = [];
@@ -3590,7 +3671,6 @@ export function generateWyomingWorld(
     }
     candidates.sort((a, b) => a.score - b.score);
 
-    let generatedCols = 0;
     const limit = Math.min(maxColsPerTick, candidates.length);
     for (let i = 0; i < limit; i++) {
       const c = candidates[i];
@@ -3600,7 +3680,12 @@ export function generateWyomingWorld(
       }
     }
 
-    const evictedChunkKeys = world.evictDistantColumns(centerCx, centerCz, unloadRadiusChunks);
+    let evictedChunkKeys: number[] = [];
+    if (centerCx !== lastEvictCx || centerCz !== lastEvictCz) {
+      lastEvictCx = centerCx;
+      lastEvictCz = centerCz;
+      evictedChunkKeys = world.evictDistantColumns(centerCx, centerCz, unloadRadiusChunks);
+    }
     const newWallDecals = pendingNewDecals.splice(0, pendingNewDecals.length);
     const newLoot = pendingNewLoot.splice(0, pendingNewLoot.length);
     const newContainers = pendingNewContainers.splice(0, pendingNewContainers.length);

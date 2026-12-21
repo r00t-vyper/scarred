@@ -15,6 +15,7 @@ import { RaiderEntity, applyRaiderHit } from './raiders';
 import { HalfVoxelWorld, VOXEL_SIZE, findSafeTerrainSpawnY } from './voxelWorld';
 import { sharedNpcTrappedRegister } from './aiTrappedRegister';
 import { sharedNpcPathCache, resolveEntityVerticalMove } from './aiPathfinding';
+import { computeStuckBlockJump } from './tacticsRules';
 
 export type QuestStatus = 'available' | 'active' | 'completed';
 
@@ -84,6 +85,12 @@ export interface FrontierNpc {
   isSwimming?: boolean;
   isShopkeeper?: boolean;
   weaponCode?: string;
+  isWanderer?: boolean;
+  groupId?: string;
+  isLeader?: boolean;
+  hostileToPlayer?: boolean;
+  backpackHex?: number;
+  gearVariant?: number;
 }
 
 export interface PlantGuideEntry {
@@ -545,7 +552,122 @@ const TOWN_NPC_CHAT_EXCHANGES: ReadonlyArray<[string, string]> = [
   ['Any word on the supply road?', 'Still washed out near the timber bridge.'],
   ['Smells like rain rolling off the valley.', 'Fine by me—keeps the dust down on Main Street.'],
   ['Someone spotted a stranger near the crash site.', 'If they keep their barrel down, they’re welcome here.'],
+  ['Drifters camped east of the pine line.', 'As long as they keep raiders off the bridge, I don’t mind.'],
+  ['Those old vault hatches go deep.', 'Nobody comes back up from down there smiling.'],
+  ['Elk ran straight across the meadow at dawn.', 'Something hungry must’ve spooked the whole herd.'],
+  ['Keep your ears open near the water.', 'Big splashes mean someone slipped off the bank—or worse.'],
 ];
+
+const WANDERER_NAMES = [
+  'Keller', 'Tessa', 'Boone', 'Nadia', 'Calloway', 'Hollis', 'Mara', 'Gideon', 'Sera', 'Vance', 'Juno', 'Mercer',
+];
+const WANDERER_ROLES = [
+  'Trail Scavenger', 'Scout', 'Drifter', 'Field Medic', 'Trapper', 'Courier',
+];
+const WANDERER_SHIRTS = [0x4c5d47, 0x6b5642, 0x3e525c, 0x734538, 0x5c5c52, 0x4b4439];
+const WANDERER_PANTS = [0x3b444f, 0x423e36, 0x343832, 0x4c3f34];
+const WANDERER_PACKS = [0x594a34, 0x46523d, 0x6c5138, 0x3d4147];
+const WANDERER_WEAPONS = ['wpn_3030_lever', 'wpn_9mm_pistol', 'wpn_22lr_trail', 'wpn_trench_1897'];
+
+let nextWandererSeq = 1;
+
+/**
+ * Spawns a neutral wandering Survivor NPC or small group (1 leader + followers) with distinct gear/backpacks.
+ * Neutral until attacked by the player; actively fights nearby zombies and raiders!
+ */
+export function spawnWanderingSurvivorGroup(
+  world: HalfVoxelWorld,
+  cx: number,
+  cz: number,
+  count: number,
+): FrontierNpc[] {
+  const groupId = `surv_grp_${nextWandererSeq}`;
+  const out: FrontierNpc[] = [];
+  for (let i = 0; i < count; i++) {
+    const seq = nextWandererSeq++;
+    const ang = (i / Math.max(1, count)) * Math.PI * 2;
+    const sx = cx + (i === 0 ? 0 : Math.cos(ang) * 1.9);
+    const sz = cz + (i === 0 ? 0 : Math.sin(ang) * 1.9);
+    world.ensureColumn(Math.floor(sx / 8), Math.floor(sz / 8));
+    const grounded = findSafeTerrainSpawnY(world, sx, sz, 0.24, 1.72);
+    const name = WANDERER_NAMES[seq % WANDERER_NAMES.length];
+    const role = WANDERER_ROLES[seq % WANDERER_ROLES.length];
+    out.push({
+      id: `wanderer_${seq}`,
+      name,
+      role: i === 0 && count > 1 ? `${role} (Leader)` : role,
+      x: grounded.x,
+      y: grounded.y,
+      z: grounded.z,
+      yaw: ang,
+      shirtHex: WANDERER_SHIRTS[seq % WANDERER_SHIRTS.length],
+      pantsHex: WANDERER_PANTS[seq % WANDERER_PANTS.length],
+      hatHex: seq % 2 === 0 ? 0x3b352d : 0x5c4f3e,
+      backpackHex: WANDERER_PACKS[seq % WANDERER_PACKS.length],
+      gearVariant: seq % 4,
+      questIds: [],
+      greeting:
+        i === 0 && count > 1
+          ? `Easy there, traveler. Keep your weapon low and my group stays friendly.`
+          : `Don’t shoot — just passing through. Watch out for raiders and the dead.`,
+      idleLines: [
+        'Stay low if you see torn tarps or spikes ahead.',
+        'Found an old stairwell hatch earlier. Glowing green down there.',
+        'Keep your pack light and ammo dry.',
+      ],
+      homeX: cx,
+      homeZ: cz,
+      targetX: grounded.x,
+      targetZ: grounded.z,
+      patrolTimer: 2 + (seq % 5),
+      stridePhase: 0,
+      moveSpeed: 1.55,
+      isAiming: false,
+      fireCooldown: 0.6,
+      muzzleFlashTimer: 0,
+      hp: 95,
+      maxHp: 95,
+      alive: true,
+      hitFlashTimer: 0,
+      weaponCode: WANDERER_WEAPONS[seq % WANDERER_WEAPONS.length],
+      isWanderer: true,
+      groupId,
+      isLeader: i === 0,
+      hostileToPlayer: false,
+    });
+  }
+  return out;
+}
+
+/**
+ * Applies damage to a Frontier/Wandering NPC. If attacked by the player, wandering survivors
+ * and their groupmates turn hostile!
+ */
+export function applyNpcHit(
+  npc: FrontierNpc,
+  damage: number,
+  allNpcs?: FrontierNpc[],
+  fromPlayer = false,
+): { killed: boolean } {
+  if (!npc.alive) return { killed: false };
+  npc.hp = Math.max(0, npc.hp - Math.max(1, damage));
+  npc.hitFlashTimer = 0.14;
+  if (fromPlayer && npc.isWanderer) {
+    npc.hostileToPlayer = true;
+    if (allNpcs && npc.groupId) {
+      for (const mate of allNpcs) {
+        if (mate.alive && mate.groupId === npc.groupId) {
+          mate.hostileToPlayer = true;
+        }
+      }
+    }
+  }
+  if (npc.hp <= 0) {
+    npc.alive = false;
+    return { killed: true };
+  }
+  return { killed: false };
+}
 
 /**
  * Grounded Frontier Townsfolk plaza patrol, house visits with doors,
@@ -555,12 +677,14 @@ let npcAiTick = 0;
 let globalNpcChatCooldown = 0;
 const npcThreatCache = new Map<string, { kind: 'none' | 'infected' | 'raider'; infId?: number; raiderId?: number; dist: number }>();
 const townDoorwayCache = new Map<string, { lastScanTick: number; doors: TownDoorwayEntry[] }>();
+const npcGroundCache = new Map<string, { floorY: number; wSurf: number }>();
 
 export function resetNpcAiCaches(): void {
   npcAiTick = 0;
   globalNpcChatCooldown = 0;
   npcThreatCache.clear();
   townDoorwayCache.clear();
+  npcGroundCache.clear();
   sharedNpcTrappedRegister.resetAll();
   sharedNpcPathCache.resetAll();
 }
@@ -688,13 +812,26 @@ export function stepTownNpcsCombat(
   if (globalNpcChatCooldown > 0) globalNpcChatCooldown = Math.max(0, globalNpcChatCooldown - dt);
   const shots: TownNpcShotEvent[] = [];
 
+  const raiderById = new Map<number, RaiderEntity>();
+  for (let i = 0; i < raiders.length; i++) raiderById.set(raiders[i].id, raiders[i]);
+  const infectedById = new Map<number, InfectedEntity>();
+  for (let i = 0; i < infected.length; i++) infectedById.set(infected[i].id, infected[i]);
+
   const npcRadius = 0.21;
   const applyNpcGravity = (npc: FrontierNpc) => {
-    const floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58);
-    const wSurf = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
-    const inWater = wSurf > 0 && wSurf - floorY > 0.62;
+    const pDx = playerX !== undefined ? npc.x - playerX : 0;
+    const pDz = playerZ !== undefined ? npc.z - playerZ : 0;
+    const far = pDx * pDx + pDz * pDz > 1600;
+    let cached = npcGroundCache.get(npc.id);
+    if (!cached || !far || ((npcAiTick + npc.id.length) & 3) === 0) {
+      const floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58);
+      const wSurf = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+      cached = { floorY, wSurf };
+      npcGroundCache.set(npc.id, cached);
+    }
+    const inWater = cached.wSurf > 0 && cached.wSurf - cached.floorY > 0.62;
     npc.isSwimming = inWater;
-    resolveEntityVerticalMove(npc, inWater ? Math.max(floorY, wSurf - 0.94) : floorY, 0.58, inWater, dt);
+    resolveEntityVerticalMove(npc, inWater ? Math.max(cached.floorY, cached.wSurf - 0.94) : cached.floorY, 0.58, inWater, dt);
   };
 
   const isWalkableTownSurface = (wx: number, wy: number, wz: number, streetBaseY: number): boolean => {
@@ -780,8 +917,8 @@ export function stepTownNpcsCombat(
 
     if (!shouldRescan && cached && cached.kind !== 'none') {
       if (cached.kind === 'raider' && cached.raiderId !== undefined) {
-        const r = raiders.find((x) => x.id === cached.raiderId && x.alive);
-        if (r) {
+        const r = raiderById.get(cached.raiderId);
+        if (r && r.alive) {
           const d = Math.hypot(r.x - npc.x, r.z - npc.z);
           if (d < 22) {
             threatKind = 'raider';
@@ -790,8 +927,8 @@ export function stepTownNpcsCombat(
           }
         }
       } else if (cached.kind === 'infected' && cached.infId !== undefined) {
-        const inf = infected.find((x) => x.id === cached.infId && x.alive);
-        if (inf) {
+        const inf = infectedById.get(cached.infId);
+        if (inf && inf.alive) {
           const d = Math.hypot(inf.x - npc.x, inf.z - npc.z);
           if (d < 22) {
             threatKind = 'infected';
@@ -803,38 +940,67 @@ export function stepTownNpcsCombat(
     }
 
     if (shouldRescan) {
-      for (const r of raiders) {
+      let c1Kind: 'none' | 'raider' | 'infected' = 'none';
+      let c1Dist = 22.0;
+      let c1R: RaiderEntity | null = null;
+      let c1I: InfectedEntity | null = null;
+      let c2Kind: 'none' | 'raider' | 'infected' = 'none';
+      let c2Dist = 22.0;
+      let c2R: RaiderEntity | null = null;
+      let c2I: InfectedEntity | null = null;
+
+      for (let ri = 0; ri < raiders.length; ri++) {
+        const r = raiders[ri];
         if (!r.alive) continue;
-        const d = Math.hypot(r.x - npc.x, r.z - npc.z);
-        if (d < bestD) {
+        const dSq = (r.x - npc.x) ** 2 + (r.z - npc.z) ** 2;
+        if (dSq >= 484) continue;
+        const d = Math.sqrt(dSq);
+        if (d < c1Dist) {
+          c2Kind = c1Kind; c2Dist = c1Dist; c2R = c1R; c2I = c1I;
+          c1Kind = 'raider'; c1Dist = d; c1R = r; c1I = null;
+        } else if (d < c2Dist) {
+          c2Kind = 'raider'; c2Dist = d; c2R = r; c2I = null;
+        }
+      }
+      for (let ii = 0; ii < infected.length; ii++) {
+        const inf = infected[ii];
+        if (!inf.alive) continue;
+        const dSq = (inf.x - npc.x) ** 2 + (inf.z - npc.z) ** 2;
+        if (dSq >= 484) continue;
+        const d = Math.sqrt(dSq);
+        if (d < c1Dist) {
+          c2Kind = c1Kind; c2Dist = c1Dist; c2R = c1R; c2I = c1I;
+          c1Kind = 'infected'; c1Dist = d; c1I = inf; c1R = null;
+        } else if (d < c2Dist) {
+          c2Kind = 'infected'; c2Dist = d; c2I = inf; c2R = null;
+        }
+      }
+
+      const testLos = (kind: 'none' | 'raider' | 'infected', d: number, r: RaiderEntity | null, inf: InfectedEntity | null): boolean => {
+        if (kind === 'raider' && r) {
           const dx = r.x - npc.x;
           const dy = r.y + 1.25 - eyeY;
           const dz = r.z - npc.z;
           const len = Math.hypot(dx, dy, dz) || 1;
           if (!world.raycast(npc.x, eyeY, npc.z, dx / len, dy / len, dz / len, Math.max(0.2, d - 0.35), true)) {
-            bestD = d;
-            threatKind = 'raider';
-            targetRaider = r;
-            targetInf = null;
+            bestD = d; threatKind = 'raider'; targetRaider = r; targetInf = null;
+            return true;
           }
-        }
-      }
-
-      for (const inf of infected) {
-        if (!inf.alive) continue;
-        const d = Math.hypot(inf.x - npc.x, inf.z - npc.z);
-        if (d < bestD) {
+        } else if (kind === 'infected' && inf) {
           const dx = inf.x - npc.x;
           const dy = inf.y + (inf.archetype === 'crawler' ? 0.35 : 1.2) - eyeY;
           const dz = inf.z - npc.z;
           const len = Math.hypot(dx, dy, dz) || 1;
           if (!world.raycast(npc.x, eyeY, npc.z, dx / len, dy / len, dz / len, Math.max(0.2, d - 0.35), true)) {
-            bestD = d;
-            threatKind = 'infected';
-            targetInf = inf;
-            targetRaider = null;
+            bestD = d; threatKind = 'infected'; targetInf = inf; targetRaider = null;
+            return true;
           }
         }
+        return false;
+      };
+
+      if (!testLos(c1Kind, c1Dist, c1R, c1I)) {
+        testLos(c2Kind, c2Dist, c2R, c2I);
       }
       npcThreatCache.set(npc.id, {
         kind: threatKind,
@@ -880,7 +1046,7 @@ export function stepTownNpcsCombat(
           const ang = rBaseYaw + off;
           const nx = npc.x + Math.sin(ang) * retreatSpeed * dt;
           const nz = npc.z + Math.cos(ang) * retreatSpeed * dt;
-          world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
+          if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
           const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
           if (
             floorY - npc.y <= 0.58 &&

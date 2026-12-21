@@ -17,6 +17,7 @@ import {
   getGearItem,
 } from '../sim/gearRegistry';
 import { DEFAULT_OUTFIT_HEX } from '../sim/netProtocol';
+import { BillboardMuzzleFlash } from './muzzleFlashPool';
 
 function createSeededRng(seed: number): () => number {
   let s = (seed ^ 0x9e3779b9) >>> 0;
@@ -174,6 +175,116 @@ function makeGearPatternTex(
           r = dr + grain;
           g = dg + grain;
           b = db + grain;
+        }
+      } else if (spec.pattern === 'riot_plate') {
+        const rib = y % 4 === 0 || (x >= 2 && x <= 13 && y === 7);
+        const edge = x <= 1 || x >= 14;
+        if (rib) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (edge) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        }
+      } else if (spec.pattern === 'riveted_steel') {
+        const seam = x === 7 || y === 7 || x === 0 || x === 15;
+        const rivet = (x === 2 || x === 13) && (y === 2 || y === 6 || y === 10 || y === 13);
+        const sheen = (x + y) % 8 === 0;
+        if (rivet) {
+          r = dr + 20; g = dg + 20; b = db + 20;
+        } else if (seam) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (sheen) {
+          r += 14; g += 14; b += 16;
+        }
+      } else if (spec.pattern === 'tire_tread') {
+        const tread = ((x + y) % 4 === 0) || (x === 7 || x === 8);
+        const bolt = (x === 2 || x === 13) && (y === 3 || y === 12);
+        if (bolt) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        } else if (tread) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        }
+      } else if (spec.pattern === 'brigandine_stud') {
+        const stud = (x % 4 === 1) && (y % 4 === 1);
+        const strap = y === 0 || y === 15 || x === 7;
+        if (stud) {
+          r = dr + 15; g = dg + 15; b = db + 15;
+        } else if (strap) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        }
+      } else if (spec.pattern === 'quilted_diamond') {
+        const diag = ((x + y) % 5 === 0) || (((x - y) + 16) % 5 === 0);
+        if (diag) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if ((x + y) % 5 === 2) {
+          r = Math.round(r * 0.72 + dr * 0.28);
+          g = Math.round(g * 0.72 + dg * 0.28);
+          b = Math.round(b * 0.72 + db * 0.28);
+        }
+      } else if (spec.pattern === 'ghillie_camo') {
+        const tuft = ((x * 7 + y * 13) % 7);
+        if (tuft <= 1) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (tuft === 4 || tuft === 5) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        }
+      } else if (spec.pattern === 'parka_insulated') {
+        const collar = y <= 2;
+        const baffle = y === 6 || y === 10 || y === 14;
+        if (collar) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        } else if (baffle) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        }
+      } else if (spec.pattern === 'welding_visor') {
+        const slit = y >= 5 && y <= 8 && x >= 3 && x <= 12;
+        const frame = y === 4 || y === 9 || x === 2 || x === 13;
+        if (slit) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        } else if (frame) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        }
+      } else if (spec.pattern === 'kettle_helm') {
+        const brim = y >= 12;
+        const gloss = y === 4 || (y === 5 && x < 10);
+        if (brim) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (gloss) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        }
+      } else if (spec.pattern === 'moto_shell') {
+        const stripe = x === 7 || x === 8;
+        const visor = y >= 6 && y <= 10 && x >= 3 && x <= 12;
+        if (visor) {
+          r = 24; g = 30; b = 36;
+        } else if (stripe) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (y === 11) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        }
+      } else if (spec.pattern === 'ceramic_hex') {
+        const hexEdge = ((x % 4 === 0) && (y % 3 !== 0)) || (y % 3 === 0);
+        if (hexEdge) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if ((x + y) % 6 === 2) {
+          r = Math.round(r * 0.78 + dr * 0.22);
+          g = Math.round(g * 0.78 + dg * 0.22);
+          b = Math.round(b * 0.78 + db * 0.22);
+        }
+      } else if (spec.pattern === 'exclusion_gold') {
+        const hazard = ((x + y) % 4 < 2) && (y >= 11 || y <= 2);
+        const plate = x >= 3 && x <= 12 && y >= 4 && y <= 10;
+        if (hazard) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (plate && (y === 4 || y === 10 || x === 3 || x === 12)) {
+          r = dr + grain; g = dg + grain; b = db + grain;
+        }
+      } else if (spec.pattern === 'rain_shell') {
+        const sheen = (x - y + 16) % 7 === 0;
+        const seam = x === 7 || y === 12;
+        if (seam) {
+          r = ar + grain; g = ag + grain; b = ab + grain;
+        } else if (sheen) {
+          r = dr + grain; g = dg + grain; b = db + grain;
         }
       } else if (spec.pattern === 'wristwatch' || spec.pattern === 'trinket_charm') {
         const border = x === 0 || y === 0 || x === 15 || y === 15;
@@ -348,10 +459,13 @@ export interface PlayerRigAnimOptions {
   pitch?: number;
   stridePhase: number;
   swingPhase?: number;
+  reloadPhase?: number;
+  dt?: number;
   timeSec: number;
   hitFlash?: number;
   sleeping?: boolean;
   alive?: boolean;
+  sliding?: boolean;
 }
 
 export class PlayerRig {
@@ -369,10 +483,13 @@ export class PlayerRig {
   readonly heldGun = new THREE.Group();
   readonly heldMelee = new THREE.Group();
   readonly heldBlock: THREE.Mesh;
+  readonly muzzleFlash: BillboardMuzzleFlash;
 
   private readonly seed: number;
   private outfitHex: number;
   private lastGearSigKey = '';
+  private remoteAttsGroup: THREE.Group | null = null;
+  private shootRecoil = 0;
 
   // Base static geometries/materials/textures
   private readonly staticGeos: THREE.BufferGeometry[] = [];
@@ -396,6 +513,8 @@ export class PlayerRig {
   private readonly lBootMesh: THREE.Mesh;
   private readonly rBootMesh: THREE.Mesh;
   private readonly headMesh: THREE.Mesh;
+  private readonly teamArmbandMesh: THREE.Mesh;
+  private readonly teamArmbandMat: THREE.MeshStandardMaterial;
 
   // Dynamic gear Layer 2 attachments + textures/mats/geos disposed on gear change
   private readonly gearAttachments: THREE.Object3D[] = [];
@@ -496,7 +615,19 @@ export class PlayerRig {
     const rHand = makeStaticBox(0.115, 0.115, 0.115, skinMat);
     rHand.position.set(0, -0.245, 0);
     this.rightElbow.add(this.rForearmMesh, rHand);
-    this.rightArm.add(this.rSleeveMesh, this.rElbowCapMesh, this.rightElbow);
+    this.teamArmbandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdc4a40,
+        emissive: 0x220808,
+        emissiveIntensity: 0.25,
+        roughness: 0.68,
+        metalness: 0.04,
+      }),
+    );
+    this.teamArmbandMesh = makeStaticBox(0.168, 0.072, 0.178, this.teamArmbandMat, false);
+    this.teamArmbandMesh.position.set(0, -0.095, 0);
+    this.teamArmbandMesh.visible = false;
+    this.rightArm.add(this.rSleeveMesh, this.teamArmbandMesh, this.rElbowCapMesh, this.rightElbow);
 
     // Held props on right forearm/hand
     const gunBody = makeStaticBox(0.06, 0.08, 0.48, gunMat);
@@ -504,6 +635,9 @@ export class PlayerRig {
     const gunStock = makeStaticBox(0.05, 0.09, 0.16, woodMat);
     gunStock.position.set(0, -0.25, -0.02);
     this.heldGun.add(gunBody, gunStock);
+    this.muzzleFlash = new BillboardMuzzleFlash(0.46, 12);
+    this.muzzleFlash.sprite.position.set(0, -0.22, 0.56);
+    this.heldGun.add(this.muzzleFlash.sprite);
     this.heldGun.visible = false;
     this.rightElbow.add(this.heldGun);
 
@@ -585,9 +719,20 @@ export class PlayerRig {
     this.gearTexs.length = 0;
   }
 
+  setTeamColor(hex: number | null): void {
+    const visible = hex !== null && Number.isFinite(hex);
+    if (visible) {
+      this.teamArmbandMat.color.setHex(hex);
+      this.teamArmbandMat.emissive.setHex(hex).multiplyScalar(0.18);
+    }
+    this.teamArmbandMesh.visible = visible;
+  }
+
   applyGear(gear: NetGearSignature | null | undefined, outfitHex?: number): void {
     const nextHex = typeof outfitHex === 'number' ? outfitHex : this.outfitHex;
-    const key = JSON.stringify([nextHex, gear ?? null]);
+    const key = gear
+      ? `${nextHex}|${gear.head ?? ''}|${gear.face ?? ''}|${gear.vest ?? ''}|${gear.jacket ?? ''}|${gear.undersuit ?? ''}|${gear.pants ?? ''}|${gear.boots ?? ''}|${gear.backpack ?? ''}|${gear.watch ?? ''}`
+      : `${nextHex}|`;
     if (key === this.lastGearSigKey) return;
     this.lastGearSigKey = key;
     this.outfitHex = nextHex;
@@ -811,11 +956,12 @@ export class PlayerRig {
       const isShort = heldItem.includes('pistol') || heldItem.includes('revolver') || heldItem.includes('9mm') || heldItem.includes('smg');
       this.heldGun.scale.set(isBow ? 0.55 : 1, isBow ? 3.2 : 1, isBow ? 0.24 : isShort ? 0.58 : heldItem.includes('shotgun') || heldItem.includes('trench') ? 1.12 : 1.0);
       // Dynamically show simple attachment indicators on remote held weapon
-      let attGrp = this.heldGun.getObjectByName('remote_atts') as THREE.Group | undefined;
+      let attGrp = this.remoteAttsGroup;
       if (!attGrp) {
         attGrp = new THREE.Group();
         attGrp.name = 'remote_atts';
         this.heldGun.add(attGrp);
+        this.remoteAttsGroup = attGrp;
       }
       const key = `${heldItem}|${attachments ? `${attachments.optic ?? ''}|${attachments.muzzle ?? ''}|${attachments.grip ?? ''}|${attachments.mag ?? ''}|${attachments.rail ?? ''}|${attachments.stock ?? ''}` : ''}`;
       if (attGrp.userData.lastKey !== key) {
@@ -847,138 +993,264 @@ export class PlayerRig {
     }
     this.heldBlock.visible = isBlock;
     this.heldMelee.visible = isMelee;
+    this.muzzleFlash.sprite.position.z =
+      heldItem && (heldItem.includes('pistol') || heldItem.includes('revolver') || heldItem.includes('1911') || heldItem.includes('deagle'))
+        ? 0.34
+        : attachments?.muzzle?.includes('supp')
+          ? 0.68
+          : 0.56;
+  }
+
+  triggerMuzzleFlash(scaleMult = 1.0, recoilStrength = 1.0): void {
+    this.shootRecoil = Math.min(1.4, this.shootRecoil + 0.65 * recoilStrength);
+    this.muzzleFlash.trigger(scaleMult, 0.058 + Math.random() * 0.02);
   }
 
   applyAnimation(opts: PlayerRigAnimOptions): void {
     const alive = opts.alive !== false;
     const pitch = opts.pitch ?? 0;
+    const dt = Math.max(0.001, Math.min(0.08, opts.dt ?? 0.016));
+    const smooth = 1 - Math.exp(-dt * 15);
+    const smoothSlow = 1 - Math.exp(-dt * 9);
 
-    this.bodyGroup.position.set(0, 0, 0);
-    this.bodyGroup.rotation.set(0, 0, 0);
-    this.headPivot.rotation.x = Math.max(-0.55, Math.min(0.55, -pitch * 0.65));
+    this.muzzleFlash.update(dt);
+    this.shootRecoil = Math.max(0, this.shootRecoil - dt * 8.5);
+
+    const dampX = (obj: THREE.Object3D, target: number, k = smooth) => {
+      obj.rotation.x += (target - obj.rotation.x) * k;
+    };
+    const dampY = (obj: THREE.Object3D, target: number, k = smooth) => {
+      obj.rotation.y += (target - obj.rotation.y) * k;
+    };
+    const dampZ = (obj: THREE.Object3D, target: number, k = smooth) => {
+      obj.rotation.z += (target - obj.rotation.z) * k;
+    };
 
     if (!alive) {
-      this.bodyGroup.position.y = 0.22;
-      this.bodyGroup.rotation.x = Math.PI * 0.5;
-      this.leftArm.rotation.x = 0.2;
-      this.leftElbow.rotation.x = -0.35;
-      this.rightArm.rotation.x = -0.3;
-      this.rightElbow.rotation.x = -0.25;
-      this.leftLeg.rotation.x = 0;
-      this.leftKnee.rotation.x = 0.18;
-      this.rightLeg.rotation.x = 0;
-      this.rightKnee.rotation.x = 0.12;
+      this.muzzleFlash.sprite.visible = false;
+      this.bodyGroup.position.y += (0.22 - this.bodyGroup.position.y) * smoothSlow;
+      dampX(this.bodyGroup, Math.PI * 0.5, smoothSlow);
+      dampZ(this.bodyGroup, 0, smoothSlow);
+      dampX(this.headPivot, 0.1, smoothSlow);
+      dampX(this.leftArm, 0.2, smoothSlow);
+      dampX(this.leftElbow, -0.35, smoothSlow);
+      dampX(this.rightArm, -0.3, smoothSlow);
+      dampX(this.rightElbow, -0.25, smoothSlow);
+      dampX(this.leftLeg, 0, smoothSlow);
+      dampX(this.leftKnee, 0.18, smoothSlow);
+      dampX(this.rightLeg, 0, smoothSlow);
+      dampX(this.rightKnee, 0.12, smoothSlow);
       return;
     }
     if (opts.sleeping || opts.anim === 'sleep') {
-      this.bodyGroup.position.y = 0.2;
-      this.bodyGroup.rotation.x = -Math.PI * 0.5;
-      this.leftArm.rotation.x = 0;
-      this.leftElbow.rotation.x = -0.08;
-      this.rightArm.rotation.x = 0;
-      this.rightElbow.rotation.x = -0.08;
-      this.leftLeg.rotation.x = 0;
-      this.leftKnee.rotation.x = 0.04;
-      this.rightLeg.rotation.x = 0;
-      this.rightKnee.rotation.x = 0.04;
+      this.muzzleFlash.sprite.visible = false;
+      this.bodyGroup.position.y += (0.2 - this.bodyGroup.position.y) * smoothSlow;
+      dampX(this.bodyGroup, -Math.PI * 0.5, smoothSlow);
+      dampZ(this.bodyGroup, 0, smoothSlow);
+      dampX(this.leftArm, 0, smoothSlow);
+      dampX(this.leftElbow, -0.08, smoothSlow);
+      dampX(this.rightArm, 0, smoothSlow);
+      dampX(this.rightElbow, -0.08, smoothSlow);
+      dampX(this.leftLeg, 0, smoothSlow);
+      dampX(this.leftKnee, 0.04, smoothSlow);
+      dampX(this.rightLeg, 0, smoothSlow);
+      dampX(this.rightKnee, 0.04, smoothSlow);
       return;
     }
 
-    const isProne = opts.stance === 'prone' || opts.anim === 'prone';
-    const isCrouch = !isProne && (opts.stance === 'crouch' || opts.anim === 'crouch');
+    const isSlide = Boolean(opts.sliding || opts.anim === 'slide');
+    const isProne = !isSlide && (opts.stance === 'prone' || opts.anim === 'prone');
+    const isCrouch = !isProne && !isSlide && (opts.stance === 'crouch' || opts.anim === 'crouch');
     const isSprint = opts.anim === 'sprint';
     const isSwim = opts.anim === 'swim';
     const isLadder = opts.anim === 'ladder';
+    const isReload = opts.anim === 'reload';
+    const isLoot = opts.anim === 'loot';
+    const isInteract = opts.anim === 'interact';
+    const isShoot = opts.anim === 'shoot';
     const moving = opts.anim === 'walk' || isSprint;
 
-    if (isProne) {
-      this.bodyGroup.position.y = 0.22;
-      this.bodyGroup.rotation.x = Math.PI * 0.46;
-      this.headPivot.rotation.x = -Math.PI * 0.35 - pitch * 0.35;
-      const crawl = moving ? Math.sin(opts.stridePhase) * 0.32 : 0;
-      this.leftArm.rotation.x = -1.2 + crawl;
-      this.leftElbow.rotation.x = -0.45;
-      this.rightArm.rotation.x = this.heldGun.visible ? -1.35 : -1.2 - crawl;
-      this.rightElbow.rotation.x = -0.48;
-      this.leftLeg.rotation.x = -crawl * 0.5;
-      this.leftKnee.rotation.x = Math.max(0.08, -crawl * 0.45);
-      this.rightLeg.rotation.x = crawl * 0.5;
-      this.rightKnee.rotation.x = Math.max(0.08, crawl * 0.45);
-      return;
-    }
-    if (isSwim) {
-      this.bodyGroup.position.y = 0.55;
-      this.bodyGroup.rotation.x = 1.25;
-      const stroke = Math.sin(opts.timeSec * 4.2);
-      this.leftArm.rotation.x = -1.5 + stroke * 0.55;
-      this.leftElbow.rotation.x = -0.4 - Math.max(0, stroke) * 0.4;
-      this.rightArm.rotation.x = -1.5 - stroke * 0.55;
-      this.rightElbow.rotation.x = -0.4 - Math.max(0, -stroke) * 0.4;
-      this.leftLeg.rotation.x = stroke * 0.35;
-      this.leftKnee.rotation.x = Math.max(0.12, -stroke * 0.35);
-      this.rightLeg.rotation.x = -stroke * 0.35;
-      this.rightKnee.rotation.x = Math.max(0.12, stroke * 0.35);
-      return;
-    }
-    if (isLadder) {
+    const targetHeadPitch = Math.max(-0.55, Math.min(0.55, -pitch * 0.65));
+    let targetBodyY = 0;
+    let targetBodyX = 0;
+    let targetBodyZ = 0;
+
+    let tLA = 0, tLE = -0.14, tLAY = 0, tLAZ = 0.05;
+    let tRA = 0, tRE = -0.14, tRAY = 0, tRAZ = -0.05;
+    let tLL = 0, tLK = 0.04;
+    let tRL = 0, tRK = 0.04;
+
+    if (isSlide) {
+      // Tactical power-slide: leaned back low, front leg tucked bent, rear leg extended straight forward
+      targetBodyY = -0.52;
+      targetBodyX = -0.92;
+      targetBodyZ = 0.14;
+      dampX(this.headPivot, 0.72 + targetHeadPitch * 0.45, smooth);
+      tLL = -0.82;
+      tLK = 1.48;
+      tRL = -1.32;
+      tRK = 0.14;
+      tLA = 0.35;
+      tLE = -0.52;
+      tLAZ = 0.34;
+      tRA = this.heldGun.visible ? -0.25 : 0.45;
+      tRE = this.heldGun.visible ? -0.55 : -0.35;
+      tRAZ = -0.28;
+    } else if (isProne) {
+      // Grounded military prone: torso flush near ground, head lifted forward, elbows braced cleanly
+      targetBodyY = 0.15;
+      targetBodyX = Math.PI * 0.485;
+      targetBodyZ = moving ? Math.sin(opts.stridePhase) * 0.06 : 0;
+      dampX(this.headPivot, -Math.PI * 0.41 - pitch * 0.32, smooth);
+      const crawl = moving ? Math.sin(opts.stridePhase) * 0.38 : 0;
+      const sideReach = moving ? Math.cos(opts.stridePhase) * 0.14 : 0;
+      tLA = -1.38 + crawl;
+      tLE = -0.92 + Math.max(0, -crawl) * 0.35;
+      tLAY = 0.22 + sideReach;
+      tLAZ = 0.24;
+      tRA = this.heldGun.visible ? -1.42 : -1.38 - crawl;
+      tRE = this.heldGun.visible ? -0.68 : -0.92 + Math.max(0, crawl) * 0.35;
+      tRAY = this.heldGun.visible ? -0.14 : -0.22 - sideReach;
+      tRAZ = this.heldGun.visible ? -0.1 : -0.24;
+      tLL = -0.06 - crawl * 0.45;
+      tLK = Math.max(0.1, -crawl * 0.65);
+      tRL = -0.06 + crawl * 0.45;
+      tRK = Math.max(0.1, crawl * 0.65);
+    } else if (isSwim) {
+      this.muzzleFlash.sprite.visible = false;
+      targetBodyY = 0.52 + Math.sin(opts.timeSec * 2.8) * 0.04;
+      targetBodyX = 1.24 + Math.sin(opts.timeSec * 2.4) * 0.05;
+      targetBodyZ = Math.sin(opts.timeSec * 2.1) * 0.07;
+      dampX(this.headPivot, -0.58, smooth);
+      const stroke = Math.sin(opts.timeSec * 4.4);
+      tLA = -1.5 + stroke * 0.58;
+      tLE = -0.38 - Math.max(0, stroke) * 0.45;
+      tLAZ = 0.22;
+      tRA = -1.5 - stroke * 0.58;
+      tRE = -0.38 - Math.max(0, -stroke) * 0.45;
+      tRAZ = -0.22;
+      tLL = stroke * 0.38;
+      tLK = Math.max(0.12, -stroke * 0.38);
+      tRL = -stroke * 0.38;
+      tRK = Math.max(0.12, stroke * 0.38);
+    } else if (isLadder) {
+      dampX(this.headPivot, targetHeadPitch * 0.5, smooth);
       const climb = Math.sin(opts.stridePhase * 1.1);
-      this.leftArm.rotation.x = -1.6 + climb * 0.42;
-      this.leftElbow.rotation.x = -0.58 - Math.max(0, climb) * 0.25;
-      this.rightArm.rotation.x = -1.6 - climb * 0.42;
-      this.rightElbow.rotation.x = -0.58 - Math.max(0, -climb) * 0.25;
-      this.leftLeg.rotation.x = -climb * 0.42 - 0.16;
-      this.leftKnee.rotation.x = 0.45 + Math.max(0, climb) * 0.55;
-      this.rightLeg.rotation.x = climb * 0.42 - 0.16;
-      this.rightKnee.rotation.x = 0.45 + Math.max(0, -climb) * 0.55;
-      return;
-    }
-
-    if (isCrouch) {
-      this.bodyGroup.position.y = -0.26;
-      this.bodyGroup.rotation.x = 0.14;
-    }
-    if (moving) {
-      const amp = isSprint ? 0.68 : 0.44;
-      const swing = Math.sin(opts.stridePhase) * amp;
-      const liftL = Math.max(0, Math.cos(opts.stridePhase));
-      const liftR = Math.max(0, -Math.cos(opts.stridePhase));
-      this.leftLeg.rotation.x = swing - (isCrouch ? 0.36 : 0);
-      this.leftKnee.rotation.x = (isCrouch ? 0.72 : 0.05) + liftL * (isSprint ? 0.85 : 0.55);
-      this.rightLeg.rotation.x = -swing - (isCrouch ? 0.36 : 0);
-      this.rightKnee.rotation.x = (isCrouch ? 0.72 : 0.05) + liftR * (isSprint ? 0.85 : 0.55);
-      this.leftArm.rotation.x = -swing * 0.68;
-      this.leftElbow.rotation.x = -0.22 - Math.max(0, swing) * (isSprint ? 0.65 : 0.35);
-      this.rightArm.rotation.x = opts.anim === 'aim' ? -0.95 : swing * 0.62;
-      this.rightElbow.rotation.x = opts.anim === 'aim' ? -0.40 : -0.22 - Math.max(0, -swing) * (isSprint ? 0.65 : 0.35);
-      if (isSprint) this.bodyGroup.rotation.x = Math.max(this.bodyGroup.rotation.x, 0.18);
+      tLA = -1.6 + climb * 0.42;
+      tLE = -0.58 - Math.max(0, climb) * 0.25;
+      tRA = -1.6 - climb * 0.42;
+      tRE = -0.58 - Math.max(0, -climb) * 0.25;
+      tLL = -climb * 0.42 - 0.16;
+      tLK = 0.45 + Math.max(0, climb) * 0.55;
+      tRL = climb * 0.42 - 0.16;
+      tRK = 0.45 + Math.max(0, -climb) * 0.55;
     } else {
-      const breathe = Math.sin(opts.timeSec * 2.2) * 0.03;
-      this.leftLeg.rotation.x = isCrouch ? -0.42 : this.leftLeg.rotation.x * 0.82;
-      this.rightLeg.rotation.x = isCrouch ? -0.42 : this.rightLeg.rotation.x * 0.82;
-      this.leftKnee.rotation.x = isCrouch ? 0.82 : 0.04;
-      this.rightKnee.rotation.x = isCrouch ? 0.82 : 0.04;
-      this.leftArm.rotation.x = breathe;
-      this.leftElbow.rotation.x = -0.14;
-      this.rightArm.rotation.x = opts.anim === 'aim' ? -0.95 : -breathe;
-      this.rightElbow.rotation.x = opts.anim === 'aim' ? -0.42 : -0.14;
+      dampX(this.headPivot, targetHeadPitch, smooth);
+      const breathe = Math.sin(opts.timeSec * 2.3) * 0.028;
+
+      if (isCrouch || isLoot) {
+        targetBodyY = isLoot ? -0.32 : -0.26;
+        targetBodyX = isLoot ? 0.36 : 0.15;
+      }
+
+      if (moving) {
+        const amp = isSprint ? 0.72 : 0.46;
+        const swing = Math.sin(opts.stridePhase) * amp;
+        const liftL = Math.max(0, Math.cos(opts.stridePhase));
+        const liftR = Math.max(0, -Math.cos(opts.stridePhase));
+        targetBodyY += Math.abs(Math.cos(opts.stridePhase)) * (isSprint ? 0.068 : 0.036);
+        targetBodyZ = Math.sin(opts.stridePhase) * (isSprint ? 0.042 : 0.018);
+        tLL = swing - (isCrouch ? 0.36 : 0);
+        tLK = (isCrouch ? 0.74 : 0.05) + liftL * (isSprint ? 0.88 : 0.55);
+        tRL = -swing - (isCrouch ? 0.36 : 0);
+        tRK = (isCrouch ? 0.74 : 0.05) + liftR * (isSprint ? 0.88 : 0.55);
+        tLA = -swing * 0.70;
+        tLE = -0.24 - Math.max(0, swing) * (isSprint ? 0.68 : 0.36);
+        tRA = swing * 0.62;
+        tRE = -0.24 - Math.max(0, -swing) * (isSprint ? 0.68 : 0.36);
+        if (isSprint) targetBodyX = Math.max(targetBodyX, 0.20);
+      } else {
+        targetBodyY += breathe * 0.25;
+        tLL = isCrouch || isLoot ? -0.44 : 0;
+        tRL = isCrouch || isLoot ? -0.44 : 0;
+        tLK = isCrouch || isLoot ? 0.84 : 0.04;
+        tRK = isCrouch || isLoot ? 0.84 : 0.04;
+        tLA = breathe;
+        tLE = -0.14;
+        tRA = -breathe;
+        tRE = -0.14;
+      }
+
+      if (opts.anim === 'aim' || isShoot || this.heldGun.visible) {
+        const kick = this.shootRecoil * 0.14 + (isShoot ? 0.06 : 0);
+        tRA = -0.92 - pitch * 0.34 - kick;
+        tRE = -0.46 - pitch * 0.12 - kick * 0.6;
+        tRAY = -0.06;
+        tRAZ = -0.02;
+        tLA = -0.68 - pitch * 0.24 - kick * 0.3;
+        tLE = -0.58;
+        tLAY = 0.28;
+        tLAZ = 0.12;
+      }
+
+      if (isReload) {
+        const rWave = Math.sin((opts.reloadPhase ?? opts.timeSec * 3.8) * Math.PI * 2);
+        tRA = -0.78;
+        tRE = -0.82 + rWave * 0.08;
+        tRAZ = 0.18;
+        tLA = -0.92 + rWave * 0.24;
+        tLE = -1.05 + rWave * 0.18;
+        tLAY = 0.42;
+        targetBodyX = Math.max(targetBodyX, 0.12);
+      } else if (isLoot) {
+        const reach = Math.sin(opts.timeSec * 5.2) * 0.16;
+        tRA = -0.92 + reach;
+        tRE = -0.55 - Math.abs(reach) * 0.4;
+        tLA = -0.82 - reach;
+        tLE = -0.62 - Math.abs(reach) * 0.35;
+        tLAY = 0.18;
+      } else if (isInteract) {
+        tRA = -1.18 + Math.sin(opts.timeSec * 6.5) * 0.14;
+        tRE = -0.42;
+        tLA = -0.35;
+        tLE = -0.48;
+      }
+
+      if (opts.anim === 'swing' && typeof opts.swingPhase === 'number') {
+        const sw = Math.sin(opts.swingPhase);
+        tRA = -1.2 + sw * 1.05;
+        tRE = -0.42 + sw * 0.28;
+        tRAZ = -0.18 - sw * 0.12;
+        targetBodyZ += sw * 0.07;
+      }
     }
 
-    if (opts.anim === 'aim' || this.heldGun.visible) {
-      this.rightArm.rotation.x = -0.84 - pitch * 0.32;
-      this.rightElbow.rotation.x = -0.42 - pitch * 0.12;
-      this.leftArm.rotation.x = -0.58 - pitch * 0.22;
-      this.leftElbow.rotation.x = -0.56;
-    }
-    if (opts.anim === 'swing' && typeof opts.swingPhase === 'number') {
-      this.rightArm.rotation.x = -1.15 + Math.sin(opts.swingPhase) * 0.95;
-      this.rightElbow.rotation.x = -0.42 + Math.sin(opts.swingPhase) * 0.28;
-    }
     if ((opts.hitFlash ?? 0) > 0) {
-      this.bodyGroup.rotation.z = Math.sin((opts.hitFlash ?? 0) * 45) * 0.18;
+      targetBodyZ += Math.sin((opts.hitFlash ?? 0) * 45) * 0.18;
     }
+
+    this.bodyGroup.position.y += (targetBodyY - this.bodyGroup.position.y) * smooth;
+    dampX(this.bodyGroup, targetBodyX, smoothSlow);
+    dampZ(this.bodyGroup, targetBodyZ, smooth);
+
+    dampX(this.leftArm, tLA);
+    dampY(this.leftArm, tLAY);
+    dampZ(this.leftArm, tLAZ);
+    dampX(this.leftElbow, tLE);
+
+    dampX(this.rightArm, tRA);
+    dampY(this.rightArm, tRAY);
+    dampZ(this.rightArm, tRAZ);
+    dampX(this.rightElbow, tRE);
+
+    dampX(this.leftLeg, tLL);
+    dampX(this.leftKnee, tLK);
+    dampX(this.rightLeg, tRL);
+    dampX(this.rightKnee, tRK);
   }
 
   dispose(): void {
+    this.muzzleFlash.dispose();
     this.clearDynamicGear();
     for (const g of this.staticGeos) g.dispose();
     for (const m of this.staticMats) m.dispose();

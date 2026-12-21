@@ -15,12 +15,21 @@ import {
   Droplets,
   AlertTriangle,
   Radio,
+  Camera,
 } from 'lucide-react';
 import { GameSettings, HudSnapshot } from '../sim/uiTypes';
 import { getOverallHealthPercent } from '../sim/character';
 import { getItemIconUrl } from '../sim/itemIcons';
 import { HANDHELD_LIGHTS } from '../sim/progression';
 import { createPixelBloodOverlayDataUrl } from '../engine/decals';
+import {
+  COMPASS_VISIBLE_HALF_ARC_DEG,
+  SUPPLY_DROP_MARKER_CSS,
+  WAYPOINT_MARKER_CSS,
+  formatCardinalHeading,
+  getClampedCompassOffsetDeg,
+  getVisibleCompassOffsetDeg,
+} from '../sim/teams';
 import { ControllerLegendBar, XboxGlyph } from './XboxGlyph';
 
 interface PlayingHudProps {
@@ -35,6 +44,7 @@ interface PlayingHudProps {
   onToggleLight: () => void;
   onToggleFullscreen: () => void;
   onToggleMute: () => void;
+  onCycleCameraMode?: () => void;
   onPause: () => void;
   onSelectHotbarIndex: (index: number) => void;
   chatOpen?: boolean;
@@ -56,11 +66,28 @@ const COMPASS_LABELS: Array<{ deg: number; label: string }> = [
   { deg: 315, label: 'NW' },
 ];
 
+const COMPASS_TICKS: number[] = Array.from({ length: 24 }, (_, i) => i * 15);
+
 function zoneColor(hpPct: number, bleeding: boolean): string {
   if (bleeding) return '#e04f46';
   if (hpPct < 0.35) return '#d95848';
   if (hpPct < 0.72) return '#d99e48';
   return '#74a86e';
+}
+
+function renderPromptWithGlyphs(prompt: string, isController: boolean): React.ReactNode {
+  if (!isController || !prompt.includes('[F]')) return prompt;
+  const parts = prompt.split('[F]');
+  return (
+    <span className="inline-flex items-center gap-1">
+      {parts.map((part, idx) => (
+        <React.Fragment key={idx}>
+          {part}
+          {idx < parts.length - 1 && <XboxGlyph glyph="X" size={14} />}
+        </React.Fragment>
+      ))}
+    </span>
+  );
 }
 
 export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
@@ -75,6 +102,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
   onToggleLight,
   onToggleFullscreen,
   onToggleMute,
+  onCycleCameraMode,
   onPause,
   onSelectHotbarIndex,
   chatOpen = false,
@@ -98,11 +126,11 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
   const startIdx = Math.max(0, Math.min(hotbar.length - visibleCount, activeHotbarIndex - half));
   const visibleHotbar = hotbar.slice(startIdx, startIdx + visibleCount);
 
-  // Compass bearing math
-  const degDiff = (targetDeg: number) => {
-    let d = ((targetDeg - hud.compassDeg + 540) % 360) - 180;
-    return d;
-  };
+  // Compass bearing math — cardinal labels cull outside arc; directional markers clamp radially to nearest side edge
+  const compassOffset = (targetDeg: number) =>
+    getVisibleCompassOffsetDeg(targetDeg, hud.compassDeg, COMPASS_VISIBLE_HALF_ARC_DEG);
+  const compassClamped = (targetDeg: number) =>
+    getClampedCompassOffsetDeg(targetDeg, hud.compassDeg, COMPASS_VISIBLE_HALF_ARC_DEG);
 
   const z = bio.zones;
   const hudScale = Math.max(0.8, Math.min(1.25, settings.hudScale ?? 1));
@@ -188,6 +216,40 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
         />
       )}
+
+      {/* Heavy-Fall Dizzy Chromatic Aberration RGB Edge Shift (zero backdrop-filter!) */}
+      {(hud.chromaticAberration ?? 0) > 0.02 && (() => {
+        const ca = Math.min(1, hud.chromaticAberration ?? 0);
+        const shiftPx = (ca * 14).toFixed(1);
+        const alpha = (ca * 0.42).toFixed(3);
+        const alphaInner = (ca * 0.16).toFixed(3);
+        return (
+          <div className="pointer-events-none fixed inset-0 overflow-hidden">
+            <div
+              className="absolute inset-0"
+              style={{
+                transform: `translate3d(-${shiftPx}px, ${(ca * 2.5).toFixed(1)}px, 0)`,
+                boxShadow: `inset 28px 0 90px rgba(255, 42, 64, ${alpha}), inset -14px 0 60px rgba(255, 42, 64, ${alphaInner})`,
+                mixBlendMode: 'screen',
+              }}
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                transform: `translate3d(${shiftPx}px, -${(ca * 2.5).toFixed(1)}px, 0)`,
+                boxShadow: `inset -28px 0 90px rgba(48, 224, 255, ${alpha}), inset 14px 0 60px rgba(48, 224, 255, ${alphaInner})`,
+                mixBlendMode: 'screen',
+              }}
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(12,8,18,${(ca * 0.45).toFixed(3)}) 100%)`,
+              }}
+            />
+          </div>
+        );
+      })()}
 
       {/* Low-HP / Active Bleeding Pixel Blood Overlay & Sickness Tint */}
       {(vitalPct < 45 || Object.values(z).some((zn) => zn.bleeding > 0.12)) && (
@@ -295,64 +357,224 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           transformOrigin: 'top center',
         }}
       >
-        <div className={`relative h-7 w-72 overflow-hidden border bg-[#191513]/84 ${hud.compassAssistActive ? 'border-[#c95a2e]/90' : 'border-[#4e4137]/80'}`}>
-          {/* Center tick */}
-          <div className="absolute left-1/2 top-0 h-2 w-[2px] -translate-x-1/2 bg-[#db7847]" />
-          {hud.compassAssistActive && (
-            <div className="absolute right-1.5 top-0.5 font-mono text-[8px] font-bold text-[#db7847]">
-              {Math.round(((hud.compassDeg % 360) + 360) % 360)}°
-            </div>
-          )}
-
-          {COMPASS_LABELS.map((c) => {
-            const d = degDiff(c.deg);
-            if (Math.abs(d) > 78) return null;
-            const leftPct = 50 + (d / 75) * 48;
-            return (
-              <span
-                key={c.label}
-                className={`absolute top-1.5 -translate-x-1/2 font-mono text-[10px] font-bold ${
-                  c.label === 'N' ? 'text-[#e87c5d]' : 'text-[#c2ccd4]'
-                }`}
-                style={{ left: `${leftPct}%` }}
-              >
-                {c.label}
-              </span>
-            );
-          })}
-
-          {hud.compassTeammates?.map((tm) => {
-            const d = degDiff(tm.bearingDeg);
-            const clamped = Math.max(-72, Math.min(72, d));
-            const leftPct = 50 + (clamped / 75) * 48;
-            return (
-              <span
-                key={tm.id}
-                title={`${tm.name} (${tm.distM}m)`}
-                className="absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-bold"
-                style={{ left: `${leftPct}%`, color: tm.colorCss }}
-              >
-                ● {tm.distM}m
-              </span>
-            );
-          })}
-
-          {hud.waypointBearingDeg !== null && (
-            (() => {
-              const d = degDiff(hud.waypointBearingDeg);
-              const clamped = Math.max(-72, Math.min(72, d));
-              const leftPct = 50 + (clamped / 75) * 48;
+        <div className="flex flex-col items-center gap-0.5">
+          <div className={`relative h-8 w-80 overflow-hidden border bg-[#14110f]/88 ${hud.compassAssistActive ? 'border-[#c95a2e]/90' : 'border-[#4e4137]/85'}`}>
+            {/* Subtle 15° graduation ticks */}
+            {COMPASS_TICKS.map((deg) => {
+              const d = compassOffset(deg);
+              if (d === null) return null;
+              const leftPct = 50 + (d / COMPASS_VISIBLE_HALF_ARC_DEG) * 48;
+              const isMajor = deg % 45 === 0;
               return (
                 <div
-                  className="absolute bottom-0.5 -translate-x-1/2 font-mono text-[9px] font-black text-[#f5c767]"
+                  key={`tick-${deg}`}
+                  className={`pointer-events-none absolute top-0 -translate-x-1/2 ${
+                    isMajor ? 'h-2 w-[1px] bg-[#8f7c6d]/75' : 'h-1 w-[1px] bg-[#574b42]/65'
+                  }`}
+                  style={{ left: `${leftPct}%` }}
+                />
+              );
+            })}
+
+            {/* Center heading needle */}
+            <div className="pointer-events-none absolute left-1/2 top-0 h-2.5 w-[2px] -translate-x-1/2 bg-[#db7847]" />
+
+            {COMPASS_LABELS.map((c) => {
+              const d = compassOffset(c.deg);
+              if (d === null) return null;
+              const leftPct = 50 + (d / COMPASS_VISIBLE_HALF_ARC_DEG) * 48;
+              const isCardinal = c.label.length === 1;
+              return (
+                <span
+                  key={c.label}
+                  data-compass-label={c.label}
+                  className={`pointer-events-none absolute top-1.5 -translate-x-1/2 font-mono leading-none ${
+                    c.label === 'N'
+                      ? 'text-[10px] font-black text-[#e87c5d]'
+                      : isCardinal
+                        ? 'text-[10px] font-bold text-[#d8e0e6]'
+                        : 'text-[9px] font-semibold text-[#8c969f]'
+                  }`}
                   style={{ left: `${leftPct}%` }}
                 >
-                  ◆ {hud.waypointDistM}m
+                  {c.label}
+                </span>
+              );
+            })}
+
+            {/* Supply Drop & Distress Pings — clamped radially to nearest side edge when off-arc or 180° behind */}
+            {hud.compassPings?.map((ping) => {
+              const info = compassClamped(ping.bearingDeg);
+              const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+              const distLabel = ping.distM >= 1000 ? `${(ping.distM / 1000).toFixed(1)}k` : `${Math.round(ping.distM)}m`;
+              return (
+                <span
+                  key={ping.id}
+                  data-compass-ping={ping.kind}
+                  data-compass-clamped={info.clamped ? String(info.side) : '0'}
+                  title={`${ping.label} (${Math.round(ping.distM)}m)`}
+                  className={`pointer-events-none absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-black leading-none whitespace-nowrap ${
+                    info.clamped ? 'opacity-90' : 'opacity-100'
+                  }`}
+                  style={{ left: `${leftPct}%`, color: ping.colorCss }}
+                >
+                  {info.side === -1 ? '‹ ' : ''}◆ {distLabel}{info.side === 1 ? ' ›' : ''}
+                </span>
+              );
+            })}
+
+            {/* Teammate Pips — clamped radially to nearest side edge */}
+            {hud.compassTeammates?.map((tm) => {
+              const info = compassClamped(tm.bearingDeg);
+              const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+              const distLabel = tm.distM >= 1000 ? `${(tm.distM / 1000).toFixed(1)}k` : `${Math.round(tm.distM)}m`;
+              return (
+                <span
+                  key={tm.id}
+                  data-compass-teammate={tm.id}
+                  data-compass-clamped={info.clamped ? String(info.side) : '0'}
+                  title={`${tm.name} (${Math.round(tm.distM)}m)`}
+                  className="pointer-events-none absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-bold leading-none whitespace-nowrap"
+                  style={{ left: `${leftPct}%`, color: tm.colorCss }}
+                >
+                  {info.side === -1 ? '‹ ' : ''}● {distLabel}{info.side === 1 ? ' ›' : ''}
+                </span>
+              );
+            })}
+
+            {/* Death Backpack Voxel Skull Marker — clamped radially to nearest edge */}
+            {hud.deathPackBearingDeg !== null &&
+              hud.deathPackBearingDeg !== undefined &&
+              (() => {
+                const info = compassClamped(hud.deathPackBearingDeg);
+                const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+                const distM = hud.deathPackDistM ?? 0;
+                const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)}k` : `${Math.round(distM)}m`;
+                return (
+                  <div
+                    data-compass-death="true"
+                    data-compass-clamped={info.clamped ? String(info.side) : '0'}
+                    title={`Lost Gear Backpack (${Math.round(distM)}m)`}
+                    className="pointer-events-none absolute bottom-0.5 -translate-x-1/2 inline-flex items-center gap-0.5 font-mono text-[8px] font-black leading-none whitespace-nowrap text-[#f2ede0]"
+                    style={{ left: `${leftPct}%` }}
+                  >
+                    {info.side === -1 && <span className="text-[#e05252]">‹</span>}
+                    <svg width="9" height="9" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
+                      <rect x="1" y="1" width="6" height="5" fill="#ede6d6" />
+                      <rect x="2" y="6" width="4" height="1" fill="#d8cfc0" />
+                      <rect x="2" y="3" width="1" height="2" fill="#181210" />
+                      <rect x="5" y="3" width="1" height="2" fill="#181210" />
+                      <rect x="3" y="5" width="1" height="1" fill="#181210" />
+                      <rect x="4" y="6" width="1" height="1" fill="#181210" />
+                    </svg>
+                    <span className="text-[#f0b4a8]">{distLabel}</span>
+                    {info.side === 1 && <span className="text-[#e05252]">›</span>}
+                  </div>
+                );
+              })()}
+
+            {/* Waypoint Pip — clamped radially to nearest side edge */}
+            {hud.waypointBearingDeg !== null &&
+              (() => {
+                const info = compassClamped(hud.waypointBearingDeg);
+                const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+                const distM = hud.waypointDistM ?? 0;
+                const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)}k` : `${Math.round(distM)}m`;
+                return (
+                  <div
+                    data-compass-waypoint="true"
+                    data-compass-clamped={info.clamped ? String(info.side) : '0'}
+                    className="pointer-events-none absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-black leading-none whitespace-nowrap"
+                    style={{ left: `${leftPct}%`, color: WAYPOINT_MARKER_CSS }}
+                  >
+                    {info.side === -1 ? '‹ ' : ''}◆ {distLabel}{info.side === 1 ? ' ›' : ''}
+                  </div>
+                );
+              })()}
+          </div>
+          <div
+            data-testid="compass-heading-readout"
+            className={`border bg-[#14110f]/88 px-2 py-[1px] font-mono text-[9px] font-bold tabular-nums leading-tight ${
+              hud.compassAssistActive
+                ? 'border-[#c95a2e]/85 text-[#f0a478]'
+                : 'border-[#4e4137]/75 text-[#e2d8cc]'
+            }`}
+          >
+            {formatCardinalHeading(hud.compassDeg)}
+          </div>
+        </div>
+
+        {/* Terraria-Style Floating 3D World Icons (Friends, Waypoints, Supply Drops) */}
+        {hud.worldMarkers && hud.worldMarkers.length > 0 && (
+          <div className="pointer-events-none fixed inset-0 z-[15] overflow-hidden">
+            {hud.worldMarkers.map((m) => {
+              const distLabel = m.distM >= 1000 ? `${(m.distM / 1000).toFixed(1)}km` : `${Math.round(m.distM)}m`;
+              return (
+                <div
+                  key={m.id}
+                  data-testid={`world-marker-${m.kind}`}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 ${
+                    m.offscreen ? 'opacity-80' : 'opacity-95'
+                  }`}
+                  style={{ left: `${m.screenX}%`, top: `${m.screenY}%` }}
+                >
+                  {m.kind === 'airdrop' ? (
+                    <span
+                      className="flex h-5 w-5 rotate-45 items-center justify-center border-2 bg-[#0b151d]/90 shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+                      style={{ borderColor: SUPPLY_DROP_MARKER_CSS }}
+                    >
+                      <span
+                        className="h-2 w-2"
+                        style={{ backgroundColor: SUPPLY_DROP_MARKER_CSS }}
+                      />
+                    </span>
+                  ) : m.kind === 'waypoint' ? (
+                    <span
+                      className="flex h-4 w-4 rotate-45 items-center justify-center border-2 bg-[#1a1608]/90 shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+                      style={{ borderColor: WAYPOINT_MARKER_CSS }}
+                    >
+                      <span
+                        className="h-1.5 w-1.5"
+                        style={{ backgroundColor: WAYPOINT_MARKER_CSS }}
+                      />
+                    </span>
+                  ) : m.kind === 'death' ? (
+                    <span className="flex h-6 w-6 items-center justify-center border border-[#d65a52] bg-[#1a0f0f]/92 shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+                      <svg width="14" height="14" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
+                        <rect x="1" y="1" width="6" height="5" fill="#ede6d6" />
+                        <rect x="2" y="6" width="4" height="1" fill="#d8cfc0" />
+                        <rect x="2" y="3" width="1" height="2" fill="#181210" />
+                        <rect x="5" y="3" width="1" height="2" fill="#181210" />
+                        <rect x="3" y="5" width="1" height="1" fill="#181210" />
+                        <rect x="4" y="6" width="1" height="1" fill="#181210" />
+                      </svg>
+                    </span>
+                  ) : m.kind === 'teammate' ? (
+                    <span
+                      className="flex h-5 w-5 items-center justify-center rounded-full border-2 bg-[#101418]/90 font-mono text-[9px] font-black shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+                      style={{ borderColor: m.colorCss, color: m.colorCss }}
+                    >
+                      {m.label.trim().charAt(0).toUpperCase() || 'P'}
+                    </span>
+                  ) : (
+                    <span
+                      className="flex h-4 w-4 rotate-45 items-center justify-center border bg-[#1b120b]/90"
+                      style={{ borderColor: m.colorCss }}
+                    >
+                      <span className="h-1.5 w-1.5" style={{ backgroundColor: m.colorCss }} />
+                    </span>
+                  )}
+                  <span
+                    className="whitespace-nowrap rounded-[1px] bg-[#0a0c0e]/85 px-1 py-0.5 font-mono text-[9px] font-bold leading-none tracking-tight shadow"
+                    style={{ color: m.colorCss }}
+                  >
+                    {m.kind === 'teammate' ? `${m.label} · ${distLabel}` : `${m.label} · ${distLabel}`}
+                  </span>
                 </div>
               );
-            })()
-          )}
-        </div>
+            })}
+          </div>
+        )}
 
         {/* Raider Stealth Detection Meter */}
         {hud.raiderDetection > 0.04 && (
@@ -394,7 +616,6 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       >
         <button
           type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleMap();
@@ -408,7 +629,6 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </button>
         <button
           type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleNotepad();
@@ -427,7 +647,6 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </button>
         <button
           type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleDrawer();
@@ -439,23 +658,23 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           <Backpack className="h-3.5 w-3.5 text-[#8bb883]" />
           <span className="hidden sm:inline">TAB</span>
         </button>
+        {hud.playMode === 'creative' && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onToggleBlockPicker();
+            }}
+            title="Block Palette [B]"
+            aria-label="Block Palette"
+            className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#e0d6c8] hover:border-[#c95a2e] cursor-pointer"
+          >
+            <Grid2x2 className="h-3.5 w-3.5 text-[#9eb5c4]" />
+            <span className="hidden sm:inline">B</span>
+          </button>
+        )}
         <button
           type="button"
-          tabIndex={-1}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onToggleBlockPicker();
-          }}
-          title="Block Palette [B]"
-          aria-label="Block Palette"
-          className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#e0d6c8] hover:border-[#c95a2e] cursor-pointer"
-        >
-          <Grid2x2 className="h-3.5 w-3.5 text-[#9eb5c4]" />
-          <span className="hidden sm:inline">B</span>
-        </button>
-        <button
-          type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleLight();
@@ -471,9 +690,23 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           <Flashlight className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">L</span>
         </button>
+        {onCycleCameraMode && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onCycleCameraMode();
+            }}
+            title="Cycle Camera Mode [F5 / F6]"
+            aria-label="Cycle Camera Mode"
+            className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#cdd5dc] hover:border-[#c95a2e] cursor-pointer"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">F5</span>
+          </button>
+        )}
         <button
           type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleFullscreen();
@@ -490,7 +723,6 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </button>
         <button
           type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleMute();
@@ -503,7 +735,6 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </button>
         <button
           type="button"
-          tabIndex={-1}
           onClick={(e) => {
             e.currentTarget.blur();
             onPause();
@@ -581,31 +812,91 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </div>
       )}
 
-      {/* CENTER: Dynamic Crosshair (fades out on ALL aiming: iron sights & optics) */}
-      <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-        {!hud.isAiming && (
-          <div className="relative h-0 w-0">
-            {/* Center dot */}
-            <div className="absolute -left-[1.5px] -top-[1.5px] h-[3px] w-[3px] bg-[#f5f1e8]/95 shadow-[0_0_2px_#000]" />
-            {/* Dynamic 4-prong crosshair expanding with post-sprint bloom */}
-            <div
-              className="absolute -left-[1px] h-2 w-[2px] bg-[#f5f1e8]/90 shadow-[0_0_2px_#000]"
-              style={{ top: -(hud.accuracyBloomPx + 10) }}
-            />
-            <div
-              className="absolute -left-[1px] h-2 w-[2px] bg-[#f5f1e8]/90 shadow-[0_0_2px_#000]"
-              style={{ top: hud.accuracyBloomPx + 2 }}
-            />
-            <div
-              className="absolute -top-[1px] h-[2px] w-2 bg-[#f5f1e8]/90 shadow-[0_0_2px_#000]"
-              style={{ left: -(hud.accuracyBloomPx + 10) }}
-            />
-            <div
-              className="absolute -top-[1px] h-[2px] w-2 bg-[#f5f1e8]/90 shadow-[0_0_2px_#000]"
-              style={{ left: hud.accuracyBloomPx + 2 }}
-            />
-          </div>
-        )}
+      {/* CENTER: Dynamic Crosshair (fades out on 1P aiming; stays visible & converges in 3P shoulder cam!) */}
+      <div
+        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        style={
+          hud.cameraMode === 'third' && (hud.crosshairOffsetX || hud.crosshairOffsetY)
+            ? {
+                transform: `translate(calc(-50% + ${hud.crosshairOffsetX ?? 0}px), calc(-50% + ${hud.crosshairOffsetY ?? 0}px))`,
+              }
+            : undefined
+        }
+      >
+        {hud.cameraMode !== 'free' && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
+          const style = settings.crosshairStyle ?? 'cross';
+          const color = hud.cameraMode === 'third' && hud.isAiming ? '#f5be4f' : (settings.crosshairColor ?? '#f5f0e0');
+          const size = Math.max(3, Math.min(16, settings.crosshairSize ?? 7));
+          const baseGap = Math.max(0, Math.min(14, settings.crosshairGap ?? 4));
+          const bloomAdd = settings.crosshairDynamic !== false ? Math.max(0, (hud.accuracyBloomPx - 8) * 0.65) : 0;
+          const gap = baseGap + bloomAdd;
+          const thick = Math.max(1, Math.min(4, settings.crosshairThickness ?? 1.5));
+          const opacity = Math.max(0.25, Math.min(1, settings.crosshairOpacity ?? 0.85));
+          const showDot = style === 'dot' || style === 'cross_dot' || settings.crosshairCenterDot !== false;
+          const outline = settings.crosshairOutline !== false;
+          const c = 48;
+          const drawLine = (x1: number, y1: number, x2: number, y2: number, key: string) => (
+            <g key={key}>
+              {outline && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000000" strokeWidth={thick + 1.8} strokeLinecap="square" opacity={0.72} />}
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={thick} strokeLinecap="square" />
+            </g>
+          );
+          return (
+            <div className="relative h-0 w-0" style={{ opacity }}>
+              <svg width="96" height="96" viewBox="0 0 96 96" className="absolute -left-[48px] -top-[48px]">
+                {(style === 'cross' || style === 'cross_dot') && (
+                  <>
+                    {drawLine(c, c - gap - size, c, c - gap, 't')}
+                    {drawLine(c, c + gap, c, c + gap + size, 'b')}
+                    {drawLine(c - gap - size, c, c - gap, c, 'l')}
+                    {drawLine(c + gap, c, c + gap + size, c, 'r')}
+                  </>
+                )}
+                {style === 't_shape' && (
+                  <>
+                    {drawLine(c, c + gap, c, c + gap + size, 'b')}
+                    {drawLine(c - gap - size, c, c - gap, c, 'l')}
+                    {drawLine(c + gap, c, c + gap + size, c, 'r')}
+                  </>
+                )}
+                {style === 'circle' && (
+                  <>
+                    {outline && <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke="#000000" strokeWidth={thick + 1.6} opacity={0.7} />}
+                    <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke={color} strokeWidth={thick} />
+                  </>
+                )}
+                {style === 'chevron' && (
+                  <>
+                    {outline && (
+                      <path
+                        d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
+                        fill="none"
+                        stroke="#000000"
+                        strokeWidth={thick + 1.8}
+                        opacity={0.72}
+                      />
+                    )}
+                    <path
+                      d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={thick}
+                    />
+                  </>
+                )}
+                {showDot && (
+                  <>
+                    {outline && <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9) + 0.9} fill="#000000" opacity={0.72} />}
+                    <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9)} fill={color} />
+                  </>
+                )}
+                {hud.cameraMode === 'third' && (
+                  <rect x={c - 15} y={c - 15} width="30" height="30" fill="none" stroke="#f5f1e8" strokeWidth="1" opacity="0.28" />
+                )}
+              </svg>
+            </div>
+          );
+        })()}
 
         {/* Hitmarker (color-coded: white hit, red kill, amber headshot, blue armor stop) */}
         {hud.hitMarkerTimer > 0.01 && (() => {
@@ -632,21 +923,28 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           );
         })()}
 
-        {/* Timed Container / Vehicle Search Wait Bar (positioned well above crosshair to stay clear of [F] prompt) */}
+        {/* Timed Container / Vehicle Search Bar — sleek, minimal hairline indicator */}
         {hud.searchLabel && (hud.searchProgress ?? 0) > 0.005 && (
-          <div className="pointer-events-none absolute -top-24 left-1/2 w-56 -translate-x-1/2 border border-[#c95a2e]/90 bg-[#14110f]/95 px-2.5 py-1.5 shadow-lg">
-            <div className="mb-1 flex justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-[#f3dfb6]">
-              <span className="truncate">SEARCHING {hud.searchLabel}</span>
-              <span>{Math.round((hud.searchProgress ?? 0) * 100)}%</span>
+          <div className="pointer-events-none absolute -top-16 left-1/2 w-48 -translate-x-1/2 px-1 py-0.5">
+            <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] tracking-[0.1em] text-[#e6ddd0]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              <span className="truncate uppercase">{hud.searchLabel}</span>
+              <span className="font-mono-tabular text-[#cbb17d]">{Math.round((hud.searchProgress ?? 0) * 100)}%</span>
             </div>
-            <div className="h-2 w-full overflow-hidden bg-[#2e2621]">
+            <div className="h-[3px] w-full overflow-hidden rounded-full bg-[#1a1816]/80 ring-1 ring-[#3d362f]/60">
               <div
-                className="h-full origin-left bg-[#e3b25d] transition-transform duration-75"
+                className="h-full w-full origin-left rounded-full bg-[#c9a96e]"
                 style={{ transform: `scaleX(${Math.max(0, Math.min(1, hud.searchProgress ?? 0))})` }}
               />
             </div>
-            <div className="mt-1 text-center font-mono text-[8px] uppercase tracking-widest text-[#9d9286]">
-              HOLD POSITION · [ESC] CANCEL
+            <div className="mt-1 flex items-center justify-center gap-1 font-mono text-[8px] uppercase tracking-[0.16em] text-[#b4aa9c]/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              {hud.activeInputMode === 'controller' ? (
+                <>
+                  <XboxGlyph glyph="B" size={11} />
+                  <span>Cancel</span>
+                </>
+              ) : (
+                <span>Esc to cancel</span>
+              )}
             </div>
           </div>
         )}
@@ -667,31 +965,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           </div>
         )}
 
-        {/* Bow Draw or Charged Melee Cleave Bar */}
-        {(hud.bowDrawPct > 0.02 || hud.chargeCleavePct > 0.05) && hud.miningProgress <= 0.01 && (
-          <div className="pointer-events-none absolute left-1/2 top-7 w-32 -translate-x-1/2 border border-[#4a3d33] bg-[#191513]/88 px-2 py-1">
-            <div className="h-1.5 w-full overflow-hidden bg-[#2e2621]">
-              <div
-                className="h-full origin-left bg-[#87c27c]"
-                style={{
-                  transform: `scaleX(${Math.max(0, Math.min(1, Math.max(hud.bowDrawPct, hud.chargeCleavePct)))})`,
-                }}
-              />
-            </div>
-          </div>
-        )}
+        {/* Charge & reload % bars removed — viewmodel animations and camera pull communicate both cleanly */}
 
-        {/* Reload Bar */}
-        {hud.reloadProgress > 0.01 && (
-          <div className="absolute left-1/2 top-11 w-32 -translate-x-1/2 border border-[#4a4234] bg-[#14120e]/90 px-2 py-0.5 text-center font-mono text-[9px] text-[#e5be78]">
-            RELOADING {Math.round(hud.reloadProgress * 100)}%
-          </div>
-        )}
-
-        {/* STRICT CROSSHAIR-ONLY [F] INTERACT PROMPT */}
+        {/* STRICT CROSSHAIR-ONLY INTERACT PROMPT ([F] on KB/M, Xbox [X] on controller) */}
         {hud.interactPrompt && (
           <div className="absolute left-1/2 top-14 -translate-x-1/2 whitespace-nowrap border border-[#c95a2e]/80 bg-[#161311]/92 px-3 py-1 font-mono text-[11px] font-semibold tracking-wide text-[#f7eedc] shadow-lg">
-            {hud.interactPrompt}
+            {renderPromptWithGlyphs(hud.interactPrompt, hud.activeInputMode === 'controller')}
           </div>
         )}
       </div>
@@ -730,8 +1009,14 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             </span>
           )}
           {hud.onBicycle && (
-            <span className="border border-[#c95a2e] bg-[#241c11]/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#f5dcb3]">
-              TRAIL BIKE · LOOK L/R · [F] DISMOUNT
+            <span className="inline-flex items-center gap-1 border border-[#c95a2e] bg-[#241c11]/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#f5dcb3]">
+              {hud.activeInputMode === 'controller' ? (
+                <>
+                  TRAIL BIKE · <XboxGlyph glyph="X" size={11} /> DISMOUNT
+                </>
+              ) : (
+                'TRAIL BIKE · LOOK L/R · [F] DISMOUNT'
+              )}
             </span>
           )}
           {hud.inCave && (
@@ -897,6 +1182,16 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         <div className="flex items-center gap-3 border border-[#4e4137]/85 bg-[#191513]/90 px-3.5 py-2 font-mono">
           <div className="text-right">
             <div className="flex items-center justify-end gap-2 text-xs font-bold uppercase tracking-wider text-[#f0e7d9]">
+              {hud.cameraMode && hud.cameraMode !== 'first' && (
+                <span className="border border-[#5a6650] bg-[#192016] px-1.5 py-0.5 text-[9px] text-[#b9d99c]">
+                  {hud.cameraMode === 'free' ? 'FREE CAM [F6]' : '3P CAM [F5]'}
+                </span>
+              )}
+              {activeSlot?.kind === 'weapon' && hud.fireMode && hud.weaponCode !== 'wpn_hunting_bow' && hud.weaponCode !== 'wpn_slingshot' && (
+                <span className="border border-[#695239] bg-[#241b12] px-1.5 py-0.5 text-[9px] text-[#f0bf6b]">
+                  {hud.fireMode.toUpperCase()}{hud.canSwitchFireMode ? ' [N]' : ''}
+                </span>
+              )}
               {activeSlot?.kind === 'weapon' && hud.hasRangefinder && hud.rangefinderDistM !== null && (
                 <span className="border border-[#3d6473] bg-[#132229] px-1.5 py-0.5 text-[9px] text-[#8fd3f5]">
                   {hud.rangefinderDistM?.toFixed(0)}m
@@ -908,11 +1203,17 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               {activeSlot?.kind === 'weapon'
                 ? hud.weaponCode === 'wpn_hunting_bow'
                   ? `DRAW [LMB] · ARROWS ${hud.ammoReserve} · [V] MODS`
-                  : `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve} · [R] · [V] MODS`
+                  : `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve} · [R] · [V] MODS${hud.canSwitchFireMode ? ' · [N] MODE' : ''}`
                 : activeSlot?.kind === 'block'
                   ? `STOCK ×${activeSlot.count ?? 0} · [RMB] PLACE · [B] PALETTE`
                   : activeSlot?.kind === 'empty_hand'
-                    ? 'BARE HANDS · FAST SPRINT · [F] INTERACT'
+                    ? hud.activeInputMode === 'controller'
+                      ? (
+                        <span className="inline-flex items-center gap-1">
+                          BARE HANDS · <XboxGlyph glyph="X" size={11} /> INTERACT
+                        </span>
+                      )
+                      : 'BARE HANDS · FAST SPRINT · [F] INTERACT'
                     : 'MELEE / TOOL · HOLD [LMB] CLEAVE OR MINE'}
             </div>
             {activeSlot?.kind === 'weapon' && hud.activeAttachments && Object.keys(hud.activeAttachments).length > 0 && (
@@ -1041,7 +1342,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 
       {/* Left-Side Chat Box (supports Singleplayer + Multiplayer typing & World Messages toggle) */}
       {!hud.hudMinimalF1 && (() => {
-        const showWorld = settings.showWorldMessages !== false;
+        const showWorld = Boolean(settings.showWorldMessages);
         const entries = (hud.chatLog ?? []).filter((e) => e.kind === 'chat' || showWorld).slice(-6);
         const showPanel = chatOpen || entries.length > 0;
         if (!showPanel && !onOpenChat) return null;
@@ -1163,6 +1464,32 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           <span className="font-mono text-sm uppercase tracking-[0.35em] text-[#e6d7bd]">
             RESTING UNTIL MORNING…
           </span>
+        </div>
+      )}
+      {/* Multiplayer Pre-Parachute START Staging Overlay */}
+      {hud.mpStagingActive && (
+        <div
+          data-testid="mp-staging-overlay"
+          className="fixed inset-0 z-[45] flex flex-col items-center justify-center bg-black/28"
+        >
+          <div className="flex flex-col items-center gap-3 border border-[#6e5a49]/85 bg-[#161210]/90 px-8 py-6 text-center shadow-2xl">
+            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c7b49e]">
+              Multiplayer Drop Ready
+            </div>
+            <div className="font-mono text-2xl font-black tracking-wider text-[#f3ece2]">
+              {hud.mpWorldName || 'SCARRED FRONTIER'}
+            </div>
+            <button
+              type="button"
+              data-testid="mp-start-drop-btn"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent('scarred:start-mp-drop'));
+              }}
+              className="mt-2 border border-[#d67e48] bg-[#b85327] px-10 py-2.5 font-mono text-sm font-black uppercase tracking-[0.2em] text-[#fff6ea] hover:bg-[#cf6231] cursor-pointer"
+            >
+              START
+            </button>
+          </div>
         </div>
       )}
       </div>

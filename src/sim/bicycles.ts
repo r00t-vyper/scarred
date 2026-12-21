@@ -120,6 +120,7 @@ export interface BicycleStepResult {
 const MAX_BIKE_SPEED = 5.8; // ~21 km/h realistic mountain bike speed on rugged frontier terrain
 const BIKE_ACCEL = 3.2;
 const BIKE_FRICTION = 2.05;
+const bikeLastChunkMap = new Map<number, { cx: number; cz: number }>();
 const BIKE_BRAKE = 7.8;
 
 export function stepBicycle(
@@ -136,7 +137,14 @@ export function stepBicycle(
   let tickSpoke = false;
   let staminaDrain = 0;
 
-  world.ensureColumn(Math.floor(bike.x / 8), Math.floor(bike.z / 8));
+  const lastBikeChunks = bikeLastChunkMap;
+  const curCx = Math.floor(bike.x / 8);
+  const curCz = Math.floor(bike.z / 8);
+  const prevBikeChunk = lastBikeChunks.get(bike.id);
+  if (!prevBikeChunk || prevBikeChunk.cx !== curCx || prevBikeChunk.cz !== curCz) {
+    world.ensureColumn(curCx, curCz);
+    lastBikeChunks.set(bike.id, { cx: curCx, cz: curCz });
+  }
   const bikeWaterY = world.getWaterSurfaceY(bike.x, bike.y + 0.35, bike.z, 1.8);
   const inDeepWater = bikeWaterY > bike.y + 0.38;
   const endMod = getEnduranceModifiers(enduranceLevel);
@@ -206,7 +214,11 @@ export function stepBicycle(
     const BIKE_COLLIDER_H = 1.18;
 
     const tryMoveTo = (tx: number, tz: number): { ok: boolean; floorY: number } => {
-      world.ensureColumn(Math.floor(tx / 8), Math.floor(tz / 8));
+      const txCx = Math.floor(tx / 8);
+      const txCz = Math.floor(tz / 8);
+      if (txCx !== curCx || txCz !== curCz) {
+        world.ensureColumn(txCx, txCz);
+      }
       // Query support floor allowing up to 1 full block (0.56m) rise from current bike height
       const floorY = world.getSupportFloorY(tx, bike.y, tz, BIKE_COLLIDER_R, MAX_STEP_UP);
       const stepDelta = floorY - bike.y;
@@ -294,8 +306,7 @@ export function stepBicycle(
     player.grounded = true;
     player.vy = 0;
   } else {
-    // Unmounted resting bicycle gravity settle
-    world.ensureColumn(Math.floor(bike.x / 8), Math.floor(bike.z / 8));
+    // Unmounted resting bicycle gravity settle (chunk already ensured above if changed)
     const floorY = world.getSupportFloorY(bike.x, bike.y, bike.z, 0.24, 0.56);
     bike.y += (floorY - bike.y) * Math.min(1, dt * 10);
     bike.speed = 0;

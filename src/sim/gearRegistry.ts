@@ -63,7 +63,20 @@ export type GearTexturePattern =
   | 'combat_boots'
   | 'backpack_shell'
   | 'wristwatch'
-  | 'trinket_charm';
+  | 'trinket_charm'
+  | 'riot_plate'
+  | 'riveted_steel'
+  | 'tire_tread'
+  | 'brigandine_stud'
+  | 'quilted_diamond'
+  | 'ghillie_camo'
+  | 'parka_insulated'
+  | 'welding_visor'
+  | 'kettle_helm'
+  | 'moto_shell'
+  | 'ceramic_hex'
+  | 'exclusion_gold'
+  | 'rain_shell';
 
 export interface GearModifiers {
   speedMult?: number;
@@ -1231,6 +1244,218 @@ export const GEAR_REGISTRY: Record<string, GearItemDef> = {
     storageBonus: 0,
     modifiers: { reloadSpeedMult: 1.2, lootLuckBonus: 0.08 },
     summary: 'Precision jewelers lens (+20% reload speed, +8% rare salvage find chance).',
+  },
+
+  // ── EXTENDED IRON ASHFALL ARMOR, CLOTHING, HELMETS & PACKS (UNIQUE TEXTURES) ──
+  work_shirt: {
+    id: 'work_shirt', name: 'Canvas Work Shirt', shortTag: 'WSH', slot: 'jacket', layer: 1, offset: 0.004,
+    affectedParts: ['torso', 'armL', 'armR'],
+    texture: { pattern: 'hemp_weave', baseHex: '#5c6b78', accentHex: '#38424a', detailHex: '#8d9aa4' },
+    tintColor: '#5c6b78', armor: 0.05, radProtection: 0.02, cloBonus: 0.35, durability: 90, maxDurability: 90, weight: 0.55, storageBonus: 0,
+    modifiers: { coldResist: 0.05 }, summary: 'Breathable cotton work shirt with light abrasion protection.',
+  },
+  quilted_jacket: {
+    id: 'quilted_jacket', name: 'Quilted Jacket', shortTag: 'QJK', slot: 'jacket', layer: 1, offset: 0.008,
+    affectedParts: ['torso', 'armL', 'armR'],
+    texture: { pattern: 'quilted_diamond', baseHex: '#4c5942', accentHex: '#2e3628', detailHex: '#6c7c5e' },
+    tintColor: '#4c5942', armor: 0.12, radProtection: 0.04, cloBonus: 0.65, durability: 120, maxDurability: 120, weight: 1.15, storageBonus: 0,
+    modifiers: { coldResist: 0.18, bleedResist: 0.08 }, summary: 'Diamond-stitched padded jacket insulating against wind and slashes.',
+  },
+  insulated_parka: {
+    id: 'insulated_parka', name: 'Insulated Alpine Parka', shortTag: 'PRK', slot: 'jacket', layer: 1, offset: 0.012,
+    affectedParts: ['torso', 'armL', 'armR'],
+    texture: { pattern: 'parka_insulated', baseHex: '#7d3a2c', accentHex: '#422018', detailHex: '#d8d0be' },
+    tintColor: '#7d3a2c', armor: 0.11, radProtection: 0.05, cloBonus: 1.05, durability: 130, maxDurability: 130, weight: 1.5, storageBonus: 0,
+    modifiers: { coldResist: 0.34, speedMult: 0.98 }, summary: 'Heavy fur-trimmed crimson parka built for high-altitude freezes.',
+  },
+  rain_poncho: {
+    id: 'rain_poncho', name: 'Waterproof Rain Poncho', shortTag: 'PNC', slot: 'jacket', layer: 1, offset: 0.01,
+    affectedParts: ['torso', 'armL', 'armR'],
+    texture: { pattern: 'rain_shell', baseHex: '#596b59', accentHex: '#333d33', detailHex: '#849e84' },
+    tintColor: '#596b59', armor: 0.04, radProtection: 0.08, cloBonus: 0.28, durability: 85, maxDurability: 85, weight: 0.45, storageBonus: 0,
+    modifiers: { stealthMult: 0.95, infectionResist: 0.1 }, waterproof: true, summary: 'Rubberized weather shell shedding cold rain and ash.',
+  },
+  ghillie_brush_wrap: {
+    id: 'ghillie_brush_wrap', name: 'Ghillie Brush Wrap', shortTag: 'GHL', slot: 'jacket', layer: 1, offset: 0.014,
+    affectedParts: ['torso', 'armL', 'armR'],
+    texture: { pattern: 'ghillie_camo', baseHex: '#4f5e3e', accentHex: '#303b25', detailHex: '#7c8755' },
+    tintColor: '#4f5e3e', armor: 0.05, radProtection: 0.02, cloBonus: 0.38, durability: 80, maxDurability: 80, weight: 0.95, storageBonus: 0,
+    modifiers: { stealthMult: 0.72 }, summary: 'Layered burlap & pine-brush camo dramatically lowering visibility.',
+  },
+  leather_chaps: {
+    id: 'leather_chaps', name: 'Reinforced Leather Chaps', shortTag: 'CHP', slot: 'pants', layer: 1, offset: 0.008,
+    affectedParts: ['legL', 'legR'],
+    texture: { pattern: 'brigandine_stud', baseHex: '#6e452b', accentHex: '#3f2718', detailHex: '#b39562' },
+    tintColor: '#6e452b', armor: 0.12, radProtection: 0.04, cloBonus: 0.42, durability: 140, maxDurability: 140, weight: 1.4, storageBonus: 0,
+    modifiers: { bleedResist: 0.18, coldResist: 0.12 }, summary: 'Heavy saddle-leather leg guards stopping bites and brush cuts.',
+  },
+  padded_rawhide_vest: {
+    id: 'padded_rawhide_vest', name: 'Padded Rawhide Vest', shortTag: 'RHV', slot: 'vest', layer: 2, offset: 0.022,
+    affectedParts: ['torso'],
+    texture: { pattern: 'leather_duster', baseHex: '#8d6448', accentHex: '#4f3726', detailHex: '#c49d74' },
+    tintColor: '#8d6448', armor: 0.14, radProtection: 0.03, cloBonus: 0.35, durability: 120, maxDurability: 120, weight: 1.8, storageBonus: 0,
+    modifiers: { bleedResist: 0.12 }, armorClass: 1, summary: 'Laced rawhide vest offering Class 1 bite and slash mitigation.',
+  },
+  quilted_gambeson: {
+    id: 'quilted_gambeson', name: 'Quilted Gambeson', shortTag: 'GMB', slot: 'vest', layer: 2, offset: 0.024,
+    affectedParts: ['torso'],
+    texture: { pattern: 'quilted_diamond', baseHex: '#635c4d', accentHex: '#38342b', detailHex: '#948b76' },
+    tintColor: '#635c4d', armor: 0.18, radProtection: 0.04, cloBonus: 0.55, durability: 145, maxDurability: 145, weight: 2.3, storageBonus: 0,
+    modifiers: { bleedResist: 0.16, coldResist: 0.14 }, armorClass: 2, summary: 'Multi-ply stuffed linen gambeson built to absorb blunt blows.',
+  },
+  scrap_tire_cuirass: {
+    id: 'scrap_tire_cuirass', name: 'Scrap Tire Cuirass', shortTag: 'STC', slot: 'vest', layer: 2, offset: 0.028,
+    affectedParts: ['torso'],
+    texture: { pattern: 'tire_tread', baseHex: '#33363b', accentHex: '#595f66', detailHex: '#8f6b49' },
+    tintColor: '#33363b', armor: 0.22, radProtection: 0.06, cloBonus: 0.22, durability: 165, maxDurability: 165, weight: 3.1, storageBonus: 0,
+    modifiers: { bleedResist: 0.2, speedMult: 0.98 }, armorClass: 2, summary: 'Bolted radial-tire armor plates with rough serrated grip.',
+  },
+  leather_brigandine: {
+    id: 'leather_brigandine', name: 'Riveted Leather Brigandine', shortTag: 'BRG', slot: 'vest', layer: 2, offset: 0.028,
+    affectedParts: ['torso'],
+    texture: { pattern: 'brigandine_stud', baseHex: '#5c3c28', accentHex: '#332015', detailHex: '#a5b0b8' },
+    tintColor: '#5c3c28', armor: 0.28, radProtection: 0.06, cloBonus: 0.34, durability: 190, maxDurability: 190, weight: 3.6, storageBonus: 0,
+    modifiers: { bleedResist: 0.26, speedMult: 0.97 }, armorClass: 3, summary: 'Steel-studded brigandine balancing strong Class 3 defense with mobility.',
+  },
+  riot_vest: {
+    id: 'riot_vest', name: 'Riot Control Vest', shortTag: 'ROT', slot: 'vest', layer: 2, offset: 0.03,
+    affectedParts: ['torso'],
+    texture: { pattern: 'riot_plate', baseHex: '#2c3238', accentHex: '#59636c', detailHex: '#92a2b0' },
+    tintColor: '#2c3238', armor: 0.31, radProtection: 0.08, cloBonus: 0.25, durability: 210, maxDurability: 210, weight: 4.1, storageBonus: 0,
+    modifiers: { bleedResist: 0.28, speedMult: 0.95 }, armorClass: 3, summary: 'Ribbed polycarbonate law-enforcement torso shell with shoulder tabs.',
+  },
+  boiler_plate_rig: {
+    id: 'boiler_plate_rig', name: 'Boiler-Plate Rig', shortTag: 'BPR', slot: 'vest', layer: 2, offset: 0.032,
+    affectedParts: ['torso'],
+    texture: { pattern: 'riveted_steel', baseHex: '#524f4c', accentHex: '#8d6447', detailHex: '#b8b2a6' },
+    tintColor: '#524f4c', armor: 0.34, radProtection: 0.14, cloBonus: 0.18, durability: 230, maxDurability: 230, weight: 5.2, storageBonus: 0,
+    modifiers: { bleedResist: 0.32, speedMult: 0.92 }, armorClass: 3, summary: 'Salvaged furnace steel riveted over heavy harness straps.',
+  },
+  ceramic_plate_carrier: {
+    id: 'ceramic_plate_carrier', name: 'Ceramic Plate Carrier', shortTag: 'CPC', slot: 'vest', layer: 2, offset: 0.03,
+    affectedParts: ['torso'],
+    texture: { pattern: 'ceramic_hex', baseHex: '#565c48', accentHex: '#2e3326', detailHex: '#9fa888' },
+    tintColor: '#565c48', armor: 0.38, radProtection: 0.08, cloBonus: 0.22, durability: 220, maxDurability: 220, weight: 4.5, storageBonus: 0,
+    modifiers: { bleedResist: 0.34, speedMult: 0.95 }, armorClass: 4, summary: 'NIJ Level IV silicon-carbide chest rig in olive tactical webbing.',
+  },
+  welded_steel_breastplate: {
+    id: 'welded_steel_breastplate', name: 'Welded Steel Breastplate', shortTag: 'WSB', slot: 'vest', layer: 2, offset: 0.034,
+    affectedParts: ['torso'],
+    texture: { pattern: 'riveted_steel', baseHex: '#464d54', accentHex: '#737d85', detailHex: '#d2dae0' },
+    tintColor: '#464d54', armor: 0.41, radProtection: 0.16, cloBonus: 0.12, durability: 260, maxDurability: 260, weight: 6.2, storageBonus: 0,
+    modifiers: { bleedResist: 0.38, speedMult: 0.9 }, armorClass: 4, summary: 'Brushed seam-welded armor plate stopping high-velocity rifle rounds.',
+  },
+  composite_patrol_armor: {
+    id: 'composite_patrol_armor', name: 'Composite Patrol Armor', shortTag: 'CPA', slot: 'vest', layer: 2, offset: 0.034,
+    affectedParts: ['torso'],
+    texture: { pattern: 'ceramic_hex', baseHex: '#3f474d', accentHex: '#6c757d', detailHex: '#74a8c4' },
+    tintColor: '#3f474d', armor: 0.46, radProtection: 0.14, cloBonus: 0.24, durability: 270, maxDurability: 270, weight: 5.4, storageBonus: 0,
+    modifiers: { bleedResist: 0.42, speedMult: 0.92 }, armorClass: 5, summary: 'Slate-blue ballistic laminate patrol rig with high-tier trauma backing.',
+  },
+  exclusion_hardplate_rig: {
+    id: 'exclusion_hardplate_rig', name: 'Exclusion Hard-Plate Rig', shortTag: 'EHP', slot: 'vest', layer: 2, offset: 0.036,
+    affectedParts: ['torso'],
+    texture: { pattern: 'exclusion_gold', baseHex: '#3b3d38', accentHex: '#b89438', detailHex: '#f0d67a' },
+    tintColor: '#3b3d38', armor: 0.52, radProtection: 0.32, cloBonus: 0.28, durability: 310, maxDurability: 310, weight: 6.8, storageBonus: 0,
+    modifiers: { bleedResist: 0.48, infectionResist: 0.2, speedMult: 0.89 }, armorClass: 6, summary: 'Class 6 tungsten-ceramic Ashfall containment rig with gold hazard trim.',
+  },
+  cloth_cap: {
+    id: 'cloth_cap', name: 'Cloth Cap', shortTag: 'CAP', slot: 'head', layer: 2, offset: 0.02,
+    affectedParts: ['head'],
+    texture: { pattern: 'knit_beanie', baseHex: '#5c584f', accentHex: '#38352f', detailHex: '#8d887b' },
+    tintColor: '#5c584f', armor: 0.02, radProtection: 0.01, cloBonus: 0.14, durability: 60, maxDurability: 60, weight: 0.18, storageBonus: 0,
+    modifiers: { coldResist: 0.08 }, summary: 'Lightweight canvas field cap shielding eyes from sun glare.',
+  },
+  welding_mask: {
+    id: 'welding_mask', name: 'Welding Mask', shortTag: 'WLM', slot: 'face', layer: 2, offset: 0.032,
+    affectedParts: ['head'],
+    texture: { pattern: 'welding_visor', baseHex: '#383c40', accentHex: '#1f2326', detailHex: '#528099' },
+    tintColor: '#383c40', armor: 0.12, radProtection: 0.08, cloBonus: 0.12, durability: 160, maxDurability: 160, weight: 1.15, storageBonus: 0,
+    modifiers: { bleedResist: 0.1 }, armorClass: 2, summary: 'Flip-down steel visor protecting the face from sparks and shrapnel.',
+  },
+  motorcycle_helmet: {
+    id: 'motorcycle_helmet', name: 'Motorcycle Helmet', shortTag: 'MCH', slot: 'head', layer: 2, offset: 0.038,
+    affectedParts: ['head'],
+    texture: { pattern: 'moto_shell', baseHex: '#3b4248', accentHex: '#8d362c', detailHex: '#d9dfe6' },
+    tintColor: '#3b4248', armor: 0.16, radProtection: 0.06, cloBonus: 0.24, durability: 170, maxDurability: 170, weight: 1.45, storageBonus: 0,
+    modifiers: { coldResist: 0.14, bleedResist: 0.12 }, armorClass: 2, summary: 'Red-striped full-shell highway helmet with tinted visor band.',
+  },
+  steel_kettle_helm: {
+    id: 'steel_kettle_helm', name: 'Steel Kettle Helm', shortTag: 'KTH', slot: 'head', layer: 2, offset: 0.04,
+    affectedParts: ['head'],
+    texture: { pattern: 'kettle_helm', baseHex: '#596066', accentHex: '#33383d', detailHex: '#b8c2cc' },
+    tintColor: '#596066', armor: 0.21, radProtection: 0.06, cloBonus: 0.1, durability: 200, maxDurability: 200, weight: 1.75, storageBonus: 0,
+    modifiers: { bleedResist: 0.14 }, armorClass: 3, summary: 'Wide-brimmed hammered steel pot helm deflecting overhead strikes.',
+  },
+  ballistic_highcut_helmet: {
+    id: 'ballistic_highcut_helmet', name: 'Ballistic High-Cut Helmet', shortTag: 'BHC', slot: 'head', layer: 2, offset: 0.042,
+    affectedParts: ['head'],
+    texture: { pattern: 'ceramic_hex', baseHex: '#4f5646', accentHex: '#2c3027', detailHex: '#98a686' },
+    tintColor: '#4f5646', armor: 0.25, radProtection: 0.1, cloBonus: 0.25, durability: 220, maxDurability: 220, weight: 1.4, storageBonus: 0,
+    modifiers: { bleedResist: 0.18, infectionResist: 0.08 }, armorClass: 4, summary: 'High-cut ranger ballistic helmet with NVG shroud mount.',
+  },
+  dual_filter_respirator: {
+    id: 'dual_filter_respirator', name: 'Dual-Filter Respirator', shortTag: 'RSP', slot: 'face', layer: 2, offset: 0.03,
+    affectedParts: ['head'],
+    texture: { pattern: 'face_mask', baseHex: '#353a3e', accentHex: '#737d85', detailHex: '#47b8c4' },
+    tintColor: '#353a3e', armor: 0.06, radProtection: 0.55, cloBonus: 0.2, durability: 130, maxDurability: 130, weight: 0.75, storageBonus: 0,
+    modifiers: { infectionResist: 0.55 }, requiresFilter: true, summary: 'Twin-canister sealed mask blocking ashfall dust and rad particulates.',
+  },
+  hiking_boots: {
+    id: 'hiking_boots', name: 'Hiking Boots', shortTag: 'HKB', slot: 'boots', layer: 1, offset: 0.008,
+    affectedParts: ['legL', 'legR'],
+    texture: { pattern: 'work_boots', baseHex: '#6e4e35', accentHex: '#38291d', detailHex: '#b38b59' },
+    tintColor: '#6e4e35', armor: 0.05, radProtection: 0.04, cloBonus: 0.35, durability: 135, maxDurability: 135, weight: 1.1, storageBonus: 0,
+    modifiers: { speedMult: 1.04, staminaRegenMult: 1.05 }, summary: 'Ankle-support ridge boots built for long talus approaches.',
+  },
+  steel_toe_boots: {
+    id: 'steel_toe_boots', name: 'Steel-Toe Industrial Boots', shortTag: 'STB', slot: 'boots', layer: 1, offset: 0.01,
+    affectedParts: ['legL', 'legR'],
+    texture: { pattern: 'riveted_steel', baseHex: '#3b3835', accentHex: '#73797e', detailHex: '#c2cbd4' },
+    tintColor: '#3b3835', armor: 0.1, radProtection: 0.08, cloBonus: 0.3, durability: 190, maxDurability: 190, weight: 1.75, storageBonus: 0,
+    modifiers: { bleedResist: 0.1, infectionResist: 0.12 }, summary: 'Armored-toe industrial boots with loud metallic footfalls.',
+  },
+  rubber_marsh_boots: {
+    id: 'rubber_marsh_boots', name: 'Rubber Marsh Boots', shortTag: 'RMB', slot: 'boots', layer: 1, offset: 0.01,
+    affectedParts: ['legL', 'legR'],
+    texture: { pattern: 'rain_shell', baseHex: '#424d3e', accentHex: '#252b23', detailHex: '#6d8267' },
+    tintColor: '#424d3e', armor: 0.05, radProtection: 0.14, cloBonus: 0.28, durability: 145, maxDurability: 145, weight: 1.45, storageBonus: 0,
+    modifiers: { infectionResist: 0.35, stealthMult: 0.96 }, waterproof: true, summary: 'Knee-high waterproof boots blocking bog rot and toxic puddles.',
+  },
+  bandolier: {
+    id: 'bandolier', name: 'Leather Bandolier', shortTag: 'BND', slot: 'backpack', layer: 2, offset: 0.02,
+    affectedParts: ['back'],
+    texture: { pattern: 'leather_duster', baseHex: '#6c482e', accentHex: '#c49d4b', detailHex: '#e6c873' },
+    tintColor: '#6c482e', armor: 0.03, radProtection: 0, cloBonus: 0.08, durability: 120, maxDurability: 120, weight: 0.55, storageBonus: 4,
+    modifiers: { reloadSpeedMult: 1.08 }, backpackVisualTier: 'daypack', summary: 'Cross-chest brass-loop bandolier adding +4 slots and brisk reloads.',
+  },
+  scrap_chest_rig: {
+    id: 'scrap_chest_rig', name: 'Scrap Chest Rig', shortTag: 'SCR', slot: 'backpack', layer: 2, offset: 0.02,
+    affectedParts: ['back'],
+    texture: { pattern: 'backpack_shell', baseHex: '#595e4c', accentHex: '#33362b', detailHex: '#8f967a' },
+    tintColor: '#595e4c', armor: 0.06, radProtection: 0.02, cloBonus: 0.15, durability: 130, maxDurability: 130, weight: 1.2, storageBonus: 6,
+    modifiers: {}, backpackVisualTier: 'daypack', summary: 'Stitched field harness adding +6 inventory slots.',
+  },
+  leather_satchel: {
+    id: 'leather_satchel', name: 'Leather Satchel', shortTag: 'STC', slot: 'backpack', layer: 2, offset: 0.022,
+    affectedParts: ['back'],
+    texture: { pattern: 'leather_duster', baseHex: '#7d4f30', accentHex: '#4a2e1c', detailHex: '#bd9253' },
+    tintColor: '#7d4f30', armor: 0.03, radProtection: 0, cloBonus: 0.1, durability: 135, maxDurability: 135, weight: 0.9, storageBonus: 8,
+    modifiers: {}, backpackVisualTier: 'daypack', summary: 'Weatherproof courier bag adding +8 inventory slots.',
+  },
+  hiking_pack: {
+    id: 'hiking_pack', name: 'Trail Hiking Pack', shortTag: 'HPK', slot: 'backpack', layer: 2, offset: 0.024,
+    affectedParts: ['back'],
+    texture: { pattern: 'backpack_shell', baseHex: '#4c6659', accentHex: '#2c3d35', detailHex: '#7fa893' },
+    tintColor: '#4c6659', armor: 0.04, radProtection: 0, cloBonus: 0.15, durability: 150, maxDurability: 150, weight: 1.7, storageBonus: 12,
+    modifiers: { staminaRegenMult: 1.02 }, backpackVisualTier: 'tactical_pack', summary: 'Internal-frame expedition pack adding +12 inventory slots.',
+  },
+  military_frame_pack: {
+    id: 'military_frame_pack', name: 'Military Frame Pack', shortTag: 'MFP', slot: 'backpack', layer: 2, offset: 0.028,
+    affectedParts: ['back'],
+    texture: { pattern: 'ceramic_hex', baseHex: '#4a5242', accentHex: '#292e25', detailHex: '#8d9c7e' },
+    tintColor: '#4a5242', armor: 0.08, radProtection: 0.04, cloBonus: 0.2, durability: 200, maxDurability: 200, weight: 2.8, storageBonus: 20,
+    modifiers: { speedMult: 0.97 }, backpackVisualTier: 'alpine_pack', summary: 'External-frame ruck adding +20 slots for heavy salvage hauls.',
   },
 };
 

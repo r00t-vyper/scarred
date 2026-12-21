@@ -122,6 +122,7 @@ export class ScarredMpClient {
   private activePassword = '';
   private status: MpConnectionStatus = 'idle';
   private connectTimer = 0;
+  private helloFallbackTimer = 0;
   private pingTimer = 0;
   private reconnectTimer = 0;
   private reconnectAttempts = 0;
@@ -131,6 +132,7 @@ export class ScarredMpClient {
   private seq = 0;
   private pingMs = 0;
   private playerId: string | null = null;
+  private isOwner = false;
   private serverUrl = '';
   private joinAddressLabel = '';
   private readonly callbacks: MpClientCallbacks;
@@ -145,6 +147,7 @@ export class ScarredMpClient {
 
   getStatus(): MpConnectionStatus { return this.status; }
   getPlayerId(): string | null { return this.playerId; }
+  getIsOwner(): boolean { return this.isOwner; }
   getPingMs(): number { return Math.round(this.pingMs); }
   getServerUrl(): string { return this.serverUrl; }
   getJoinLabel(): string { return this.joinAddressLabel; }
@@ -167,6 +170,7 @@ export class ScarredMpClient {
     password?: string;
     playerName: string;
     outfitHex: number;
+    team?: import('../sim/teams').TeamId | null;
     playMode?: PlayMode;
     gear?: NetGearSignature;
     joinLabel?: string;
@@ -269,7 +273,9 @@ export class ScarredMpClient {
         if (this.ws !== ws) return;
         this.reconnectAttempts = 0;
         // Fallback hello for legacy servers that don't send auth_challenge
-        window.setTimeout(() => {
+        window.clearTimeout(this.helloFallbackTimer);
+        this.helloFallbackTimer = window.setTimeout(() => {
+          this.helloFallbackTimer = 0;
           if (this.ws === ws && !this.helloSent) {
             this.sendHello(opts);
           }
@@ -323,6 +329,7 @@ export class ScarredMpClient {
       protocolVersion: MP_PROTOCOL_VERSION,
       name: sanitizePlayerName(opts.playerName),
       outfitHex: sanitizeOutfitHex(opts.outfitHex),
+      team: opts.team ?? null,
       playMode: opts.playMode ?? 'survival',
       ...(opts.gear ? { gear: opts.gear } : {}),
       ...(passwordProof ? { passwordProof } : {}),
@@ -365,6 +372,7 @@ export class ScarredMpClient {
         if (typeof msg.playerId !== 'string' || !Array.isArray(msg.players)) return;
         window.clearTimeout(this.connectTimer);
         this.playerId = msg.playerId;
+        this.isOwner = Boolean(msg.isOwner);
         this.remotePlayers.clear();
         for (const p of msg.players) {
           if (p && typeof p.id === 'string' && p.id !== msg.playerId) this.remotePlayers.set(p.id, p);
@@ -483,7 +491,7 @@ export class ScarredMpClient {
   send(msg: ClientNetMessage): void {
     try {
       const encoded = JSON.stringify(msg);
-      if (utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
+      if (msg.type !== 'input' && msg.type !== 'ping' && utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
       if (this.p2p) {
         this.p2p.send(encoded);
         return;
@@ -505,6 +513,8 @@ export class ScarredMpClient {
 
   private cleanupSocket(): void {
     window.clearTimeout(this.connectTimer);
+    window.clearTimeout(this.helloFallbackTimer);
+    this.helloFallbackTimer = 0;
     window.clearInterval(this.pingTimer);
     const prevP2p = this.p2p;
     this.p2p = null;

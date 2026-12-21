@@ -195,6 +195,28 @@ export function stepAirdrops(
   return { justLanded, smokeSpawns, beaconPulses };
 }
 
+/**
+ * Checks every landed airdrop against the current solid voxel/ground surface beneath it.
+ * If the supporting tree/platform was chopped, burned, or collapsed, marks the crate falling again.
+ */
+export function recheckAirdropSupport(
+  drops: ActiveAirdrop[],
+  getSupportY: (x: number, y: number, z: number) => number,
+): ActiveAirdrop[] {
+  const resumed: ActiveAirdrop[] = [];
+  for (let i = 0; i < drops.length; i++) {
+    const d = drops[i];
+    if (!d.landed) continue;
+    const supportY = getSupportY(d.x, d.y + 0.25, d.z);
+    if (supportY < d.y - 0.18) {
+      d.targetGroundY = supportY;
+      d.landed = false;
+      resumed.push(d);
+    }
+  }
+  return resumed;
+}
+
 export function stepDistressCaches(
   caches: ActiveDistressCache[],
   dt: number,

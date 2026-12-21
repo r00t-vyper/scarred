@@ -12,6 +12,9 @@ import { getVehicleBoxParts } from './vehicleGeometry';
 
 export type ContainerKind =
   | 'luggage'
+  | 'duffle_bag'
+  | 'backpack_loot'
+  | 'bird_nest'
   | 'ambulance_med'
   | 'grocery_shelf'
   | 'gun_case'
@@ -53,6 +56,8 @@ export interface WorldContainer {
     | 'car_ambulance'
     | 'road_skeleton';
   opened: boolean;
+  /** Optional visual variant or metadata (e.g. luggage/duffle/backpack colorway) */
+  meta?: string;
   /** Populated lazily by inventory/worldLoot when first opened or inspected */
   slots: Array<import('./inventory').InventorySlotItem | null> | null;
 }
@@ -69,7 +74,9 @@ export interface WorldPropPlacement {
     | 'broken_sedan'
     | 'broken_ambulance'
     | 'street_sign'
-    | 'street_lamp';
+    | 'street_lamp'
+    | 'head_on_stake'
+    | 'barbed_wire';
   x: number;
   y: number;
   z: number;
@@ -100,6 +107,7 @@ export function makeContainer(
   yaw: number,
   lootTier: WorldContainer['lootTier'],
   searchable = true,
+  meta?: string,
 ): WorldContainer {
   return {
     id: `cnt_${containerSeq++}_${Math.round(x)}_${Math.round(z)}`,
@@ -112,6 +120,7 @@ export function makeContainer(
     searchable,
     lootTier,
     opened: false,
+    meta,
     slots: null,
   };
 }

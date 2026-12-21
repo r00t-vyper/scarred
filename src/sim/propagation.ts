@@ -6,6 +6,7 @@
  */
 
 import { BLOCK_IDS, getBlockTrait } from './catalog';
+import { getBlockFlammability, isAdjacentToWater } from './fireSystem';
 import {
   DEFAULT_TEMP_K,
   HalfVoxelWorld,
@@ -31,12 +32,14 @@ export class VoxelPropagationSystem {
   igniteVoxel(world: HalfVoxelWorld, vx: number, vy: number, vz: number): boolean {
     if (!world.inBounds(vx, vy, vz)) return false;
     const id = world.getBlock(vx, vy, vz);
+    const flam = getBlockFlammability(id);
+    if (flam <= 0 || isAdjacentToWater(world, vx, vy, vz)) return false;
     const tr = getBlockTrait(id);
-    if (!tr || tr.ignitionTempK <= 0) return false;
+    const ignTemp = tr && tr.ignitionTempK > 0 ? tr.ignitionTempK : 580;
     if (this.activeFires.some((f) => f.vx === vx && f.vy === vy && f.vz === vz)) return false;
-    this.activeFires.push({ vx, vy, vz, fuelRemaining: 1.0, tempK: tr.ignitionTempK + 220 });
+    this.activeFires.push({ vx, vy, vz, fuelRemaining: 1.0, tempK: ignTemp + 220 });
     const env = unpackEnvField(world.getEnvPacked(vx, vy, vz));
-    world.setEnvPacked(vx, vy, vz, packEnvField(tr.ignitionTempK + 220, 0, Math.min(1, env.char + 0.35), 0.7, env.radiation));
+    world.setEnvPacked(vx, vy, vz, packEnvField(ignTemp + 220, 0, Math.min(1, env.char + 0.35), 0.7, env.radiation));
     return true;
   }
 
@@ -79,8 +82,7 @@ export class VoxelPropagationSystem {
     for (let i = this.activeFires.length - 1; i >= 0; i--) {
       const f = this.activeFires[i];
       const blockId = world.getBlock(f.vx, f.vy, f.vz);
-      const trait = getBlockTrait(blockId);
-      if (!trait || trait.ignitionTempK <= 0) {
+      if (getBlockFlammability(blockId) <= 0 || isAdjacentToWater(world, f.vx, f.vy, f.vz)) {
         this.activeFires.splice(i, 1);
         continue;
       }
@@ -109,8 +111,10 @@ export class VoxelPropagationSystem {
           const nz = f.vz + dz;
           if (!world.inBounds(nx, ny, nz)) continue;
           const nb = world.getBlock(nx, ny, nz);
+          const nFlam = getBlockFlammability(nb);
+          if (nFlam <= 0 || isAdjacentToWater(world, nx, ny, nz)) continue;
           const ntr = getBlockTrait(nb);
-          if (!ntr || ntr.ignitionTempK <= 0) continue;
+          const nIgnTemp = ntr && ntr.ignitionTempK > 0 ? ntr.ignitionTempK : 580;
 
           const windDot = dx * windX + dz * windZ;
           const convBias = dy > 0 ? 0.32 : 0.1 + Math.max(0, windDot * 0.02);
@@ -122,7 +126,7 @@ export class VoxelPropagationSystem {
             nz,
             packEnvField(nextTemp, Math.max(0, nEnv.moisture - 0.1 * stepDt), nEnv.char, nEnv.smoke, nEnv.radiation),
           );
-          if (nextTemp >= ntr.ignitionTempK) {
+          if (nextTemp >= nIgnTemp) {
             this.igniteVoxel(world, nx, ny, nz);
           }
         }

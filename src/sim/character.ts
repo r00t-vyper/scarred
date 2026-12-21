@@ -9,6 +9,7 @@
 
 import { BLOCK_IDS, getBlockCatalogItem, getBlockTrait, MeleeWeaponId } from './catalog';
 import { getEnduranceModifiers } from './progression';
+import { computeSlideSpeedStep } from './tacticsRules';
 import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
 import { ClimateState } from './worldGen';
 
@@ -102,6 +103,13 @@ export interface CharacterState {
   onLadder: boolean;
   ladderAnimPhase: number;
   isSprinting: boolean;
+  isSliding?: boolean;
+  slideTimer?: number;
+  slideDirX?: number;
+  slideDirZ?: number;
+  slideSpeed?: number;
+  slideAlpha?: number;
+  slideIntoProne?: boolean;
   staminaExhausted?: boolean;
   postSprintAccuracyTimer: number; // counts down from 2.0s after sprinting stops
   psilocybinTimer: number;
@@ -124,6 +132,8 @@ export interface CharacterInput {
   sprint: boolean;
   jumpJustPressed: boolean;
   jumpHeld: boolean;
+  slideJustPressed?: boolean;
+  slideToProne?: boolean;
   leanTarget: number; // -1, 0, +1
   stanceTarget: Stance;
   enduranceLevel?: number;
@@ -173,6 +183,13 @@ export function createInitialCharacter(x: number, y: number, z: number, yaw = 0)
     onLadder: false,
     ladderAnimPhase: 0,
     isSprinting: false,
+    isSliding: false,
+    slideTimer: 0,
+    slideDirX: 0,
+    slideDirZ: -1,
+    slideSpeed: 0,
+    slideAlpha: 0,
+    slideIntoProne: false,
     staminaExhausted: false,
     postSprintAccuracyTimer: 0,
     psilocybinTimer: 0,
@@ -251,8 +268,13 @@ export function stepCharacterPhysics(
   if (!collidesAt(world, char.x, char.y, char.z, desiredDims.colliderH)) {
     char.stance = input.stanceTarget;
   }
-  const dims = getStanceHeight(char.stance);
-  char.eyeHeight += (dims.eye - char.eyeHeight) * (1 - Math.exp(-10 * dt));
+  const activeStanceEye = char.isSliding
+    ? char.slideIntoProne
+      ? 0.52
+      : 0.72
+    : getStanceHeight(char.stance).eye;
+  const dims = getStanceHeight(char.isSliding ? 'crouch' : char.stance);
+  char.eyeHeight += (activeStanceEye - char.eyeHeight) * (1 - Math.exp(-(char.isSliding ? 13 : 10) * dt));
 
   // Query underlying voxel surface friction, water immersion & walk-through foliage
   const pVx = Math.floor(char.x / VOXEL_SIZE);
@@ -343,6 +365,7 @@ export function stepCharacterPhysics(
     char.staminaExhausted = false;
   }
   let baseSpeed = char.stance === 'prone' ? 1.48 : char.stance === 'crouch' ? 2.55 : 4.15;
+  const movingInput = Math.abs(input.moveForward) + Math.abs(input.moveRight) > 0.1;
   const canSprint =
     input.sprint &&
     char.stance === 'stand' &&
@@ -350,9 +373,16 @@ export function stepCharacterPhysics(
     char.bio.stamina > (char.staminaExhausted ? 10 : 0.5) &&
     !char.isSwimming &&
     !char.onLadder &&
-    Math.abs(input.moveForward) + Math.abs(input.moveRight) > 0.1;
+    movingInput;
+  const canSprintSwim =
+    input.sprint &&
+    char.isSwimming &&
+    !char.staminaExhausted &&
+    char.bio.stamina > 0.5 &&
+    movingInput;
   if (canSprint) baseSpeed = 6.40;
-  char.isSprinting = canSprint;
+  else if (canSprintSwim) baseSpeed = 6.05;
+  char.isSprinting = canSprint || canSprintSwim;
   // ~2.0s post-sprint accuracy settle timer!
   if (canSprint) {
     char.postSprintAccuracyTimer = 2.0;
@@ -373,35 +403,89 @@ export function stepCharacterPhysics(
     wishZ /= wishLen;
   }
 
-  // Tactical Valve-inspired (CS/HL2-balanced) crisp movement: snappy counter-strafing, zero mushy skating, clean air control
-  const stopping = wishLen <= 1e-4;
-  const targetVx = wishX * maxSpeed;
-  const targetVz = wishZ * maxSpeed;
-  if (char.isSwimming) {
-    const swimBlend = 1 - Math.exp(-6.6 * dt);
-    char.vx += (targetVx - char.vx) * swimBlend;
-    char.vz += (targetVz - char.vz) * swimBlend;
-  } else if (char.grounded) {
-    const grip = Math.max(0.28, Math.min(1.0, char.surfaceFrictionMu));
-    const speedSq = char.vx * char.vx + char.vz * char.vz;
-    const dotWish = speedSq > 0.04 ? (char.vx * wishX + char.vz * wishZ) / Math.sqrt(speedSq) : 1;
-    // Counter-strafing (pressing opposite current momentum) snaps to a crisp stop like CS/HL2!
-    const counterStrafe = !stopping && dotWish < -0.25 ? 1.55 : 1.0;
-    const baseRate = stopping ? 23.0 : 19.5 * counterStrafe;
-    const rate = (baseRate * grip) / Math.max(0.88, 0.84 + char.bio.carriedMassKg * 0.011);
-    const blend = 1 - Math.exp(-rate * dt);
-    char.vx += (targetVx - char.vx) * blend;
-    char.vz += (targetVz - char.vz) * blend;
-    if (stopping && Math.hypot(char.vx, char.vz) < 0.06) {
-      char.vx = 0;
-      char.vz = 0;
+  // Tactical Sprint Slide (Sprint + C/Ctrl, or Sprint + Z -> Slide into Prone) with downhill slope acceleration!
+  const hSpeedNow = Math.hypot(char.vx, char.vz);
+  if (
+    !char.isSliding &&
+    !char.isSwimming &&
+    !char.onLadder &&
+    char.grounded &&
+    (input.slideJustPressed || input.slideToProne) &&
+    (canSprint || hSpeedNow > 4.6) &&
+    char.bio.stamina >= 8
+  ) {
+    const dirX = hSpeedNow > 0.2 ? char.vx / hSpeedNow : -sinY;
+    const dirZ = hSpeedNow > 0.2 ? char.vz / hSpeedNow : -cosY;
+    char.isSliding = true;
+    char.slideDirX = dirX;
+    char.slideDirZ = dirZ;
+    char.slideSpeed = Math.max(7.6, Math.min(9.8, hSpeedNow * 1.24));
+    char.slideTimer = 0.0;
+    char.slideIntoProne = Boolean(input.slideToProne);
+    char.bio.stamina = Math.max(0, char.bio.stamina - 8);
+    char.postSprintAccuracyTimer = Math.max(char.postSprintAccuracyTimer, 1.3);
+  }
+
+  if (char.isSliding) {
+    char.slideTimer = (char.slideTimer ?? 0) + dt;
+    const sdx = char.slideDirX ?? -sinY;
+    const sdz = char.slideDirZ ?? -cosY;
+    // Sample ground height ahead and behind along slide vector to get block slope drop/m
+    const sampleBack = world.getSupportFloorY(char.x - sdx * 0.45, char.y + 0.85, char.z - sdz * 0.45, PLAYER_RADIUS * 0.6, 0.2);
+    const sampleFwd = world.getSupportFloorY(char.x + sdx * 0.75, char.y + 0.85, char.z + sdz * 0.75, PLAYER_RADIUS * 0.6, 0.2);
+    const validSlope = Number.isFinite(sampleBack) && Number.isFinite(sampleFwd) && Math.abs(sampleBack - sampleFwd) < 2.2;
+    // Positive slopeDropPerM means downhill (accelerates/sustains slide); negative means uphill (stops quickly)
+    const slopeDropPerM = validSlope ? (sampleBack - sampleFwd) / 1.2 : 0;
+    const step = computeSlideSpeedStep(char.slideSpeed ?? 0, slopeDropPerM, dt);
+    char.slideSpeed = step.nextSpeed;
+    char.vx = sdx * step.nextSpeed;
+    char.vz = sdz * step.nextSpeed;
+    char.slideAlpha = Math.min(1, (char.slideAlpha ?? 0) + dt * 11);
+    const abortSlide =
+      !step.keepSliding ||
+      char.slideTimer > (slopeDropPerM > 0.14 ? 4.5 : 1.05) ||
+      char.isSwimming ||
+      char.onLadder ||
+      input.jumpJustPressed;
+    if (abortSlide) {
+      char.isSliding = false;
+      if (char.slideIntoProne && !input.jumpJustPressed) {
+        char.stance = 'prone';
+      }
+      char.slideIntoProne = false;
     }
   } else {
-    // Crisp tactical air-strafe responsiveness without floaty momentum loss
-    const airAccel = stopping ? 2.1 : 5.8;
-    const airBlend = 1 - Math.exp(-airAccel * dt);
-    char.vx += (targetVx - char.vx) * airBlend;
-    char.vz += (targetVz - char.vz) * airBlend;
+    char.slideAlpha = Math.max(0, (char.slideAlpha ?? 0) - dt * 9);
+    // Tactical Valve-inspired (CS/HL2-balanced) crisp movement: snappy counter-strafing, zero mushy skating, clean air control
+    const stopping = wishLen <= 1e-4;
+    const targetVx = wishX * maxSpeed;
+    const targetVz = wishZ * maxSpeed;
+    if (char.isSwimming) {
+      const swimBlend = 1 - Math.exp(-6.6 * dt);
+      char.vx += (targetVx - char.vx) * swimBlend;
+      char.vz += (targetVz - char.vz) * swimBlend;
+    } else if (char.grounded) {
+      const grip = Math.max(0.28, Math.min(1.0, char.surfaceFrictionMu));
+      const speedSq = char.vx * char.vx + char.vz * char.vz;
+      const dotWish = speedSq > 0.04 ? (char.vx * wishX + char.vz * wishZ) / Math.sqrt(speedSq) : 1;
+      // Counter-strafing (pressing opposite current momentum) snaps to a crisp stop like CS/HL2!
+      const counterStrafe = !stopping && dotWish < -0.25 ? 1.55 : 1.0;
+      const baseRate = stopping ? 23.0 : 19.5 * counterStrafe;
+      const rate = (baseRate * grip) / Math.max(0.88, 0.84 + char.bio.carriedMassKg * 0.011);
+      const blend = 1 - Math.exp(-rate * dt);
+      char.vx += (targetVx - char.vx) * blend;
+      char.vz += (targetVz - char.vz) * blend;
+      if (stopping && Math.hypot(char.vx, char.vz) < 0.06) {
+        char.vx = 0;
+        char.vz = 0;
+      }
+    } else {
+      // Crisp tactical air-strafe responsiveness without floaty momentum loss
+      const airAccel = stopping ? 2.1 : 5.8;
+      const airBlend = 1 - Math.exp(-airAccel * dt);
+      char.vx += (targetVx - char.vx) * airBlend;
+      char.vz += (targetVz - char.vz) * airBlend;
+    }
   }
 
   // Coyote time + jump buffering + Swimming vertical mobility + 1.0m/1.5m vault & mantle
@@ -988,7 +1072,11 @@ export function stepCharacterBiometrics(
   }
 
   // Wound infection buildup when open heavy bleeds linger
-  const maxBleed = Math.max(...Object.values(bio.zones).map((z) => z.bleeding));
+  let maxBleed = 0;
+  for (const k in bio.zones) {
+    const b = bio.zones[k as HitZoneId].bleeding;
+    if (b > maxBleed) maxBleed = b;
+  }
   if (maxBleed >= 0.45) {
     bio.infection = Math.min(1, (bio.infection ?? 0) + 0.008 * dt);
   } else if ((bio.infection ?? 0) > 0 && bio.hydration > 55 && bio.calories > 900) {

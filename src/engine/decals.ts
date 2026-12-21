@@ -367,13 +367,38 @@ export class WorldDecalManager {
   private readonly impactGeo = new THREE.PlaneGeometry(1, 1);
   private readonly footprintGeo = new THREE.PlaneGeometry(0.24, 0.34);
   private readonly wallGeo = new THREE.PlaneGeometry(0.68, 0.68);
-  private readonly bloodPool: ActiveBloodDecal[] = [];
+  private readonly bloodInstanced: THREE.InstancedMesh[] = [];
+  private readonly bloodInstMats: THREE.MeshLambertMaterial[] = [];
+  private readonly bloodSlots: Array<{ texIdx: number; instIdx: number; x: number; y: number; z: number; active: boolean }> = [];
+  private readonly bloodTexCursors: number[] = [];
   private readonly impactPool: ActiveImpactDecal[] = [];
-  private readonly footprintPool: Array<{ mesh: THREE.Mesh; age: number; maxAge: number; baseOpacity: number }> = [];
-  private readonly tireTrackPool: THREE.Mesh[] = [];
+  private readonly footInstanced: THREE.InstancedMesh;
+  private readonly pawInstanced: THREE.InstancedMesh;
+  private readonly footMat: THREE.MeshLambertMaterial;
+  private readonly pawMat: THREE.MeshLambertMaterial;
+  private readonly footSlots: Array<{
+    isPaw: boolean;
+    instIdx: number;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    baseScale: number;
+    age: number;
+    maxAge: number;
+    active: boolean;
+  }> = [];
+  private footInstCursor = 0;
+  private pawInstCursor = 0;
+  private readonly tireTrackInstanced: THREE.InstancedMesh;
+  private readonly tireTrackMat: THREE.MeshLambertMaterial;
+  private readonly tireTrackSlots: Array<{ x: number; y: number; z: number; active: boolean }> = [];
   private readonly tireTrackTex: THREE.CanvasTexture;
   private readonly pawPrintTex: THREE.CanvasTexture;
   private readonly tireTrackGeo = new THREE.PlaneGeometry(0.28, 0.48);
+  private readonly dummyObj = new THREE.Object3D();
+  private readonly tmpColor = new THREE.Color();
+  private readonly hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   private bloodCursor = 0;
   private impactCursor = 0;
   private footCursor = 0;
@@ -432,6 +457,88 @@ export class WorldDecalManager {
       map: makeWallMat('map'),
       warning: makeWallMat('warning'),
     };
+    for (let i = 0; i < this.bloodTextures.length; i++) {
+      const mat = new THREE.MeshLambertMaterial({
+        map: this.bloodTextures[i],
+        transparent: true,
+        alphaTest: 0.14,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const inst = new THREE.InstancedMesh(this.bloodGeo, mat, MAX_BLOOD_DECALS);
+      inst.count = MAX_BLOOD_DECALS;
+      inst.frustumCulled = false;
+      for (let j = 0; j < MAX_BLOOD_DECALS; j++) {
+        inst.setMatrixAt(j, this.hiddenMatrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      this.bloodGroup.add(inst);
+      this.bloodInstMats.push(mat);
+      this.bloodInstanced.push(inst);
+      this.bloodTexCursors.push(0);
+    }
+
+    this.footMat = new THREE.MeshLambertMaterial({
+      map: this.footprintTex,
+      transparent: true,
+      opacity: 0.52,
+      alphaTest: 0.08,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    this.footInstanced = new THREE.InstancedMesh(this.footprintGeo, this.footMat, 128);
+    this.footInstanced.count = 128;
+    this.footInstanced.frustumCulled = false;
+    for (let j = 0; j < 128; j++) {
+      this.footInstanced.setMatrixAt(j, this.hiddenMatrix);
+      this.footInstanced.setColorAt(j, this.tmpColor.setHex(0xffffff));
+    }
+    this.footInstanced.instanceMatrix.needsUpdate = true;
+    this.bloodGroup.add(this.footInstanced);
+
+    this.pawMat = new THREE.MeshLambertMaterial({
+      map: this.pawPrintTex,
+      transparent: true,
+      opacity: 0.48,
+      alphaTest: 0.08,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    this.pawInstanced = new THREE.InstancedMesh(this.footprintGeo, this.pawMat, 128);
+    this.pawInstanced.count = 128;
+    this.pawInstanced.frustumCulled = false;
+    for (let j = 0; j < 128; j++) {
+      this.pawInstanced.setMatrixAt(j, this.hiddenMatrix);
+      this.pawInstanced.setColorAt(j, this.tmpColor.setHex(0xffffff));
+    }
+    this.pawInstanced.instanceMatrix.needsUpdate = true;
+    this.bloodGroup.add(this.pawInstanced);
+
+    this.tireTrackMat = new THREE.MeshLambertMaterial({
+      map: this.tireTrackTex,
+      transparent: true,
+      opacity: 0.58,
+      alphaTest: 0.1,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    this.tireTrackInstanced = new THREE.InstancedMesh(this.tireTrackGeo, this.tireTrackMat, 96);
+    this.tireTrackInstanced.count = 96;
+    this.tireTrackInstanced.frustumCulled = false;
+    for (let j = 0; j < 96; j++) {
+      this.tireTrackInstanced.setMatrixAt(j, this.hiddenMatrix);
+      this.tireTrackInstanced.setColorAt(j, this.tmpColor.setHex(0xffffff));
+    }
+    this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
+    this.bloodGroup.add(this.tireTrackInstanced);
+
     this.group.add(this.wallGroup);
     this.group.add(this.bloodGroup);
     scene.add(this.group);
@@ -462,41 +569,49 @@ export class WorldDecalManager {
   }
 
   spawnBloodDecal(x: number, y: number, z: number, nx: number, ny: number, nz: number, scale = 1.0): void {
-    const tex = this.bloodTextures[Math.floor(Math.random() * this.bloodTextures.length)];
-    let mesh: THREE.Mesh;
-    if (this.bloodPool.length < MAX_BLOOD_DECALS) {
-      const mat = new THREE.MeshLambertMaterial({
-        map: tex,
-        transparent: true,
-        alphaTest: 0.14,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
-      });
-      mesh = new THREE.Mesh(this.bloodGeo, mat);
-      this.bloodGroup.add(mesh);
-      this.bloodPool.push({ mesh, age: 0 });
+    const texCount = this.bloodInstanced.length;
+    if (texCount === 0) return;
+    const texIdx = Math.floor(Math.random() * texCount);
+
+    let slot: { texIdx: number; instIdx: number; x: number; y: number; z: number; active: boolean };
+    if (this.bloodSlots.length < MAX_BLOOD_DECALS) {
+      const instIdx = this.bloodTexCursors[texIdx] % MAX_BLOOD_DECALS;
+      this.bloodTexCursors[texIdx] = (instIdx + 1) % MAX_BLOOD_DECALS;
+      slot = { texIdx, instIdx, x, y, z, active: true };
+      this.bloodSlots.push(slot);
     } else {
-      const slot = this.bloodPool[this.bloodCursor];
+      slot = this.bloodSlots[this.bloodCursor];
       this.bloodCursor = (this.bloodCursor + 1) % MAX_BLOOD_DECALS;
-      slot.age = 0;
-      mesh = slot.mesh;
-      (mesh.material as THREE.MeshLambertMaterial).map = tex;
+      if (slot.active) {
+        const oldInst = this.bloodInstanced[slot.texIdx];
+        oldInst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        oldInst.instanceMatrix.needsUpdate = true;
+      }
+      const instIdx = this.bloodTexCursors[texIdx] % MAX_BLOOD_DECALS;
+      this.bloodTexCursors[texIdx] = (instIdx + 1) % MAX_BLOOD_DECALS;
+      slot.texIdx = texIdx;
+      slot.instIdx = instIdx;
+      slot.x = x;
+      slot.y = y;
+      slot.z = z;
+      slot.active = true;
     }
 
+    const d = this.dummyObj;
     if (ny > 0.72) {
-      // Flat ground/floor splatter: lay strictly flush on surface with zero gimbal flip or floating
-      mesh.position.set(x, y + 0.012, z);
-      mesh.rotation.set(-Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
+      d.position.set(x, y + 0.012, z);
+      d.rotation.set(-Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
     } else {
-      mesh.position.set(x + nx * 0.014, y + ny * 0.014, z + nz * 0.014);
-      mesh.lookAt(x + nx * 2, y + ny * 2, z + nz * 2);
-      mesh.rotation.z = (Math.random() - 0.5) * 1.4;
+      d.position.set(x + nx * 0.014, y + ny * 0.014, z + nz * 0.014);
+      d.lookAt(x + nx * 2, y + ny * 2, z + nz * 2);
+      d.rotation.z = (Math.random() - 0.5) * 1.4;
     }
     const s = scale * (0.76 + Math.random() * 0.46);
-    mesh.scale.set(s, s, 1);
-    mesh.visible = true;
+    d.scale.set(s, s, 1);
+    d.updateMatrix();
+    const inst = this.bloodInstanced[texIdx];
+    inst.setMatrixAt(slot.instIdx, d.matrix);
+    inst.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -602,60 +717,84 @@ export class WorldDecalManager {
             : isWet
               ? 0.58
               : 0.34;
-    const tex = opts?.isPaw ? this.pawPrintTex : this.footprintTex;
-    let slot: { mesh: THREE.Mesh; age: number; maxAge: number; baseOpacity: number };
-    if (this.footprintPool.length < MAX_FOOT) {
-      const mat = new THREE.MeshLambertMaterial({
-        map: tex,
-        color: tint,
-        transparent: true,
-        opacity: baseOpacity,
-        alphaTest: 0.08,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-      const mesh = new THREE.Mesh(this.footprintGeo, mat);
-      this.bloodGroup.add(mesh);
-      slot = { mesh, age: 0, maxAge: surface === 'sand' ? 18 : surface === 'snow' ? 32 : 26, baseOpacity };
-      this.footprintPool.push(slot);
+    const isPaw = Boolean(opts?.isPaw);
+    const maxAge = surface === 'sand' ? 18 : surface === 'snow' ? 32 : 26;
+    const baseScale = isPaw ? 0.72 : 1.0;
+
+    let slot: (typeof this.footSlots)[number];
+    if (this.footSlots.length < MAX_FOOT) {
+      const instIdx = isPaw ? (this.pawInstCursor++ % MAX_FOOT) : (this.footInstCursor++ % MAX_FOOT);
+      slot = { isPaw, instIdx, x, y, z, yaw, baseScale, age: 0, maxAge, active: true };
+      this.footSlots.push(slot);
     } else {
-      slot = this.footprintPool[this.footCursor];
+      slot = this.footSlots[this.footCursor];
       this.footCursor = (this.footCursor + 1) % MAX_FOOT;
+      if (slot.active) {
+        const oldInst = slot.isPaw ? this.pawInstanced : this.footInstanced;
+        oldInst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        oldInst.instanceMatrix.needsUpdate = true;
+      }
+      const instIdx = isPaw ? (this.pawInstCursor++ % MAX_FOOT) : (this.footInstCursor++ % MAX_FOOT);
+      slot.isPaw = isPaw;
+      slot.instIdx = instIdx;
+      slot.x = x;
+      slot.y = y;
+      slot.z = z;
+      slot.yaw = yaw;
+      slot.baseScale = baseScale;
       slot.age = 0;
-      slot.maxAge = surface === 'sand' ? 18 : surface === 'snow' ? 32 : 26;
-      slot.baseOpacity = baseOpacity;
-      const mat = slot.mesh.material as THREE.MeshLambertMaterial;
-      mat.map = tex;
-      mat.color.setHex(tint);
-      mat.opacity = baseOpacity;
+      slot.maxAge = maxAge;
+      slot.active = true;
     }
-    const sideIndex = this.footprintPool.length < 128 ? this.footprintPool.length : this.footCursor;
+    const sideIndex = this.footSlots.length < 128 ? this.footSlots.length : this.footCursor;
     const sideSign = sideIndex % 2 === 0 ? 1 : -1;
-    const rightX = Math.cos(yaw) * (opts?.isPaw ? 0.08 : 0.13) * sideSign;
-    const rightZ = -Math.sin(yaw) * (opts?.isPaw ? 0.08 : 0.13) * sideSign;
-    slot.mesh.position.set(x + rightX, y + 0.012, z + rightZ);
-    slot.mesh.rotation.set(-Math.PI * 0.5, 0, yaw);
-    slot.mesh.scale.setScalar(opts?.isPaw ? 0.72 : 1.0);
-    slot.mesh.visible = true;
+    const rightX = Math.cos(yaw) * (isPaw ? 0.08 : 0.13) * sideSign;
+    const rightZ = -Math.sin(yaw) * (isPaw ? 0.08 : 0.13) * sideSign;
+    slot.x = x + rightX;
+    slot.y = y + 0.012;
+    slot.z = z + rightZ;
+    const d = this.dummyObj;
+    d.position.set(slot.x, slot.y, slot.z);
+    d.rotation.set(-Math.PI * 0.5, 0, yaw);
+    d.scale.setScalar(baseScale);
+    d.updateMatrix();
+    const inst = isPaw ? this.pawInstanced : this.footInstanced;
+    inst.setMatrixAt(slot.instIdx, d.matrix);
+    inst.setColorAt(slot.instIdx, this.tmpColor.setHex(tint));
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   }
 
   update(dt: number): void {
-    for (let i = 0; i < this.footprintPool.length; i++) {
-      const slot = this.footprintPool[i];
-      if (!slot.mesh.visible) continue;
+    let footDirty = false;
+    let pawDirty = false;
+    const d = this.dummyObj;
+    for (let i = 0; i < this.footSlots.length; i++) {
+      const slot = this.footSlots[i];
+      if (!slot.active) continue;
       slot.age += dt;
+      const inst = slot.isPaw ? this.pawInstanced : this.footInstanced;
       if (slot.age >= slot.maxAge) {
-        slot.mesh.visible = false;
+        slot.active = false;
+        inst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        if (slot.isPaw) pawDirty = true;
+        else footDirty = true;
         continue;
       }
       const fadeStart = slot.maxAge * 0.55;
       if (slot.age > fadeStart) {
         const t = 1 - (slot.age - fadeStart) / (slot.maxAge - fadeStart);
-        (slot.mesh.material as THREE.MeshLambertMaterial).opacity = slot.baseOpacity * t;
+        d.position.set(slot.x, slot.y, slot.z);
+        d.rotation.set(-Math.PI * 0.5, 0, slot.yaw);
+        d.scale.setScalar(Math.max(0.01, slot.baseScale * t));
+        d.updateMatrix();
+        inst.setMatrixAt(slot.instIdx, d.matrix);
+        if (slot.isPaw) pawDirty = true;
+        else footDirty = true;
       }
     }
+    if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
+    if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < this.impactPool.length; i++) {
       const slot = this.impactPool[i];
       if (!slot.mesh.visible) continue;
@@ -674,32 +813,27 @@ export class WorldDecalManager {
 
   spawnTireTrack(x: number, y: number, z: number, yaw: number, surface: 'snow' | 'mud' | 'soil'): void {
     const MAX_TRACK = 96;
-    let mesh: THREE.Mesh;
     const tint = surface === 'snow' ? 0x6f8496 : surface === 'mud' ? 0x261d14 : 0x3b2f22;
-    if (this.tireTrackPool.length < MAX_TRACK) {
-      const mat = new THREE.MeshLambertMaterial({
-        map: this.tireTrackTex,
-        color: tint,
-        transparent: true,
-        opacity: surface === 'snow' ? 0.62 : 0.52,
-        alphaTest: 0.1,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-      });
-      mesh = new THREE.Mesh(this.tireTrackGeo, mat);
-      this.bloodGroup.add(mesh);
-      this.tireTrackPool.push(mesh);
+    const idx = this.trackCursor;
+    this.trackCursor = (this.trackCursor + 1) % MAX_TRACK;
+    if (idx < this.tireTrackSlots.length) {
+      const slot = this.tireTrackSlots[idx];
+      slot.x = x;
+      slot.y = y + 0.012;
+      slot.z = z;
+      slot.active = true;
     } else {
-      mesh = this.tireTrackPool[this.trackCursor];
-      this.trackCursor = (this.trackCursor + 1) % MAX_TRACK;
-      const mat = mesh.material as THREE.MeshLambertMaterial;
-      mat.color.setHex(tint);
-      mat.opacity = surface === 'snow' ? 0.62 : 0.52;
+      this.tireTrackSlots.push({ x, y: y + 0.012, z, active: true });
     }
-    mesh.position.set(x, y + 0.012, z);
-    mesh.rotation.set(-Math.PI * 0.5, 0, yaw);
-    mesh.visible = true;
+    const d = this.dummyObj;
+    d.position.set(x, y + 0.012, z);
+    d.rotation.set(-Math.PI * 0.5, 0, yaw);
+    d.scale.set(1, 1, 1);
+    d.updateMatrix();
+    this.tireTrackInstanced.setMatrixAt(idx, d.matrix);
+    this.tireTrackInstanced.setColorAt(idx, this.tmpColor.setHex(tint));
+    this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
+    if (this.tireTrackInstanced.instanceColor) this.tireTrackInstanced.instanceColor.needsUpdate = true;
   }
 
   removeDecalsAtVoxel(vx: number, vy: number, vz: number): void {
@@ -717,30 +851,76 @@ export class WorldDecalManager {
       }
     };
 
-    for (const b of this.bloodPool) checkMesh(b.mesh);
+    for (const b of this.bloodSlots) {
+      if (b.active && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY && b.z >= minZ && b.z <= maxZ) {
+        b.active = false;
+        const inst = this.bloodInstanced[b.texIdx];
+        inst.setMatrixAt(b.instIdx, this.hiddenMatrix);
+        inst.instanceMatrix.needsUpdate = true;
+      }
+    }
     for (const imp of this.impactPool) checkMesh(imp.mesh);
-    for (const f of this.footprintPool) checkMesh(f.mesh);
-    for (const t of this.tireTrackPool) checkMesh(t);
+    let footDirty = false;
+    let pawDirty = false;
+    for (const f of this.footSlots) {
+      if (f.active && f.x >= minX && f.x <= maxX && f.y >= minY && f.y <= maxY && f.z >= minZ && f.z <= maxZ) {
+        f.active = false;
+        const inst = f.isPaw ? this.pawInstanced : this.footInstanced;
+        inst.setMatrixAt(f.instIdx, this.hiddenMatrix);
+        if (f.isPaw) pawDirty = true;
+        else footDirty = true;
+      }
+    }
+    if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
+    if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
+    let trackDirty = false;
+    for (let i = 0; i < this.tireTrackSlots.length; i++) {
+      const t = this.tireTrackSlots[i];
+      if (t.active && t.x >= minX && t.x <= maxX && t.y >= minY && t.y <= maxY && t.z >= minZ && t.z <= maxZ) {
+        t.active = false;
+        this.tireTrackInstanced.setMatrixAt(i, this.hiddenMatrix);
+        trackDirty = true;
+      }
+    }
+    if (trackDirty) this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
   }
 
   clearBlood(): void {
-    for (const b of this.bloodPool) {
-      b.mesh.visible = false;
+    for (const b of this.bloodSlots) {
+      b.active = false;
+    }
+    for (let i = 0; i < this.bloodInstanced.length; i++) {
+      const inst = this.bloodInstanced[i];
+      for (let j = 0; j < MAX_BLOOD_DECALS; j++) inst.setMatrixAt(j, this.hiddenMatrix);
+      inst.instanceMatrix.needsUpdate = true;
+      this.bloodTexCursors[i] = 0;
     }
     for (const imp of this.impactPool) {
       imp.mesh.visible = false;
       imp.age = 0;
     }
-    for (const f of this.footprintPool) {
-      f.mesh.visible = false;
+    for (const f of this.footSlots) {
+      f.active = false;
       f.age = 0;
     }
-    for (const t of this.tireTrackPool) {
-      t.visible = false;
+    for (let j = 0; j < 128; j++) {
+      this.footInstanced.setMatrixAt(j, this.hiddenMatrix);
+      this.pawInstanced.setMatrixAt(j, this.hiddenMatrix);
     }
+    this.footInstanced.instanceMatrix.needsUpdate = true;
+    this.pawInstanced.instanceMatrix.needsUpdate = true;
+    for (const t of this.tireTrackSlots) {
+      t.active = false;
+    }
+    for (let j = 0; j < 96; j++) {
+      this.tireTrackInstanced.setMatrixAt(j, this.hiddenMatrix);
+    }
+    this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
     this.bloodCursor = 0;
     this.impactCursor = 0;
     this.footCursor = 0;
+    this.footInstCursor = 0;
+    this.pawInstCursor = 0;
     this.trackCursor = 0;
   }
 
@@ -758,17 +938,12 @@ export class WorldDecalManager {
     for (const t of this.meleeDecalTextures) t.dispose();
     for (const m of Object.values(this.wallMats)) m.dispose();
     for (const t of Object.values(this.wallTextures)) t.dispose();
-    for (const b of this.bloodPool) {
-      (b.mesh.material as THREE.Material).dispose();
-    }
+    for (const m of this.bloodInstMats) m.dispose();
+    this.footMat.dispose();
+    this.pawMat.dispose();
+    this.tireTrackMat.dispose();
     for (const imp of this.impactPool) {
       (imp.mesh.material as THREE.Material).dispose();
-    }
-    for (const f of this.footprintPool) {
-      (f.mesh.material as THREE.Material).dispose();
-    }
-    for (const t of this.tireTrackPool) {
-      (t.material as THREE.Material).dispose();
     }
     while (this.wallGroup.children.length > 0) {
       this.wallGroup.remove(this.wallGroup.children[0]);

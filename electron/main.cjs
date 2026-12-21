@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { Worker } = require('worker_threads');
 const { app, BrowserWindow, ipcMain, powerSaveBlocker, protocol } = require('electron');
 const {
   DEFAULT_GPU_PREFS,
@@ -58,13 +59,14 @@ function loadGpuPrefsSync() {
 }
 
 function saveGpuPrefsSync(prefs) {
-  try {
-    const file = PREFS_FILE();
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(sanitizeGpuPrefs(prefs), null, 2), 'utf8');
-  } catch (err) {
-    console.warn('[SCARRED GPU] Failed to persist GPU prefs:', err.message);
-  }
+  const file = PREFS_FILE();
+  const payload = JSON.stringify(sanitizeGpuPrefs(prefs), null, 2);
+  void fs.promises
+    .mkdir(path.dirname(file), { recursive: true })
+    .then(() => fs.promises.writeFile(file, payload, 'utf8'))
+    .catch((err) => {
+      console.warn('[SCARRED GPU] Failed to persist GPU prefs:', err.message);
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +150,14 @@ function registerDistProtocol() {
       if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + path.sep)) {
         return new Response('Forbidden', { status: 403 });
       }
-      if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      let missingOrDir = false;
+      try {
+        const st = await fs.promises.stat(filePath);
+        missingOrDir = st.isDirectory();
+      } catch {
+        missingOrDir = true;
+      }
+      if (missingOrDir) {
         const reqExt = path.extname(filePath).toLowerCase();
         if (reqExt && reqExt !== '.html') {
           return new Response('Not Found', { status: 404 });
@@ -390,16 +399,13 @@ function registerIpcHandlers() {
     try {
       await stopEmbeddedHost();
       const bundlePath = path.join(__dirname, 'mpServerBundle.cjs');
-      if (!fs.existsSync(bundlePath)) {
+      try {
+        await fs.promises.access(bundlePath);
+      } catch {
         return { ok: false, error: 'Embedded multiplayer server bundle not found. Rebuild with BUILD_WINDOWS_EXE.bat.' };
       }
-      // eslint-disable-next-line global-require
-      const mpBundle = require(bundlePath);
-      if (typeof mpBundle.startEmbeddedMpServer !== 'function') {
-        return { ok: false, error: 'Embedded multiplayer server export missing.' };
-      }
       const safeOpts = options && typeof options === 'object' ? options : {};
-      embeddedMpHost = await mpBundle.startEmbeddedMpServer({
+      const workerOpts = {
         seed: Number.isFinite(Number(safeOpts.seed)) ? Number(safeOpts.seed) : 430720,
         worldName: typeof safeOpts.worldName === 'string' ? safeOpts.worldName.slice(0, 32) : 'Scarred Valley',
         weatherPreset: typeof safeOpts.weatherPreset === 'string' ? safeOpts.weatherPreset : 'clear',
@@ -411,12 +417,76 @@ function registerIpcHandlers() {
         password: typeof safeOpts.password === 'string' ? safeOpts.password.slice(0, 128) : '',
         host: '127.0.0.1',
         port: 0,
+      };
+      const workerCode = `
+        const { parentPort, workerData } = require('worker_threads');
+        const mpBundle = require(workerData.bundlePath);
+        let server = null;
+        (async () => {
+          if (typeof mpBundle.startEmbeddedMpServer !== 'function') {
+            parentPort.postMessage({ type: 'error', error: 'Embedded multiplayer server export missing.' });
+            return;
+          }
+          server = await mpBundle.startEmbeddedMpServer(workerData.opts);
+          parentPort.postMessage({
+            type: 'ready',
+            port: server.port,
+            wsUrl: server.wsUrl,
+            status: server.handle.getStatus(false),
+          });
+        })().catch((err) => {
+          parentPort.postMessage({ type: 'error', error: err && err.message ? err.message : String(err) });
+        });
+        parentPort.on('message', async (msg) => {
+          if (msg && msg.type === 'stop') {
+            try { if (server) await server.stop(); } catch {}
+            parentPort.postMessage({ type: 'stopped' });
+            process.exit(0);
+          }
+        });
+      `;
+      const worker = new Worker(workerCode, {
+        eval: true,
+        workerData: { bundlePath, opts: workerOpts },
       });
+      const ready = await new Promise((resolve, reject) => {
+        const onMsg = (msg) => {
+          if (msg && msg.type === 'ready') {
+            worker.off('message', onMsg);
+            worker.off('error', onErr);
+            resolve(msg);
+          } else if (msg && msg.type === 'error') {
+            worker.off('message', onMsg);
+            worker.off('error', onErr);
+            reject(new Error(msg.error || 'Failed to start embedded multiplayer worker.'));
+          }
+        };
+        const onErr = (err) => {
+          worker.off('message', onMsg);
+          worker.off('error', onErr);
+          reject(err);
+        };
+        worker.on('message', onMsg);
+        worker.on('error', onErr);
+      });
+      embeddedMpHost = {
+        port: ready.port,
+        wsUrl: ready.wsUrl,
+        handle: { getStatus: () => ready.status },
+        stop: () =>
+          new Promise((resolve) => {
+            const done = () => resolve();
+            worker.once('exit', done);
+            worker.once('message', (m) => { if (m && m.type === 'stopped') done(); });
+            try { worker.postMessage({ type: 'stop' }); } catch { done(); }
+            setTimeout(() => { void worker.terminate().finally(done); }, 2500);
+          }),
+      };
       return {
         ok: true,
-        port: embeddedMpHost.port,
-        wsUrl: embeddedMpHost.wsUrl,
-        status: embeddedMpHost.handle.getStatus(false),
+        port: ready.port,
+        wsUrl: ready.wsUrl,
+        status: ready.status,
       };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };

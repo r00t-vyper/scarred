@@ -26,7 +26,11 @@ export type PouchCurrencyKey =
   | 'silver'
   | 'gold'
   | 'sulfur'
-  | 'mushrooms';
+  | 'mushrooms'
+  | 'coyotePelt'
+  | 'bearPelt'
+  | 'bearClaw'
+  | 'dollars';
 
 export const CURRENCY_LABELS: Record<PouchCurrencyKey, string> = {
   wood: 'Wood',
@@ -48,7 +52,17 @@ export const CURRENCY_LABELS: Record<PouchCurrencyKey, string> = {
   gold: 'Gold',
   sulfur: 'Sulfur',
   mushrooms: 'Mushrooms',
+  coyotePelt: 'Coyote Pelt',
+  bearPelt: 'Bear Pelt',
+  bearClaw: 'Bear Claws',
+  dollars: 'Frontier $',
 };
+
+export const HIRE_SURVIVOR_FEE = 65;
+
+export function canHireSurvivor(pouchDollars: number | undefined, fee = HIRE_SURVIVOR_FEE): boolean {
+  return (pouchDollars ?? 0) >= fee;
+}
 
 export interface ShopCostEntry {
   key: PouchCurrencyKey;
@@ -62,12 +76,13 @@ export interface ShopOffer {
   summary: string;
   minRep: number;
   baseCosts: ShopCostEntry[];
-  rewardKind: 'medical' | 'weapon' | 'ammo' | 'gear';
+  rewardKind: 'medical' | 'weapon' | 'ammo' | 'gear' | 'resource';
   rewardCode: string;
   rewardQty: number;
-  /** Optional medical/ammo subtype */
+  /** Optional medical/ammo/resource subtype */
   medKind?: 'bandage' | 'painkillers' | 'cbd_oil' | 'ki_tablet' | 'antiseptic';
   ammoKind?: 'rifle3006' | 'pistol9mm' | 'shotgun12ga' | 'arrows' | 'carbine300blk';
+  resourceKind?: PouchCurrencyKey;
   /** One-time purchase cap? (for unique firearms/gear) */
   unique?: boolean;
 }
@@ -113,6 +128,30 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
     rewardQty: 2,
   },
   {
+    id: 'marge_cash_bandages',
+    npcId: 'npc_marge',
+    label: 'Cash: Field Bandages (×3)',
+    summary: 'Buy sterile bandages directly with Frontier Dollars.',
+    minRep: 0,
+    baseCosts: [{ key: 'dollars', amount: 24 }],
+    rewardKind: 'medical',
+    rewardCode: 'bandage',
+    medKind: 'bandage',
+    rewardQty: 3,
+  },
+  {
+    id: 'marge_cash_ammo_9mm',
+    npcId: 'npc_marge',
+    label: 'Cash: 9mm Box (×20)',
+    summary: 'Trade Frontier Dollars for boxed 9mm sidearm rounds.',
+    minRep: 0,
+    baseCosts: [{ key: 'dollars', amount: 35 }],
+    rewardKind: 'ammo',
+    rewardCode: 'pistol9mm',
+    ammoKind: 'pistol9mm',
+    rewardQty: 20,
+  },
+  {
     id: 'marge_arrows',
     npcId: 'npc_marge',
     label: 'Fletched Hunting Arrows (×10)',
@@ -156,6 +195,42 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
     rewardKind: 'gear',
     rewardCode: 'alpine_pack',
     rewardQty: 1,
+  },
+  {
+    id: 'marge_trade_coyote_pelt',
+    npcId: 'npc_marge',
+    label: 'Trade Coyote Pelt → Silver (×2)',
+    summary: 'Sell cured Prairie Coyote pelts for frontier silver bullion.',
+    minRep: 0,
+    baseCosts: [{ key: 'coyotePelt', amount: 1 }],
+    rewardKind: 'resource',
+    rewardCode: 'silver',
+    resourceKind: 'silver',
+    rewardQty: 2,
+  },
+  {
+    id: 'marge_trade_bear_pelt',
+    npcId: 'npc_marge',
+    label: 'Trade Black Bear Pelt → Gold (×2)',
+    summary: 'Rare Black Bear hides fetch top coin from the general store.',
+    minRep: 0,
+    baseCosts: [{ key: 'bearPelt', amount: 1 }],
+    rewardKind: 'resource',
+    rewardCode: 'gold',
+    resourceKind: 'gold',
+    rewardQty: 2,
+  },
+  {
+    id: 'marge_coyote_med_trade',
+    npcId: 'npc_marge',
+    label: 'Coyote Pelt → Field Bandages (×3)',
+    summary: 'Swap a Prairie Coyote pelt straight for fresh sterile dressings.',
+    minRep: 0,
+    baseCosts: [{ key: 'coyotePelt', amount: 1 }],
+    rewardKind: 'medical',
+    rewardCode: 'bandage',
+    medKind: 'bandage',
+    rewardQty: 3,
   },
 
   // --- Carol: Clinic Medic (Meds & Radiation Treatment) ---
@@ -334,6 +409,56 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
     rewardKind: 'weapon',
     rewardCode: 'wpn_machete',
     rewardQty: 1,
+  },
+  {
+    id: 'dale_bear_claw_ammo',
+    npcId: 'npc_dale',
+    label: 'Bear Claws → .30-06 Ammo (×10)',
+    summary: 'Trade trophy Black Bear claws for heavy hunting rifle cartridges.',
+    minRep: 0,
+    baseCosts: [{ key: 'bearClaw', amount: 1 }],
+    rewardKind: 'ammo',
+    rewardCode: 'rifle3006',
+    ammoKind: 'rifle3006',
+    rewardQty: 10,
+  },
+  {
+    id: 'dale_coyote_pelt_shells',
+    npcId: 'npc_dale',
+    label: 'Coyote Pelt → 9mm Rounds (×12)',
+    summary: 'Swap clean Coyote pelts for hand-loaded sidearm brass.',
+    minRep: 0,
+    baseCosts: [{ key: 'coyotePelt', amount: 1 }],
+    rewardKind: 'ammo',
+    rewardCode: 'pistol9mm',
+    ammoKind: 'pistol9mm',
+    rewardQty: 12,
+  },
+  {
+    id: 'tessa_bear_pelt_vest',
+    npcId: 'npc_tessa',
+    label: 'Bear Pelt → Patrol Kevlar Vest',
+    summary: 'Trade a prized Black Bear pelt and claws for heavy ballistic protection.',
+    minRep: 20,
+    baseCosts: [
+      { key: 'bearPelt', amount: 1 },
+      { key: 'bearClaw', amount: 2 },
+    ],
+    rewardKind: 'gear',
+    rewardCode: 'sheriff_kevlar',
+    rewardQty: 1,
+  },
+  {
+    id: 'tessa_bear_claw_iron',
+    npcId: 'npc_tessa',
+    label: 'Bear Claws → Salvaged Iron (×8)',
+    summary: 'Sell Black Bear claws to Tessa for salvaged forging iron.',
+    minRep: 0,
+    baseCosts: [{ key: 'bearClaw', amount: 1 }],
+    rewardKind: 'resource',
+    rewardCode: 'iron',
+    resourceKind: 'iron',
+    rewardQty: 8,
   },
 ];
 

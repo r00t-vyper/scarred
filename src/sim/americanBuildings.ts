@@ -1228,6 +1228,51 @@ function stampTownBuilding(
     ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.0) * VOXEL_SIZE, yaw: -0.4, label: 'Emergency Ration Pack' }));
   }
 
+  // Crisp low-res pixel storefront sign mounted cleanly above doorway (zero stretched high-res text!)
+  const signMetaMap: Record<string, string> = {
+    gun_tackle: 'GUNS',
+    clinic_pharmacy: 'MED',
+    hardware_store: 'GEAR',
+    general_store: 'GEN',
+    diner: 'DINER',
+    gas_station: 'FUEL',
+    sheriff_pd: 'PD',
+    fire_station: 'FIRE',
+  };
+  const signText = signMetaMap[kind];
+  if (signText) {
+    ctx.registerProp(
+      makeProp(
+        'street_sign',
+        (doorX + 0.5) * VOXEL_SIZE,
+        (y0 + 3.8) * VOXEL_SIZE,
+        (doorZ + outDir * 0.65) * VOXEL_SIZE,
+        doorFaceSouth ? 0 : Math.PI,
+        signText,
+        `SHOP_${signText}`,
+      ),
+    );
+  }
+  if (bHash(7) > 0.58) {
+    const isBag = bHash(8) > 0.5;
+    const bagVar = isBag
+      ? ['woodland_camo', 'od_green', 'black_tac', 'crimson_gym', 'desert_tan'][Math.floor(bHash(9) * 5) % 5]
+      : ['woodland_camo', 'flannel_red', 'coyote_tac', 'navy_hike', 'orange_rescue'][Math.floor(bHash(9) * 5) % 5];
+    ctx.registerContainer(
+      makeContainer(
+        isBag ? 'duffle_bag' : 'backpack_loot',
+        isBag ? 'Abandoned Duffle Bag' : 'Stashed Daypack',
+        (x0 + 1.4) * VOXEL_SIZE,
+        y0 * VOXEL_SIZE,
+        (doorZ + outDir * 1.6) * VOXEL_SIZE,
+        bHash(10) * 3.14,
+        'civilian',
+        true,
+        bagVar,
+      ),
+    );
+  }
+
   clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.ASPHALT_HIGHWAY);
 }
 

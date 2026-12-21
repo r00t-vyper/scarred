@@ -1,10 +1,11 @@
 /**
  * Contoured Procedural PBR 2-Person Tandem Kayak Scene Renderer
  *
- * Replaces stacked rectangular boxes with a beveled, tapered ExtrudeGeometry
- * rotomolded hull, raised bow/stern rockers, contoured cockpit coaming rings,
- * ergonomic seatbacks, crisscrossed bungee rigging, bow/stern carry loops,
- * aluminum-shaft feathered double paddle, and 32×32 paired albedo+bump textures.
+ * Uses a true hollow dual-cockpit ExtrudeGeometry hull with raised bow/stern rockers,
+ * normalized box-projected UVs (zero stretched textures), recessed cockpit floor pans,
+ * flush coaming rims seated cleanly above the deck, ergonomic seats tucked inside
+ * the cockpits (zero hull clipping), flush bow/stern carry loops, bungee rigging,
+ * and an aluminum-shaft feathered double paddle.
  */
 
 import * as THREE from 'three';
@@ -17,56 +18,134 @@ interface KayakMeshNode {
   stowedPaddle: THREE.Group;
 }
 
-function buildHullGeometry(): THREE.ExtrudeGeometry {
+const COCKPIT_ZS = [0.58, -0.58] as const;
+const COCKPIT_RX = 0.23;
+const COCKPIT_RZ = 0.42;
+
+/**
+ * Recomputes uniform world-scale box-projected UVs so textures never stretch along
+ * curved bow/stern tapers or extruded side walls.
+ */
+function applyBoxProjectedUvs(geo: THREE.BufferGeometry, tileMeters = 0.72): void {
+  geo.computeVertexNormals();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
+  const uvs = new Float32Array(pos.count * 2);
+  const inv = 1 / Math.max(0.05, tileMeters);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = Math.abs(norm.getX(i));
+    const ay = Math.abs(norm.getY(i));
+    const az = Math.abs(norm.getZ(i));
+    if (ay >= ax && ay >= az) {
+      uvs[i * 2] = x * inv;
+      uvs[i * 2 + 1] = z * inv;
+    } else if (ax >= az) {
+      uvs[i * 2] = z * inv;
+      uvs[i * 2 + 1] = y * inv;
+    } else {
+      uvs[i * 2] = x * inv;
+      uvs[i * 2 + 1] = y * inv;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+function getRockerY(z: number): number {
+  const normZ = Math.min(1, Math.abs(z) / 2.28);
+  return normZ * normZ * 0.105;
+}
+
+/** Lower solid keel/floor shell sitting strictly beneath the open cockpit floor. */
+function buildLowerHullGeometry(): THREE.ExtrudeGeometry {
   const s = new THREE.Shape();
-  // Top-down symmetrical kayak hull profile (Z = length ±2.28m, X = beam ±0.40m)
-  s.moveTo(0, -2.28);
-  s.quadraticCurveTo(0.28, -1.78, 0.39, -0.95);
-  s.lineTo(0.40, 0.95);
-  s.quadraticCurveTo(0.28, 1.78, 0, 2.28);
+  // Shape Y maps to world Z after rotateX(PI/2)
+  s.moveTo(0, -2.26);
+  s.quadraticCurveTo(0.28, -1.78, 0.38, -0.95);
+  s.lineTo(0.39, 0.95);
+  s.quadraticCurveTo(0.28, 1.78, 0, 2.26);
   s.quadraticCurveTo(-0.28, 1.78, -0.39, 0.95);
-  s.lineTo(-0.40, -0.95);
-  s.quadraticCurveTo(-0.28, -1.78, 0, -2.28);
+  s.lineTo(-0.38, -0.95);
+  s.quadraticCurveTo(-0.28, -1.78, 0, -2.26);
 
   const geo = new THREE.ExtrudeGeometry(s, {
-    depth: 0.24,
+    depth: 0.13,
     bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.03,
+    bevelThickness: 0.025,
+    bevelSize: 0.025,
     bevelSegments: 2,
-    curveSegments: 8,
+    curveSegments: 10,
   });
-  // Rotate so length lies along Z and height lies along Y (bottom near y=0)
   geo.rotateX(Math.PI / 2);
-  geo.translate(0, 0.28, 0);
-  // Add subtle bow/stern rocker curve so ends lift gracefully above waterline
+  // Top surface sits near y = 0.165, bottom near y = 0.01
+  geo.translate(0, 0.14, 0);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const z = pos.getZ(i);
     const y = pos.getY(i);
-    const normZ = Math.min(1, Math.abs(z) / 2.28);
-    const rocker = normZ * normZ * 0.11;
-    pos.setY(i, y + rocker);
+    pos.setY(i, y + getRockerY(z));
   }
-  geo.computeVertexNormals();
+  applyBoxProjectedUvs(geo, 0.65);
   return geo;
 }
 
-function buildCoamingGeometry(): THREE.ExtrudeGeometry {
-  const outer = new THREE.Shape();
-  outer.ellipse(0, 0, 0.26, 0.42, 0, Math.PI * 2, false, 0);
-  const inner = new THREE.Path();
-  inner.ellipse(0, 0, 0.20, 0.35, 0, Math.PI * 2, true, 0);
-  outer.holes.push(inner);
-  const geo = new THREE.ExtrudeGeometry(outer, {
-    depth: 0.06,
+/** Upper rotomolded deck shell with two true cutout cockpit holes (no deck clipping!). */
+function buildUpperDeckGeometry(): THREE.ExtrudeGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(0, -2.28);
+  s.quadraticCurveTo(0.29, -1.78, 0.40, -0.95);
+  s.lineTo(0.41, 0.95);
+  s.quadraticCurveTo(0.29, 1.78, 0, 2.28);
+  s.quadraticCurveTo(-0.29, 1.78, -0.41, 0.95);
+  s.lineTo(-0.40, -0.95);
+  s.quadraticCurveTo(-0.29, -1.78, 0, -2.28);
+
+  for (const cz of COCKPIT_ZS) {
+    const hole = new THREE.Path();
+    hole.ellipse(0, cz, COCKPIT_RX, COCKPIT_RZ, 0, Math.PI * 2, true, 0);
+    s.holes.push(hole);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.14,
     bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.012,
-    bevelSegments: 1,
+    bevelThickness: 0.028,
+    bevelSize: 0.024,
+    bevelSegments: 2,
     curveSegments: 12,
   });
   geo.rotateX(Math.PI / 2);
+  // Spans y = 0.14..0.338 cleanly stacked on top of the lower shell
+  geo.translate(0, 0.31, 0);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const y = pos.getY(i);
+    pos.setY(i, y + getRockerY(z));
+  }
+  applyBoxProjectedUvs(geo, 0.65);
+  return geo;
+}
+
+/** Raised black rubber cockpit coaming collar seated cleanly above the open cutout. */
+function buildCoamingGeometry(): THREE.ExtrudeGeometry {
+  const outer = new THREE.Shape();
+  outer.ellipse(0, 0, COCKPIT_RX + 0.045, COCKPIT_RZ + 0.05, 0, Math.PI * 2, false, 0);
+  const inner = new THREE.Path();
+  inner.ellipse(0, 0, COCKPIT_RX - 0.015, COCKPIT_RZ - 0.015, 0, Math.PI * 2, true, 0);
+  outer.holes.push(inner);
+  const geo = new THREE.ExtrudeGeometry(outer, {
+    depth: 0.045,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.01,
+    bevelSegments: 1,
+    curveSegments: 16,
+  });
+  geo.rotateX(Math.PI / 2);
+  applyBoxProjectedUvs(geo, 0.45);
   return geo;
 }
 
@@ -74,43 +153,50 @@ export class KayakSceneRenderer {
   private readonly nodes = new Map<number, KayakMeshNode>();
   private readonly hullMats = new Map<number, THREE.MeshStandardMaterial>();
   private readonly darkTrimMat = makePbrMaterial({ baseHex: 0x262a2e, accentHex: 0x131618, pattern: 'brushed_steel', roughness: 0.62, metalness: 0.22, bumpScale: 0.012 });
-  private readonly seatMat = makePbrMaterial({ baseHex: 0x3a3e42, accentHex: 0x1e2124, pattern: 'quilt_fabric', roughness: 0.92, metalness: 0.02, bumpScale: 0.018 });
-  private readonly cavityMat = new THREE.MeshStandardMaterial({ color: 0x121417, roughness: 0.96, metalness: 0.02 });
+  private readonly seatMat = makePbrMaterial({ baseHex: 0x3b4046, accentHex: 0x1f2328, pattern: 'quilt_fabric', roughness: 0.92, metalness: 0.02, bumpScale: 0.016 });
+  private readonly cavityMat = makePbrMaterial({ baseHex: 0x191d22, accentHex: 0x0e1114, pattern: 'polyethylene', roughness: 0.94, metalness: 0.04, bumpScale: 0.01 });
   private readonly paddleShaftMat = makePbrMaterial({ baseHex: 0x676f78, accentHex: 0x3a4046, pattern: 'brushed_steel', roughness: 0.36, metalness: 0.78, bumpScale: 0.01 });
   private readonly paddleBladeMat = makePbrMaterial({ baseHex: 0xc97b28, accentHex: 0x764310, pattern: 'polyethylene', roughness: 0.56, metalness: 0.08, bumpScale: 0.012 });
-  private readonly cordMat = makePbrMaterial({ baseHex: 0xd8cdb5, accentHex: 0x877b64, pattern: 'canvas_weave', roughness: 0.88, metalness: 0.02, bumpScale: 0.012 });
+  private readonly cordMat = makePbrMaterial({ baseHex: 0xd8cdb5, accentHex: 0x877b64, pattern: 'canvas_weave', roughness: 0.88, metalness: 0.02, bumpScale: 0.01 });
 
-  private readonly hullGeo = buildHullGeometry();
+  private readonly lowerHullGeo = buildLowerHullGeometry();
+  private readonly upperDeckGeo = buildUpperDeckGeometry();
   private readonly coamingGeo = buildCoamingGeometry();
-  private readonly cavityGeo = new THREE.CylinderGeometry(0.20, 0.19, 0.05, 12);
-  private readonly backGeo = new THREE.BoxGeometry(0.34, 0.22, 0.055);
-  private readonly gripGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8);
-  private readonly cordGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.48, 6);
-  private readonly shaftGeo = new THREE.CylinderGeometry(0.014, 0.014, 1.92, 8);
+  private readonly cavityFloorGeo = new THREE.CylinderGeometry(COCKPIT_RX - 0.012, COCKPIT_RX - 0.022, 0.025, 16);
+  private readonly seatPanGeo = new THREE.BoxGeometry(0.32, 0.05, 0.28);
+  private readonly backGeo = new THREE.BoxGeometry(0.31, 0.19, 0.05);
+  private readonly gripGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.15, 8);
+  private readonly anchorGeo = new THREE.BoxGeometry(0.032, 0.025, 0.032);
+  private readonly cordGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.44, 6);
+  private readonly shaftGeo = new THREE.CylinderGeometry(0.013, 0.013, 1.92, 8);
   private readonly bladeGeo = new THREE.BoxGeometry(0.14, 0.014, 0.38);
-  private readonly tipCapGeo = new THREE.BoxGeometry(0.16, 0.16, 0.12);
+  private readonly tipCapGeo = new THREE.BoxGeometry(0.13, 0.17, 0.11);
 
   constructor(private readonly scene: THREE.Scene) {
-    this.cavityGeo.scale(1, 1, 1.75);
+    this.cavityFloorGeo.scale(1, 1, (COCKPIT_RZ - 0.01) / (COCKPIT_RX - 0.012));
     this.gripGeo.rotateZ(Math.PI / 2);
     this.cordGeo.rotateZ(Math.PI / 2);
     this.shaftGeo.rotateX(Math.PI / 2);
+    applyBoxProjectedUvs(this.seatPanGeo, 0.38);
+    applyBoxProjectedUvs(this.backGeo, 0.38);
+    applyBoxProjectedUvs(this.tipCapGeo, 0.35);
+    applyBoxProjectedUvs(this.bladeGeo, 0.35);
   }
 
   private getHullMat(colorHex: number): THREE.MeshStandardMaterial {
     let mat = this.hullMats.get(colorHex);
     if (!mat) {
-      const r = Math.max(0, ((colorHex >> 16) & 255) - 46);
-      const g = Math.max(0, ((colorHex >> 8) & 255) - 46);
-      const b = Math.max(0, (colorHex & 255) - 46);
+      const r = Math.max(0, ((colorHex >> 16) & 255) - 38);
+      const g = Math.max(0, ((colorHex >> 8) & 255) - 38);
+      const b = Math.max(0, (colorHex & 255) - 38);
       const darkHex = (r << 16) | (g << 8) | b;
       mat = makePbrMaterial({
         baseHex: colorHex,
         accentHex: darkHex,
         pattern: 'polyethylene',
-        roughness: 0.48,
-        metalness: 0.08,
-        bumpScale: 0.018,
+        roughness: 0.46,
+        metalness: 0.06,
+        bumpScale: 0.012,
       });
       this.hullMats.set(colorHex, mat);
     }
@@ -121,78 +207,107 @@ export class KayakSceneRenderer {
     const group = new THREE.Group();
     const hullMat = this.getHullMat(colorHex);
 
-    const hull = new THREE.Mesh(this.hullGeo, hullMat);
-    hull.castShadow = true;
-    hull.receiveShadow = true;
-    group.add(hull);
+    const lower = new THREE.Mesh(this.lowerHullGeo, hullMat);
+    lower.castShadow = true;
+    lower.receiveShadow = true;
+    group.add(lower);
 
-    // Bow & stern protective rubber bumper caps + carry handles
+    const deck = new THREE.Mesh(this.upperDeckGeo, hullMat);
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    group.add(deck);
+
+    // Bow & stern protective rubber bumper caps + properly anchored carry handles
     for (const dir of [1, -1]) {
+      const tipY = 0.25 + getRockerY(2.24);
       const tip = new THREE.Mesh(this.tipCapGeo, this.darkTrimMat);
-      tip.position.set(0, 0.28, dir * 2.24);
-      tip.rotation.x = dir * -0.18;
+      tip.position.set(0, tipY, dir * 2.25);
+      tip.rotation.x = dir * -0.14;
       group.add(tip);
 
+      const handleZ = dir * 1.98;
+      const deckTopY = 0.338 + getRockerY(handleZ);
       const handle = new THREE.Mesh(this.gripGeo, this.cordMat);
-      handle.position.set(0, 0.41, dir * 2.04);
+      handle.position.set(0, deckTopY + 0.048, handleZ);
       group.add(handle);
+
+      for (const sx of [-0.075, 0.075]) {
+        const post = new THREE.Mesh(this.anchorGeo, this.darkTrimMat);
+        post.position.set(sx, deckTopY + 0.02, handleZ);
+        group.add(post);
+      }
     }
 
-    // Dual contoured tandem cockpits with raised coaming rims & ergonomic seatbacks
-    for (const cz of [0.54, -0.58]) {
+    // True recessed dual tandem cockpits with raised coaming collars & properly seated chairs
+    for (const cz of COCKPIT_ZS) {
+      const rimY = 0.342 + getRockerY(cz) + 0.048;
       const coaming = new THREE.Mesh(this.coamingGeo, this.darkTrimMat);
-      coaming.position.set(0, 0.365, cz);
+      coaming.position.set(0, rimY, cz);
       coaming.receiveShadow = true;
+      coaming.castShadow = true;
       group.add(coaming);
 
-      const cavity = new THREE.Mesh(this.cavityGeo, this.cavityMat);
-      cavity.position.set(0, 0.335, cz);
-      group.add(cavity);
+      // Dark non-clipping floor pan strictly recessed inside the cutout opening
+      const floorY = 0.175 + getRockerY(cz);
+      const cavityFloor = new THREE.Mesh(this.cavityFloorGeo, this.cavityMat);
+      cavityFloor.position.set(0, floorY, cz);
+      cavityFloor.receiveShadow = true;
+      group.add(cavityFloor);
 
+      // Ergonomic seat cushion seated flat on cockpit floor
+      const pan = new THREE.Mesh(this.seatPanGeo, this.seatMat);
+      pan.position.set(0, floorY + 0.032, cz - 0.12);
+      pan.receiveShadow = true;
+      group.add(pan);
+
+      // Low contoured backrest tucked inside rear cockpit rim (zero hull clipping)
       const back = new THREE.Mesh(this.backGeo, this.seatMat);
-      back.position.set(0, 0.37, cz - 0.26);
-      back.rotation.x = -0.22;
+      back.position.set(0, floorY + 0.135, cz - 0.27);
+      back.rotation.x = -0.18;
+      back.castShadow = true;
       group.add(back);
     }
 
-    // Crisscrossing bow & stern elastic deck bungee rigging cords
-    for (const bz of [1.26, -1.28]) {
-      for (const tilt of [-0.36, 0.36]) {
+    // Crisscrossing bow & stern elastic deck bungee rigging cords flush above rocker
+    for (const bz of [1.34, -1.34]) {
+      const dy = 0.344 + getRockerY(bz);
+      for (const tilt of [-0.34, 0.34]) {
         const cord = new THREE.Mesh(this.cordGeo, this.cordMat);
-        cord.position.set(0, 0.36, bz);
+        cord.position.set(0, dy + 0.012, bz);
         cord.rotation.y = tilt;
         group.add(cord);
       }
+      const fwdZ = bz + (bz > 0 ? 0.21 : -0.21);
       const straight = new THREE.Mesh(this.cordGeo, this.cordMat);
-      straight.scale.set(0.86, 1, 1);
-      straight.position.set(0, 0.355, bz + (bz > 0 ? 0.22 : -0.22));
+      straight.scale.set(0.84, 1, 1);
+      straight.position.set(0, 0.344 + getRockerY(fwdZ) + 0.012, fwdZ);
       group.add(straight);
     }
 
-    // Aluminum-shaft feathered double paddle stowed along starboard gunwale
+    // Aluminum-shaft feathered double paddle stowed cleanly along starboard gunwale
     const stowedPaddle = new THREE.Group();
     const shaft = new THREE.Mesh(this.shaftGeo, this.paddleShaftMat);
     const b1 = new THREE.Mesh(this.bladeGeo, this.paddleBladeMat);
     b1.position.set(0, 0, 1.02);
-    b1.rotation.z = 0.25;
+    b1.rotation.z = 0.22;
     const b2 = new THREE.Mesh(this.bladeGeo, this.paddleBladeMat);
     b2.position.set(0, 0, -1.02);
-    b2.rotation.z = -0.3;
+    b2.rotation.z = -0.26;
     stowedPaddle.add(shaft, b1, b2);
-    stowedPaddle.position.set(0.39, 0.38, 0.08);
-    stowedPaddle.rotation.y = 0.06;
+    stowedPaddle.position.set(0.395, 0.365, 0.04);
+    stowedPaddle.rotation.y = 0.03;
     group.add(stowedPaddle);
 
-    // Collapse static rigging cords, handles, seats & hull by material while keeping stowedPaddle toggleable
     mergeStaticGroupByMaterial(group, { exclude: new Set([stowedPaddle]), minShadowExtent: 0.35 });
     return { group, stowedPaddle };
   }
 
   private readonly aliveIdsScratch = new Set<number>();
 
-  sync(kayaks: KayakEntity[]): void {
+  sync(kayaks: KayakEntity[], shakeKayakId: number | null = null, shakeTimer = 0): void {
     const alive = this.aliveIdsScratch;
     alive.clear();
+    const shakeAmt = shakeTimer > 0 ? Math.min(1, shakeTimer / 0.55) : 0;
     for (let i = 0; i < kayaks.length; i++) {
       const k = kayaks[i];
       alive.add(k.id);
@@ -202,8 +317,12 @@ export class KayakSceneRenderer {
         this.nodes.set(k.id, node);
         this.scene.add(node.group);
       }
-      node.group.position.set(k.x, k.y, k.z);
-      node.group.rotation.set(k.pitchBob, k.yaw, k.rollBob);
+      const isShaking = shakeKayakId !== null && k.id === shakeKayakId && shakeAmt > 0;
+      const shakeRoll = isShaking ? Math.sin(shakeTimer * 44) * 0.16 * shakeAmt : 0;
+      const shakePitch = isShaking ? Math.cos(shakeTimer * 36) * 0.06 * shakeAmt : 0;
+      const shakeDrop = isShaking ? -Math.abs(Math.sin(shakeTimer * 30)) * 0.055 * shakeAmt : 0;
+      node.group.position.set(k.x, k.y + shakeDrop, k.z);
+      node.group.rotation.set(k.pitchBob + shakePitch, k.yaw, k.rollBob + shakeRoll);
       node.stowedPaddle.visible = !k.mounted;
     }
     for (const [id, node] of this.nodes.entries()) {
@@ -235,11 +354,14 @@ export class KayakSceneRenderer {
     ]) {
       disposePbrMaterial(m);
     }
-    this.hullGeo.dispose();
+    this.lowerHullGeo.dispose();
+    this.upperDeckGeo.dispose();
     this.coamingGeo.dispose();
-    this.cavityGeo.dispose();
+    this.cavityFloorGeo.dispose();
+    this.seatPanGeo.dispose();
     this.backGeo.dispose();
     this.gripGeo.dispose();
+    this.anchorGeo.dispose();
     this.cordGeo.dispose();
     this.shaftGeo.dispose();
     this.bladeGeo.dispose();

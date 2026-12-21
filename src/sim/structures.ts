@@ -24,6 +24,7 @@ import {
 import { stampProceduralHouse } from './americanBuildings';
 import { HalfVoxelWorld, VOXEL_SIZE, WORLD_VY } from './voxelWorld';
 import { FIREARM_DISPLAY_LABELS, WorldLootItem, createWorldLootItem } from './worldLoot';
+import { generateProceduralCampLayout, generateVaultDungeonLayout } from './worldPolish';
 
 export interface StructureContext extends PrefabCallbacks {
   world: HalfVoxelWorld;
@@ -61,6 +62,7 @@ export interface StructureContext extends PrefabCallbacks {
       | 'trailer_park'
       | 'suburb'
       | 'vault'
+      | 'raider_camp'
       | 'ambulance';
   }) => void;
   registerRaiderCamp: (x: number, y: number, z: number, label: string) => void;
@@ -121,8 +123,6 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
     }
     world.setBlock(cx + tx + 1, baseY, cz + tz + (tz < 0 ? 1 : -1), BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   }
-  // Survivor crash-site campfire placed cleanly OUTSIDE the plane fuselage & wings (~5.5m away!)
-  world.setBlock(cx - 7, baseY, cz + 8, BLOCK_IDS.CAMPFIRE_HEARTH, false);
   // Broken timber debris, loose rocks, scorched impact ring & makeshift SOS rock marker
   world.setBlock(cx - 5, baseY, cz + 5, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   world.setBlock(cx + 4, baseY, cz - 6, BLOCK_IDS.GROUND_ROCK_NODE, false);
@@ -133,7 +133,7 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
   world.setBlock(cx - 9, baseY, cz + 8, BLOCK_IDS.LODGEPOLE_LOG, false);
   world.setBlock(cx - 8, baseY, cz + 9, BLOCK_IDS.GROUND_ROCK_NODE, false);
   world.setBlock(cx - 6, baseY, cz + 9, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  // Subtle survivor windbreak & supply crate near campfire
+  // Subtle survivor windbreak & supply crate near edge of clearing
   world.setBlock(cx - 8, baseY, cz + 7, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
   // Subtle ground stone chevron arrow north of fuselage for visual storytelling
   for (const [rx, rz] of [
@@ -168,19 +168,24 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
     ),
   );
 
-  // 3 Crackable Luggage Containers with scarce crash-tier survival gear (one ALWAYS contains the Frontier Slingshot + pocket rocks!)
-  const luggageOffsets: Array<[number, number, string]> = [
-    [-2.8, 3.8, 'Cracked Hard-Shell Suitcase'],
-    [2.4, 4.0, 'Pilot Flight Duffel Bag'],
-    [-4.2, -1.6, 'Torn Canvas Travel Bag'],
+  // Scattered varied suitcases & duffle bags with scarce crash-tier survival gear
+  const luggageOffsets: Array<[number, number, string, string, 'luggage' | 'duffle_bag']> = [
+    [-2.8, 3.8, 'Cracked Hard-Shell Suitcase', 'burgundy', 'luggage'],
+    [2.4, 4.0, 'Rolling Carry-On Case', 'navy', 'luggage'],
+    [-4.2, -1.6, 'Scuffed Leather Valise', 'tan', 'luggage'],
+    [1.2, -3.9, 'Charcoal Business Trunk', 'charcoal', 'luggage'],
+    [-0.9, 4.6, 'Teal Airline Suitcase', 'teal', 'luggage'],
+    [4.1, -1.4, 'Olive Expedition Case', 'olive', 'luggage'],
+    [-5.0, 2.6, 'Pilot Flight Duffle Bag', 'od_green', 'duffle_bag'],
+    [3.8, 2.2, 'Torn Canvas Duffle Bag', 'crimson_gym', 'duffle_bag'],
   ];
   for (let i = 0; i < luggageOffsets.length; i++) {
-    const [dx, dz, label] = luggageOffsets[i];
+    const [dx, dz, label, variant, kind] = luggageOffsets[i];
     const lx = planeX + dx;
     const lz = planeZ + dz;
     // Always seat crash-site luggage flush on the leveled pad surface (zero floating crates!)
     const ly = baseY * VOXEL_SIZE;
-    ctx.registerContainer(makeContainer('luggage', label, lx, ly, lz, i * 1.15, 'crash'));
+    ctx.registerContainer(makeContainer(kind, label, lx, ly, lz, i * 1.15, 'crash', true, variant));
   }
 
   // Scarce emergency crash-site pickups (NO free firearms or bikes at spawn!)
@@ -318,65 +323,180 @@ export function stampWeedFarm(ctx: StructureContext, cx: number, cz: number, tit
 export function stampCampsite(ctx: StructureContext, cx: number, cz: number, title: string): void {
   const { world } = ctx;
   const baseY = ctx.sampleHeight(cx, cz) + 1;
-  // Preserve natural biome ground block (sand in desert, snow in alpine, sod in meadow, duff in forest)
   const existingSurface = world.getBlock(cx, baseY - 2, cz);
   const naturalGround = ctx.sampleSurfaceBlock
     ? ctx.sampleSurfaceBlock(cx, cz)
     : existingSurface !== BLOCK_IDS.AIR && existingSurface !== BLOCK_IDS.SNOWMELT_WATER
       ? existingSurface
       : BLOCK_IDS.HIGH_PLAINS_LOAM;
-  ctx.levelPad(cx - 7, cz - 7, cx + 7, cz + 7, baseY, 12, naturalGround);
+  const plan = generateProceduralCampLayout(cx, cz, 'survivor');
+  ctx.levelPad(cx - 8, cz - 8, cx + 8, cz + 8, baseY, 12, naturalGround);
 
+  // Central campfire with seating logs oriented around it
   world.setBlock(cx, baseY, cz, BLOCK_IDS.CAMPFIRE_HEARTH, false);
-  world.setBlock(cx - 2, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 1, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx + 1, baseY, cz + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx + 2, baseY, cz + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx + 3, baseY, cz + 1, BLOCK_IDS.TORCH_POST, false);
+  const fireWx = cx * VOXEL_SIZE;
+  const fireWz = cz * VOXEL_SIZE;
+  const seatOff = (plan.seed % 2 === 0 ? 2 : -2);
+  world.setBlock(cx + seatOff, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+  world.setBlock(cx - seatOff, baseY, cz + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+  world.setBlock(cx + 3, baseY, cz + (plan.seed % 3) - 1, BLOCK_IDS.TORCH_POST, false);
   world.setBlock(cx - 3, baseY, cz + 3, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   world.setBlock(cx + 4, baseY, cz - 2, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  // Trail rock marker & stacked firewood
-  world.setBlock(cx + 4, baseY, cz + 4, BLOCK_IDS.GROUND_ROCK_NODE, false);
+  // Stacked spare firewood
   world.setBlock(cx - 4, baseY, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 4, baseY + 1, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
+  if (plan.seed % 3 !== 0) {
+    world.setBlock(cx - 4, baseY + 1, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
+  }
 
-  // Canvas Survival Tent pitched beside the campfire, facing the fire
-  const tentX = (cx - 4.2) * VOXEL_SIZE;
-  const tentY = baseY * VOXEL_SIZE;
-  const tentZ = (cz - 3.6) * VOXEL_SIZE;
-  const tentYaw = Math.atan2(cx * VOXEL_SIZE - tentX, cz * VOXEL_SIZE - tentZ);
-  ctx.registerProp(makeProp('canvas_tent', tentX, tentY, tentZ, tentYaw, 'Canvas Survival Tent'));
+  // Procedurally positioned tents (varied A-frame, tan, pup/dome, lean-to tarp, or worn torn variant!)
+  for (let i = 0; i < plan.tents.length; i++) {
+    const t = plan.tents[i];
+    const tx = fireWx + t.dxM;
+    const tz = fireWz + t.dzM;
+    const ty = baseY * VOXEL_SIZE;
+    const tyaw = Math.atan2(fireWx - tx, fireWz - tz) + t.yawOffset;
+    const tentProp = makeProp('canvas_tent', tx, ty, tz, tyaw, 'Canvas Survival Tent');
+    tentProp.meta = t.style;
+    ctx.registerProp(tentProp);
+    if (i === 0) {
+      // Primary tent always houses a sleepable & pickupable bedroll!
+      ctx.registerContainer(
+        makeContainer('bedroll', 'Canvas Survival Bedroll', tx, ty + 0.04, tz, tyaw, 'civilian', false),
+      );
+    }
+  }
 
-  // Sleepable [F] AND Pickupable [G] Canvas Bedroll nestled inside the tent!
-  ctx.registerContainer(
-    makeContainer('bedroll', 'Canvas Survival Bedroll', tentX, tentY + 0.04, tentZ, tentYaw, 'civilian', false),
-  );
+  // Varied camp crates/packs
+  for (let i = 0; i < plan.crates.length; i++) {
+    const cr = plan.crates[i];
+    ctx.registerContainer(
+      makeContainer(
+        cr.containerKind,
+        cr.containerKind === 'footlocker' ? 'Camp Supply Footlocker' : 'Abandoned Hiker Pack',
+        fireWx + cr.dxM,
+        baseY * VOXEL_SIZE,
+        fireWz + cr.dzM,
+        cr.yaw,
+        cr.containerKind === 'footlocker' ? 'civilian' : 'crash',
+      ),
+    );
+  }
 
-  ctx.registerContainer(
-    makeContainer('footlocker', 'Camp Supply Footlocker', (cx + 2.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.4) * VOXEL_SIZE, 0.9, 'civilian'),
-  );
-  ctx.registerContainer(
-    makeContainer('luggage', 'Abandoned Hiker Pack', (cx - 2.2) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 2.2) * VOXEL_SIZE, -0.4, 'crash'),
-  );
-  ctx.registerLoot(
-    createWorldLootItem({
-      kind: 'gun',
-      x: (cx + 1.5) * VOXEL_SIZE,
-      y: baseY * VOXEL_SIZE,
-      z: (cz + 2.4) * VOXEL_SIZE,
-      yaw: 0.3,
-      label: FIREARM_DISPLAY_LABELS.wpn_22lr_trail,
-      weaponCode: 'wpn_22lr_trail',
-    }),
-  );
+  if (plan.seed % 2 === 0) {
+    ctx.registerLoot(
+      createWorldLootItem({
+        kind: 'gun',
+        x: fireWx + 0.85,
+        y: baseY * VOXEL_SIZE,
+        z: fireWz + 1.2,
+        yaw: (plan.seed % 10) * 0.3,
+        label: FIREARM_DISPLAY_LABELS.wpn_22lr_trail,
+        weaponCode: 'wpn_22lr_trail',
+      }),
+    );
+  }
 
   ctx.registerPoi({
     name: title,
-    x: cx * VOXEL_SIZE,
+    x: fireWx,
     y: baseY * VOXEL_SIZE,
-    z: cz * VOXEL_SIZE,
+    z: fireWz,
     role: 'Backcountry Tent & Campfire',
     kind: 'campsite',
+  });
+}
+
+/**
+ * 3b. Dirty, Violent Procedural Raider Camp
+ * Surrounded by rusted barbed wire barricades and impaled survivor heads on sticks,
+ * with torn see-through pixel tents, campfire, charred clutter, and mediocre salvage loot.
+ */
+export function stampRaiderCamp(ctx: StructureContext, cx: number, cz: number, title: string): void {
+  const { world } = ctx;
+  const baseY = ctx.sampleHeight(cx, cz) + 1;
+  const plan = generateProceduralCampLayout(cx, cz, 'raider');
+  const fireWx = cx * VOXEL_SIZE;
+  const fireWz = cz * VOXEL_SIZE;
+
+  // Dirty trampled mud/dirt center pad
+  ctx.levelPad(cx - 10, cz - 10, cx + 10, cz + 10, baseY, 12, BLOCK_IDS.PACKED_RANCH_DIRT);
+  for (let dx = -5; dx <= 5; dx++) {
+    for (let dz = -5; dz <= 5; dz++) {
+      if (dx * dx + dz * dz <= 24 && Math.abs((dx * 17 + dz * 31 + plan.seed) % 5) === 0) {
+        world.setBlock(cx + dx, baseY - 1, cz + dz, BLOCK_IDS.RUBBLE_DEBRIS, false);
+      }
+    }
+  }
+
+  // Raider campfire + junk barricades
+  world.setBlock(cx, baseY, cz, BLOCK_IDS.CAMPFIRE_HEARTH, false);
+  world.setBlock(cx + 2, baseY, cz + 2, BLOCK_IDS.TORCH_POST, false);
+  world.setBlock(cx - 3, baseY, cz - 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  world.setBlock(cx + 4, baseY, cz - 3, BLOCK_IDS.RUBBLE_DEBRIS, false);
+  world.setBlock(cx - 4, baseY, cz + 3, BLOCK_IDS.SANDBAG_BARRICADE, false);
+
+  // Torn & salvaged tents (mostly alpha-cutout torn holes & patched tarps!)
+  for (const t of plan.tents) {
+    const tx = fireWx + t.dxM;
+    const tz = fireWz + t.dzM;
+    const tyaw = Math.atan2(fireWx - tx, fireWz - tz) + t.yawOffset;
+    const tentProp = makeProp('canvas_tent', tx, baseY * VOXEL_SIZE, tz, tyaw, 'Torn Raider Tent');
+    tentProp.meta = t.style;
+    ctx.registerProp(tentProp);
+  }
+
+  // Impaled survivor heads on sticks (exact same pixel texture as dead body heads!)
+  for (let i = 0; i < plan.headStakes.length; i++) {
+    const st = plan.headStakes[i];
+    const p = makeProp('head_on_stake', fireWx + st.dxM, baseY * VOXEL_SIZE, fireWz + st.dzM, st.yaw, 'Impaled Survivor Head');
+    p.meta = String(st.variant);
+    ctx.registerProp(p);
+  }
+
+  // Rusted barbed wire cheval-de-frise perimeter
+  for (const bw of plan.barbedWire) {
+    ctx.registerProp(
+      makeProp('barbed_wire', fireWx + bw.dxM, baseY * VOXEL_SIZE, fireWz + bw.dzM, bw.yaw, 'Barbed Wire'),
+    );
+  }
+
+  // Lootable fallen bodies & weathered skeletons around the raider camp
+  const bodySpecs: Array<{ kind: 'corpse_survivor' | 'corpse_worker' | 'skeleton'; dx: number; dz: number; yaw: number; label: string }> = [
+    { kind: 'corpse_survivor', dx: -2.4, dz: 1.9, yaw: 0.85 + (plan.seed % 5) * 0.2, label: 'Fallen Survivor' },
+    { kind: 'skeleton', dx: 2.8, dz: -2.1, yaw: -1.1 + (plan.seed % 3) * 0.4, label: 'Bleached Skeleton' },
+    { kind: 'corpse_worker', dx: 1.9, dz: 3.1, yaw: 2.15 - (plan.seed % 4) * 0.25, label: 'Fallen Worker' },
+  ];
+  for (let i = 0; i < bodySpecs.length; i++) {
+    const b = bodySpecs[i];
+    if (i === 2 && Math.abs(plan.seed) % 2 === 1) continue;
+    ctx.registerProp(
+      makeProp(b.kind, fireWx + b.dx, baseY * VOXEL_SIZE, fireWz + b.dz, b.yaw, b.label),
+    );
+  }
+
+  // Mostly mediocre ("eh") salvage loot crates
+  for (const cr of plan.crates) {
+    ctx.registerContainer(
+      makeContainer(
+        cr.containerKind,
+        'Raider Scrap Stash',
+        fireWx + cr.dxM,
+        baseY * VOXEL_SIZE,
+        fireWz + cr.dzM,
+        cr.yaw,
+        'civilian',
+      ),
+    );
+  }
+
+  ctx.registerRaiderCamp(fireWx, baseY * VOXEL_SIZE, fireWz, title);
+  ctx.registerPoi({
+    name: title,
+    x: fireWx,
+    y: baseY * VOXEL_SIZE,
+    z: fireWz,
+    role: 'Hostile Raider Camp',
+    kind: 'raider_camp',
   });
 }
 
@@ -667,19 +787,17 @@ export function stampVaultBunker(
   entranceStyle: 'surface_hatch' | 'hidden_shed',
 ): void {
   const { world } = ctx;
-  const surfY = Math.max(15, ctx.sampleHeight(cx, cz) + 1);
-  const bunkerFloorY = Math.max(3, surfY - 10);
-  const bunkerCeilY = bunkerFloorY + 6;
-
-  let hatchVx = cx;
-  let hatchVz = cz;
-
+  const surfY = Math.max(22, ctx.sampleHeight(cx, cz) + 1);
+  const layout = generateVaultDungeonLayout(cx, cz, surfY, entranceStyle);
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
+
+  let entryVx = cx;
+  let entryVz = cz;
   if (entranceStyle === 'hidden_shed') {
     ctx.levelPad(cx - 5, cz - 5, cx + 6, cz + 6, surfY, 12, naturalGround);
     const res = stampBackyardShed(world, cx - 3, cz - 3, surfY, ctx, true, naturalGround);
-    hatchVx = res.hatchVx;
-    hatchVz = res.hatchVz;
+    entryVx = res.hatchVx;
+    entryVz = res.hatchVz;
   } else {
     ctx.levelPad(cx - 5, cz - 5, cx + 5, cz + 5, surfY, 10, naturalGround);
     for (let dx = -2; dx <= 3; dx++) {
@@ -687,13 +805,6 @@ export function stampVaultBunker(
         world.setBlock(cx + dx, surfY - 1, cz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
       }
     }
-    // 2x2 Vault surface hatch so players can climb straight down without getting stuck
-    for (let dx = 0; dx <= 1; dx++) {
-      for (let dz = 0; dz <= 1; dz++) {
-        world.setBlock(cx + dx, surfY - 1, cz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
-      }
-    }
-    // V10 Sandbag blast apron & emergency crate framing the surface hatch
     world.setBlock(cx - 2, surfY, cz - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
     world.setBlock(cx - 1, surfY, cz - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
     world.setBlock(cx + 2, surfY, cz - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
@@ -702,185 +813,173 @@ export function stampVaultBunker(
     world.setBlock(cx - 2, surfY, cz + 2, BLOCK_IDS.TORCH_POST, false);
   }
 
-  // Spacious underground steel bunker chamber (wider & deeper back room with high ceiling!)
-  const bx0 = hatchVx - 8;
-  const bx1 = hatchVx + 9;
-  const bz0 = hatchVz - 5;
-  const bz1 = hatchVz + 11;
-  const vaultCeilY = bunkerFloorY + 7;
-  for (let y = bunkerFloorY - 1; y <= vaultCeilY + 1; y++) {
-    for (let x = bx0 - 1; x <= bx1 + 1; x++) {
-      for (let z = bz0 - 1; z <= bz1 + 1; z++) {
-        const isShell =
-          y === bunkerFloorY - 1 ||
-          y === vaultCeilY + 1 ||
-          x === bx0 - 1 ||
-          x === bx1 + 1 ||
-          z === bz0 - 1 ||
-          z === bz1 + 1;
-        if (isShell) {
-          world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
-        } else {
-          world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
-        }
-      }
-    }
-  }
-
-  // Spacious 2x2 armored entry shaft with continuous wall-flush METAL_LADDER on the north side
-  for (let y = bunkerFloorY; y < surfY - 1; y++) {
-    for (let dx = -1; dx <= 2; dx++) {
-      for (let dz = -1; dz <= 2; dz++) {
-        const insideShaft = dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1;
-        if (insideShaft) {
-          if (dz === 0 && dx === 0) {
-            world.setBlock(hatchVx + dx, y, hatchVz + dz, BLOCK_IDS.METAL_LADDER, false);
-            world.setBlockFacing(hatchVx + dx, y, hatchVz + dz, 0);
-          } else {
-            world.setBlock(hatchVx + dx, y, hatchVz + dz, BLOCK_IDS.AIR, false);
-          }
-        } else if (y > vaultCeilY) {
-          world.setBlock(hatchVx + dx, y, hatchVz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
-        }
-      }
-    }
-  }
-  // Ensure full 2x2 hatch remains sealed directly atop the shaft
+  // Seal entrance shaft top hatch cleanly
   for (let dx = 0; dx <= 1; dx++) {
     for (let dz = 0; dz <= 1; dz++) {
-      world.setBlock(hatchVx + dx, surfY - 1, hatchVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
+      world.setBlock(entryVx + dx, surfY - 1, entryVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
     }
   }
 
-  // Solid steel backing column behind the vault ladder from floor to ceiling so rungs never float in mid-air!
-  for (let y = bunkerFloorY; y <= vaultCeilY; y++) {
-    world.setBlock(hatchVx, y, hatchVz - 1, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(hatchVx + 1, y, hatchVz - 1, BLOCK_IDS.REINFORCED_CONCRETE, false);
-  }
-  for (let y = bunkerFloorY; y < surfY - 1; y++) {
-    world.setBlock(hatchVx, y, hatchVz, BLOCK_IDS.METAL_LADDER, false);
-    world.setBlockFacing(hatchVx, y, hatchVz, 0);
-  }
-
-  // Interior bulkhead wall + symmetrical 3-wide Vault Blast Door (renders as 2 wide leaves!)
-  for (let y = bunkerFloorY; y <= vaultCeilY; y++) {
-    for (let x = bx0; x <= bx1; x++) {
-      if (x >= hatchVx - 1 && x <= hatchVx + 1 && y <= bunkerFloorY + 3) {
-        world.setBlock(x, y, hatchVz + 3, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
+  // Wide concrete staircase descending deep underground straight into the procedural dungeon!
+  const stairs = Math.max(10, surfY - layout.floorY);
+  for (let s = 0; s <= stairs; s++) {
+    const sy = Math.max(layout.floorY, surfY - s);
+    const sz = entryVz + s;
+    for (let dx = -2; dx <= 2; dx++) {
+      // Steel stairwell walls & ceiling
+      if (dx === -2 || dx === 2) {
+        for (let dy = -1; dy <= 5; dy++) {
+          world.setBlock(entryVx + dx, sy + dy, sz, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        }
       } else {
-        world.setBlock(x, y, hatchVz + 3, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        for (let dy = 0; dy <= 4; dy++) {
+          world.setBlock(entryVx + dx, sy + dy, sz, BLOCK_IDS.AIR, false);
+        }
+        world.setBlock(entryVx + dx, sy + 5, sz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        if (s < stairs) {
+          world.setBlock(entryVx + dx, sy - 1, sz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
+          world.setBlockFacing(entryVx + dx, sy - 1, sz, 0); // descends +Z deeper underground
+        } else {
+          world.setBlock(entryVx + dx, sy - 1, sz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        }
       }
     }
-  }
-
-  // Wide checkered reinforced concrete walkway down the main bunker corridor
-  for (let z = bz0 + 1; z <= bz1 - 2; z++) {
-    for (let x = hatchVx - 2; x <= hatchVx + 2; x++) {
-      world.setBlock(x, bunkerFloorY - 1, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    if (s % 4 === 2) {
+      world.setBlock(entryVx, sy + 4, sz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
     }
   }
 
-  // Bright, evenly spaced bunker fluorescent ceiling lights across airlock and spacious armory bay
-  world.setBlock(hatchVx - 4, vaultCeilY, hatchVz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx + 4, vaultCeilY, hatchVz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx - 5, vaultCeilY, hatchVz + 6, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx, vaultCeilY, hatchVz + 6, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx + 5, vaultCeilY, hatchVz + 6, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx - 4, vaultCeilY, bz1 - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx + 4, vaultCeilY, bz1 - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-
-  // Structural corner pillars & framing ribs
-  for (let y = bunkerFloorY; y <= vaultCeilY; y++) {
-    world.setBlock(bx0, y, bz0, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(bx1, y, bz0, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(bx0, y, bz1, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(bx1, y, bz1, BLOCK_IDS.REINFORCED_CONCRETE, false);
+  // Also carve vertical ladder bypass down entry hatch for instant vertical climb
+  for (let y = layout.floorY; y < surfY - 1; y++) {
+    world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+    world.setBlockFacing(entryVx, y, entryVz, 0);
   }
 
-  // Workbenches tucked cleanly against outer side walls (wide open center!)
-  world.setBlock(bx0 + 1, bunkerFloorY, bz1 - 2, BLOCK_IDS.RELOADING_BENCH, false);
-  world.setBlockFacing(bx0 + 1, bunkerFloorY, bz1 - 2, 1);
-  world.setBlock(bx1 - 1, bunkerFloorY, bz1 - 2, BLOCK_IDS.SMITHING_FORGE, false);
-  world.setBlockFacing(bx1 - 1, bunkerFloorY, bz1 - 2, 3);
-  world.setBlock(bx1 - 2, bunkerFloorY, bz0 + 1, BLOCK_IDS.CARPENTRY_BENCH, false);
-  world.setBlockFacing(bx1 - 2, bunkerFloorY, bz0 + 1, 2);
+  // Carve connecting underground corridors between dungeon rooms
+  for (const corr of layout.corridors) {
+    for (let y = corr.floorY - 1; y <= corr.ceilY + 1; y++) {
+      for (let x = corr.x0 - 1; x <= corr.x1 + 1; x++) {
+        for (let z = corr.z0 - 1; z <= corr.z1 + 1; z++) {
+          const inside = x >= corr.x0 && x <= corr.x1 && z >= corr.z0 && z <= corr.z1 && y >= corr.floorY && y <= corr.ceilY;
+          if (inside) {
+            world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
+          } else if (y === corr.floorY - 1) {
+            world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+          } else if (world.getBlock(x, y, z) !== BLOCK_IDS.AIR) {
+            world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
+          }
+        }
+      }
+    }
+    const midX = Math.round((corr.x0 + corr.x1) * 0.5);
+    const midZ = Math.round((corr.z0 + corr.z1) * 0.5);
+    world.setBlock(midX, corr.ceilY, midZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  }
 
-  // Airlock / Entry Bay furnishings (north chamber around shaft, clear edges)
-  ctx.registerContainer(
-    makeContainer('grocery_shelf', 'Vault Ration Shelf', (bx0 + 2.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz0 + 1.2) * VOXEL_SIZE, 0, 'grocery'),
-  );
-  ctx.registerContainer(
-    makeContainer('ambulance_med', 'Vault Triage Med Cabinet', (bx1 - 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 1) * VOXEL_SIZE, -Math.PI * 0.5, 'medical'),
-  );
-  ctx.registerContainer(
-    makeContainer('couch', 'Crew Lounge Sofa', (bx0 + 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz - 0.5) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
-  );
-  ctx.registerContainer(
-    makeContainer('coffee_table', 'Steel Utility Table', (bx0 + 3.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz - 0.5) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
-  );
-  ctx.registerContainer(
-    makeContainer('crate', 'Vault Hardware Crate', (bx1 - 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz - 2.4) * VOXEL_SIZE, 0, 'vault'),
-  );
+  // Carve & furnish every procedural dungeon room (security, reactor, armory, medbay, storage, barracks, lab!)
+  for (const rm of layout.rooms) {
+    for (let y = rm.floorY - 1; y <= rm.ceilY + 1; y++) {
+      for (let x = rm.x0 - 1; x <= rm.x1 + 1; x++) {
+        for (let z = rm.z0 - 1; z <= rm.z1 + 1; z++) {
+          const isShell =
+            y === rm.floorY - 1 || y === rm.ceilY + 1 ||
+            x === rm.x0 - 1 || x === rm.x1 + 1 ||
+            z === rm.z0 - 1 || z === rm.z1 + 1;
+          if (!isShell) {
+            world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
+            continue;
+          }
+          if (rm.hasSludge && y === rm.floorY - 1 && Math.abs(x - rm.centerX) <= 1 && Math.abs(z - rm.centerZ) <= 1) {
+            world.setBlock(x, y, z, BLOCK_IDS.NUCLEAR_SLUDGE, false);
+          } else if (y === rm.floorY - 1 && (x + z) % 2 === 0) {
+            world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+          } else {
+            world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
+          }
+        }
+      }
+    }
 
-  // Spacious Main Vault Armory & Continuity Living Bay (ALL along perimeter walls, clear central gallery!)
-  // Back (south) wall: symmetric armory lockers flanking the weapons display case
-  ctx.registerContainer(
-    makeContainer('vault_locker', 'Vault Armory Locker #1', (hatchVx - 4.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.8) * VOXEL_SIZE, Math.PI, 'vault'),
-  );
-  ctx.registerContainer(
-    makeContainer('gun_case', 'Vault Weapons Display Case', hatchVx * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.9) * VOXEL_SIZE, Math.PI, 'gunshop'),
-  );
-  ctx.registerContainer(
-    makeContainer('vault_locker', 'Vault Hazmat & Medical Locker', (hatchVx + 4.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.8) * VOXEL_SIZE, Math.PI, 'vault'),
-  );
-  // West wall: living bunk, footlocker & reserve stash
-  ctx.registerContainer(
-    makeContainer('bed', 'Continuity Bunk A', (bx0 + 2.9) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.8) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false),
-  );
-  ctx.registerContainer(
-    makeContainer('footlocker', 'Bunk Footlocker', (bx0 + 2.0) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 8.3) * VOXEL_SIZE, Math.PI * 0.5, 'military'),
-  );
-  // East wall: neat supply crate row & reserve armory locker (spaced >= 1.0m apart and clear of forge)
-  ctx.registerContainer(
-    makeContainer('vault_locker', 'Vault Continuity Reserve Locker', (bx1 - 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 3.6) * VOXEL_SIZE, -Math.PI * 0.5, 'vault'),
-  );
-  ctx.registerContainer(
-    makeContainer('crate', 'Vault Ammo Crate #1', (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.6) * VOXEL_SIZE, 0, 'military'),
-  );
-  ctx.registerContainer(
-    makeContainer('crate', 'Vault Ration Crate #2', (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.6) * VOXEL_SIZE, 0, 'vault'),
-  );
+    // Room doorway punch-through + vault blast door on major wing
+    const dxMin = rm.doorAxis === 'z' ? rm.doorX - 1 : rm.doorX;
+    const dxMax = rm.doorAxis === 'z' ? rm.doorX + 1 : rm.doorX;
+    const dzMin = rm.doorAxis === 'x' ? rm.doorZ - 1 : rm.doorZ;
+    const dzMax = rm.doorAxis === 'x' ? rm.doorZ + 1 : rm.doorZ;
+    for (let y = rm.floorY; y <= rm.floorY + 3; y++) {
+      for (let x = dxMin; x <= dxMax; x++) {
+        for (let z = dzMin; z <= dzMax; z++) {
+          world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
+        }
+      }
+    }
 
-  // Clean display weapons laid out along the south display table edge (never blocking doorway!)
-  ctx.registerLoot(
-    createWorldLootItem({
-      kind: 'gun',
-      x: (hatchVx - 2.0) * VOXEL_SIZE,
-      y: bunkerFloorY * VOXEL_SIZE,
-      z: (bz1 - 2.2) * VOXEL_SIZE,
-      yaw: 0.12,
-      label: FIREARM_DISPLAY_LABELS.wpn_akm_762,
-      weaponCode: 'wpn_akm_762',
-    }),
-  );
-  ctx.registerLoot(
-    createWorldLootItem({
-      kind: 'gun',
-      x: (hatchVx + 2.0) * VOXEL_SIZE,
-      y: bunkerFloorY * VOXEL_SIZE,
-      z: (bz1 - 2.2) * VOXEL_SIZE,
-      yaw: -0.18,
-      label: FIREARM_DISPLAY_LABELS.wpn_mp5_smg,
-      weaponCode: 'wpn_mp5_smg',
-    }),
-  );
+    // Even ceiling fluorescent lighting
+    world.setBlock(rm.centerX, rm.ceilY, rm.centerZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+    // Room-specific props & loot
+    const wx = rm.centerX * VOXEL_SIZE;
+    const wy = rm.floorY * VOXEL_SIZE;
+    const wz = rm.centerZ * VOXEL_SIZE;
+    if (rm.kind === 'reactor') {
+      world.setBlock(rm.centerX, rm.floorY, rm.centerZ, BLOCK_IDS.ROLL_FRONT_URANIUM_ORE, false);
+      world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
+      world.setBlock(rm.x1 - 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
+      ctx.registerContainer(makeContainer('rad_barrel', 'Reactor Coolant Barrel', (rm.x0 + 1.5) * VOXEL_SIZE, wy, (rm.z1 - 1.5) * VOXEL_SIZE, 0, 'nuclear'));
+    } else if (rm.kind === 'armory') {
+      world.setBlock(rm.x0 + 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.RELOADING_BENCH, false);
+      ctx.registerContainer(makeContainer('vault_locker', 'Vault Armory Locker', wx, wy, (rm.z1 - 1) * VOXEL_SIZE, Math.PI, 'vault'));
+      ctx.registerContainer(makeContainer('gun_case', 'Vault Weapons Display', (rm.x1 - 1.4) * VOXEL_SIZE, wy, wz, -Math.PI * 0.5, 'gunshop'));
+      ctx.registerLoot(
+        createWorldLootItem({
+          kind: 'gun',
+          x: wx - 0.6,
+          y: wy,
+          z: wz,
+          yaw: 0.25,
+          label: FIREARM_DISPLAY_LABELS.wpn_akm_762,
+          weaponCode: 'wpn_akm_762',
+        }),
+      );
+    } else if (rm.kind === 'medbay') {
+      ctx.registerContainer(makeContainer('ambulance_med', 'Vault Triage Med Cabinet', (rm.x1 - 1.2) * VOXEL_SIZE, wy, wz, -Math.PI * 0.5, 'medical'));
+      ctx.registerContainer(makeContainer('bed', 'Clinic Recovery Cot', (rm.x0 + 1.8) * VOXEL_SIZE, wy, wz, Math.PI * 0.5, 'civilian', false));
+    } else if (rm.kind === 'barracks') {
+      ctx.registerContainer(makeContainer('bed', 'Vault Crew Bunk', (rm.x0 + 1.8) * VOXEL_SIZE, wy, (rm.z0 + 1.8) * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false));
+      ctx.registerContainer(makeContainer('footlocker', 'Crew Footlocker', (rm.x1 - 1.6) * VOXEL_SIZE, wy, (rm.z1 - 1.6) * VOXEL_SIZE, 0, 'military'));
+    } else if (rm.kind === 'lab') {
+      world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.SMITHING_FORGE, false);
+      ctx.registerContainer(makeContainer('vault_locker', 'Bio-Lab Containment Locker', (rm.x1 - 1.2) * VOXEL_SIZE, wy, (rm.z0 + 1.5) * VOXEL_SIZE, -Math.PI * 0.5, 'nuclear'));
+    } else if (rm.kind === 'storage') {
+      ctx.registerContainer(makeContainer('crate', 'Vault Supply Crate', (rm.x0 + 1.5) * VOXEL_SIZE, wy, wz, 0, 'vault'));
+      ctx.registerContainer(makeContainer('grocery_shelf', 'Vault Ration Shelf', (rm.x1 - 1.5) * VOXEL_SIZE, wy, (rm.z0 + 1.5) * VOXEL_SIZE, 0, 'grocery'));
+    } else {
+      // Main Security Hub
+      ctx.registerContainer(makeContainer('crate', 'Security Checkpoint Crate', (rm.x0 + 1.6) * VOXEL_SIZE, wy, (rm.z0 + 1.6) * VOXEL_SIZE, 0, 'military'));
+      ctx.registerLoot(
+        createWorldLootItem({
+          kind: 'gun',
+          x: wx + 0.8,
+          y: wy,
+          z: wz + 0.4,
+          yaw: -0.2,
+          label: FIREARM_DISPLAY_LABELS.wpn_mp5_smg,
+          weaponCode: 'wpn_mp5_smg',
+        }),
+      );
+    }
+  }
+
+  // Register EVERY dungeon ghoul spawn point so Uranium Ghouls reliably patrol underground vaults!
+  for (const gs of layout.ghoulSpawnsVx) {
+    ctx.registerGhoulCave(gs.vx * VOXEL_SIZE, gs.vy * VOXEL_SIZE, gs.vz * VOXEL_SIZE);
+  }
 
   ctx.registerPoi({
     name: title,
-    x: hatchVx * VOXEL_SIZE,
+    x: entryVx * VOXEL_SIZE,
     y: surfY * VOXEL_SIZE,
-    z: hatchVz * VOXEL_SIZE,
-    role: 'Doomsday Underground Vault Bunker (Rare High-Tier Gear)',
+    z: entryVz * VOXEL_SIZE,
+    role: 'Deep Underground Procedural Vault (High-Tier Gear & Ghouls)',
     kind: 'vault',
   });
 }

@@ -77,6 +77,8 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -91,7 +93,7 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-[15px] text-[#d15a2d]">⚙</span>
             <h2 className="font-display text-[15px] font-bold tracking-[0.14em] uppercase text-[#ebe2d3]">
-              Creative Admin Commands
+              Admin Panel
             </h2>
             <span
               className="rounded-sm border px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase"

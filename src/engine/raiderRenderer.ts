@@ -11,6 +11,13 @@
 import * as THREE from 'three';
 import { RaiderEntity } from '../sim/raiders';
 import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
+import { BillboardMuzzleFlash } from './muzzleFlashPool';
+import {
+  HumanoidRagdollState,
+  createHumanoidRagdoll,
+  snapShadowPlaneToGround,
+  stepHumanoidRagdoll,
+} from './ragdollHelper';
 
 type RaiderWeaponKey = 'akm' | 'lever' | 'smg' | 'shotgun' | 'pistol' | 'bat' | 'machete' | 'pipe' | 'axe';
 
@@ -45,10 +52,12 @@ interface RaiderVisualNode {
   rightKnee: THREE.Group;
   hitMeshes: THREE.Mesh[];
   alertPip: THREE.Mesh;
-  muzzleFlash: THREE.Mesh;
+  muzzleFlash: BillboardMuzzleFlash;
   weaponGroups: Record<RaiderWeaponKey, THREE.Group>;
   shadow: THREE.Mesh;
   lastFlash: boolean;
+  lastMuzzleActive: boolean;
+  ragdoll?: HumanoidRagdollState;
 }
 
 function createSeededRng(seed: number): () => number {
@@ -202,6 +211,7 @@ function makeRaiderFaceTex(variant: number, seed: number): THREE.CanvasTexture {
 
 export class RaiderSceneRenderer {
   private readonly parentGroup = new THREE.Group();
+  getGroup(): THREE.Group { return this.parentGroup; }
   private readonly nodes = new Map<number, RaiderVisualNode>();
   private readonly activeIds = new Set<number>();
   private readonly variantCache = new Map<number, RaiderVariantAssets>();
@@ -262,6 +272,7 @@ export class RaiderSceneRenderer {
 
   private disposeNode(node: RaiderVisualNode): void {
     this.parentGroup.remove(node.root);
+    node.muzzleFlash.dispose();
   }
 
   private buildNode(raiderId: number): RaiderVisualNode {
@@ -450,10 +461,9 @@ export class RaiderSceneRenderer {
     };
     weaponMount.add(akmGroup, leverGroup, smgGroup, shotgunGroup, pistolGroup, batGroup, macheteGroup, pipeGroup, axeGroup);
 
-    const muzzleFlash = makeWorldBox(0.11, 0.11, 0.18, this.flashMat, false, geoCache);
-    muzzleFlash.position.set(0, 0.04, 0.72);
-    muzzleFlash.visible = false;
-    weaponMount.add(muzzleFlash);
+    const muzzleFlash = new BillboardMuzzleFlash(0.46, 12);
+    muzzleFlash.sprite.position.set(0, 0.04, 0.72);
+    weaponMount.add(muzzleFlash.sprite);
 
     // Articulated Legs: hip -> thigh -> knee -> shin + tactical boots
     const buildLeg = (sideX: number) => {
@@ -496,10 +506,21 @@ export class RaiderSceneRenderer {
       rightLeg: rightLegParts.leg, rightKnee: rightLegParts.knee,
       hitMeshes, alertPip, muzzleFlash, weaponGroups, shadow,
       lastFlash: false,
+      lastMuzzleActive: false,
     };
   }
 
-  sync(raiders: RaiderEntity[], playerX?: number, playerZ?: number): void {
+  private lastFrameMs = 0;
+
+  sync(
+    raiders: RaiderEntity[],
+    playerX?: number,
+    playerZ?: number,
+    sampleGroundY?: (wx: number, wz: number) => number,
+  ): void {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const dt = this.lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001)) : 0.016;
+    this.lastFrameMs = nowMs;
     this.activeIds.clear();
     const hasPlayer = typeof playerX === 'number' && typeof playerZ === 'number';
     const cullDistSq = 105 * 105;
@@ -547,7 +568,7 @@ export class RaiderSceneRenderer {
         for (const k in node.weaponGroups) {
           node.weaponGroups[k as RaiderWeaponKey].visible = k === wKey;
         }
-        node.muzzleFlash.position.z = wKey === 'pistol' ? 0.25 : wKey === 'smg' ? 0.44 : wKey === 'lever' || wKey === 'shotgun' ? 0.78 : 0.72;
+        node.muzzleFlash.sprite.position.z = wKey === 'pistol' ? 0.25 : wKey === 'smg' ? 0.44 : wKey === 'lever' || wKey === 'shotgun' ? 0.78 : 0.72;
       }
       const isMelee = wKey === 'bat' || wKey === 'machete' || wKey === 'pipe' || wKey === 'axe';
 
@@ -567,41 +588,86 @@ export class RaiderSceneRenderer {
       }
 
       if (!r.alive) {
-        const e = 1 - (1 - r.koTimer) * (1 - r.koTimer);
-        const fallAng = -e * (Math.PI / 2 - 0.08);
-        node.bodyGroup.rotation.x = fallAng;
-        node.bodyGroup.rotation.z = 0;
-        node.bodyGroup.position.y = e * 0.18;
-        node.headPivot.rotation.set(0.1 * e, 0.16 * e, 0);
-        node.leftArm.rotation.set(-0.35 * e, 0, -0.25 * e);
-        node.leftElbow.rotation.set(-0.32 * e, 0, 0);
-        node.rightArm.rotation.set(0.28 * e, 0, 0.18 * e);
-        node.rightElbow.rotation.set(-0.38 * e, 0, 0);
-        node.leftLeg.rotation.set(0.08 * e, 0, -0.06 * e);
-        node.leftKnee.rotation.set(0.22 * e, 0, 0);
-        node.rightLeg.rotation.set(-0.12 * e, 0, 0.08 * e);
-        node.rightKnee.rotation.set(0.18 * e, 0, 0);
+        let rg = node.ragdoll;
+        if (!rg) {
+          const alreadyLongDead = r.koTimer > 2.2;
+          rg = createHumanoidRagdoll(r.id, r.yaw, 0, 0, r.stumbleZone === 'head' ? 'head' : 'torso', alreadyLongDead);
+          node.ragdoll = rg;
+          if (alreadyLongDead) {
+            node.bodyGroup.rotation.set(rg.rx, rg.yawOffset, rg.rz);
+            node.bodyGroup.position.set(rg.x, rg.y, rg.z);
+            node.headPivot.rotation.set(rg.headPitch, rg.headYaw, -rg.dirSign * 0.16);
+            node.leftArm.rotation.set(-0.32 * rg.fallBack, 0, -rg.splayL);
+            node.leftElbow.rotation.set(rg.elbowL, 0, 0);
+            node.rightArm.rotation.set(-0.5 * rg.fallBack, 0, rg.splayR);
+            node.rightElbow.rotation.set(rg.elbowR, 0, 0);
+            node.leftLeg.rotation.set(0.12, 0, -0.16);
+            node.leftKnee.rotation.set(rg.kneeL, 0, 0);
+            node.rightLeg.rotation.set(-0.1, 0, 0.22);
+            node.rightKnee.rotation.set(rg.kneeR, 0, 0);
+            snapShadowPlaneToGround(
+              node.shadow, r.x, r.y, r.z, r.yaw,
+              rg.x, rg.z + Math.sin(rg.rx) * 0.68,
+              1.18, 2.05, -rg.rz, sampleGroundY,
+            );
+          }
+        }
         node.alertPip.visible = false;
-        node.muzzleFlash.visible = false;
-        node.shadow.visible = true;
-        node.shadow.position.set(0, 0.018, Math.sin(fallAng) * 0.74);
-        node.shadow.rotation.set(-Math.PI * 0.5, 0, 0);
-        node.shadow.scale.set(1.15, 2.35 * Math.max(0.42, e), 1);
+        node.muzzleFlash.sprite.visible = false;
+        node.lastMuzzleActive = false;
+        if (rg.settled) continue;
+
+        let localGroundDelta = 0;
+        if (sampleGroundY) {
+          const cosY = Math.cos(r.yaw);
+          const sinY = Math.sin(r.yaw);
+          const twx = r.x + rg.x * cosY + (rg.z + Math.sin(rg.rx) * 0.5) * sinY;
+          const twz = r.z - rg.x * sinY + (rg.z + Math.sin(rg.rx) * 0.5) * cosY;
+          const gY = sampleGroundY(twx, twz);
+          if (Number.isFinite(gY)) {
+            const d = gY - r.y;
+            if (d >= -2.5 && d <= 1.25) localGroundDelta = d;
+          }
+        }
+        const { poseE } = stepHumanoidRagdoll(rg, dt, localGroundDelta);
+        node.bodyGroup.rotation.set(rg.rx, rg.yawOffset * poseE, rg.rz);
+        node.bodyGroup.position.set(rg.x, rg.y, rg.z);
+        node.headPivot.rotation.set(rg.headPitch * poseE, rg.headYaw * poseE, -rg.dirSign * 0.16 * poseE);
+        node.leftArm.rotation.set(-0.32 * rg.fallBack * poseE, 0, -rg.splayL * poseE);
+        node.leftElbow.rotation.set(rg.elbowL * poseE, 0, 0);
+        node.rightArm.rotation.set(-0.5 * rg.fallBack * poseE, 0, rg.splayR * poseE);
+        node.rightElbow.rotation.set(rg.elbowR * poseE, 0, 0);
+        node.leftLeg.rotation.set(0.12 * poseE, 0, -0.16 * poseE);
+        node.leftKnee.rotation.set(rg.kneeL * poseE, 0, 0);
+        node.rightLeg.rotation.set(-0.1 * poseE, 0, 0.22 * poseE);
+        node.rightKnee.rotation.set(rg.kneeR * poseE, 0, 0);
+        snapShadowPlaneToGround(
+          node.shadow, r.x, r.y, r.z, r.yaw,
+          rg.x, rg.z + Math.sin(rg.rx) * 0.68,
+          0.95 + 0.23 * poseE, 0.95 + 1.1 * poseE, -rg.rz, sampleGroundY,
+        );
         continue;
       }
+      if (node.ragdoll) node.ragdoll = undefined;
 
       const inCover = Boolean(r.inCover);
       const fireFlash = !isMelee && (r.muzzleFlashTimer ?? 0) > 0;
       const swingT = r.meleeSwingTimer ?? 0;
       const stumble = r.stumbleTimer > 0 ? Math.sin(r.stumbleTimer * 24) * 0.22 * r.stumbleTimer : 0;
-      node.muzzleFlash.visible = fireFlash;
-      node.bodyGroup.rotation.x = (inCover ? 0.16 : 0) + (r.stumbleZone === 'head' ? -stumble * 1.4 : stumble);
-      node.bodyGroup.rotation.z = r.stumbleZone === 'limbs' ? stumble * 1.3 : 0;
-      node.bodyGroup.position.y = inCover ? -0.18 : 0;
-      node.shadow.visible = true;
-      node.shadow.position.set(0, 0.016, 0);
-      node.shadow.rotation.set(-Math.PI * 0.5, 0, 0);
-      node.shadow.scale.set(1, 1, 1);
+      if (fireFlash && !node.lastMuzzleActive) {
+        const sMult = wKey === 'shotgun' ? 1.38 : wKey === 'pistol' ? 0.78 : wKey === 'smg' ? 0.88 : 1.05;
+        node.muzzleFlash.trigger(sMult, 0.068);
+      } else if (!fireFlash && node.lastMuzzleActive) {
+        node.muzzleFlash.sprite.visible = false;
+      }
+      node.lastMuzzleActive = fireFlash;
+      node.bodyGroup.rotation.set(
+        (inCover ? 0.16 : 0) + (r.stumbleZone === 'head' ? -stumble * 1.4 : stumble),
+        0,
+        r.stumbleZone === 'limbs' ? stumble * 1.3 : 0,
+      );
+      node.bodyGroup.position.set(0, inCover ? -0.18 : 0, 0);
+      snapShadowPlaneToGround(node.shadow, r.x, r.y, r.z, r.yaw, 0, 0, 1, 1, 0, sampleGroundY);
 
       const spd = Math.sqrt(r.vx * r.vx + r.vz * r.vz);
       const moveWeight = Math.min(1, spd / 1.9);

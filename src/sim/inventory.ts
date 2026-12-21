@@ -95,7 +95,11 @@ export interface InventorySlotItem {
     | 'suture_kit'
     | 'stim_injector'
     | 'empty_can'
-    | 'empty_bottle';
+    | 'empty_bottle'
+    | 'apple_red'
+    | 'apple_green'
+    | 'apple_gold'
+    | 'apple_spoiled';
   foodItemKey?: string;
   foodDoneness?: FoodDoneness;
   foodFreshness?: FoodFreshness;
@@ -136,7 +140,10 @@ export interface InventorySlotItem {
     | 'sulfur'
     | 'silver'
     | 'gold'
-    | 'uranium';
+    | 'uranium'
+    | 'coyotePelt'
+    | 'bearPelt'
+    | 'bearClaw';
   expansionItemId?: string;
   conditionMeta?: ItemConditionMeta;
   modularTool?: ModularToolBuild;
@@ -540,6 +547,38 @@ export function makeMedicalInventoryItem(
       glyph: 'BTL',
       summary: 'Reusable bottle — refill at creeks or ponds and boil to purify.',
     },
+    apple_red: {
+      name: 'Crisp Red Apple',
+      category: 'food',
+      maxStack: 10,
+      color: '#b83c36',
+      glyph: 'APR',
+      summary: 'Fresh orchard apple (+180 kcal, +14% hydration, +6 HP).',
+    },
+    apple_green: {
+      name: 'Tart Green Apple',
+      category: 'food',
+      maxStack: 10,
+      color: '#73a84a',
+      glyph: 'APG',
+      summary: 'Crisp Granny Smith apple (+165 kcal, +18% hydration, +5 HP).',
+    },
+    apple_gold: {
+      name: 'Golden Honey Apple',
+      category: 'food',
+      maxStack: 10,
+      color: '#d9b44a',
+      glyph: 'APY',
+      summary: 'Sweet wild-grafted apple (+220 kcal, +16% hydration, +12 HP).',
+    },
+    apple_spoiled: {
+      name: 'Spoiled Rotten Apple',
+      category: 'material',
+      maxStack: 10,
+      color: '#5a4636',
+      glyph: 'ROT',
+      summary: 'Soft brown and bruised — cannot be eaten. Useful as compost or bait.',
+    },
   };
   const d = table[effectKind];
   return {
@@ -882,11 +921,43 @@ export function resolveItemGearId(item: InventorySlotItem): string | null {
     item_respirator: 'respirator_mask',
     item_bandana_mask: 'bandana_mask',
     item_cargo_pants: 'cargo_pants',
+    item_canvas_cargo_pants: 'cargo_pants',
     item_combat_boots: 'combat_boots',
     item_alpine_pack: 'alpine_pack',
     item_tactical_pack: 'tactical_pack',
     item_daypack: 'daypack',
     item_hemp_rucksack: 'hemp_rucksack',
+    // Extended Iron Ashfall armor / clothing / helmets / packs
+    item_work_shirt: 'work_shirt',
+    item_quilted_jacket: 'quilted_jacket',
+    item_insulated_parka: 'insulated_parka',
+    item_rain_poncho: 'rain_poncho',
+    item_leather_chaps: 'leather_chaps',
+    item_ghillie_brush_wrap: 'ghillie_brush_wrap',
+    item_padded_rawhide_vest: 'padded_rawhide_vest',
+    item_quilted_gambeson: 'quilted_gambeson',
+    item_scrap_tire_cuirass: 'scrap_tire_cuirass',
+    item_leather_brigandine: 'leather_brigandine',
+    item_riot_vest: 'riot_vest',
+    item_boiler_plate_rig: 'boiler_plate_rig',
+    item_ceramic_plate_carrier: 'ceramic_plate_carrier',
+    item_welded_steel_breastplate: 'welded_steel_breastplate',
+    item_composite_patrol_armor: 'composite_patrol_armor',
+    item_exclusion_hardplate_rig: 'exclusion_hardplate_rig',
+    item_cloth_cap: 'cloth_cap',
+    item_welding_mask: 'welding_mask',
+    item_motorcycle_helmet: 'motorcycle_helmet',
+    item_steel_kettle_helm: 'steel_kettle_helm',
+    item_ballistic_highcut_helmet: 'ballistic_highcut_helmet',
+    item_dual_filter_respirator: 'dual_filter_respirator',
+    item_hiking_boots: 'hiking_boots',
+    item_steel_toe_boots: 'steel_toe_boots',
+    item_rubber_marsh_boots: 'rubber_marsh_boots',
+    item_bandolier: 'bandolier',
+    item_scrap_chest_rig: 'scrap_chest_rig',
+    item_leather_satchel: 'leather_satchel',
+    item_hiking_pack: 'hiking_pack',
+    item_military_frame_pack: 'military_frame_pack',
   };
   if (expId && expGearMap[expId] && getGearItem(expGearMap[expId])) {
     return expGearMap[expId];
@@ -895,6 +966,11 @@ export function resolveItemGearId(item: InventorySlotItem): string | null {
     const stripped = expId.slice(5);
     if (getGearItem(stripped)) return stripped;
   }
+  if (expId?.startsWith('item_')) {
+    const stripped = expId.slice(5);
+    if (getGearItem(stripped)) return stripped;
+  }
+  if (expId && getGearItem(expId)) return expId;
   if (item.equipKind === 'watch') return 'field_wristwatch';
   if (item.equipKind === 'backpack' && item.equipValue) {
     return legacyBackpackTierToGearId(item.equipValue as BackpackTierId);
@@ -955,8 +1031,32 @@ export function equipGearFromInventorySlot(
   const nextInst = makeGearInstance(def.id, src.durability);
   if (!nextInst) return { ok: false, reason: 'Invalid gear definition.', overflow: [] };
 
-  // Put displaced gear item back into the source inventory slot cleanly before capacity resize
-  inv.slots[invIdx] = prevInst ? makeGearInventoryItem(prevInst.gearId, prevInst.durability) : null;
+  // Put displaced gear item back cleanly without wiping stacked gear items
+  const displacedItem = prevInst ? makeGearInventoryItem(prevInst.gearId, prevInst.durability) : null;
+  if (src.quantity > 1) {
+    let destIdx = -1;
+    if (displacedItem) {
+      for (let i = 0; i < Math.min(inv.capacity, inv.slots.length); i++) {
+        if (!inv.slots[i]) {
+          destIdx = i;
+          break;
+        }
+      }
+      if (destIdx === -1) {
+        return {
+          ok: false,
+          reason: 'Make room in backpack to swap stacked gear.',
+          overflow: [],
+        };
+      }
+    }
+    src.quantity -= 1;
+    if (displacedItem && destIdx >= 0) {
+      inv.slots[destIdx] = displacedItem;
+    }
+  } else {
+    inv.slots[invIdx] = displacedItem;
+  }
   equipped[paneSlot] = nextInst;
 
   const stats = computeGearStats(equipped, enduranceLevel);

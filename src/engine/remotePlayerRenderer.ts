@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { NetPlayerState } from '../sim/netProtocol';
 import type { HalfVoxelWorld } from '../sim/voxelWorld';
+import { getTeamColorCss, getTeamColorHex } from '../sim/teams';
 import { PlayerRig } from './playerRig';
 
 interface RemotePlayerNode {
@@ -39,7 +40,9 @@ interface RemotePlayerNode {
 
 export class RemotePlayerRenderer {
   private readonly group = new THREE.Group();
+  getGroup(): THREE.Group { return this.group; }
   private readonly nodes = new Map<string, RemotePlayerNode>();
+  private readonly scratchSeen = new Set<string>();
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
@@ -48,7 +51,7 @@ export class RemotePlayerRenderer {
   private drawNameplate(node: RemotePlayerNode): void {
     const p = node.latest;
     const statusTag = !p.alive ? ' [DOWN]' : p.sleeping ? ' [ZZZ]' : '';
-    const key = `${p.name}|${p.outfitHex}|${Math.round(p.hp / 5)}|${statusTag}`;
+    const key = `${p.name}|${p.outfitHex}|${p.team ?? ''}|${Math.round(p.hp / 5)}|${statusTag}`;
     if (key === node.lastNameKey) return;
     node.lastNameKey = key;
 
@@ -60,9 +63,10 @@ export class RemotePlayerRenderer {
     ctx.fillStyle = 'rgba(10, 14, 18, 0.78)';
     ctx.fillRect(8, 8, w - 16, h - 16);
 
-    const hexStr = `#${(p.outfitHex & 0xffffff).toString(16).padStart(6, '0')}`;
+    const teamCss = getTeamColorCss(p.team ?? null);
+    const hexStr = teamCss ?? `#${(p.outfitHex & 0xffffff).toString(16).padStart(6, '0')}`;
     ctx.fillStyle = hexStr;
-    ctx.fillRect(8, 8, 6, h - 16);
+    ctx.fillRect(8, 8, 8, h - 16);
 
     ctx.font = 'bold 20px monospace';
     ctx.textAlign = 'center';
@@ -93,6 +97,7 @@ export class RemotePlayerRenderer {
       gear: p.gear ?? null,
       showShadow: true,
     });
+    rig.setTeamColor(getTeamColorHex(p.team ?? null));
     root.add(rig.root);
 
     const nameCanvas = document.createElement('canvas');
@@ -145,7 +150,8 @@ export class RemotePlayerRenderer {
 
   syncState(players: ReadonlyArray<NetPlayerState>, localPlayerId: string | null): void {
     if (players.length === 0 && this.nodes.size === 0) return;
-    const seen = new Set<string>();
+    const seen = this.scratchSeen;
+    seen.clear();
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
       if (p.id === localPlayerId) continue;
@@ -163,10 +169,11 @@ export class RemotePlayerRenderer {
         node.targetYaw = p.yaw;
         node.targetPitch = p.pitch;
         node.rig.applyGear(p.gear ?? null, p.outfitHex);
+        node.rig.setTeamColor(getTeamColorHex(p.team ?? null));
         this.drawNameplate(node);
       }
     }
-    for (const [id, node] of Array.from(this.nodes.entries())) {
+    for (const [id, node] of this.nodes) {
       if (!seen.has(id)) {
         this.removeNode(id, node);
       }
@@ -182,7 +189,7 @@ export class RemotePlayerRenderer {
   }
 
   clear(): void {
-    for (const [id, node] of Array.from(this.nodes.entries())) {
+    for (const [id, node] of this.nodes) {
       this.removeNode(id, node);
     }
   }
@@ -219,6 +226,8 @@ export class RemotePlayerRenderer {
       node.rig.bodyGroup.rotation.y = node.renderYaw;
 
       const p = node.latest;
+      node.root.visible = !p.invisible;
+      if (!node.root.visible) continue;
       const horizSpeed = Math.hypot(p.vx, p.vz);
       const isSprint = p.anim === 'sprint' || horizSpeed > 4.4;
       const moving = horizSpeed > 0.35 || p.anim === 'walk' || isSprint;
@@ -234,6 +243,7 @@ export class RemotePlayerRenderer {
         pitch: node.targetPitch,
         stridePhase: node.stridePhase,
         swingPhase: node.swingPhase,
+        dt,
         timeSec,
         hitFlash: node.hitFlash,
         sleeping: p.sleeping,
@@ -275,9 +285,15 @@ export class RemotePlayerRenderer {
   getHitMeshes(): Array<{ playerId: string; mesh: THREE.Object3D }> {
     const out: Array<{ playerId: string; mesh: THREE.Object3D }> = [];
     for (const node of this.nodes.values()) {
-      if (node.latest.alive) out.push({ playerId: node.id, mesh: node.rig.bodyGroup });
+      if (node.latest.alive && !node.latest.invisible) out.push({ playerId: node.id, mesh: node.rig.bodyGroup });
     }
     return out;
+  }
+
+  triggerMuzzleFlash(playerId: string, scaleMult = 1.0, recoilStrength = 1.0): void {
+    const node = this.nodes.get(playerId);
+    if (!node || !node.latest.alive) return;
+    node.rig.triggerMuzzleFlash(scaleMult, recoilStrength);
   }
 
   dispose(): void {

@@ -299,50 +299,78 @@ export class WorldPropsRenderer {
       taillight: new THREE.MeshStandardMaterial({ color: 0xa82820, emissive: 0x4a100c, emissiveIntensity: 0.3, roughness: 0.32, metalness: 0.12 }),
       grille: makeGrilleMat(),
       glass: new THREE.MeshStandardMaterial({ color: 0x2d4350, roughness: 0.16, metalness: 0.48 }),
+      charredSteel: makePropMat(0x1b1a19, 0x3b281c, 0.96, 0.14),
+      charredTrim: makePropMat(0x121110, 0x2c1d15, 0.98, 0.08),
       signYellow: makeAutoPaintMat(0xc4a438, 0x72562d, 0.58, 0.32),
-      signFace: makeStenciledCanvasMat(128, 48, (ctx, w, h) => {
-        ctx.fillStyle = '#c4a234';
+      signFace: makeStenciledCanvasMat(40, 14, (ctx, w, h) => {
+        ctx.imageSmoothingEnabled = false;
+        // Crisp weathered yellow enamel base with pixel border
+        ctx.fillStyle = '#c8a332';
         ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = '#1b1d1c';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(4, 4, w - 8, h - 8);
-        // Subtle rust grime at lower edge & bolt spots
-        ctx.fillStyle = 'rgba(92, 50, 26, 0.42)';
-        ctx.fillRect(0, h - 10, w, 10);
-        ctx.fillRect(10, 6, 6, 12);
-        // Stenciled frontier chevron / route arrow + lettering bars
         ctx.fillStyle = '#1b1d1c';
-        ctx.font = 'bold 20px monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('RTE 28', w / 2 - 8, h / 2 + 1);
-        ctx.beginPath();
-        ctx.moveTo(w - 28, h / 2 - 9);
-        ctx.lineTo(w - 14, h / 2);
-        ctx.lineTo(w - 28, h / 2 + 9);
-        ctx.closePath();
-        ctx.fill();
-        // Mounting bolts
-        ctx.fillStyle = '#4e5459';
-        ctx.beginPath();
-        ctx.arc(w / 2, 10, 2.5, 0, Math.PI * 2);
-        ctx.arc(w / 2, h - 10, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }, { roughness: 0.48, metalness: 0.36, nearest: false }),
-      signStop: makeStenciledCanvasMat(96, 96, (ctx, w, h) => {
-        ctx.fillStyle = '#99221c';
+        ctx.fillRect(1, 1, w - 2, 1);
+        ctx.fillRect(1, h - 2, w - 2, 1);
+        ctx.fillRect(1, 1, 1, h - 2);
+        ctx.fillRect(w - 2, 1, 1, h - 2);
+        // Subtle pixelated rust & wear flecks
+        ctx.fillStyle = '#6f4222';
+        ctx.fillRect(2, h - 3, 6, 1);
+        ctx.fillRect(18, h - 3, 8, 1);
+        ctx.fillRect(32, 2, 5, 1);
+        ctx.fillStyle = '#9e7f25';
+        ctx.fillRect(4, 2, 3, 2);
+        ctx.fillRect(28, h - 4, 4, 2);
+        // Hand-authored 3x5 / 4x5 pixel font for "RTE 28" + right arrow
+        const glyph = (cols: string[], ox: number, oy: number) => {
+          ctx.fillStyle = '#191b1a';
+          for (let r = 0; r < cols.length; r++) {
+            for (let c = 0; c < cols[r].length; c++) {
+              if (cols[r][c] === '#') ctx.fillRect(ox + c, oy + r, 1, 1);
+            }
+          }
+        };
+        glyph(['###', '#.#', '##.', '#.#', '#.#'], 4, 4);   // R
+        glyph(['###', '.#.', '.#.', '.#.', '.#.'], 8, 4);   // T
+        glyph(['###', '#..', '##.', '#..', '###'], 12, 4);  // E
+        glyph(['###', '..#', '###', '#..', '###'], 18, 4);  // 2
+        glyph(['###', '#.#', '###', '#.#', '###'], 22, 4);  // 8
+        // Route direction chevron arrow
+        glyph(['..#..', '...#.', '#####', '...#.', '..#..'], 29, 4);
+      }, { roughness: 0.62, metalness: 0.22, nearest: true }),
+      signStop: makeStenciledCanvasMat(24, 24, (ctx, w, h) => {
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#96221c';
         ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = '#e6dfd1';
-        ctx.lineWidth = 6;
-        ctx.strokeRect(6, 6, w - 12, h - 12);
-        ctx.fillStyle = 'rgba(72, 34, 18, 0.35)';
-        ctx.fillRect(0, h - 22, w, 22);
-        ctx.fillStyle = '#ede6d8';
-        ctx.font = 'bold 26px monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('STOP', w / 2, h / 2 + 1);
-      }, { roughness: 0.48, metalness: 0.28, nearest: false }),
+        // Pixel white octagon border
+        ctx.fillStyle = '#e5ded0';
+        ctx.fillRect(6, 1, 12, 1);
+        ctx.fillRect(6, h - 2, 12, 1);
+        ctx.fillRect(1, 6, 1, 12);
+        ctx.fillRect(w - 2, 6, 1, 12);
+        for (let i = 0; i < 5; i++) {
+          ctx.fillRect(1 + i, 6 - i, 1, 1);
+          ctx.fillRect(w - 2 - i, 6 - i, 1, 1);
+          ctx.fillRect(1 + i, h - 7 + i, 1, 1);
+          ctx.fillRect(w - 2 - i, h - 7 + i, 1, 1);
+        }
+        // Subtle lower rust pixel wear
+        ctx.fillStyle = '#5c2618';
+        ctx.fillRect(5, h - 5, 6, 2);
+        ctx.fillRect(14, h - 4, 4, 1);
+        // Crisp 3x5 pixel "STOP"
+        const g = (rows: string[], ox: number, oy: number) => {
+          ctx.fillStyle = '#ece6d8';
+          for (let r = 0; r < rows.length; r++) {
+            for (let c = 0; c < rows[r].length; c++) {
+              if (rows[r][c] === '#') ctx.fillRect(ox + c, oy + r, 1, 1);
+            }
+          }
+        };
+        g(['###', '#..', '###', '..#', '###'], 4, 9);   // S
+        g(['###', '.#.', '.#.', '.#.', '.#.'], 8, 9);   // T
+        g(['###', '#.#', '#.#', '#.#', '###'], 12, 9);  // O
+        g(['###', '#.#', '###', '#..', '#..'], 16, 9);  // P
+      }, { roughness: 0.6, metalness: 0.18, nearest: true }),
       smoke: new THREE.MeshBasicMaterial({ color: 0x3b3835, transparent: true, opacity: 0.22, depthWrite: false }),
       lampIron: makeAutoPaintMat(0x282d30, 0x3d332a, 0.46, 0.72),
       lampGlow: new THREE.MeshStandardMaterial({
@@ -445,11 +473,12 @@ export class WorldPropsRenderer {
       ry = 0,
       rz = 0,
       parent: THREE.Object3D = root,
+      castShadow = false,
     ) => {
       const m = new THREE.Mesh(this.getBoxGeo(w, h, d), mat);
       m.position.set(x, y, z);
       m.rotation.set(rx, ry, rz);
-      m.castShadow = true;
+      m.castShadow = castShadow;
       m.receiveShadow = true;
       parent.add(m);
       return m;
@@ -792,8 +821,7 @@ export class WorldPropsRenderer {
       root.add(bodyGroup);
 
       const addLimb = (w: number, h: number, d: number, px: number, py: number, pz: number, mat: THREE.Material | THREE.Material[], rx = 0, ry = 0, rz = 0) => {
-        const g = applyWorldBoxUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 0.5);
-        const m = new THREE.Mesh(g, mat);
+        const m = new THREE.Mesh(this.getBoxGeo(w, h, d), mat);
         m.position.set(px, py, pz);
         m.rotation.set(rx, ry, rz);
         m.castShadow = false;
@@ -805,8 +833,7 @@ export class WorldPropsRenderer {
       addLimb(0.36, 0.16, 0.22, 0, -0.06, 0, pantsMat, 0.05, poseSide * 0.12, poseSide * 0.06);
       addLimb(0.41, 0.48, 0.23, 0, 0.24, 0, jacketMat, -0.04, -poseSide * 0.1, poseSide * 0.05);
       // Head with world-scaled pixel-art face
-      const headGeo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
-      const headMesh = new THREE.Mesh(headGeo, headMats);
+      const headMesh = new THREE.Mesh(this.getBoxGeo(0.25, 0.25, 0.25), headMats);
       headMesh.position.set(0.02 * poseSide, 0.61, 0.01);
       headMesh.rotation.set(faceUp ? -0.22 : 0.18, poseSide * 0.52, -poseSide * 0.2);
       headMesh.castShadow = false;
@@ -841,39 +868,340 @@ export class WorldPropsRenderer {
         if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
       });
     } else if (p.kind === 'canvas_tent') {
-      // Blocky pixel-textured Wyoming A-Frame Canvas Survival Tent (open front so player sees & uses bedroll inside!)
-      // Front & rear wooden ridge poles + ridge beam
-      box(0.08, 1.56, 0.08, 0, 0.78, -1.19, this.mats.tentPole);
-      box(0.08, 1.56, 0.08, 0, 0.78, 1.25, this.mats.tentPole);
-      box(0.09, 0.09, 2.66, 0, 1.54, 0, this.mats.tentPole);
-      // Left & right angled canvas walls (32 px/m world pixel scale!)
-      box(0.08, 1.88, 2.62, -0.66, 0.80, 0, this.mats.tentCanvas, 0, 0, -0.64);
-      box(0.08, 1.88, 2.62, 0.66, 0.80, 0, this.mats.tentCanvas, 0, 0, 0.64);
-      // Closed rear canvas triangle panels (non-overlapping in Y & clear of ridge pole in Z)
-      box(2.12, 0.54, 0.08, 0, 0.27, -1.26, this.mats.tentCanvas);
-      box(1.42, 0.48, 0.08, 0, 0.78, -1.265, this.mats.tentCanvas);
-      box(0.72, 0.44, 0.08, 0, 1.24, -1.27, this.mats.tentCanvas);
-      // Rolled open entrance flaps at front (+Z) + tie-back straps + ground tarp
-      box(0.18, 1.48, 0.14, -0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, -0.22);
-      box(0.18, 1.48, 0.14, 0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, 0.22);
-      box(0.22, 0.06, 0.18, -0.96, 0.62, 1.26, this.mats.pilotCloth, 0, 0, -0.22);
-      box(0.22, 0.06, 0.18, 0.96, 0.62, 1.26, this.mats.pilotCloth, 0, 0, 0.22);
-      box(2.14, 0.04, 2.52, 0, 0.02, 0, this.mats.tentTrim);
-      // Tensioned guy-lines & driven wooden tent pegs anchoring corners
-      for (const sx of [-1, 1]) {
-        for (const sz of [-0.96, 0.96]) {
-          box(0.025, 0.025, 0.78, sx * 1.18, 0.38, sz, this.mats.boneAged, 0, sx * 0.15, sx * 0.76).castShadow = false;
-          box(0.055, 0.20, 0.055, sx * 1.46, 0.09, sz, this.mats.tentPole, 0, 0, sx * -0.28);
+      // Crisp world-space non-stretched pixel-art tent textures (32 px/m, NearestFilter!)
+      const styleRaw = p.meta || 'aframe_olive';
+      const isTorn = styleRaw === 'aframe_torn';
+      const isTan = styleRaw === 'aframe_tan';
+      const isPup = styleRaw === 'pup_dome';
+      const isLeanTo = styleRaw === 'leanto_tarp';
+      const tentCache = (this as unknown as { tentMatCache?: Map<string, THREE.MeshStandardMaterial> }).tentMatCache
+        ?? ((this as unknown as { tentMatCache: Map<string, THREE.MeshStandardMaterial> }).tentMatCache = new Map());
+
+      const getTentMat = (variantKey: string, baseHex: number, tornHoles: boolean): THREE.MeshStandardMaterial => {
+        const hit = tentCache.get(variantKey);
+        if (hit) return hit;
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 32;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = false;
+          const br = (baseHex >> 16) & 255;
+          const bg = (baseHex >> 8) & 255;
+          const bb = baseHex & 255;
+          const h2 = (x: number, y: number, s: number) => {
+            let n = (x * 374761 + y * 668265 + s * 9173) | 0;
+            n = Math.imul(n ^ (n >>> 13), 1274126177);
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+          };
+          for (let y = 0; y < 32; y++) {
+            for (let x = 0; x < 32; x++) {
+              // Ragged alpha-cutout see-through holes on torn tents!
+              if (tornHoles) {
+                const hole1 = Math.hypot((x - 10) * 1.1, y - 14) + (h2(x, y, 17) - 0.5) * 3.4 < 4.4;
+                const hole2 = Math.hypot(x - 23, (y - 22) * 1.2) + (h2(x, y, 29) - 0.5) * 3.0 < 3.8;
+                const ripEdge = y >= 27 && h2(x, 3, 51) > 0.42;
+                const gash = Math.abs((x - 16) + (y - 9) * 0.4) < 1.35 && y > 4 && y < 14;
+                if (hole1 || hole2 || ripEdge || gash) {
+                  continue; // Leave pixel fully transparent so players see right through!
+                }
+              }
+              const n = h2(x, y, baseHex & 255);
+              let r = br + Math.floor((n - 0.5) * 20);
+              let g = bg + Math.floor((n - 0.5) * 20);
+              let b = bb + Math.floor((n - 0.5) * 18);
+              // Woven canvas seam ribs
+              if (x % 8 === 0 || y % 12 === 0) { r -= 16; g -= 16; b -= 14; }
+              // Bottom dirt/mud grime splash
+              if (y > 24 && h2(x, y, 77) > 0.3) { r -= 24; g -= 22; b -= 20; }
+              // Blood/rust stain & stitched patch on torn raider tarp
+              if (tornHoles && x >= 19 && x <= 25 && y >= 6 && y <= 12) {
+                r = 88; g = 74; b = 56;
+                if (x === 19 || x === 25 || y === 6 || y === 12) { r = 42; g = 34; b = 28; }
+              }
+              if (tornHoles && h2(x >> 1, y >> 1, 131) > 0.87 && y > 10) {
+                r = 92; g = 30; b = 26;
+              }
+              ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
         }
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+        tex.anisotropy = 1;
+        const mat = new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: 0.94,
+          metalness: 0.02,
+          alphaTest: tornHoles ? 0.5 : 0,
+          side: tornHoles ? THREE.DoubleSide : THREE.FrontSide,
+        });
+        tentCache.set(variantKey, mat);
+        return mat;
+      };
+
+      const worldBox = (w: number, h: number, d: number, px: number, py: number, pz: number, mat: THREE.Material, rx = 0, ry = 0, rz = 0) => {
+        const g = new THREE.BoxGeometry(w, h, d);
+        const uv = g.attributes.uv;
+        const pos = g.attributes.position;
+        const nrm = g.attributes.normal;
+        for (let i = 0; i < uv.count; i++) {
+          const nx = Math.abs(nrm.getX(i));
+          const ny = Math.abs(nrm.getY(i));
+          if (nx > 0.5) uv.setXY(i, (pos.getZ(i) + d * 0.5) * 0.85, (pos.getY(i) + h * 0.5) * 0.85);
+          else if (ny > 0.5) uv.setXY(i, (pos.getX(i) + w * 0.5) * 0.85, (pos.getZ(i) + d * 0.5) * 0.85);
+          else uv.setXY(i, (pos.getX(i) + w * 0.5) * 0.85, (pos.getY(i) + h * 0.5) * 0.85);
+        }
+        uv.needsUpdate = true;
+        const m = new THREE.Mesh(g, mat);
+        m.position.set(px, py, pz);
+        m.rotation.set(rx, ry, rz);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        root.add(m);
+        return m;
+      };
+
+      const fabricMat = isTorn
+        ? getTentMat('torn_canvas', 0x5c5142, true)
+        : isTan
+          ? getTentMat('tan_canvas', 0x9b8862, false)
+          : isLeanTo
+            ? getTentMat('tarp_canvas', 0x45606e, false)
+            : getTentMat('olive_canvas', 0x5a684e, false);
+
+      if (isLeanTo) {
+        // Slanted survival tarp lean-to shelter with twin front poles & taut guy-lines
+        box(0.08, 1.48, 0.08, -1.12, 0.74, 0.92, this.mats.tentPole);
+        box(0.08, 1.48, 0.08, 1.12, 0.74, 0.92, this.mats.tentPole);
+        box(2.38, 0.08, 0.08, 0, 1.48, 0.92, this.mats.tentPole);
+        worldBox(2.36, 0.06, 2.28, 0, 0.86, 0.0, fabricMat, 0.56, 0, 0);
+        worldBox(2.22, 0.04, 1.98, 0, 0.02, -0.05, this.mats.tentTrim);
+        for (const sx of [-1.05, 1.05]) {
+          box(0.055, 0.22, 0.055, sx, 0.09, -1.12, this.mats.tentPole, -0.25, 0, 0);
+          box(0.025, 0.025, 0.86, sx * 1.12, 0.72, 1.32, this.mats.boneAged, 0.92, 0, 0).castShadow = false;
+        }
+      } else if (isPup) {
+        // Low-profile rounded pup/dome expedition tent with curved side walls
+        box(0.07, 1.24, 0.07, 0, 0.62, -1.16, this.mats.tentPole);
+        box(0.07, 1.24, 0.07, 0, 0.62, 1.16, this.mats.tentPole);
+        box(0.08, 0.08, 2.44, 0, 1.22, 0, this.mats.tentPole);
+        // Upper roof slope & steeper lower skirt walls
+        worldBox(0.06, 1.02, 2.38, -0.39, 1.02, 0, fabricMat, 0, 0, -1.02);
+        worldBox(0.06, 1.02, 2.38, 0.39, 1.02, 0, fabricMat, 0, 0, 1.02);
+        worldBox(0.06, 0.88, 2.38, -0.92, 0.42, 0, fabricMat, 0, 0, -0.32);
+        worldBox(0.06, 0.88, 2.38, 0.92, 0.42, 0, fabricMat, 0, 0, 0.32);
+        // Rear panel & ground sheet
+        worldBox(2.08, 0.72, 0.06, 0, 0.36, -1.19, fabricMat);
+        worldBox(1.36, 0.42, 0.06, 0, 0.92, -1.195, fabricMat);
+        worldBox(2.08, 0.04, 2.36, 0, 0.02, 0, this.mats.tentTrim);
+        box(0.16, 1.12, 0.12, -0.82, 0.56, 1.16, this.mats.tentTrim, 0, 0, -0.2);
+        box(0.16, 1.12, 0.12, 0.82, 0.56, 1.16, this.mats.tentTrim, 0, 0, 0.2);
+      } else {
+        // Upgraded A-Frame Canvas Tent (clean olive, faded tan, OR torn see-through alpha-cutout holes!)
+        box(0.08, 1.56, 0.08, 0, 0.78, -1.19, this.mats.tentPole);
+        box(0.08, 1.56, 0.08, 0, 0.78, 1.25, this.mats.tentPole);
+        box(0.09, 0.09, 2.66, 0, 1.54, 0, this.mats.tentPole);
+        // Non-stretched world-UV canvas walls
+        worldBox(0.07, 1.88, 2.62, -0.66, 0.80, 0, fabricMat, 0, 0, -0.64);
+        worldBox(0.07, 1.88, 2.62, 0.66, 0.80, 0, fabricMat, 0, 0, 0.64);
+        // Closed rear canvas panels (also alpha-cutout on torn variant so you can look straight through!)
+        worldBox(2.12, 0.54, 0.07, 0, 0.27, -1.26, fabricMat);
+        worldBox(1.42, 0.48, 0.07, 0, 0.78, -1.265, fabricMat);
+        worldBox(0.72, 0.44, 0.07, 0, 1.24, -1.27, fabricMat);
+        // Rolled entrance flaps + tie-back straps + ground tarp
+        box(0.18, 1.48, 0.14, -0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, -0.22);
+        box(0.18, 1.48, 0.14, 0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, 0.22);
+        box(0.22, 0.06, 0.18, -0.96, 0.62, 1.26, this.mats.pilotCloth, 0, 0, -0.22);
+        box(0.22, 0.06, 0.18, 0.96, 0.62, 1.26, this.mats.pilotCloth, 0, 0, 0.22);
+        worldBox(2.14, 0.04, 2.52, 0, 0.02, 0, this.mats.tentTrim);
+        // Tensioned guy-lines & driven tent pegs
+        for (const sx of [-1, 1]) {
+          for (const sz of [-0.96, 0.96]) {
+            box(0.025, 0.025, 0.78, sx * 1.18, 0.38, sz, this.mats.boneAged, 0, sx * 0.15, sx * 0.76).castShadow = false;
+            box(0.055, 0.20, 0.055, sx * 1.46, 0.09, sz, this.mats.tentPole, 0, 0, sx * -0.28);
+          }
+        }
+        box(0.025, 1.54, 0.025, 0, 0.72, 1.72, this.mats.boneAged, -0.58, 0, 0).castShadow = false;
+        box(0.055, 0.22, 0.055, 0, 0.09, 2.16, this.mats.tentPole, 0.25, 0, 0);
       }
-      // Front/rear ridge guy-lines
-      box(0.025, 1.54, 0.025, 0, 0.72, 1.72, this.mats.boneAged, -0.58, 0, 0).castShadow = false;
-      box(0.055, 0.22, 0.055, 0, 0.09, 2.16, this.mats.tentPole, 0.25, 0, 0);
+    } else if (p.kind === 'head_on_stake') {
+      // Violent Raider Camp marker: Survivor head impaled on a blood-stained sharpened stake!
+      // Reuses the EXACT same 16×16 corpse head texture pipeline as dead bodies (zero stretching!).
+      const seed = Math.abs(Math.round(p.x * 19 + p.z * 37));
+      const variant = Math.abs(parseInt(p.meta || String(seed), 10) || 0) % 5;
+      const cache = (this as unknown as { corpseMatCache?: Map<string, THREE.MeshStandardMaterial> }).corpseMatCache
+        ?? ((this as unknown as { corpseMatCache: Map<string, THREE.MeshStandardMaterial> }).corpseMatCache = new Map());
+
+      const makeHeadTexMat = (baseHex: number, pattern: 'skin' | 'face' | 'hair' | 'blood'): THREE.MeshStandardMaterial => {
+        const key = pattern === 'blood' ? 'stake_blood' : `corpse_${pattern === 'hair' ? 'gear' : pattern}_${baseHex.toString(16)}`;
+        const hit = cache.get(key);
+        if (hit) return hit;
+        const c = document.createElement('canvas');
+        c.width = 16;
+        c.height = 16;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.imageSmoothingEnabled = false;
+          const br = (baseHex >> 16) & 255;
+          const bg = (baseHex >> 8) & 255;
+          const bb = baseHex & 255;
+          const h2 = (x: number, y: number, s: number) => {
+            let n = (x * 374761 + y * 668265 + s * 9173) | 0;
+            n = Math.imul(n ^ (n >>> 13), 1274126177);
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+          };
+          for (let y = 0; y < 16; y++) {
+            for (let x = 0; x < 16; x++) {
+              const n = h2(x, y, baseHex & 255);
+              let r = br + Math.floor((n - 0.5) * 24);
+              let g = bg + Math.floor((n - 0.5) * 24);
+              let b = bb + Math.floor((n - 0.5) * 24);
+              if (pattern === 'face') {
+                const bx = x >> 1;
+                const by = y >> 1;
+                if (by < 2 || (by === 2 && (bx === 0 || bx === 7))) { r = 56; g = 44; b = 36; }
+                else if (by === 3 && (bx === 1 || bx === 2 || bx === 5 || bx === 6)) { r = 36; g = 30; b = 30; }
+                else if (by === 6 && bx >= 2 && bx <= 5) { r = 68; g = 42; b = 42; }
+              } else if (pattern === 'hair') {
+                if (y % 4 === 1) { r -= 18; g -= 18; b -= 18; }
+                if (n > 0.88) { r += 28; g += 26; b += 22; }
+              } else if (pattern === 'blood') {
+                r = 96 + Math.floor(n * 30);
+                g = 14 + Math.floor(n * 10);
+                b = 12 + Math.floor(n * 10);
+              }
+              ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+        const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: pattern === 'blood' ? 0.42 : 0.9, metalness: 0.02 });
+        cache.set(key, mat);
+        return mat;
+      };
+
+      // Crooked sharpened wooden pole + stone brace at base
+      const tiltX = ((seed % 5) - 2) * 0.05;
+      const tiltZ = (((seed >> 2) % 5) - 2) * 0.05;
+      const poleGrp = new THREE.Group();
+      poleGrp.rotation.set(tiltX, 0, tiltZ);
+      box(0.08, 1.56, 0.08, 0, 0.78, 0, this.mats.tentPole, 0, 0, 0, poleGrp);
+      box(0.06, 0.22, 0.06, 0, 1.66, 0, this.mats.tentPole, 0, 0.7, 0, poleGrp);
+      // Crimson dried blood streaks just beneath impaled head
+      const bloodMat = makeHeadTexMat(0x6e1210, 'blood');
+      box(0.09, 0.24, 0.09, 0, 1.24, 0, bloodMat, 0, 0, 0, poleGrp);
+      box(0.28, 0.08, 0.28, 0, 0.04, 0, this.mats.riverStone, 0, 0.4, 0, poleGrp);
+      // Exact corpse head cube (0.25x0.25x0.25) with dead body pixel face/skin/hair!
+      const skinHex = variant === 1 ? 0xb49f90 : 0xbaa89c;
+      const skinMat = makeHeadTexMat(skinHex, 'skin');
+      const faceMat = makeHeadTexMat(skinHex, 'face');
+      const hairMat = makeHeadTexMat(seed % 2 === 0 ? 0x3c2c22 : 0x5d4736, 'hair');
+      const headMats = [skinMat, skinMat, hairMat, skinMat, faceMat, skinMat];
+      const head = new THREE.Mesh(this.getBoxGeo(0.25, 0.25, 0.25), headMats);
+      head.position.set(0, 1.48, 0);
+      head.rotation.set(0.24 + (seed % 3) * 0.05, ((seed % 7) - 3) * 0.14, (seed % 2 === 0 ? 1 : -1) * 0.12);
+      head.castShadow = true;
+      poleGrp.add(head);
+      // Splatter puddle around stake base
+      const puddlePool = getSharedBloodPuddlePool();
+      const puddle = new THREE.Mesh(puddlePool.geo, puddlePool.mats[seed % puddlePool.mats.length]);
+      puddle.rotation.x = -Math.PI / 2;
+      puddle.position.set(0, 0.02, 0);
+      puddle.scale.set(0.68, 0.68, 1);
+      root.add(puddle);
+      root.add(poleGrp);
+    } else if (p.kind === 'barbed_wire') {
+      // Dirty rusted barbed wire cheval-de-frise barrier (zero stretched textures!)
+      const wireCache = (this as unknown as { wireMat?: THREE.MeshStandardMaterial }).wireMat;
+      let wireMat = wireCache;
+      if (!wireMat) {
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 16;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, 32, 16);
+          ctx.fillStyle = '#4e3e34';
+          // Horizontal twisted wire strands + crisp pixel barbs
+          for (let x = 0; x < 32; x++) {
+            const y1 = 4 + Math.round(Math.sin(x * 0.78) * 1.4);
+            const y2 = 11 + Math.round(Math.cos(x * 0.78) * 1.4);
+            ctx.fillStyle = x % 3 === 0 ? '#6e452b' : '#3a3430';
+            ctx.fillRect(x, y1, 1, 1);
+            ctx.fillRect(x, y2, 1, 1);
+            if (x % 6 === 2) {
+              // Razor barb cross
+              ctx.fillStyle = '#8b8e92';
+              ctx.fillRect(x - 1, y1 - 1, 3, 1);
+              ctx.fillRect(x, y1 - 2, 1, 4);
+              ctx.fillRect(x - 1, y2 - 1, 3, 1);
+              ctx.fillRect(x, y2 - 2, 1, 4);
+            }
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 1);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+        wireMat = new THREE.MeshStandardMaterial({
+          map: tex,
+          alphaTest: 0.5,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+          metalness: 0.45,
+        });
+        (this as unknown as { wireMat: THREE.MeshStandardMaterial }).wireMat = wireMat;
+      }
+      // Crossed weathered timber X-stakes at each end
+      for (const sx of [-0.95, 0.95]) {
+        box(0.08, 1.05, 0.08, sx, 0.46, 0, this.mats.tentPole, 0.52, 0, 0);
+        box(0.08, 1.05, 0.08, sx, 0.46, 0, this.mats.tentPole, -0.52, 0, 0);
+      }
+      box(2.04, 0.07, 0.07, 0, 0.46, 0, this.mats.tentPole);
+      // Crossed crisp pixel barbed-wire strips (front/back/top planes so visible from all angles!)
+      const wireGeo = new THREE.PlaneGeometry(2.0, 0.62);
+      const wFront = new THREE.Mesh(wireGeo, wireMat);
+      wFront.position.set(0, 0.52, 0.22);
+      wFront.rotation.x = -0.35;
+      root.add(wFront);
+      const wBack = new THREE.Mesh(wireGeo, wireMat);
+      wBack.position.set(0, 0.52, -0.22);
+      wBack.rotation.x = 0.35;
+      root.add(wBack);
+      const wTop = new THREE.Mesh(wireGeo, wireMat);
+      wTop.position.set(0, 0.78, 0);
+      wTop.rotation.x = 0.05;
+      root.add(wTop);
     } else if (p.kind === 'broken_ambulance') {
+      const charred = p.meta === 'charred';
       const wRad = 0.34;
       const trackZ = 0.90;
+      const shellWhite = charred ? this.mats.charredSteel : this.mats.ambulanceWhite;
+      const shellRed = charred ? this.mats.charredTrim : this.mats.ambulanceRed;
+      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
+      if (charred) {
+        root.rotation.z = 0.06;
+        root.position.y -= 0.06;
+      }
       // Solid undercarriage frame & connected axles
-      box(4.25, 0.18, 1.56, 0.0, 0.42, 0, this.mats.chassisDark);
+      box(4.25, 0.18, 1.56, 0.0, 0.42, 0, darkFrame);
       addAxle(-1.32, wRad, trackZ * 2);
       addAxle(1.36, wRad, trackZ * 2);
       // Grounded dual-rear & front wheels
@@ -882,50 +1210,64 @@ export class WorldPropsRenderer {
       addWheel(1.36, -trackZ, wRad, 0.26);
       addWheel(1.36, trackZ, wRad, 0.26);
       // Lower skirt & rear step bumper
-      box(2.68, 0.22, 1.94, -0.78, 0.62, 0, this.mats.chassisDark);
-      box(0.24, 0.16, 1.98, -2.20, 0.48, 0, this.mats.chrome);
+      box(2.68, 0.22, 1.94, -0.78, 0.62, 0, darkFrame);
+      box(0.24, 0.16, 1.98, -2.20, 0.48, 0, trimChrome);
       // Patient module box
-      box(2.64, 1.48, 1.98, -0.78, 1.46, 0, this.mats.ambulanceWhite);
-      // Crisp crimson emergency side stripes & rear band
-      box(2.68, 0.22, 2.02, -0.78, 1.24, 0, this.mats.ambulanceRed);
-      box(2.68, 0.08, 2.01, -0.78, 1.42, 0, this.mats.ambulanceRed);
-      // Red cross emblems on both sides
-      for (const sz of [-1.01, 1.01]) {
-        box(0.48, 0.16, 0.04, -0.78, 1.72, sz, this.mats.ambulanceRed).castShadow = false;
-        box(0.16, 0.48, 0.048, -0.78, 1.72, sz, this.mats.ambulanceRed).castShadow = false;
+      box(2.64, 1.48, 1.98, -0.78, 1.46, 0, shellWhite);
+      // Crisp crimson emergency side stripes & rear band (scorched if exploded)
+      box(2.68, 0.22, 2.02, -0.78, 1.24, 0, shellRed);
+      box(2.68, 0.08, 2.01, -0.78, 1.42, 0, shellRed);
+      if (!charred) {
+        for (const sz of [-1.01, 1.01]) {
+          box(0.48, 0.16, 0.04, -0.78, 1.72, sz, this.mats.ambulanceRed).castShadow = false;
+          box(0.16, 0.48, 0.048, -0.78, 1.72, sz, this.mats.ambulanceRed).castShadow = false;
+        }
       }
       // Rear double-door frame seam & taillights
-      box(0.05, 1.26, 0.04, -2.11, 1.38, 0, this.mats.chassisDark).castShadow = false;
-      box(0.06, 0.30, 0.20, -2.11, 0.90, -0.82, this.mats.taillight).castShadow = false;
-      box(0.06, 0.30, 0.20, -2.11, 0.90, 0.82, this.mats.taillight).castShadow = false;
-      box(0.06, 0.26, 0.46, -2.11, 1.76, -0.44, this.mats.glass);
-      box(0.06, 0.26, 0.46, -2.11, 1.76, 0.44, this.mats.glass);
+      box(0.05, 1.26, 0.04, -2.11, 1.38, 0, darkFrame).castShadow = false;
+      if (!charred) {
+        box(0.06, 0.30, 0.20, -2.11, 0.90, -0.82, this.mats.taillight).castShadow = false;
+        box(0.06, 0.30, 0.20, -2.11, 0.90, 0.82, this.mats.taillight).castShadow = false;
+        box(0.06, 0.26, 0.46, -2.11, 1.76, -0.44, this.mats.glass);
+        box(0.06, 0.26, 0.46, -2.11, 1.76, 0.44, this.mats.glass);
+      }
       // Cab lower body, engine hood & grille
-      box(1.52, 0.56, 1.78, 1.24, 0.78, 0, this.mats.ambulanceWhite);
-      box(0.84, 0.28, 1.74, 1.62, 1.12, 0, this.mats.ambulanceWhite);
-      box(0.08, 0.38, 1.02, 2.02, 0.84, 0, this.mats.grille);
-      box(0.22, 0.18, 1.88, 2.06, 0.52, 0, this.mats.chrome);
-      // Headlights
-      box(0.06, 0.20, 0.28, 2.03, 0.88, -0.72, this.mats.headlight).castShadow = false;
-      box(0.06, 0.20, 0.28, 2.03, 0.88, 0.72, this.mats.headlight).castShadow = false;
-      // Cab greenhouse, windshield & roof lightbar
-      box(0.82, 0.58, 1.66, 0.90, 1.38, 0, this.mats.glass);
-      box(0.88, 0.12, 1.72, 0.90, 1.72, 0, this.mats.ambulanceWhite);
-      box(0.10, 0.62, 0.10, 1.26, 1.40, -0.79, this.mats.ambulanceWhite, 0, 0, 0.16);
-      box(0.10, 0.62, 0.10, 1.26, 1.40, 0.79, this.mats.ambulanceWhite, 0, 0, 0.16);
+      box(1.52, 0.56, 1.78, 1.24, 0.78, 0, shellWhite);
+      box(0.84, 0.28, 1.74, 1.62, 1.12, 0, shellWhite, 0, 0, charred ? -0.14 : 0);
+      box(0.08, 0.38, 1.02, 2.02, 0.84, 0, charred ? this.mats.charredTrim : this.mats.grille);
+      box(0.22, 0.18, 1.88, 2.06, 0.52, 0, trimChrome);
+      if (!charred) {
+        // Headlights
+        box(0.06, 0.20, 0.28, 2.03, 0.88, -0.72, this.mats.headlight).castShadow = false;
+        box(0.06, 0.20, 0.28, 2.03, 0.88, 0.72, this.mats.headlight).castShadow = false;
+        // Cab greenhouse glass
+        box(0.82, 0.58, 1.66, 0.90, 1.38, 0, this.mats.glass);
+      }
+      box(0.88, 0.12, 1.72, 0.90, 1.72, 0, shellWhite);
+      box(0.10, 0.62, 0.10, 1.26, 1.40, -0.79, shellWhite, 0, 0, 0.16);
+      box(0.10, 0.62, 0.10, 1.26, 1.40, 0.79, shellWhite, 0, 0, 0.16);
       // Side mirrors
-      box(0.08, 0.22, 0.12, 1.08, 1.32, -0.96, this.mats.chassisDark).castShadow = false;
-      box(0.08, 0.22, 0.12, 1.08, 1.32, 0.96, this.mats.chassisDark).castShadow = false;
-      // Roof emergency lightbar
-      box(0.26, 0.14, 0.44, 0.64, 2.26, -0.44, this.mats.ambulanceRed);
-      box(0.26, 0.14, 0.28, 0.64, 2.26, 0, this.mats.chrome);
-      box(0.26, 0.14, 0.44, 0.64, 2.26, 0.44, this.mats.ambulanceBlue);
+      box(0.08, 0.22, 0.12, 1.08, 1.32, -0.96, darkFrame).castShadow = false;
+      box(0.08, 0.22, 0.12, 1.08, 1.32, 0.96, darkFrame).castShadow = false;
+      // Roof emergency lightbar (blown off on charred wreck)
+      if (!charred) {
+        box(0.26, 0.14, 0.44, 0.64, 2.26, -0.44, this.mats.ambulanceRed);
+        box(0.26, 0.14, 0.28, 0.64, 2.26, 0, this.mats.chrome);
+        box(0.26, 0.14, 0.44, 0.64, 2.26, 0.44, this.mats.ambulanceBlue);
+      }
     } else if (p.kind === 'broken_pickup') {
-      const bodyMat = this.getVehiclePaintMat(p.id);
+      const charred = p.meta === 'charred';
+      const bodyMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id);
+      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
+      if (charred) {
+        root.rotation.z = -0.055;
+        root.position.y -= 0.06;
+      }
       const wRad = 0.33;
       const trackZ = 0.86;
       // Solid steel chassis frame & connected front/rear axles
-      box(3.92, 0.18, 1.46, 0.0, 0.40, 0, this.mats.chassisDark);
+      box(3.92, 0.18, 1.46, 0.0, 0.40, 0, darkFrame);
       addAxle(-1.26, wRad, trackZ * 2);
       addAxle(1.24, wRad, trackZ * 2);
       // 4 grounded octagonal treaded tires with steel rims
@@ -935,48 +1277,60 @@ export class WorldPropsRenderer {
       addWheel(1.24, trackZ, wRad, 0.28);
       // Wheel-arch fender flares connecting cleanly into lower body
       for (const [fx, fz] of [[-1.26, -0.84], [-1.26, 0.84], [1.24, -0.84], [1.24, 0.84]]) {
-        box(0.92, 0.14, 0.24, fx, 0.72, fz, this.mats.pickupRust);
+        box(0.92, 0.14, 0.24, fx, 0.72, fz, charred ? this.mats.charredTrim : this.mats.pickupRust);
       }
       // Front & rear chrome bumpers
-      box(0.18, 0.18, 1.88, 2.02, 0.50, 0, this.mats.chrome);
-      box(0.18, 0.18, 1.88, -2.02, 0.50, 0, this.mats.chrome);
+      box(0.18, 0.18, 1.88, 2.02, 0.50, 0, trimChrome);
+      box(0.18, 0.18, 1.88, -2.02, 0.50, 0, trimChrome);
       // Recessed rear pickup cargo bed (solid floor + left/right walls + tailgate)
-      box(1.76, 0.14, 1.72, -1.04, 0.56, 0, this.mats.pickupBed);
+      box(1.76, 0.14, 1.72, -1.04, 0.56, 0, charred ? this.mats.charredTrim : this.mats.pickupBed);
       box(1.72, 0.44, 0.16, -1.00, 0.82, -0.82, bodyMat);
       box(1.72, 0.44, 0.16, -1.00, 0.82, 0.82, bodyMat);
       box(0.16, 0.44, 1.78, -1.90, 0.82, 0, bodyMat);
       // Bed cap rails
-      box(1.82, 0.06, 0.18, -1.04, 1.06, -0.82, this.mats.chassisDark);
-      box(1.82, 0.06, 0.18, -1.04, 1.06, 0.82, this.mats.chassisDark);
-      // Rear red taillights
-      box(0.06, 0.24, 0.18, -1.96, 0.84, -0.74, this.mats.taillight).castShadow = false;
-      box(0.06, 0.24, 0.18, -1.96, 0.84, 0.74, this.mats.taillight).castShadow = false;
+      box(1.82, 0.06, 0.18, -1.04, 1.06, -0.82, darkFrame);
+      box(1.82, 0.06, 0.18, -1.04, 1.06, 0.82, darkFrame);
+      if (!charred) {
+        box(0.06, 0.24, 0.18, -1.96, 0.84, -0.74, this.mats.taillight).castShadow = false;
+        box(0.06, 0.24, 0.18, -1.96, 0.84, 0.74, this.mats.taillight).castShadow = false;
+      }
       // Cab lower body & long Wyoming pickup hood
       box(1.16, 0.54, 1.76, 0.40, 0.76, 0, bodyMat);
       box(1.02, 0.50, 1.72, 1.44, 0.74, 0, bodyMat);
-      box(1.00, 0.09, 1.56, 1.42, 1.02, 0, bodyMat);
+      box(1.00, 0.09, 1.56, 1.42, 1.02, 0, bodyMat, 0, 0, charred ? 0.18 : 0);
       // Front grille & twin headlights
-      box(0.08, 0.32, 0.96, 1.96, 0.78, 0, this.mats.grille);
-      box(0.06, 0.18, 0.26, 1.97, 0.80, -0.68, this.mats.headlight).castShadow = false;
-      box(0.06, 0.18, 0.26, 1.97, 0.80, 0.68, this.mats.headlight).castShadow = false;
-      // Cab interior bulkhead, windshield, side windows, roof & pillars
+      box(0.08, 0.32, 0.96, 1.96, 0.78, 0, charred ? this.mats.charredTrim : this.mats.grille);
+      if (!charred) {
+        box(0.06, 0.18, 0.26, 1.97, 0.80, -0.68, this.mats.headlight).castShadow = false;
+        box(0.06, 0.18, 0.26, 1.97, 0.80, 0.68, this.mats.headlight).castShadow = false;
+      }
+      // Cab interior bulkhead, glass (omitted when exploded/charred!), roof & pillars
       box(0.14, 0.62, 1.62, -0.10, 1.32, 0, bodyMat);
-      box(0.96, 0.54, 1.56, 0.40, 1.32, 0, this.mats.glass);
-      box(1.18, 0.12, 1.68, 0.38, 1.64, 0, bodyMat);
+      if (!charred) {
+        box(0.96, 0.54, 1.56, 0.40, 1.32, 0, this.mats.glass);
+      }
+      box(1.18, 0.12, 1.68, 0.38, charred ? 1.59 : 1.64, 0, bodyMat, charred ? 0.04 : 0, 0, charred ? -0.05 : 0);
       // A-pillars & B-pillars
       box(0.10, 0.60, 0.10, 0.90, 1.34, -0.76, bodyMat, 0, 0, 0.22);
       box(0.10, 0.60, 0.10, 0.90, 1.34, 0.76, bodyMat, 0, 0, 0.22);
       box(0.12, 0.58, 0.10, -0.13, 1.32, -0.77, bodyMat);
       box(0.12, 0.58, 0.10, -0.13, 1.32, 0.77, bodyMat);
-      // Side mirrors & subtle weathering patch
-      box(0.08, 0.18, 0.16, 0.78, 1.24, -0.94, this.mats.chassisDark).castShadow = false;
-      box(0.08, 0.18, 0.16, 0.78, 1.24, 0.94, this.mats.chassisDark).castShadow = false;
+      // Side mirrors
+      box(0.08, 0.18, 0.16, 0.78, 1.24, -0.94, darkFrame).castShadow = false;
+      box(0.08, 0.18, 0.16, 0.78, 1.24, 0.94, darkFrame).castShadow = false;
     } else if (p.kind === 'broken_sedan') {
-      const bodyMat = this.getVehiclePaintMat(p.id);
+      const charred = p.meta === 'charred';
+      const bodyMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id);
+      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
+      if (charred) {
+        root.rotation.z = 0.05;
+        root.position.y -= 0.05;
+      }
       const wRad = 0.29;
       const trackZ = 0.82;
       // Undercarriage & connected axles
-      box(3.72, 0.16, 1.44, 0, 0.34, 0, this.mats.chassisDark);
+      box(3.72, 0.16, 1.44, 0, 0.34, 0, darkFrame);
       addAxle(-1.18, wRad, trackZ * 2);
       addAxle(1.18, wRad, trackZ * 2);
       addWheel(-1.18, -trackZ, wRad, 0.24);
@@ -984,40 +1338,71 @@ export class WorldPropsRenderer {
       addWheel(1.18, -trackZ, wRad, 0.24);
       addWheel(1.18, trackZ, wRad, 0.24);
       // Bumpers
-      box(0.16, 0.16, 1.76, 1.90, 0.44, 0, this.mats.chrome);
-      box(0.16, 0.16, 1.76, -1.90, 0.44, 0, this.mats.chrome);
+      box(0.16, 0.16, 1.76, 1.90, 0.44, 0, trimChrome);
+      box(0.16, 0.16, 1.76, -1.90, 0.44, 0, trimChrome);
       // Main sedan beltline body, trunk & sloping hood
       box(3.72, 0.48, 1.68, 0, 0.64, 0, bodyMat);
-      box(0.92, 0.08, 1.56, 1.34, 0.90, 0, bodyMat, 0, 0, -0.06);
-      box(0.84, 0.08, 1.56, -1.36, 0.90, 0, bodyMat, 0, 0, 0.05);
+      box(0.92, 0.08, 1.56, 1.34, 0.90, 0, bodyMat, 0, 0, charred ? 0.16 : -0.06);
+      box(0.84, 0.08, 1.56, -1.36, 0.90, 0, bodyMat, 0, 0, charred ? -0.10 : 0.05);
       // Lights & grille
-      box(0.08, 0.22, 0.84, 1.88, 0.66, 0, this.mats.grille);
-      box(0.06, 0.16, 0.26, 1.89, 0.66, -0.62, this.mats.headlight).castShadow = false;
-      box(0.06, 0.16, 0.26, 1.89, 0.66, 0.62, this.mats.headlight).castShadow = false;
-      box(0.06, 0.18, 0.30, -1.89, 0.68, -0.62, this.mats.taillight).castShadow = false;
-      box(0.06, 0.18, 0.30, -1.89, 0.68, 0.62, this.mats.taillight).castShadow = false;
-      // Greenhouse glass, roof & A/B/C pillars
-      box(1.66, 0.46, 1.48, -0.06, 1.12, 0, this.mats.glass);
-      box(1.48, 0.10, 1.52, -0.08, 1.38, 0, bodyMat);
+      box(0.08, 0.22, 0.84, 1.88, 0.66, 0, charred ? this.mats.charredTrim : this.mats.grille);
+      if (!charred) {
+        box(0.06, 0.16, 0.26, 1.89, 0.66, -0.62, this.mats.headlight).castShadow = false;
+        box(0.06, 0.16, 0.26, 1.89, 0.66, 0.62, this.mats.headlight).castShadow = false;
+        box(0.06, 0.18, 0.30, -1.89, 0.68, -0.62, this.mats.taillight).castShadow = false;
+        box(0.06, 0.18, 0.30, -1.89, 0.68, 0.62, this.mats.taillight).castShadow = false;
+        // Greenhouse glass omitted on exploded charred wrecks!
+        box(1.66, 0.46, 1.48, -0.06, 1.12, 0, this.mats.glass);
+      }
+      box(1.48, 0.10, 1.52, -0.08, charred ? 1.33 : 1.38, 0, bodyMat, charred ? -0.03 : 0, 0, charred ? 0.04 : 0);
       for (const sz of [-0.72, 0.72]) {
         box(0.09, 0.50, 0.09, 0.72, 1.12, sz, bodyMat, 0, 0, 0.34);
         box(0.09, 0.48, 0.09, -0.10, 1.12, sz, bodyMat);
         box(0.10, 0.50, 0.09, -0.84, 1.12, sz, bodyMat, 0, 0, -0.34);
       }
-      box(0.08, 0.14, 0.14, 0.56, 1.00, -0.86, this.mats.chassisDark).castShadow = false;
-      box(0.08, 0.14, 0.14, 0.56, 1.00, 0.86, this.mats.chassisDark).castShadow = false;
+      box(0.08, 0.14, 0.14, 0.56, 1.00, -0.86, darkFrame).castShadow = false;
+      box(0.08, 0.14, 0.14, 0.56, 1.00, 0.86, darkFrame).castShadow = false;
     } else if (p.kind === 'street_sign') {
       const isStop = Math.abs(Math.round(p.x * 3 + p.z * 7)) % 3 === 0;
-      // U-channel galvanized post + ground anchor base plate
+      const leanZ = ((Math.abs(Math.round(p.x * 5 + p.z * 11)) % 3) - 1) * 0.032;
+      // Anchor plate flush on ground
       box(0.24, 0.05, 0.24, 0, 0.025, 0, this.mats.chassisDark);
-      box(0.08, 2.38, 0.08, 0, 1.19, 0, this.mats.aluminum, 0, 0, 0.045);
+      // Single aligned assembly so post never scissors through blade and faces never z-fight
+      const asm = new THREE.Group();
+      asm.rotation.z = leanZ;
+      const addPart = (
+        w: number,
+        h: number,
+        d: number,
+        px: number,
+        py: number,
+        pz: number,
+        mat: THREE.Material,
+        ry = 0,
+        cast = true,
+      ) => {
+        const m = new THREE.Mesh(this.getBoxGeo(w, h, d), mat);
+        m.position.set(px, py, pz);
+        if (ry) m.rotation.y = ry;
+        m.castShadow = cast;
+        m.receiveShadow = true;
+        asm.add(m);
+      };
+      // Galvanized U-channel post offset cleanly behind sign blade
+      addPart(0.08, 2.34, 0.075, 0, 1.17, -0.052, this.mats.aluminum);
+      // Rear clamp brackets securing blade to post
+      addPart(0.14, 0.05, 0.04, 0, 2.06, -0.004, this.mats.chassisDark, 0, false);
+      addPart(0.14, 0.05, 0.04, 0, 2.28, -0.004, this.mats.chassisDark, 0, false);
       if (isStop) {
-        box(0.58, 0.58, 0.045, 0, 2.16, 0.02, this.mats.signStop, 0, 0, -0.04);
+        addPart(0.58, 0.58, 0.032, 0, 2.17, 0.024, this.mats.chassisDark);
+        addPart(0.56, 0.56, 0.012, 0, 2.17, 0.048, this.mats.signStop, 0, false);
       } else {
-        box(1.02, 0.38, 0.042, 0, 2.18, 0, this.mats.signYellow, 0, 0, -0.045);
-        box(1.00, 0.36, 0.012, 0, 2.18, 0.025, this.mats.signFace, 0, 0, -0.045).castShadow = false;
-        box(1.00, 0.36, 0.012, 0, 2.18, -0.025, this.mats.signFace, 0, Math.PI, -0.045).castShadow = false;
+        // Backing aluminum blade + cleanly separated front/back pixel plates (0.014m gap kills z-fighting)
+        addPart(1.04, 0.36, 0.030, 0, 2.17, 0.024, this.mats.signYellow);
+        addPart(1.00, 0.34, 0.010, 0, 2.17, 0.047, this.mats.signFace, 0, false);
+        addPart(1.00, 0.34, 0.010, 0, 2.17, 0.001, this.mats.signFace, Math.PI, false);
       }
+      root.add(asm);
     } else if (p.kind === 'street_lamp') {
       // Ornate frontier cast-iron streetlamp — lights up at night in NPC-lived towns (meta === 'npc_town')
       box(0.44, 0.14, 0.44, 0, 0.07, 0, this.mats.lampIron);
@@ -1098,6 +1483,66 @@ export class WorldPropsRenderer {
       flames.push(fl);
     }
 
+    // Dynamic forged-iron / timber tripod & suspended cast-iron cooking pot with generous room over flames
+    const yawSeed = Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * Math.PI * 2;
+    const potAssembly = new THREE.Group();
+    potAssembly.rotation.y = yawSeed;
+
+    // 3 angled timber tripod poles firmly planted outside the stone ring (radius 0.56m) converging at apex y=1.22m
+    const legGeo = this.getBoxGeo(0.055, 1.38, 0.055);
+    for (let i = 0; i < 3; i++) {
+      const ang = (i / 3) * Math.PI * 2;
+      const leg = new THREE.Mesh(legGeo, this.mats.tentPole);
+      leg.position.set(Math.cos(ang) * 0.28, 0.62, Math.sin(ang) * 0.28);
+      // Tilt inward toward apex (0, 1.22, 0)
+      leg.rotation.order = 'YXZ';
+      leg.rotation.y = -ang + Math.PI * 0.5;
+      leg.rotation.x = -0.41;
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+      potAssembly.add(leg);
+    }
+    // Lashed rope collar at apex
+    const lash = new THREE.Mesh(this.getBoxGeo(0.16, 0.09, 0.16), this.mats.tentTrim);
+    lash.position.set(0, 1.15, 0);
+    potAssembly.add(lash);
+
+    // Hanging iron chain link rod (clears flame tips comfortably)
+    const chain = new THREE.Mesh(this.getBoxGeo(0.025, 0.28, 0.025), this.mats.chassisDark);
+    chain.position.set(0, 1.00, 0);
+    potAssembly.add(chain);
+
+    // Bail handle arch across pot rim
+    const bailTop = new THREE.Mesh(this.getBoxGeo(0.32, 0.024, 0.024), this.mats.chassisDark);
+    bailTop.position.set(0, 0.86, 0);
+    potAssembly.add(bailTop);
+    for (const sx of [-0.15, 0.15]) {
+      const bailSide = new THREE.Mesh(this.getBoxGeo(0.024, 0.14, 0.024), this.mats.chassisDark);
+      bailSide.position.set(sx, 0.79, 0);
+      potAssembly.add(bailSide);
+    }
+
+    // Cast-iron Dutch oven / camp cooking pot body, rim lip & lid knob (bottom y=0.53m, plenty of flame room!)
+    const potBody = new THREE.Mesh(this.getBoxGeo(0.28, 0.20, 0.28), this.mats.chassisDark);
+    potBody.position.set(0, 0.63, 0);
+    potBody.castShadow = true;
+    potBody.receiveShadow = true;
+    potAssembly.add(potBody);
+
+    const potRim = new THREE.Mesh(this.getBoxGeo(0.32, 0.036, 0.32), this.mats.chassisDark);
+    potRim.position.set(0, 0.73, 0);
+    potAssembly.add(potRim);
+
+    const potLid = new THREE.Mesh(this.getBoxGeo(0.29, 0.032, 0.29), this.mats.aluminum);
+    potLid.position.set(0, 0.76, 0);
+    potAssembly.add(potLid);
+
+    const lidKnob = new THREE.Mesh(this.getBoxGeo(0.06, 0.035, 0.06), this.mats.chassisDark);
+    lidKnob.position.set(0, 0.79, 0);
+    potAssembly.add(lidKnob);
+
+    root.add(potAssembly);
+
     return { root, flames };
   }
 
@@ -1177,6 +1622,52 @@ export class WorldPropsRenderer {
         }
       }
     }
+    this.lastLampNight = null;
+  }
+
+  addProps(props: WorldPropPlacement[], isSubchunkReady?: (cx: number, cy: number, cz: number) => boolean): void {
+    if (props.length === 0) return;
+    for (let i = 0; i < props.length; i++) {
+      const p = props[i];
+      if (this.meshes.has(p.id)) continue;
+      const g = this.buildProp(p);
+      this.meshes.set(p.id, g);
+      this.group.add(g);
+      g.position.set(p.x, p.y, p.z);
+      const cx = Math.floor(p.x / 8);
+      const cy = Math.floor(p.y / 8);
+      const cz = Math.floor(p.z / 8);
+      this.propChunkCoords.set(p.id, { cx, cy, cz });
+      if (p.kind === 'crashed_plane') {
+        this.hasCrashPlane = true;
+        this.crashPlaneId = p.id;
+        this.smokeOrigin.set(p.x + 2.15, p.y + 0.95, p.z + 0.1);
+        for (const sm of this.smokeParticles) sm.visible = true;
+      } else if (isSubchunkReady) {
+        g.visible = isSubchunkReady(cx, cy, cz);
+      }
+    }
+    this.lastLampNight = null;
+  }
+
+  rebuildProp(p: WorldPropPlacement): void {
+    const old = this.meshes.get(p.id);
+    if (old) {
+      disposeBatchedGroup(old);
+      this.group.remove(old);
+      this.meshes.delete(p.id);
+      this.lampBulbs.delete(p.id);
+    }
+    const g = this.buildProp(p);
+    g.position.set(p.x, p.y, p.z);
+    g.visible = true;
+    this.meshes.set(p.id, g);
+    this.group.add(g);
+    this.propChunkCoords.set(p.id, {
+      cx: Math.floor(p.x / 8),
+      cy: Math.floor(p.y / 8),
+      cz: Math.floor(p.z / 8),
+    });
     this.lastLampNight = null;
   }
 

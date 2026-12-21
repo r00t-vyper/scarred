@@ -74,6 +74,14 @@ export function colKey(cx: number, cz: number): string {
   return `${cx},${cz}`;
 }
 
+export function colId(cx: number, cz: number): number {
+  return (cx + CHUNK_BIAS) * 16777216 + (cz + CHUNK_BIAS);
+}
+
+export function voxelColKey(vx: number, vz: number): number {
+  return (vx + VOXEL_BIAS) * 4194304 + (vz + VOXEL_BIAS);
+}
+
 // Packed EnvField bit layout (uint32):
 export const DEFAULT_TEMP_K = 282;
 
@@ -278,9 +286,9 @@ export class HalfVoxelWorld {
   readonly chunkMap = new Map<number, VoxelSubchunk>();
   readonly dirtyKeys = new Set<number>();
   // Tracks which 8m×8m columns (cx, cz) have been procedurally generated, player-edited, or pinned by stamped landmarks
-  readonly generatedColumns = new Set<string>();
-  readonly modifiedColumns = new Set<string>();
-  readonly pinnedColumns = new Set<string>();
+  readonly generatedColumns = new Set<number>();
+  readonly modifiedColumns = new Set<number>();
+  readonly pinnedColumns = new Set<number>();
 
   // Tracked special emitters & dynamic queues (with O(1) packed-voxel index maps)
   readonly blockFacings = new Map<number, 0 | 1 | 2 | 3>(); // 0=N(-Z), 1=S(+Z), 2=E(+X), 3=W(-X)
@@ -289,6 +297,8 @@ export class HalfVoxelWorld {
   readonly radiationSources: Array<{ vx: number; vy: number; vz: number; msvH: number }> = [];
   /** Multi-part solid AABB colliders for world props (HL-482 plane) and furniture/crates */
   private extraColliders: SolidColliderBox[] = [];
+  private readonly extraColliderCols = new Map<number, SolidColliderBox[]>();
+  private readonly surfaceYCache = new Map<number, number>();
   private readonly radiationIndexMap = new Map<number, number>();
   readonly waterFlowQueue: Array<{ vx: number; vy: number; vz: number }> = [];
   readonly leafDecayQueue: Array<{ vx: number; vy: number; vz: number; timer: number }> = [];
@@ -313,6 +323,10 @@ export class HalfVoxelWorld {
 
   // Optional procedural column generator bound by worldGen.ts for infinite on-demand streaming!
   columnGenerator: ((cx: number, cz: number) => void) | null = null;
+
+  get hasColumnGenerator(): boolean {
+    return this.columnGenerator !== null;
+  }
 
   setBlockFacing(vx: number, vy: number, vz: number, facing: 0 | 1 | 2 | 3): void {
     this.blockFacings.set(packedVoxelKey(vx, vy, vz), facing);
@@ -343,19 +357,21 @@ export class HalfVoxelWorld {
   }
 
   isColumnGenerated(cx: number, cz: number): boolean {
-    return this.generatedColumns.has(colKey(cx, cz));
+    return this.generatedColumns.has(colId(cx, cz));
   }
 
   /**
    * Ensures the 8m×8m column (cx, cz) is generated (used on-demand by terrain streaming & physics).
    */
   ensureColumn(cx: number, cz: number): boolean {
-    const ck = colKey(cx, cz);
+    const ck = colId(cx, cz);
     if (this.generatedColumns.has(ck)) return false;
     this.generatedColumns.add(ck);
     if (this.columnGenerator) {
       this.columnGenerator(cx, cz);
       for (let cy = 0; cy < CHUNKS_Y; cy++) {
+        const sc = this.chunkMap.get(chunkId(cx, cy, cz));
+        if (!sc || (sc.isHomogeneous() && sc.uniformBlockId === BLOCK_IDS.AIR)) continue;
         this.markDirty(cx, cy, cz);
         // Mark border neighbors dirty so face culling seams update cleanly
         this.markDirtyIfLoaded(cx - 1, cy, cz);
@@ -372,7 +388,7 @@ export class HalfVoxelWorld {
    * (buildings, towns, ranches, watchtowers, crash site) and leaves orphaned furniture/NPCs behind.
    */
   pinColumn(cx: number, cz: number): void {
-    this.pinnedColumns.add(colKey(cx, cz));
+    this.pinnedColumns.add(colId(cx, cz));
   }
 
   /**
@@ -381,13 +397,12 @@ export class HalfVoxelWorld {
    */
   evictDistantColumns(centerCx: number, centerCz: number, unloadRadiusChunks: number): number[] {
     const removedKeys: number[] = [];
-    const evictedCols = new Set<string>();
+    const evictedCols = new Set<number>();
     const maxDistSq = unloadRadiusChunks * unloadRadiusChunks;
     for (const ck of this.generatedColumns) {
       if (this.modifiedColumns.has(ck) || this.pinnedColumns.has(ck)) continue;
-      const comma = ck.indexOf(',');
-      const cx = parseInt(ck.slice(0, comma), 10);
-      const cz = parseInt(ck.slice(comma + 1), 10);
+      const cz = (ck % 16777216) - CHUNK_BIAS;
+      const cx = Math.floor(ck / 16777216) - CHUNK_BIAS;
       const dx = cx - centerCx;
       const dz = cz - centerCz;
       if (dx * dx + dz * dz > maxDistSq) {
@@ -405,7 +420,7 @@ export class HalfVoxelWorld {
     if (evictedCols.size > 0) {
       for (let i = this.campfireVoxels.length - 1; i >= 0; i--) {
         const e = this.campfireVoxels[i];
-        if (!evictedCols.has(colKey(div16(e.vx), div16(e.vz)))) continue;
+        if (!evictedCols.has(colId(div16(e.vx), div16(e.vz)))) continue;
         this.campfireIndexMap.delete(packedVoxelKey(e.vx, e.vy, e.vz));
         const lastIdx = this.campfireVoxels.length - 1;
         if (i !== lastIdx) {
@@ -417,7 +432,7 @@ export class HalfVoxelWorld {
       }
       for (let i = this.radiationSources.length - 1; i >= 0; i--) {
         const e = this.radiationSources[i];
-        if (!evictedCols.has(colKey(div16(e.vx), div16(e.vz)))) continue;
+        if (!evictedCols.has(colId(div16(e.vx), div16(e.vz)))) continue;
         this.radiationIndexMap.delete(packedVoxelKey(e.vx, e.vy, e.vz));
         const lastIdx = this.radiationSources.length - 1;
         if (i !== lastIdx) {
@@ -431,8 +446,17 @@ export class HalfVoxelWorld {
         const q = Math.floor(key / 256);
         const vz = (q % 4194304) - VOXEL_BIAS;
         const vx = Math.floor(q / 4194304) - VOXEL_BIAS;
-        if (evictedCols.has(colKey(div16(vx), div16(vz)))) {
+        if (evictedCols.has(colId(div16(vx), div16(vz)))) {
           this.blockFacings.delete(key);
+        }
+      }
+      if (this.surfaceYCache.size > 0) {
+        for (const vck of this.surfaceYCache.keys()) {
+          const vz = (vck % 4194304) - VOXEL_BIAS;
+          const vx = Math.floor(vck / 4194304) - VOXEL_BIAS;
+          if (evictedCols.has(colId(div16(vx), div16(vz)))) {
+            this.surfaceYCache.delete(vck);
+          }
         }
       }
     }
@@ -471,10 +495,13 @@ export class HalfVoxelWorld {
 
     const vKey = packedVoxelKey(vx, vy, vz);
     this.blockFacings.delete(vKey);
+    if (this.surfaceYCache.size > 0) {
+      this.surfaceYCache.delete(voxelColKey(vx, vz));
+    }
     if (this.dynamicSlabCache.size > 0) this.dynamicSlabCache.clear();
 
     if (markNeighbors) {
-      this.modifiedColumns.add(colKey(cx, cz));
+      this.modifiedColumns.add(colId(cx, cz));
       this.dirtyKeys.add(sc.id);
       if (lx === 0) this.markDirtyIfLoaded(cx - 1, cy, cz);
       if (lx === 15) this.markDirtyIfLoaded(cx + 1, cy, cz);
@@ -593,7 +620,7 @@ export class HalfVoxelWorld {
       } else if (isWaterPermeableBlock(curB)) {
         sc.setWaterLevel(lx, ly, lz, 0);
         this.dirtyKeys.add(sc.id);
-        this.modifiedColumns.add(colKey(cx, cz));
+        this.modifiedColumns.add(colId(cx, cz));
         if (lx === 0) this.markDirtyIfLoaded(cx - 1, cy, cz);
         if (lx === 15) this.markDirtyIfLoaded(cx + 1, cy, cz);
         if (lz === 0) this.markDirtyIfLoaded(cx, cy, cz - 1);
@@ -607,7 +634,7 @@ export class HalfVoxelWorld {
     }
     sc.setWaterLevel(lx, ly, lz, level);
     this.dirtyKeys.add(sc.id);
-    this.modifiedColumns.add(colKey(cx, cz));
+    this.modifiedColumns.add(colId(cx, cz));
     if (lx === 0) this.markDirtyIfLoaded(cx - 1, cy, cz);
     if (lx === 15) this.markDirtyIfLoaded(cx + 1, cy, cz);
     if (lz === 0) this.markDirtyIfLoaded(cx, cy, cz - 1);
@@ -691,7 +718,7 @@ export class HalfVoxelWorld {
     }
     sc.setIntegrity(mod16(vx), mod16(vy), mod16(vz), nextHp / maxHp);
     this.dirtyKeys.add(sc.id);
-    this.modifiedColumns.add(colKey(div16(vx), div16(vz)));
+    this.modifiedColumns.add(colId(div16(vx), div16(vz)));
     return { broken: false, oldBlockId, poppedFoliage: [], collapsedLeaves: 0, triggeredExplosion: false };
   }
 
@@ -1343,17 +1370,22 @@ export class HalfVoxelWorld {
       }
     }
     // Also check solid prop/furniture top surfaces (crates, tables, couches, beds, plane wings/fuselage)
-    if (this.extraColliders.length > 0) {
+    if (this.extraColliderCols.size > 0) {
       const pMinX = worldX - radius;
       const pMaxX = worldX + radius;
       const pMinZ = worldZ - radius;
       const pMaxZ = worldZ + radius;
       const minFootY = currentY - 3.0;
-      for (let i = 0; i < this.extraColliders.length; i++) {
-        const b = this.extraColliders[i];
-        if (pMaxX <= b.minX || pMinX >= b.maxX || pMaxZ <= b.minZ || pMinZ >= b.maxZ) continue;
-        if (b.maxY >= minFootY && b.maxY <= maxTopY + 0.02 && b.maxY > bestY) {
-          bestY = b.maxY;
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const col = this.extraColliderCols.get(voxelColKey(vx, vz));
+          if (!col) continue;
+          for (let i = 0; i < col.length; i++) {
+            const b = col[i];
+            if (b.maxY <= bestY || b.maxY < minFootY || b.maxY > maxTopY + 0.02) continue;
+            if (pMaxX <= b.minX || pMinX >= b.maxX || pMaxZ <= b.minZ || pMinZ >= b.maxZ) continue;
+            bestY = b.maxY;
+          }
         }
       }
     }
@@ -1370,6 +1402,47 @@ export class HalfVoxelWorld {
 
   setExtraColliders(boxes: SolidColliderBox[]): void {
     this.extraColliders = boxes;
+    this.extraColliderCols.clear();
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      const minVx = Math.floor(b.minX / VOXEL_SIZE);
+      const maxVx = Math.floor(b.maxX / VOXEL_SIZE);
+      const minVz = Math.floor(b.minZ / VOXEL_SIZE);
+      const maxVz = Math.floor(b.maxZ / VOXEL_SIZE);
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const key = voxelColKey(vx, vz);
+          let arr = this.extraColliderCols.get(key);
+          if (!arr) {
+            arr = [];
+            this.extraColliderCols.set(key, arr);
+          }
+          arr.push(b);
+        }
+      }
+    }
+  }
+
+  addExtraColliders(boxes: SolidColliderBox[]): void {
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      this.extraColliders.push(b);
+      const minVx = Math.floor(b.minX / VOXEL_SIZE);
+      const maxVx = Math.floor(b.maxX / VOXEL_SIZE);
+      const minVz = Math.floor(b.minZ / VOXEL_SIZE);
+      const maxVz = Math.floor(b.maxZ / VOXEL_SIZE);
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const key = voxelColKey(vx, vz);
+          let arr = this.extraColliderCols.get(key);
+          if (!arr) {
+            arr = [];
+            this.extraColliderCols.set(key, arr);
+          }
+          arr.push(b);
+        }
+      }
+    }
   }
 
   getExtraColliders(): readonly SolidColliderBox[] {
@@ -1521,11 +1594,17 @@ export class HalfVoxelWorld {
       }
     }
 
-    if (this.extraColliders.length > 0) {
-      for (let i = 0; i < this.extraColliders.length; i++) {
-        const b = this.extraColliders[i];
-        if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.02) {
-          return true;
+    if (this.extraColliderCols.size > 0) {
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const col = this.extraColliderCols.get(voxelColKey(vx, vz));
+          if (!col) continue;
+          for (let i = 0; i < col.length; i++) {
+            const b = col[i];
+            if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.02) {
+              return true;
+            }
+          }
         }
       }
     }
@@ -1538,9 +1617,17 @@ export class HalfVoxelWorld {
   getGroundHeightAt(worldX: number, worldZ: number): number {
     const vx = Math.floor(worldX / VOXEL_SIZE);
     const vz = Math.floor(worldZ / VOXEL_SIZE);
+    const vck = voxelColKey(vx, vz);
+    const cached = this.surfaceYCache.get(vck);
+    if (cached !== undefined) return cached;
     for (let vy = this.sizeY - 1; vy >= 0; vy--) {
       const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ);
-      if (topY >= 0) return topY;
+      if (topY >= 0) {
+        if (this.generatedColumns.has(colId(div16(vx), div16(vz)))) {
+          this.surfaceYCache.set(vck, topY);
+        }
+        return topY;
+      }
     }
     return VOXEL_SIZE;
   }
@@ -1632,7 +1719,7 @@ export class HalfVoxelWorld {
             !trait.isLiquid &&
             (trait.isSolid ||
               (includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap)) ||
-              (includeOpenDoors && (trait.isDoor || trait.isTrapdoor)));
+              (includeOpenDoors && (trait.isDoor || trait.isTrapdoor || trait.isLadder)));
           if (hitMatch) {
             const distM = t * VOXEL_SIZE;
             return {

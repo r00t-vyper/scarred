@@ -79,6 +79,8 @@ interface TitleScreenProps {
   onConnectMultiplayer: (req: MultiplayerConnectRequest) => void;
   onCancelMultiplayer: () => void;
   onRegisterP2pHost?: (host: ScarredP2pHost | null) => void;
+  onPreviewEnvironmentChange?: (biome: BiomeId, weatherPreset: WeatherPreset) => void;
+  envPreviewProgress?: { pct: number; label: string } | null;
 }
 
 type MenuView = 'main' | 'singleplayer' | 'multiplayer' | 'settings' | 'quit';
@@ -127,6 +129,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onConnectMultiplayer,
   onCancelMultiplayer,
   onRegisterP2pHost,
+  onPreviewEnvironmentChange,
+  envPreviewProgress,
 }) => {
   const [view, setView] = useState<MenuView>('main');
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -161,6 +165,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [mpHostedJoin, setMpHostedJoin] = useState('');
   const [mpCopied, setMpCopied] = useState(false);
   const [mpTab, setMpTab] = useState<'connect' | 'host'>('host');
+
+  // Live-render biome / time-of-day changes on the mainscreen backdrop when customizing expedition
+  React.useEffect(() => {
+    if (view !== 'singleplayer' && view !== 'multiplayer') return;
+    onPreviewEnvironmentChange?.(startingBiome, weatherPreset);
+  }, [view, startingBiome, weatherPreset, onPreviewEnvironmentChange]);
 
   const updateMpName = (name: string) => {
     const next = { ...mpProfile, playerName: name };
@@ -457,7 +467,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* SUB-VIEWS: Centered riveted steel frame */}
       {isSubView && (
         <div className="relative z-10 flex w-full flex-col items-center justify-center p-4">
-          {view !== 'singleplayer' && (
+          {view !== 'singleplayer' && view !== 'multiplayer' && (
             <img
               src="./assets/scarred-logo.png"
               alt="SCARRED"
@@ -772,26 +782,48 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           )}
 
-          {/* MULTIPLAYER */}
+          {/* MULTIPLAYER — Left-anchored SCARRED command rail matching Custom Expedition */}
           {view === 'multiplayer' && (
-            <div className="scarred-panel w-full max-w-xl p-5 text-[#ebe2d3]">
-              <div className="mb-3.5 flex items-center justify-between border-b border-[#3a3029] pb-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCancelMultiplayer();
-                    setView('main');
-                  }}
-                  className="scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#c7bbb0] cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Back
-                </button>
-                <span className="font-display text-lg font-bold uppercase tracking-[0.2em] text-[#e08253]">
-                  Multiplayer
+            <div
+              data-testid="multiplayer-menu-layout"
+              className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-7 sm:px-14 sm:py-10"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCancelMultiplayer();
+                      setView('main');
+                    }}
+                    className="scarred-bevel-btn flex items-center gap-1 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6cbbd] cursor-pointer"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Back
+                  </button>
+                  <img
+                    src="./assets/scarred-logo.png"
+                    alt="SCARRED"
+                    className="h-9 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
+                  />
+                </div>
+                <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8fad6d]">
+                  Co-Op Session &middot; 20 Hz
                 </span>
-                <span className="font-mono text-[10px] text-[#8fad6d]">20 Hz CO-OP</span>
               </div>
+
+              <div className="scarred-panel my-auto w-full max-w-[560px] max-h-[82vh] overflow-y-auto scarred-scroll p-5 text-[#ebe2d3]">
+                <div className="mb-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="font-display text-2xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
+                      Multiplayer
+                    </h2>
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8fad6d]">
+                      20 Hz Co-Op
+                    </span>
+                  </div>
+                  <div className="scarred-slash-bar mt-2 w-full" />
+                </div>
 
               <div className="mb-3.5 grid grid-cols-1 gap-3 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3 sm:grid-cols-2">
                 <div>
@@ -1051,7 +1083,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
-                        <span>Room Code (Public)</span>
+                        <span>Online Room Code (Internet)</span>
                         <span className="flex items-center gap-1 text-[#8fad6d]">
                           <ShieldCheck className="h-3 w-3" />
                           Encrypted
@@ -1131,7 +1163,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
 
                   <div className="font-mono text-[10px] text-[#8f8479]">
-                    No IP sharing, port forwarding, or Node.js setup required. Share the 4-word code above to invite friends.
+                    Works online over the internet (WebRTC STUN/TURN relay, not just LAN) — no port forwarding or IP sharing required. Share the 4-word code above to invite friends anywhere.
                   </div>
                 </div>
               )}
@@ -1159,6 +1191,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
                 </div>
               )}
+              </div>
+              <div />
             </div>
           )}
 
@@ -1211,6 +1245,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {envPreviewProgress && envPreviewProgress.pct < 100 && (
+        <div
+          data-testid="env-preview-loading"
+          className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center"
+        >
+          <div className="w-72 border border-[#5a4a3a] bg-[#0e0c0b]/92 px-5 py-4 text-center shadow-[0_14px_38px_rgba(0,0,0,0.85)]">
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#f0caa6]">
+              {envPreviewProgress.label || 'Updating environment…'}
+            </div>
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden bg-[#241e1a]">
+              <div
+                className="h-full bg-[#d96c35] transition-all duration-150"
+                style={{ width: `${Math.max(8, Math.min(100, envPreviewProgress.pct))}%` }}
+              />
+            </div>
+            <div className="mt-1.5 font-mono text-[10px] tabular-nums text-[#9d9286]">
+              {Math.round(envPreviewProgress.pct)}%
+            </div>
+          </div>
         </div>
       )}
 

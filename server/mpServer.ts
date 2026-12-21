@@ -58,6 +58,7 @@ import {
 } from '../src/sim/netProtocol';
 import { resetRaiderAiCaches, spawnRaidersAtCamps, stepRaidersAI, type RaiderEntity } from '../src/sim/raiders';
 import { solveStructuralCollapse } from '../src/sim/structuralPhysics';
+import { sanitizeTeamId } from '../src/sim/teams';
 import { spawnWyomingWildlife, stepWildlifeAndBirds, type SkyBirdEntity, type WildlifeEntity } from '../src/sim/wildlife';
 import type { LootDifficultyMode } from '../src/sim/uiTypes';
 import {
@@ -75,6 +76,7 @@ interface ServerClient {
   ip: string;
   ws: WebSocket;
   joined: boolean;
+  isOwner: boolean;
   lastHeartbeatMs: number;
   msgWindowStartMs: number;
   msgCountInWindow: number;
@@ -309,9 +311,18 @@ export function attachMultiplayerServer(
     return true;
   };
 
+  let joinedClients: ServerClient[] = [];
+  const rebuildJoinedClients = () => {
+    joinedClients = [];
+    for (const c of clients.values()) {
+      if (c.joined) joinedClients.push(c);
+    }
+  };
+
   const disconnectClient = (client: ServerClient, reason = 'left') => {
     if (!clients.has(client.id)) return;
     clients.delete(client.id);
+    if (client.joined) rebuildJoinedClients();
     const released = lockManager.releaseAllForPlayer(client.id);
     for (const cid of released) {
       broadcast({ type: 'container_lock', containerId: cid, byPlayerId: null });
@@ -375,6 +386,7 @@ export function attachMultiplayerServer(
       ip,
       ws,
       joined: false,
+      isOwner: false,
       lastHeartbeatMs: Date.now(),
       msgWindowStartMs: Date.now(),
       msgCountInWindow: 0,
@@ -388,12 +400,14 @@ export function attachMultiplayerServer(
         id,
         name: `Survivor ${nextPlayerNum - 1}`,
         outfitHex: defaultOutfit,
+        team: null,
         x: sp.x, y: sp.y, z: sp.z,
         vx: 0, vy: 0, vz: 0,
         yaw: sp.yaw, pitch: 0,
         stance: 'stand', anim: 'idle',
         heldItem: 'empty_hand',
         hp: 100, alive: true, sleeping: false,
+        godMode: false, invisible: false,
         playMode: config.playMode,
         lastSeq: 0, pingMs: 0,
       },
@@ -489,10 +503,20 @@ export function attachMultiplayerServer(
           const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
           client.state.name = sanitizePlayerName(curMsg.name);
           client.state.outfitHex = sanitizeOutfitHex(curMsg.outfitHex);
+          client.state.team = sanitizeTeamId(curMsg.team);
           // Strict server playMode authority — clients CANNOT escalate to creative!
           client.state.playMode = config.playMode;
+          client.state.godMode = false;
+          client.state.invisible = false;
+          // Assign server owner strictly to the first player who joins the room
+          let hasOwner = false;
+          for (const existing of clients.values()) {
+            if (existing.joined && existing.isOwner) { hasOwner = true; break; }
+          }
+          client.isOwner = !hasOwner;
           if (curMsg.gear) client.state.gear = curMsg.gear;
           client.joined = true;
+          rebuildJoinedClients();
 
           const offsetAng = ((nextPlayerNum - 2) % 8) * (Math.PI / 4);
           const ox = sp.x + Math.cos(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
@@ -505,6 +529,7 @@ export function attachMultiplayerServer(
           sendJson(ws, {
             type: 'welcome',
             playerId: id,
+            isOwner: client.isOwner,
             serverTimeMs: now,
             tickHz: MP_TICK_HZ,
             config,
@@ -556,6 +581,9 @@ export function attachMultiplayerServer(
             client.state.heldItem = msg.heldItem;
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
+            if (msg.team !== undefined) {
+              client.state.team = sanitizeTeamId(msg.team);
+            }
             // Server-authoritative HP/alive: honor godMode invincibility and prevent instant-heal cheats
             if (client.state.godMode) {
               client.state.hp = 100;
@@ -846,7 +874,7 @@ export function attachMultiplayerServer(
           }
 
           case 'admin_cmd': {
-            if (client.state.playMode !== 'creative') return;
+            if (client.state.playMode !== 'creative' && !client.isOwner) return;
             if (!canDoAction(client, 'admin_cmd', 120)) return;
             if (msg.cmd === 'set_time' && typeof msg.hours === 'number' && Number.isFinite(msg.hours)) {
               climate.timeOfDayHours = ((msg.hours % 24) + 24) % 24;
@@ -935,7 +963,7 @@ export function attachMultiplayerServer(
         }
       }
 
-      const activeClients = Array.from(clients.values()).filter((c) => c.joined);
+      const activeClients = joinedClients;
       if (activeClients.length === 0) return;
 
       stepClimate(climate, dt * (sleepFastForwarding ? 20 : 1));
@@ -1042,6 +1070,57 @@ export function attachMultiplayerServer(
       const sleepStatus = getSleepStatus();
       // Pre-quantize each active player once per tick instead of once per recipient
       const quantizedPlayers = activeClients.map((c) => quantizePlayerState(c.state));
+      // Pre-quantize AI once per 10Hz AI snapshot tick outside the recipient loop
+      const sendAiThisTick = (tick & 1) === 0;
+      const quantizedAi: Array<{ x: number; z: number; snap: NetAiSnapshot }> = [];
+      if (sendAiThisTick) {
+        for (let i = 0; i < infected.length; i++) {
+          const inf = infected[i];
+          quantizedAi.push({
+            x: inf.x,
+            z: inf.z,
+            snap: {
+              id: inf.id, kind: 'infected',
+              x: round2(inf.x), y: round2(inf.y), z: round2(inf.z), yaw: round3(inf.yaw),
+              hp: Math.round(inf.hp), alive: inf.alive, state: inf.state,
+              archetype: inf.archetype, outfitId: inf.outfitId,
+              isSwimming: Boolean((inf as { isSwimming?: boolean }).isSwimming),
+              deathImpulseX: (inf as { deathImpulseX?: number }).deathImpulseX,
+              deathImpulseZ: (inf as { deathImpulseZ?: number }).deathImpulseZ,
+              deathZone: (inf as { deathZone?: string }).deathZone,
+            },
+          });
+        }
+        for (let i = 0; i < raiders.length; i++) {
+          const r = raiders[i];
+          quantizedAi.push({
+            x: r.x,
+            z: r.z,
+            snap: {
+              id: r.id, kind: 'raider',
+              x: round2(r.x), y: round2(r.y), z: round2(r.z), yaw: round3(r.yaw),
+              hp: Math.round(r.hp), alive: r.alive, state: r.state,
+              weaponCode: r.weaponCode, inCover: r.inCover,
+              role: r.role,
+              isSwimming: Boolean((r as { isSwimming?: boolean }).isSwimming),
+              meleeSwingTimer: (r as { meleeSwingTimer?: number }).meleeSwingTimer,
+            },
+          });
+        }
+        for (let i = 0; i < wildlife.length; i++) {
+          const w = wildlife[i];
+          quantizedAi.push({
+            x: w.x,
+            z: w.z,
+            snap: {
+              id: w.id, kind: 'wildlife',
+              x: round2(w.x), y: round2(w.y), z: round2(w.z), yaw: round3(w.yaw),
+              hp: Math.round(w.hp), alive: w.alive, state: w.state, species: w.species,
+              isSwimming: Boolean((w as { isSwimming?: boolean }).isSwimming),
+            },
+          });
+        }
+      }
 
       for (let ri = 0; ri < activeClients.length; ri++) {
         const recipient = activeClients[ri];
@@ -1072,44 +1151,14 @@ export function attachMultiplayerServer(
         recipient.visiblePlayerIds = nextVisible;
 
         const aiOut: NetAiSnapshot[] = [];
-        for (const inf of infected) {
-          const dx = inf.x - rx; const dz = inf.z - rz;
-          if (dx * dx + dz * dz <= aiRSq) {
-            aiOut.push({
-              id: inf.id, kind: 'infected',
-              x: round2(inf.x), y: round2(inf.y), z: round2(inf.z), yaw: round3(inf.yaw),
-              hp: Math.round(inf.hp), alive: inf.alive, state: inf.state,
-              archetype: inf.archetype, outfitId: inf.outfitId,
-              isSwimming: Boolean((inf as { isSwimming?: boolean }).isSwimming),
-              deathImpulseX: (inf as { deathImpulseX?: number }).deathImpulseX,
-              deathImpulseZ: (inf as { deathImpulseZ?: number }).deathImpulseZ,
-              deathZone: (inf as { deathZone?: string }).deathZone,
-            });
-          }
-        }
-        for (const r of raiders) {
-          const dx = r.x - rx; const dz = r.z - rz;
-          if (dx * dx + dz * dz <= aiRSq) {
-            aiOut.push({
-              id: r.id, kind: 'raider',
-              x: round2(r.x), y: round2(r.y), z: round2(r.z), yaw: round3(r.yaw),
-              hp: Math.round(r.hp), alive: r.alive, state: r.state,
-              weaponCode: r.weaponCode, inCover: r.inCover,
-              role: r.role,
-              isSwimming: Boolean((r as { isSwimming?: boolean }).isSwimming),
-              meleeSwingTimer: (r as { meleeSwingTimer?: number }).meleeSwingTimer,
-            });
-          }
-        }
-        for (const w of wildlife) {
-          const dx = w.x - rx; const dz = w.z - rz;
-          if (dx * dx + dz * dz <= aiRSq) {
-            aiOut.push({
-              id: w.id, kind: 'wildlife',
-              x: round2(w.x), y: round2(w.y), z: round2(w.z), yaw: round3(w.yaw),
-              hp: Math.round(w.hp), alive: w.alive, state: w.state, species: w.species,
-              isSwimming: Boolean((w as { isSwimming?: boolean }).isSwimming),
-            });
+        if (sendAiThisTick) {
+          for (let i = 0; i < quantizedAi.length; i++) {
+            const q = quantizedAi[i];
+            const dx = q.x - rx;
+            const dz = q.z - rz;
+            if (dx * dx + dz * dz <= aiRSq) {
+              aiOut.push(q.snap);
+            }
           }
         }
 
@@ -1173,7 +1222,7 @@ export function attachMultiplayerServer(
       worldName: typeof opts.worldName === 'string' && opts.worldName.trim() ? opts.worldName.trim().slice(0, 32) : config.worldName,
       maxPlayers: Math.max(2, Math.min(32, Math.floor(clampFinite(opts.maxPlayers, 2, 32, config.maxPlayers)))),
     };
-    const activeJoined = Array.from(clients.values()).filter((c) => c.joined);
+    const activeJoined = joinedClients;
     if (activeJoined.length === 0) {
       initWorld(nextCfg);
     } else {

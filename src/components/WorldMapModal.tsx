@@ -1,6 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Compass, MapPin, Navigation, X, Trash2 } from 'lucide-react';
 import { WorldMapSnapshot } from '../sim/uiTypes';
+import {
+  DISTRESS_CACHE_MARKER_CSS,
+  RAIDER_AMBUSH_MARKER_CSS,
+  SUPPLY_DROP_MARKER_CSS,
+  WAYPOINT_MARKER_CSS,
+} from '../sim/teams';
 
 interface WorldMapModalProps {
   map: WorldMapSnapshot;
@@ -30,13 +36,14 @@ const POI_COLORS: Record<string, string> = {
   checkpoint: '#8c99a6',
 };
 
-export const WorldMapModal: React.FC<WorldMapModalProps> = ({
+const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
   map,
   onSetWaypoint,
   onClearWaypoint,
   onFastTravel,
   onClose,
 }) => {
+  const fogCanvasRef = useRef<HTMLCanvasElement | null>(null);
   // Center map around player rounded to 32m steps so panning feels steady
   const centerX = Math.round(map.playerX / 32) * 32;
   const centerZ = Math.round(map.playerZ / 32) * 32;
@@ -46,19 +53,27 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     sy: ((wz - (centerZ - MAP_WORLD_HALF_SPAN)) / (MAP_WORLD_HALF_SPAN * 2)) * SVG_SIZE,
   });
 
-  const discoveredRects = useMemo(() => {
+  useEffect(() => {
+    const canvas = fogCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, SVG_SIZE, SVG_SIZE);
     const cellMeters = 16;
-    const cellPx = (cellMeters / (MAP_WORLD_HALF_SPAN * 2)) * SVG_SIZE;
-    const rects: Array<{ key: string; x: number; y: number; size: number }> = [];
-    for (const key of map.discoveredCells) {
-      const [cxStr, czStr] = key.split(',');
-      const wx = Number(cxStr) * cellMeters;
-      const wz = Number(czStr) * cellMeters;
-      const { sx, sy } = toSvg(wx, wz);
+    const invSpan = SVG_SIZE / (MAP_WORLD_HALF_SPAN * 2);
+    const cellPx = cellMeters * invSpan + 0.8;
+    const minX = centerX - MAP_WORLD_HALF_SPAN;
+    const minZ = centerZ - MAP_WORLD_HALF_SPAN;
+    ctx.fillStyle = 'rgba(41, 54, 43, 0.9)';
+    for (let i = 0; i < map.discoveredCells.length; i++) {
+      const key = map.discoveredCells[i];
+      const comma = key.indexOf(',');
+      if (comma <= 0) continue;
+      const sx = (Number(key.slice(0, comma)) * cellMeters - minX) * invSpan;
+      const sy = (Number(key.slice(comma + 1)) * cellMeters - minZ) * invSpan;
       if (sx + cellPx < 0 || sx > SVG_SIZE || sy + cellPx < 0 || sy > SVG_SIZE) continue;
-      rects.push({ key, x: sx, y: sy, size: cellPx + 0.8 });
+      ctx.fillRect(sx, sy, cellPx, cellPx);
     }
-    return rects;
   }, [map.discoveredCells, centerX, centerZ]);
 
   const discoveredPois = useMemo(() => map.pois.filter((p) => p.discovered), [map.pois]);
@@ -118,34 +133,28 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
         <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1fr_280px]">
           {/* Interactive Fog-of-War Map Canvas */}
           <div className="flex flex-col items-center justify-center border border-[#40362e] bg-[#100d0c] p-2">
-            <svg
-              viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
-              onClick={handleSvgClick}
-              className="aspect-square w-full max-w-[540px] cursor-crosshair border border-[#3e342c] bg-[#191513]"
-            >
-              {/* Unexplored fog grid lines */}
-              {[1, 2, 3, 4, 5, 6, 7].map((i) => {
-                const pos = (i / 8) * SVG_SIZE;
-                return (
-                  <g key={i}>
-                    <line x1={pos} y1={0} x2={pos} y2={SVG_SIZE} stroke="#192128" strokeWidth="1" />
-                    <line x1={0} y1={pos} x2={SVG_SIZE} y2={pos} stroke="#192128" strokeWidth="1" />
-                  </g>
-                );
-              })}
-
-              {/* Explored terrain cells */}
-              {discoveredRects.map((r) => (
-                <rect
-                  key={r.key}
-                  x={r.x}
-                  y={r.y}
-                  width={r.size}
-                  height={r.size}
-                  fill="#29362b"
-                  opacity="0.9"
-                />
-              ))}
+            <div className="relative aspect-square w-full max-w-[540px] border border-[#3e342c] bg-[#191513]">
+              <canvas
+                ref={fogCanvasRef}
+                width={SVG_SIZE}
+                height={SVG_SIZE}
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              />
+              <svg
+                viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
+                onClick={handleSvgClick}
+                className="relative h-full w-full cursor-crosshair bg-transparent"
+              >
+                {/* Unexplored fog grid lines */}
+                {[1, 2, 3, 4, 5, 6, 7].map((i) => {
+                  const pos = (i / 8) * SVG_SIZE;
+                  return (
+                    <g key={i}>
+                      <line x1={pos} y1={0} x2={pos} y2={SVG_SIZE} stroke="#192128" strokeWidth="1" />
+                      <line x1={0} y1={pos} x2={SVG_SIZE} y2={pos} stroke="#192128" strokeWidth="1" />
+                    </g>
+                  );
+                })}
 
               {/* Spotted / Tagged uncharted POIs (press [X] at distance!) */}
               {taggedPois.map((poi) => {
@@ -214,23 +223,41 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 );
               })}
 
-              {/* Live PDA Event Pings (Airdrops, Raider Ambushes, Airdrop Raiders) */}
+              {/* Live PDA Event Pings (Airdrops as cyan diamonds, Raider Ambushes, Distress) */}
               {(map.eventPings ?? []).map((ev) => {
                 const { sx, sy } = toSvg(ev.x, ev.z);
                 if (sx < -24 || sx > SVG_SIZE + 24 || sy < -24 || sy > SVG_SIZE + 24) return null;
                 const color =
                   ev.kind === 'airdrop'
-                    ? '#5ed48e'
+                    ? SUPPLY_DROP_MARKER_CSS
                     : ev.kind === 'airdrop_raiders'
                       ? '#f59e42'
                       : ev.kind === 'distress_cache'
-                        ? '#e8b85a'
-                        : '#f25c54';
+                        ? DISTRESS_CACHE_MARKER_CSS
+                        : RAIDER_AMBUSH_MARKER_CSS;
                 return (
                   <g key={`ev_${ev.id}`}>
-                    <circle cx={sx} cy={sy} r="12" fill="none" stroke={color} strokeWidth="1.4" opacity="0.6" />
-                    <circle cx={sx} cy={sy} r="6.5" fill={color} fillOpacity="0.28" stroke={color} strokeWidth="1.8" />
-                    <text x={sx + 10} y={sy + 3} fill={color} fontSize="9" fontFamily="monospace" fontWeight="bold">
+                    {ev.kind === 'airdrop' ? (
+                      <>
+                        <polygon
+                          points={`${sx},${sy - 11} ${sx + 11},${sy} ${sx},${sy + 11} ${sx - 11},${sy}`}
+                          fill={color}
+                          fillOpacity="0.22"
+                          stroke={color}
+                          strokeWidth="2"
+                        />
+                        <polygon
+                          points={`${sx},${sy - 4.5} ${sx + 4.5},${sy} ${sx},${sy + 4.5} ${sx - 4.5},${sy}`}
+                          fill={color}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <circle cx={sx} cy={sy} r="12" fill="none" stroke={color} strokeWidth="1.4" opacity="0.6" />
+                        <circle cx={sx} cy={sy} r="6.5" fill={color} fillOpacity="0.28" stroke={color} strokeWidth="1.8" />
+                      </>
+                    )}
+                    <text x={sx + 13} y={sy + 3} fill={color} fontSize="9" fontFamily="monospace" fontWeight="bold">
                       {ev.kind === 'airdrop'
                         ? 'DROP'
                         : ev.kind === 'airdrop_raiders'
@@ -243,7 +270,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 );
               })}
 
-              {/* Waypoint marker */}
+              {/* Waypoint marker (Unified yellow diamond) */}
               {waypointSvg && (
                 <g>
                   <line
@@ -251,20 +278,19 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                     y1={playerSvg.sy}
                     x2={waypointSvg.sx}
                     y2={waypointSvg.sy}
-                    stroke="#e8b85a"
+                    stroke={WAYPOINT_MARKER_CSS}
                     strokeWidth="1.2"
                     strokeDasharray="4 4"
-                    opacity="0.7"
+                    opacity="0.72"
                   />
-                  <circle
-                    cx={waypointSvg.sx}
-                    cy={waypointSvg.sy}
-                    r="6"
-                    fill="none"
-                    stroke="#f2c464"
+                  <polygon
+                    points={`${waypointSvg.sx},${waypointSvg.sy - 8} ${waypointSvg.sx + 8},${waypointSvg.sy} ${waypointSvg.sx},${waypointSvg.sy + 8} ${waypointSvg.sx - 8},${waypointSvg.sy}`}
+                    fill={WAYPOINT_MARKER_CSS}
+                    fillOpacity="0.22"
+                    stroke={WAYPOINT_MARKER_CSS}
                     strokeWidth="2"
                   />
-                  <circle cx={waypointSvg.sx} cy={waypointSvg.sy} r="2.2" fill="#f2c464" />
+                  <circle cx={waypointSvg.sx} cy={waypointSvg.sy} r="2.4" fill={WAYPOINT_MARKER_CSS} />
                 </g>
               )}
 
@@ -296,6 +322,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                 E
               </text>
             </svg>
+            </div>
             <div className="mt-2 flex w-full max-w-[540px] items-center justify-between font-mono text-[10px] text-[#8f8479]">
               <span>
                 POS: {Math.round(map.playerX)}E, {Math.round(map.playerZ)}S
@@ -368,3 +395,5 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     </div>
   );
 };
+
+export const WorldMapModal = React.memo(WorldMapModalInner);

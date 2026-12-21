@@ -13,8 +13,20 @@ import { BiomeId, WeatherPreset, WorldPoiMetadata } from './worldGen';
 import { MeleeWeaponId, ScopeType } from './catalog';
 import type { ControllerSettings, InputDeviceMode } from '../engine/controllerInput';
 import type { KeybindMap } from './keybindings';
+import type { TeamId } from './teams';
 
-export type { ControllerSettings, InputDeviceMode, KeybindMap };
+export type { ControllerSettings, InputDeviceMode, KeybindMap, TeamId };
+
+export interface HudWorldMarker {
+  id: string;
+  kind: 'teammate' | 'waypoint' | 'airdrop' | 'distress' | 'death';
+  label: string;
+  colorCss: string;
+  screenX: number; // 0..100 viewport percentage
+  screenY: number; // 0..100 viewport percentage
+  distM: number;
+  offscreen: boolean;
+}
 
 export interface ChatLogEntry {
   id: number;
@@ -354,6 +366,17 @@ export interface GameSettings {
   autoHideVitals: boolean;
   showWorldMessages?: boolean; // Show automated world/combat feed in left-side chat box
 
+  // Crosshair Customization
+  crosshairStyle: 'cross' | 'dot' | 't_shape' | 'circle' | 'chevron' | 'cross_dot';
+  crosshairColor: string;
+  crosshairSize: number; // 3..16 px
+  crosshairGap: number; // 0..14 px
+  crosshairThickness: number; // 1..4 px
+  crosshairOpacity: number; // 0.25..1.0
+  crosshairDynamic: boolean;
+  crosshairCenterDot: boolean;
+  crosshairOutline: boolean;
+
   // Controls
   mouseSensitivity: number; // 0.35..2.4
   controllerSettings?: ControllerSettings;
@@ -361,6 +384,12 @@ export interface GameSettings {
 
   // Audio
   masterVolume: number; // 0..1
+  audioPreset: 'headphones' | 'tv';
+  sfxVolume: number; // 0..1
+  gunfireVolume: number; // 0..1
+  ambienceVolume: number; // 0..1
+  reverbAmount: number; // 0..1
+  spatialStrength: number; // 0.2..1.5
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
@@ -399,13 +428,30 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   hudElementScale: 1.0,
   hudOpacity: 0.92,
   autoHideVitals: true,
-  showWorldMessages: true,
+  showWorldMessages: false,
+
+  // Crosshair Customization
+  crosshairStyle: 'cross',
+  crosshairColor: '#f5f0e0',
+  crosshairSize: 7,
+  crosshairGap: 4,
+  crosshairThickness: 1.5,
+  crosshairOpacity: 0.85,
+  crosshairDynamic: true,
+  crosshairCenterDot: true,
+  crosshairOutline: true,
 
   // Controls
   mouseSensitivity: 1.0,
 
   // Audio
   masterVolume: 0.88,
+  audioPreset: 'headphones',
+  sfxVolume: 0.9,
+  gunfireVolume: 1.0,
+  ambienceVolume: 0.72,
+  reverbAmount: 0.65,
+  spatialStrength: 1.0,
 };
 
 export interface HotbarWheelItem {
@@ -515,6 +561,7 @@ export interface HudSnapshot {
   equippedGear: EquippedGearLoadout;
   gearStats: AggregatedGearStats;
   playerOutfitHex: number;
+  playerTeam?: TeamId | null;
   moonPhase: MoonPhaseInfo;
   inventorySlots: Array<InventorySlotItem | null>;
   inventoryCapacity: number;
@@ -525,7 +572,9 @@ export interface HudSnapshot {
   weaponName: string;
   activeMeleeId: MeleeWeaponId;
   scopeType: ScopeType;
-  scopeVisual?: 'none' | 'red_dot' | 'holo' | 'prism_2x' | 'acog_4x' | 'sniper_8x' | 'nv_ranger';
+  scopeVisual?: 'none' | 'red_dot' | 'holo' | 'reflex_green' | 'prism_2x' | 'acog_4x' | 'hunting_6x' | 'sniper_8x' | 'nv_ranger' | 'thermal_ir';
+  scopeSwayX?: number;
+  scopeSwayY?: number;
   activeAttachments?: Record<string, string>;
   hasRangefinder?: boolean;
   rangefinderDistM?: number | null;
@@ -575,6 +624,7 @@ export interface HudSnapshot {
   chatterLines: RaiderChatterSubtitle[];
   inCave: boolean;
   sleepFadeAlpha: number;
+  deathFadeAlpha?: number;
   onBicycle: boolean;
   infectedAlive: number;
   infectedEliminated: number;
@@ -624,11 +674,24 @@ export interface HudSnapshot {
   worldSeed: number;
   hudMinimalF1: boolean;
   compassTeammates: Array<{ id: string; name: string; colorCss: string; bearingDeg: number; distM: number }>;
+  compassPings?: Array<{ id: string; kind: 'airdrop' | 'distress'; label: string; colorCss: string; bearingDeg: number; distM: number }>;
+  deathPackBearingDeg?: number | null;
+  deathPackDistM?: number | null;
+  worldMarkers?: HudWorldMarker[];
   mpConnected?: boolean;
+  mpIsOwner?: boolean;
   mpPingMs?: number;
   mpPlayerCount?: number;
   mpJoinAddress?: string;
   mpSleepStatus?: { sleeping: number; total: number } | null;
   activeCookingStationKey?: string | null;
   weaponCustomizerOpen?: boolean;
+  fireMode?: 'semi' | 'burst' | 'auto';
+  canSwitchFireMode?: boolean;
+  cameraMode?: 'first' | 'third' | 'free';
+  chromaticAberration?: number; // 0..1 dizzy RGB split on heavy landing
+  crosshairOffsetX?: number; // normalized screen px offset for 3rd-person shoulder convergence
+  crosshairOffsetY?: number;
+  mpStagingActive?: boolean;
+  mpWorldName?: string;
 }

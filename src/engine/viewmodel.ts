@@ -23,6 +23,7 @@ import {
   upgradeOriginalFirearmsDetail,
   WeaponMaterialBank,
 } from './weaponModels';
+import { BillboardMuzzleFlash } from './muzzleFlashPool';
 
 const _vmZAxis = new THREE.Vector3(0, 0, 1);
 const _vmBandDir = new THREE.Vector3();
@@ -207,7 +208,9 @@ export class ViewmodelRig {
   private readonly offhandLightGroup = new THREE.Group();
   private readonly lightBodyMesh: THREE.Mesh;
   private readonly lightTipMesh: THREE.Mesh;
-  private readonly muzzleFlash: THREE.Mesh;
+  private readonly muzzleFlash: BillboardMuzzleFlash;
+  private readonly teamArmbandMat: THREE.MeshStandardMaterial;
+  private readonly teamArmbands: THREE.Mesh[] = [];
   private readonly laserBeam: THREE.Mesh;
   private readonly bowArrowGroup = new THREE.Group();
   private readonly wristWatchGroup = new THREE.Group();
@@ -370,6 +373,24 @@ export class ViewmodelRig {
     // Weapon / Tool Holding Arms
     this.leftGripArm = buildSurvivalArm(true);
     this.rightGripArm = buildSurvivalArm(true);
+    this.teamArmbandMat = new THREE.MeshStandardMaterial({
+      color: 0xdc4a40,
+      emissive: 0x220808,
+      emissiveIntensity: 0.25,
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+    const makeArmband = (): THREE.Mesh => {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.084, 0.068), this.teamArmbandMat);
+      band.position.set(0, 0, 0.088);
+      band.visible = false;
+      return band;
+    };
+    const gripBand = makeArmband();
+    const swimBand = makeArmband();
+    this.rightGripArm.add(gripBand);
+    this.rightSwimArm.add(swimBand);
+    this.teamArmbands.push(gripBand, swimBand);
     this.weaponPivot.add(this.leftGripArm, this.rightGripArm);
     this.weaponPivot.add(this.attachmentMountGroup);
 
@@ -846,47 +867,54 @@ export class ViewmodelRig {
       stock: [0, 0.002, 0.22],
     };
 
-    // --- 13. Compound Hunting Bow (flexing limbs + dynamic bending 2-segment string!) ---
+    // --- 13. Compound Hunting Bow (centered sight plane, zero arrow clipping!) ---
     const huntingBow = new THREE.Group();
-    const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.36, 0.044), oliveCrate);
-    bowRiser.position.set(-0.08, 0.02, -0.26);
-    const bowGrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.05), walnutWood);
-    bowGrip.position.set(-0.08, -0.04, -0.245);
-    const topLimb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.28, 0.032), darkSteel);
-    topLimb.position.set(-0.08, 0.28, -0.2);
+    const bowRiser = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.34, 0.042), oliveCrate);
+    bowRiser.position.set(0, -0.02, -0.35);
+    const bowGrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.048), walnutWood);
+    bowGrip.position.set(0, -0.09, -0.335);
+    const bowRest = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.014, 0.026), darkSteel);
+    bowRest.position.set(0, 0.036, -0.35);
+    const topLimb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.27, 0.03), darkSteel);
+    topLimb.position.set(0, 0.24, -0.29);
     topLimb.rotation.x = 0.42;
     this.bowTopLimb = topLimb;
-    const botLimb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.28, 0.032), darkSteel);
-    botLimb.position.set(-0.08, -0.24, -0.2);
+    const botLimb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.27, 0.03), darkSteel);
+    botLimb.position.set(0, -0.28, -0.29);
     botLimb.rotation.x = -0.42;
     this.bowBotLimb = botLimb;
-    const bowSightRing = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.003, 6, 12), darkSteel);
-    bowSightRing.position.set(-0.045, 0.09, -0.28);
-    const bowSightPin = new THREE.Mesh(new THREE.SphereGeometry(0.004, 6, 6), greenDotMat);
-    bowSightPin.position.set(-0.045, 0.09, -0.28);
-    const strTop = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.36, 0.003), hickoryWood);
-    strTop.position.set(-0.08, 0.19, -0.1);
-    const strBot = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.36, 0.003), hickoryWood);
-    strBot.position.set(-0.08, -0.16, -0.1);
+    const bowSightRing = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0028, 6, 14), darkSteel);
+    bowSightRing.position.set(0, 0.095, -0.36);
+    const bowSightPin = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 6, 6), greenDotMat);
+    bowSightPin.position.set(0, 0.095, -0.36);
+    const strTop = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.34, 0.003), hickoryWood);
+    strTop.position.set(0, 0.19, -0.20);
+    const strBot = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.34, 0.003), hickoryWood);
+    strBot.position.set(0, -0.15, -0.20);
     this.bowStringTop = strTop;
     this.bowStringBot = strBot;
-    const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.56, 6), hickoryWood);
+    const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0046, 0.0046, 0.44, 8, 1, false), hickoryWood);
     arrowShaft.rotation.x = Math.PI / 2;
-    arrowShaft.position.set(-0.05, 0.04, -0.22);
-    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.05, 4), bluedSteel);
+    arrowShaft.position.set(0, 0.048, -0.41);
+    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.048, 4), bluedSteel);
     arrowTip.rotation.x = -Math.PI / 2;
-    arrowTip.position.set(-0.05, 0.04, -0.52);
-    const fletch = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.004, 0.08), crowbarRed);
-    fletch.position.set(-0.05, 0.04, 0.03);
-    this.bowArrowGroup.add(arrowShaft, arrowTip, fletch);
-    huntingBow.add(bowRiser, bowGrip, topLimb, botLimb, bowSightRing, bowSightPin, strTop, strBot, this.bowArrowGroup);
+    arrowTip.position.set(0, 0.048, -0.648);
+    const fletchA = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0035, 0.07), crowbarRed);
+    fletchA.position.set(0, 0.048, -0.22);
+    const fletchB = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.024, 0.07), crowbarRed);
+    fletchB.position.set(0, 0.048, -0.22);
+    const nockCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0052, 0.014, 6), darkSteel);
+    nockCap.rotation.x = Math.PI / 2;
+    nockCap.position.set(0, 0.048, -0.188);
+    this.bowArrowGroup.add(arrowShaft, arrowTip, fletchA, fletchB, nockCap);
+    huntingBow.add(bowRiser, bowGrip, bowRest, topLimb, botLimb, bowSightRing, bowSightPin, strTop, strBot, this.bowArrowGroup);
     this.weaponSockets.hunting_bow = {
-      muzzleZ: -0.54, muzzleY: 0.04,
-      optic: [-0.045, 0.1, -0.28],
-      underbarrel: [-0.08, -0.06, -0.34],
-      rail: [-0.052, 0.04, -0.26],
-      mag: [-0.11, -0.02, -0.24],
-      stock: [-0.08, 0.02, -0.26],
+      muzzleZ: -0.66, muzzleY: 0.095,
+      optic: [0, 0.095, -0.36],
+      underbarrel: [0, -0.09, -0.39],
+      rail: [0.022, 0.045, -0.35],
+      mag: [-0.03, -0.04, -0.34],
+      stock: [0, -0.02, -0.35],
     };
 
     const slingshot = new THREE.Group();
@@ -1246,12 +1274,12 @@ export class ViewmodelRig {
       trench_1897: shotgunPose,
       akm_762: { ...riflePose, leftPos: [-0.022, -0.056, -0.185], leftRot: [0.13, -0.62, 0.15], adsY: -0.055 },
       hunting_bow: {
-        rightPos: [0.02, -0.02, 0.04],
-        rightRot: [0.08, -0.35, 0.12],
-        leftPos: [-0.11, -0.06, -0.12],
-        leftRot: [0.12, -0.28, 0.08],
+        rightPos: [0.0, -0.095, -0.01],
+        rightRot: [0.0, 0.0, 0.0],
+        leftPos: [-0.055, -0.11, -0.18],
+        leftRot: [0.1, -0.22, 0.04],
         leftVisible: true,
-        adsY: -0.04,
+        adsY: -0.095,
       },
       slingshot: {
         rightPos: [0.03, -0.04, 0.02],
@@ -1333,16 +1361,20 @@ export class ViewmodelRig {
     // to every unique BoxGeometry AND CylinderGeometry under this.root (skipping buildCube which uses tile-atlas UVs).
     applyWeaponTreeUVs(this.root, this.buildCube, 0.14);
 
-    const flashMat = new THREE.MeshBasicMaterial({
-      color: 0xffc470,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    });
-    this.muzzleFlash = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), flashMat);
-    this.muzzleFlash.position.set(0, 0.025, -0.74);
-    this.muzzleFlash.visible = false;
-    this.weaponPivot.add(this.muzzleFlash);
+    this.muzzleFlash = new BillboardMuzzleFlash(0.32, 18);
+    this.muzzleFlash.sprite.position.set(0, 0.025, -0.74);
+    this.weaponPivot.add(this.muzzleFlash.sprite);
+  }
+
+  setTeamColor(hex: number | null): void {
+    const visible = hex !== null && Number.isFinite(hex);
+    if (visible) {
+      this.teamArmbandMat.color.setHex(hex);
+      this.teamArmbandMat.emissive.setHex(hex).multiplyScalar(0.18);
+    }
+    for (let i = 0; i < this.teamArmbands.length; i++) {
+      this.teamArmbands[i].visible = visible;
+    }
   }
 
   setMode(mode: HotbarSlotMode): void {
@@ -1415,13 +1447,16 @@ export class ViewmodelRig {
     }
     uvAttr.needsUpdate = true;
 
+    const transparencyChanged = this.buildCubeMat.transparent !== isGlass;
     this.buildCubeMat.map = albedoTex;
     this.buildCubeMat.normalMap = normalTex;
     this.buildCubeMat.roughnessMap = roughnessTex;
     this.buildCubeMat.normalScale.set(0.65, 0.65);
     this.buildCubeMat.transparent = isGlass;
     this.buildCubeMat.opacity = isGlass ? 0.72 : 1.0;
-    this.buildCubeMat.needsUpdate = true;
+    if (transparencyChanged) {
+      this.buildCubeMat.needsUpdate = true;
+    }
   }
 
   triggerFire(recoilStrength: number, suppressed: boolean, muzzleFlashMult = 1.0): void {
@@ -1433,13 +1468,22 @@ export class ViewmodelRig {
     if (!suppressed && this.activeMode !== 'hunting_bow' && this.activeMode !== 'slingshot' && this.activeMode !== 'crossbow_tac' && muzzleFlashMult > 0.05) {
       const sock = this.weaponSockets[this.activeMode];
       const suppExtend = this.activeAttachments.muzzle?.includes('supp') ? -0.18 : 0;
-      this.muzzleFlash.position.set(0, sock?.muzzleY ?? 0.025, (sock?.muzzleZ ?? -0.68) + suppExtend);
-      const s = Math.max(0.28, Math.min(1.65, muzzleFlashMult * (0.82 + recoilStrength * 0.36)));
-      this.muzzleFlash.scale.setScalar(s);
-      this.muzzleFlashTimer = 0.042;
-      this.muzzleFlash.visible = true;
-      this.muzzleFlash.rotation.z = Math.random() * Math.PI;
+      const jitterX = (Math.random() - 0.5) * 0.026;
+      const jitterY = (Math.random() - 0.5) * 0.026;
+      this.muzzleFlash.sprite.position.set(jitterX, (sock?.muzzleY ?? 0.025) + jitterY, (sock?.muzzleZ ?? -0.68) + suppExtend);
+      const baseScale = Math.max(0.55, Math.min(1.65, muzzleFlashMult * (0.85 + recoilStrength * 0.28)));
+      this.muzzleFlash.trigger(baseScale, 0.048 + Math.random() * 0.024);
+      this.muzzleFlashTimer = 0.06;
     }
+  }
+
+  /** Returns the exact world-space tip of the currently held weapon barrel (tracks lean, recoil & ADS!). */
+  getMuzzleWorldPos(out: THREE.Vector3): THREE.Vector3 {
+    const sock = this.weaponSockets[this.activeMode];
+    const suppExtend = this.activeAttachments.muzzle?.includes('supp') ? -0.18 : 0;
+    this.root.updateMatrixWorld(true);
+    out.set(0, sock?.muzzleY ?? 0.025, (sock?.muzzleZ ?? -0.68) + suppExtend);
+    return this.weaponPivot.localToWorld(out);
   }
 
   triggerSwing(heavy = false): void {
@@ -1586,9 +1630,9 @@ export class ViewmodelRig {
     if (miningActive) this.minePhase += dt * 11.5;
     else this.minePhase *= Math.exp(-10 * dt);
 
+    this.muzzleFlash.update(dt);
     if (this.muzzleFlashTimer > 0) {
-      this.muzzleFlashTimer -= dt;
-      if (this.muzzleFlashTimer <= 0) this.muzzleFlash.visible = false;
+      this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - dt);
     }
 
     const pose = this.armPoses[this.activeMode];
@@ -1676,7 +1720,7 @@ export class ViewmodelRig {
     let swingRotY = 0;
     let swingRotZ = 0;
     if (swingT > 0) {
-      const h = this.swingHeavy ? 1.28 : 1.0;
+      const h = this.swingHeavy ? 1.42 : 1.12;
       if (isThrustWeapon) {
         if (swingT < 0.24) {
           const w = swingT / 0.24;
@@ -1792,7 +1836,7 @@ export class ViewmodelRig {
     this.weaponPivot.visible = hideHands < 0.16 && Math.max(this.swimAlpha, this.ladderAlpha) < 0.12 && !scopedHideViewmodel;
     this.attachmentMountGroup.visible = isFirearm;
     if (scopedHideViewmodel) {
-      this.muzzleFlash.visible = false;
+      this.muzzleFlash.sprite.visible = false;
     }
 
     // Per-weapon mechanical action animations (bolt cycle, pump slide, lever throw, revolver spin, pistol slide!)
@@ -1856,25 +1900,26 @@ export class ViewmodelRig {
     );
     this.leftGripArm.rotation.set(pose.leftRot[0] + leftReloadDrop * 2.2 + (isKayak ? -strokeCos * 0.08 : 0), pose.leftRot[1], pose.leftRot[2]);
 
-    // Compound Bow: flexing limbs + 2-segment bending string tracking arrow pullback!
+    // Compound Bow: flexing limbs + centered 2-segment string tracking clamped arrow pullback!
     if (this.activeMode === 'hunting_bow') {
-      const pullZ = bowDrawAlpha * 0.2;
+      const pullZ = bowDrawAlpha * 0.14;
       this.bowArrowGroup.position.set(0, 0, pullZ);
       if (this.bowTopLimb && this.bowBotLimb) {
-        this.bowTopLimb.rotation.x = 0.42 + bowDrawAlpha * 0.24;
-        this.bowBotLimb.rotation.x = -0.42 - bowDrawAlpha * 0.24;
+        this.bowTopLimb.rotation.x = 0.42 + bowDrawAlpha * 0.22;
+        this.bowBotLimb.rotation.x = -0.42 - bowDrawAlpha * 0.22;
       }
       if (this.bowStringTop && this.bowStringBot) {
-        const nockZ = -0.1 + pullZ;
-        const limbZ = -0.1 + bowDrawAlpha * 0.03;
+        const nockZ = -0.19 + pullZ;
+        const limbZ = -0.20 + bowDrawAlpha * 0.02;
         const dxZ = nockZ - limbZ;
-        const topLen = Math.hypot(0.32, dxZ);
-        const angle = Math.atan2(dxZ, 0.32);
-        this.bowStringTop.scale.y = topLen / 0.36;
-        this.bowStringTop.position.set(-0.08, 0.2, (nockZ + limbZ) * 0.5);
+        const halfH = 0.20;
+        const segLen = Math.hypot(halfH, dxZ);
+        const angle = Math.atan2(dxZ, halfH);
+        this.bowStringTop.scale.y = segLen / 0.34;
+        this.bowStringTop.position.set(0, 0.15, (nockZ + limbZ) * 0.5);
         this.bowStringTop.rotation.x = -angle;
-        this.bowStringBot.scale.y = topLen / 0.36;
-        this.bowStringBot.position.set(-0.08, -0.16, (nockZ + limbZ) * 0.5);
+        this.bowStringBot.scale.y = segLen / 0.34;
+        this.bowStringBot.position.set(0, -0.055, (nockZ + limbZ) * 0.5);
         this.bowStringBot.rotation.x = angle;
       }
     } else if (
@@ -1998,6 +2043,7 @@ export class ViewmodelRig {
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
     for (const t of texs) t.dispose();
+    this.muzzleFlash.dispose();
     this.root.parent?.remove(this.root);
   }
 }

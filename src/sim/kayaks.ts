@@ -117,6 +117,7 @@ export interface KayakStepResult {
 const BASE_MAX_KAYAK_SPEED = 3.65;
 const KAYAK_WATER_ACCEL = 1.88;
 const KAYAK_WATER_DRAG = 0.64; // Smooth exponential glide/coasting inertia on water
+const kayakLastChunkMap = new Map<number, { cx: number; cz: number }>();
 const KAYAK_LAND_DRAG = 5.4;
 
 export function stepKayak(
@@ -132,7 +133,13 @@ export function stepKayak(
   let staminaDrain = 0;
   let paddleSplash = false;
 
-  world.ensureColumn(Math.floor(kayak.x / 8), Math.floor(kayak.z / 8));
+  const curCx = Math.floor(kayak.x / 8);
+  const curCz = Math.floor(kayak.z / 8);
+  const prevKayakChunk = kayakLastChunkMap.get(kayak.id);
+  if (!prevKayakChunk || prevKayakChunk.cx !== curCx || prevKayakChunk.cz !== curCz) {
+    world.ensureColumn(curCx, curCz);
+    kayakLastChunkMap.set(kayak.id, { cx: curCx, cz: curCz });
+  }
   const wsY = world.getWaterSurfaceY(kayak.x, Math.max(kayak.y, WATER_LEVEL_VY * VOXEL_SIZE), kayak.z, 2.6);
   const bedY = world.getGroundHeightAt(kayak.x, kayak.z);
   const inWater = wsY >= bedY - 0.12;
@@ -209,7 +216,11 @@ export function stepKayak(
     const nx = kayak.x + moveX * dt;
     const nz = kayak.z + moveZ * dt;
 
-    world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
+    const nCx = Math.floor(nx / 8);
+    const nCz = Math.floor(nz / 8);
+    if (nCx !== curCx || nCz !== curCz) {
+      world.ensureColumn(nCx, nCz);
+    }
     const nWs = world.getWaterSurfaceY(nx, Math.max(kayak.y, WATER_LEVEL_VY * VOXEL_SIZE), nz, 2.4);
     const nBed = world.getGroundHeightAt(nx, nz);
     const blockedWall = world.collidesBox(nx, kayak.y + 0.30, nz, 0.42, 0.85);

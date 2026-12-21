@@ -42,10 +42,13 @@ export type AttachmentScopeVisual =
   | 'none'
   | 'red_dot'
   | 'holo'
+  | 'reflex_green'
   | 'prism_2x'
   | 'acog_4x'
+  | 'hunting_6x'
   | 'sniper_8x'
-  | 'nv_ranger';
+  | 'nv_ranger'
+  | 'thermal_ir';
 
 export interface WeaponAttachmentDef {
   id: string;
@@ -720,8 +723,44 @@ export const ATTACHMENT_REGISTRY: Record<string, WeaponAttachmentDef> = {
     swayMult: 1.04,
     spreadMult: 0.82,
     scopeType: 'hunting_4x',
-    scopeVisual: 'nv_ranger',
+    scopeVisual: 'thermal_ir',
     providesNightVision: true,
+    compatibleWeapons: 'all',
+  },
+  opt_reflex_green: {
+    id: 'opt_reflex_green',
+    name: 'Open Green Reflex Sight',
+    shortTag: 'GRN',
+    slot: 'optic',
+    rarity: 'uncommon',
+    weightKg: 0.16,
+    colorHex: '#2c3330',
+    accentHex: '#4eff8a',
+    description: 'Low-profile emerald chevron reflex lens with wide peripheral clarity.',
+    adsFovOverride: 52,
+    adsSpeedMult: 1.18,
+    swayMult: 0.9,
+    scopeType: 'red_dot',
+    scopeVisual: 'reflex_green',
+    compatibleWeapons: 'all',
+  },
+  opt_hunting_scope_6x: {
+    id: 'opt_hunting_scope_6x',
+    name: '6× Rangefinder Hunting Scope',
+    shortTag: '6X',
+    slot: 'optic',
+    rarity: 'rare',
+    weightKg: 0.56,
+    colorHex: '#2a2e2a',
+    accentHex: '#d8c57c',
+    description: 'Precision 6× duplex stadiametric scope tuned for timberline shots with integrated range bars.',
+    adsFovOverride: 22,
+    adsSpeedMult: 0.86,
+    swayMult: 1.02,
+    spreadMult: 0.78,
+    scopeType: 'hunting_4x',
+    scopeVisual: 'hunting_6x',
+    providesRangefinder: true,
     compatibleWeapons: 'all',
   },
   opt_canted_irons: {

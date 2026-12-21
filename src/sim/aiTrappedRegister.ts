@@ -119,15 +119,15 @@ export class AiTrappedRegister {
       return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
     }
 
-    if (netMoved > 0.42 && movedThisTick) {
+    if (netMoved > 0.72 && movedThisTick) {
       e.anchorX = x;
       e.anchorZ = z;
       e.stuckTimeSec = Math.max(0, e.stuckTimeSec - dt * 1.5);
       return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
     }
 
-    e.stuckTimeSec += dt * (movedThisTick ? 0.55 : 1.15);
-    if (e.stuckTimeSec >= 1.85) {
+    e.stuckTimeSec += dt * (movedThisTick ? 0.58 : 1.15);
+    if (e.stuckTimeSec >= 1.65) {
       e.trapped = true;
       e.recheckTimerSec = 6.0;
       e.relaxTimerSec = 1.1;

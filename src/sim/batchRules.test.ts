@@ -1,0 +1,189 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeCarDamageOutcome,
+  computeDeathCameraPose,
+  computeLeanedEyeOrigin,
+  computeStuckBlockJump,
+  computeSwimStrokeProfile,
+  resolveMeleeArmorMitigation,
+  resolveMeleeHitZone,
+} from './tacticsRules';
+import { getClampedCompassOffsetDeg } from './teams';
+import { canHireSurvivor, CURRENCY_LABELS, HIRE_SURVIVOR_FEE } from './shopkeeper';
+import { createStartingPouch } from './crafting';
+import { makeMedicalInventoryItem } from './inventory';
+import { generateWyomingWorld } from './worldGen';
+import { BLOCK_IDS } from './catalog';
+
+test('resolveMeleeHitZone classifies head, torso, and limbs accurately', () => {
+  assert.equal(resolveMeleeHitZone(1.55, 0, 1.72, false), 'head');
+  assert.equal(resolveMeleeHitZone(1.05, 0, 1.72, false), 'torso');
+  assert.equal(resolveMeleeHitZone(0.45, 0, 1.72, false), 'limbs');
+
+  // Crawler uses horizontal compact height
+  assert.equal(resolveMeleeHitZone(0.46, 0, 0.56, true), 'head');
+  assert.equal(resolveMeleeHitZone(0.25, 0, 0.56, true), 'torso');
+  assert.equal(resolveMeleeHitZone(0.10, 0, 0.56, true), 'limbs');
+});
+
+test('resolveMeleeArmorMitigation handles unhelmeted head vs helmeted/vest zones independently', () => {
+  // Body armor ONLY (no helmet): head MUST take full normal damage!
+  const unhelmetedHead = resolveMeleeArmorMitigation('head', 0, 3, 0.45, 40);
+  assert.equal(unhelmetedHead.stoppedByArmor, false);
+  assert.equal(unhelmetedHead.damageMultiplier, 1.0);
+
+  // Body armor ONLY: torso IS mitigated
+  const armoredTorso = resolveMeleeArmorMitigation('torso', 0, 3, 0.45, 40);
+  assert.equal(armoredTorso.stoppedByArmor, true);
+  assert.ok(armoredTorso.damageMultiplier < 0.7);
+
+  // Both helmet AND body armor: both head & torso are mitigated independently, limbs remain unarmored
+  const helmetedHead = resolveMeleeArmorMitigation('head', 2, 3, 0.45, 40);
+  assert.equal(helmetedHead.stoppedByArmor, true);
+  assert.ok(helmetedHead.damageMultiplier < 0.7);
+
+  const limbHit = resolveMeleeArmorMitigation('limbs', 3, 3, 0.5, 40);
+  assert.equal(limbHit.stoppedByArmor, false);
+  assert.equal(limbHit.damageMultiplier, 1.0);
+});
+
+test('computeStuckBlockJump triggers jump after stalled movement and resets when moving/idle', () => {
+  let timer = 0;
+  let jumped = false;
+  for (let i = 0; i < 8; i++) {
+    const res = computeStuckBlockJump(0.0, true, timer, 0.05, 0);
+    timer = res.nextStuckTimer;
+    if (res.shouldJump) jumped = true;
+  }
+  assert.equal(jumped, true);
+
+  const moving = computeStuckBlockJump(0.12, true, 0.25, 0.05, 0);
+  assert.equal(moving.shouldJump, false);
+  assert.ok(moving.nextStuckTimer < 0.25);
+
+  const idle = computeStuckBlockJump(0, false, 0.25, 0.05, 0);
+  assert.equal(idle.shouldJump, false);
+  assert.equal(idle.nextStuckTimer, 0);
+});
+
+test('computeDeathCameraPose smoothly drops camera, tilts roll, and ramps crimson fade', () => {
+  const start = computeDeathCameraPose(0);
+  const mid = computeDeathCameraPose(0.45);
+  const settled = computeDeathCameraPose(1.3);
+
+  assert.equal(start.eyeDropM, 0);
+  assert.equal(start.rollRad, 0);
+  assert.equal(start.fadeAlpha, 0);
+
+  assert.ok(mid.eyeDropM > 0.5);
+  assert.ok(settled.eyeDropM > mid.eyeDropM);
+  assert.ok(settled.rollRad > 0.6);
+  assert.ok(settled.fadeAlpha > 0.65);
+});
+
+test('Frontier Dollars currency and survivor hire thresholds integrate cleanly', () => {
+  const pouch = createStartingPouch();
+  assert.equal(CURRENCY_LABELS.dollars, 'Frontier $');
+  assert.equal(typeof pouch.dollars, 'number');
+  assert.equal(canHireSurvivor(pouch.dollars, HIRE_SURVIVOR_FEE), false);
+  assert.equal(canHireSurvivor(HIRE_SURVIVOR_FEE, HIRE_SURVIVOR_FEE), true);
+  assert.equal(canHireSurvivor(120), true);
+});
+
+test('Apple variants distinguish edible apples from spoiled rotten apples', () => {
+  const red = makeMedicalInventoryItem('apple_red', 1);
+  const green = makeMedicalInventoryItem('apple_green', 1);
+  const gold = makeMedicalInventoryItem('apple_gold', 1);
+  const spoiled = makeMedicalInventoryItem('apple_spoiled', 1);
+
+  assert.equal(red.category, 'food');
+  assert.equal(green.category, 'food');
+  assert.equal(gold.category, 'food');
+  assert.equal(spoiled.category, 'material');
+  assert.ok(spoiled.summary.toLowerCase().includes('cannot be eaten'));
+});
+
+test('Plane crash site removes campfire and spawns varied suitcases & dufflebags', () => {
+  const gen = generateWyomingWorld(4242);
+  const cx = Math.floor(gen.crashBeacon.x / 0.5);
+  const cz = Math.floor(gen.crashBeacon.z / 0.5);
+  let foundCrashCampfire = false;
+  for (let dx = -12; dx <= 12; dx++) {
+    for (let dz = -12; dz <= 12; dz++) {
+      for (let vy = 0; vy < 48; vy++) {
+        if (gen.world.getBlock(cx + dx, vy, cz + dz) === BLOCK_IDS.CAMPFIRE_HEARTH) {
+          foundCrashCampfire = true;
+        }
+      }
+    }
+  }
+  assert.equal(foundCrashCampfire, false, 'Crash site must not have a campfire hearth');
+
+  const crashSuitcases = gen.containers.filter((c) => c.lootTier === 'crash' && c.kind === 'luggage');
+  const crashDuffles = gen.containers.filter((c) => c.lootTier === 'crash' && c.kind === 'duffle_bag');
+  assert.ok(crashSuitcases.length >= 6, 'Crash site should have scattered varied suitcases');
+  assert.ok(crashDuffles.length >= 2, 'Crash site should have scattered dufflebags');
+  const uniqueColors = new Set(crashSuitcases.map((s) => s.meta));
+  assert.ok(uniqueColors.size >= 5, 'Crash suitcases should use varied color designs');
+});
+
+test('getClampedCompassOffsetDeg maps bearings radially and clamps 180° behind to edge', () => {
+  const fwd = getClampedCompassOffsetDeg(90, 90, 82);
+  assert.equal(fwd.clamped, false);
+  assert.equal(fwd.offsetDeg, 0);
+  assert.equal(fwd.side, 0);
+
+  const right = getClampedCompassOffsetDeg(210, 90, 82);
+  assert.equal(right.clamped, true);
+  assert.equal(right.offsetDeg, 82);
+  assert.equal(right.side, 1);
+
+  const left = getClampedCompassOffsetDeg(330, 90, 82);
+  assert.equal(left.clamped, true);
+  assert.equal(left.offsetDeg, -82);
+  assert.equal(left.side, -1);
+
+  // Directly 180° behind MUST clamp to an edge (never render at center/top 0!)
+  const behind = getClampedCompassOffsetDeg(180, 0, 82);
+  assert.equal(behind.clamped, true);
+  assert.equal(Math.abs(behind.offsetDeg), 82);
+  assert.notEqual(behind.side, 0);
+});
+
+test('computeLeanedEyeOrigin applies lean offsets cleanly to bullet/interact origin', () => {
+  const origin = computeLeanedEyeOrigin(10, 5, 20, 1.62, 0.38, -0.14);
+  assert.equal(origin.x, 10.38);
+  assert.equal(origin.y, 6.62);
+  assert.equal(origin.z, 19.86);
+});
+
+test('computeCarDamageOutcome triggers alarm before exploding into permanent charred wreck', () => {
+  const first = computeCarDamageOutcome(120, 25, false, false, 0.2, 1);
+  assert.equal(first.nextHp, 95);
+  assert.equal(first.triggeredAlarm, true);
+  assert.equal(first.exploded, false);
+
+  const second = computeCarDamageOutcome(95, 25, true, false, 0.1, 2);
+  assert.equal(second.triggeredAlarm, false);
+  assert.equal(second.exploded, false);
+
+  const boom = computeCarDamageOutcome(20, 35, true, false, 0.9, 5);
+  assert.equal(boom.nextHp, 0);
+  assert.equal(boom.exploded, true);
+
+  const already = computeCarDamageOutcome(0, 50, false, true, 0.0, 9);
+  assert.equal(already.nextHp, 0);
+  assert.equal(already.triggeredAlarm, false);
+  assert.equal(already.exploded, false);
+});
+
+test('computeSwimStrokeProfile scales cadence, splashes, and acoustic noise for Shift sprint-swim', () => {
+  const normal = computeSwimStrokeProfile(false, 2.8, 0.5);
+  const fast = computeSwimStrokeProfile(true, 5.8, 0.5);
+  assert.ok(fast.intervalSec < normal.intervalSec);
+  assert.ok(fast.splashIntensity > normal.splashIntensity);
+  assert.ok(fast.bubbleCount > normal.bubbleCount);
+  assert.ok(fast.noiseDb > normal.noiseDb);
+});
+

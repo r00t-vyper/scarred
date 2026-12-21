@@ -347,16 +347,16 @@ export interface ShadowConfig {
 export function resolveShadowConfig(quality: ShadowQuality): ShadowConfig {
   switch (quality) {
     case 'off':
-      return { enabled: false, mapSize: 512, span: 56, type: 'basic', solidDistSq: 0, cutoutDistSq: 0 };
+      return { enabled: false, mapSize: 512, span: 64, type: 'basic', solidDistSq: 0, cutoutDistSq: 0 };
     case 'low':
-      return { enabled: true, mapSize: 512, span: 60, type: 'basic', solidDistSq: 30 * 30, cutoutDistSq: 0 };
+      return { enabled: true, mapSize: 512, span: 68, type: 'basic', solidDistSq: 36 * 36, cutoutDistSq: 0 };
     case 'medium':
-      return { enabled: true, mapSize: 1024, span: 68, type: 'pcf', solidDistSq: 38 * 38, cutoutDistSq: 14 * 14 };
+      return { enabled: true, mapSize: 1024, span: 84, type: 'pcf', solidDistSq: 48 * 48, cutoutDistSq: 18 * 18 };
     case 'ultra':
-      return { enabled: true, mapSize: 2048, span: 96, type: 'pcf_soft', solidDistSq: 56 * 56, cutoutDistSq: 28 * 28 };
+      return { enabled: true, mapSize: 2048, span: 120, type: 'pcf_soft', solidDistSq: 72 * 72, cutoutDistSq: 34 * 34 };
     case 'high':
     default:
-      return { enabled: true, mapSize: 1024, span: 76, type: 'pcf', solidDistSq: 44 * 44, cutoutDistSq: 0 };
+      return { enabled: true, mapSize: 2048, span: 98, type: 'pcf', solidDistSq: 58 * 58, cutoutDistSq: 16 * 16 };
   }
 }
 
@@ -553,7 +553,12 @@ export function getElectronChromiumFlags(
     flags.push('--enable-zero-copy');
   }
   if (settings.graphicsBackend === 'vulkan') {
-    flags.push('--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan');
+    flags.push(
+      '--use-gl=angle',
+      '--use-angle=vulkan',
+      '--enable-features=Vulkan',
+      '--disable-features=VulkanFromANGLE,DefaultANGLEVulkan',
+    );
   } else if (settings.graphicsBackend === 'dx11' || settings.graphicsBackend === 'auto') {
     flags.push('--use-gl=angle', '--use-angle=d3d11');
   } else if (settings.graphicsBackend === 'opengl') {
@@ -651,13 +656,37 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
 
   // Clamp continuous sliders safely
   merged.resolutionScale = Math.max(0.5, Math.min(1.5, Number(merged.resolutionScale) || 1.0));
-  merged.renderDistanceChunks = Math.max(4, Math.min(10, Math.round(Number(merged.renderDistanceChunks) || 6)));
+  merged.renderDistanceChunks = Math.max(4, Math.min(16, Math.round(Number(merged.renderDistanceChunks) || 6)));
   merged.fov = Math.max(65, Math.min(105, Math.round(Number(merged.fov) || 76)));
   merged.mouseSensitivity = Math.max(0.35, Math.min(2.4, Number(merged.mouseSensitivity) || 1.0));
   merged.masterVolume = Math.max(0, Math.min(1, Number.isFinite(Number(merged.masterVolume)) ? Number(merged.masterVolume) : 0.88));
   merged.hudScale = Math.max(0.8, Math.min(1.25, Number(merged.hudScale) || 1.0));
   merged.hudElementScale = Math.max(0.5, Math.min(1.0, Number(merged.hudElementScale) || 1.0));
   merged.hudOpacity = Math.max(0.35, Math.min(1.0, Number(merged.hudOpacity) || 0.92));
+
+  // Crosshair customization
+  const validCrosshairStyles = new Set(['cross', 'dot', 't_shape', 'circle', 'chevron', 'cross_dot']);
+  if (!validCrosshairStyles.has(merged.crosshairStyle)) {
+    merged.crosshairStyle = DEFAULT_GAME_SETTINGS.crosshairStyle;
+  }
+  if (typeof merged.crosshairColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(merged.crosshairColor)) {
+    merged.crosshairColor = DEFAULT_GAME_SETTINGS.crosshairColor;
+  }
+  merged.crosshairSize = Math.max(3, Math.min(16, Number.isFinite(Number(merged.crosshairSize)) ? Number(merged.crosshairSize) : 7));
+  merged.crosshairGap = Math.max(0, Math.min(14, Number.isFinite(Number(merged.crosshairGap)) ? Number(merged.crosshairGap) : 4));
+  merged.crosshairThickness = Math.max(1, Math.min(4, Number.isFinite(Number(merged.crosshairThickness)) ? Number(merged.crosshairThickness) : 1.5));
+  merged.crosshairOpacity = Math.max(0.25, Math.min(1.0, Number.isFinite(Number(merged.crosshairOpacity)) ? Number(merged.crosshairOpacity) : 0.85));
+  merged.crosshairDynamic = typeof raw.crosshairDynamic === 'boolean' ? raw.crosshairDynamic : true;
+  merged.crosshairCenterDot = typeof raw.crosshairCenterDot === 'boolean' ? raw.crosshairCenterDot : true;
+  merged.crosshairOutline = typeof raw.crosshairOutline === 'boolean' ? raw.crosshairOutline : true;
+
+  // Audio preset & mixer
+  merged.audioPreset = raw.audioPreset === 'tv' || raw.audioPreset === 'headphones' ? raw.audioPreset : 'headphones';
+  merged.sfxVolume = Math.max(0, Math.min(1, Number.isFinite(Number(merged.sfxVolume)) ? Number(merged.sfxVolume) : 0.9));
+  merged.gunfireVolume = Math.max(0, Math.min(1, Number.isFinite(Number(merged.gunfireVolume)) ? Number(merged.gunfireVolume) : 1.0));
+  merged.ambienceVolume = Math.max(0, Math.min(1, Number.isFinite(Number(merged.ambienceVolume)) ? Number(merged.ambienceVolume) : 0.72));
+  merged.reverbAmount = Math.max(0, Math.min(1, Number.isFinite(Number(merged.reverbAmount)) ? Number(merged.reverbAmount) : 0.65));
+  merged.spatialStrength = Math.max(0.2, Math.min(1.5, Number.isFinite(Number(merged.spatialStrength)) ? Number(merged.spatialStrength) : 1.0));
 
   return merged;
 }

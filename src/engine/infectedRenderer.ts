@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { INFECTED_ARCHETYPES, InfectedArchetypeId, InfectedEntity, ZOMBIE_OUTFITS, ZombieOutfitId } from '../sim/infected';
 import { applyWorldBoxUVs } from './propsRenderer';
+import { snapShadowPlaneToGround } from './ragdollHelper';
 
 interface InfectedTextures {
   face: THREE.CanvasTexture;
@@ -257,35 +258,47 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
 
   // 1. World-scale 8x8 pixel zombie face (0.25m head / 8px = exact 32 px/m matching dirt blocks!)
   const isGhoul = arch === 'uranium_ghoul';
-  const hairBaseR = arch === 'winter_trapper' ? 68 : arch === 'ranch_heavy' ? 46 : isGhoul ? 72 : 52;
-  const hairBaseG = arch === 'winter_trapper' ? 64 : arch === 'ranch_heavy' ? 36 : isGhoul ? 94 : 42;
-  const hairBaseB = arch === 'winter_trapper' ? 62 : arch === 'ranch_heavy' ? 30 : isGhoul ? 64 : 34;
+  const isAsh = arch === 'ash_walker';
+  const isFeral = arch === 'feral_runner';
+  const isHazmat = arch === 'hazmat_bio';
+  const hairBaseR = arch === 'winter_trapper' ? 68 : arch === 'ranch_heavy' ? 46 : isGhoul ? 72 : isAsh ? 28 : isFeral ? 64 : 52;
+  const hairBaseG = arch === 'winter_trapper' ? 64 : arch === 'ranch_heavy' ? 36 : isGhoul ? 94 : isAsh ? 24 : isFeral ? 54 : 42;
+  const hairBaseB = arch === 'winter_trapper' ? 62 : arch === 'ranch_heavy' ? 30 : isGhoul ? 64 : isAsh ? 22 : isFeral ? 46 : 34;
 
   const face = makePixelTex((ctx) => {
-    const isGhoul = arch === 'uranium_ghoul';
-    const pale = arch === 'winter_trapper' ? -12 : arch === 'frail_exposed' ? 8 : 0;
+    const pale = arch === 'winter_trapper' ? -12 : arch === 'frail_exposed' ? 8 : isFeral ? 22 : 0;
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
         const n = hash(x, y, 11);
-        let r = Math.min(255, Math.max(0, (isGhoul ? 96 : 126) + pale + Math.floor((n - 0.5) * 24)));
-        let g = Math.min(255, Math.max(0, (isGhoul ? 168 : 134) + (arch === 'winter_trapper' ? 14 : 0) + Math.floor((n - 0.5) * 22)));
-        let b = Math.min(255, Math.max(0, (isGhoul ? 88 : 112) + (arch === 'winter_trapper' ? 28 : 0) + Math.floor((n - 0.5) * 20)));
-        if (!isGhoul && (y < 2 || (y === 2 && (x === 0 || x === 7)))) {
-          r = 42 + Math.floor(n * 18); g = 36 + Math.floor(n * 14); b = 32 + Math.floor(n * 12);
-        }
-        if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
-          r = 34; g = isGhoul ? 68 : 28; b = 26;
-          if (x === 2 || x === 5) {
-            r = isGhoul ? 150 : 165; g = isGhoul ? 245 : 158; b = isGhoul ? 110 : 132;
+        let r = Math.min(255, Math.max(0, (isGhoul ? 96 : isAsh ? 54 : isHazmat ? 186 : 126) + pale + Math.floor((n - 0.5) * 24)));
+        let g = Math.min(255, Math.max(0, (isGhoul ? 168 : isAsh ? 48 : isHazmat ? 152 : 134) + (arch === 'winter_trapper' ? 14 : 0) + Math.floor((n - 0.5) * 22)));
+        let b = Math.min(255, Math.max(0, (isGhoul ? 88 : isAsh ? 45 : isHazmat ? 44 : 112) + (arch === 'winter_trapper' ? 28 : 0) + Math.floor((n - 0.5) * 20)));
+        if (isHazmat) {
+          if (y >= 2 && y <= 4 && x >= 1 && x <= 6) {
+            r = 42; g = 52; b = 56; // dark respirator visor lens
+          } else if (y === 5 && x >= 3 && x <= 4) {
+            r = 28; g = 30; b = 34; // canister filter snout
           }
-        }
-        if (y === 4 && (x === 3 || x === 4)) { r -= 22; g -= 22; b -= 20; }
-        if (y === 6 && x >= 2 && x <= 5) {
-          r = 52; g = 22; b = 22;
-          if (x === 3 || x === 5) { r = 186; g = 176; b = 152; }
-        }
-        if (y === 7 && x >= 2 && x <= 5 && n > 0.42) {
-          r = isGhoul ? 82 : 98; g = isGhoul ? 158 : 22; b = isGhoul ? 54 : 22;
+        } else {
+          if (!isGhoul && (y < 2 || (y === 2 && (x === 0 || x === 7)))) {
+            r = hairBaseR + Math.floor(n * 18); g = hairBaseG + Math.floor(n * 14); b = hairBaseB + Math.floor(n * 12);
+          }
+          if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+            r = 34; g = isGhoul ? 68 : 28; b = 26;
+            if (x === 2 || x === 5) {
+              r = isGhoul ? 150 : isAsh ? 235 : isFeral ? 210 : 165;
+              g = isGhoul ? 245 : isAsh ? 110 : isFeral ? 72 : 158;
+              b = isGhoul ? 110 : isAsh ? 36 : isFeral ? 62 : 132;
+            }
+          }
+          if (y === 4 && (x === 3 || x === 4)) { r -= 22; g -= 22; b -= 20; }
+          if (y === 6 && x >= 2 && x <= 5) {
+            r = isFeral ? 92 : 52; g = isFeral ? 16 : 22; b = isFeral ? 16 : 22;
+            if (x === 3 || x === 5) { r = 186; g = 176; b = 152; }
+          }
+          if (y === 7 && x >= 2 && x <= 5 && n > (isFeral ? 0.25 : 0.42)) {
+            r = isGhoul ? 82 : 108; g = isGhoul ? 158 : 20; b = isGhoul ? 54 : 20;
+          }
         }
         ctx.fillStyle = `rgb(${Math.max(0, r)},${Math.max(0, g)},${Math.max(0, b)})`;
         ctx.fillRect(x * 2, y * 2, 2, 2);
@@ -299,9 +312,10 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
         const n = hash(x, y, 23);
-        const r = Math.min(255, Math.max(0, (ghoulSkin ? 94 : 120) + Math.floor((n - 0.5) * 28)));
-        const g = Math.min(255, Math.max(0, (ghoulSkin ? 164 : 128) + Math.floor((n - 0.5) * 24)));
-        const b = Math.min(255, Math.max(0, (ghoulSkin ? 82 : 106) + Math.floor((n - 0.5) * 22)));
+        const ember = isAsh && n > 0.94;
+        const r = ember ? 218 : Math.min(255, Math.max(0, (ghoulSkin ? 94 : isAsh ? 54 : isHazmat ? 186 : isFeral ? 146 : 120) + Math.floor((n - 0.5) * 28)));
+        const g = ember ? 88 : Math.min(255, Math.max(0, (ghoulSkin ? 164 : isAsh ? 48 : isHazmat ? 152 : isFeral ? 132 : 128) + Math.floor((n - 0.5) * 24)));
+        const b = ember ? 28 : Math.min(255, Math.max(0, (ghoulSkin ? 82 : isAsh ? 44 : isHazmat ? 44 : isFeral ? 122 : 106) + Math.floor((n - 0.5) * 22)));
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.fillRect(x, y, 1, 1);
       }
@@ -455,6 +469,7 @@ export class InfectedSceneRenderer {
   private readonly nodes = new Map<number, InfectedVisualNode>();
   private readonly activeIds = new Set<number>();
   private readonly parentGroup = new THREE.Group();
+  getGroup(): THREE.Group { return this.parentGroup; }
   private readonly textureCache = new Map<string, InfectedTextures>();
   private readonly materialCache = new Map<string, InfectedMaterialSet>();
 
@@ -584,8 +599,24 @@ export class InfectedSceneRenderer {
     const bodyGroup = new THREE.Group();
     root.add(bodyGroup);
 
-    const scaleXZ = inf.archetype === 'ranch_heavy' ? 1.18 : inf.archetype === 'frail_exposed' ? 0.87 : 1.0;
-    const scaleY = inf.archetype === 'ranch_heavy' ? 1.06 : inf.archetype === 'frail_exposed' ? 0.96 : 1.0;
+    const scaleXZ =
+      inf.archetype === 'ranch_heavy' || inf.archetype === 'logger_brute'
+        ? 1.18
+        : inf.archetype === 'riot_officer'
+          ? 1.12
+          : inf.archetype === 'frail_exposed' || inf.archetype === 'feral_runner'
+            ? 0.87
+            : 1.0;
+    const scaleY =
+      inf.archetype === 'ranch_heavy' || inf.archetype === 'logger_brute'
+        ? 1.06
+        : inf.archetype === 'riot_officer'
+          ? 1.05
+          : inf.archetype === 'frail_exposed'
+            ? 0.96
+            : inf.archetype === 'feral_runner'
+              ? 0.98
+              : 1.0;
     bodyGroup.scale.set(scaleXZ, scaleY, scaleXZ);
 
     // Pelvis root at y = 0.74m
@@ -623,7 +654,18 @@ export class InfectedSceneRenderer {
     let helmMesh: THREE.Mesh | null = null;
     if (spec.hasHelmet) {
       helmMesh = new THREE.Mesh(this.helmetGeo, mats.gear);
-      helmMesh.position.set(0, 0.26, 0);
+      helmMesh.position.set(0, spec.hasHelmet === 'hazmat' ? 0.27 : 0.26, 0);
+      if (spec.hasHelmet === 'riot') {
+        helmMesh.scale.set(1.06, 1.18, 1.12);
+        const visor = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.12, 0.03),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.18, metalness: 0.65, transparent: true, opacity: 0.72 }),
+        );
+        visor.position.set(0, -0.1, 0.16);
+        helmMesh.add(visor);
+      } else if (spec.hasHelmet === 'hazmat') {
+        helmMesh.scale.set(1.04, 1.1, 1.04);
+      }
       neckPivot.add(helmMesh);
       hitMeshes.push(helmMesh);
     }
@@ -632,6 +674,11 @@ export class InfectedSceneRenderer {
       vestMesh = new THREE.Mesh(this.vestGeo, mats.gear);
       vestMesh.position.set(0, 0.25, 0);
       if (spec.hasVest === 'parka') vestMesh.scale.set(1.12, 1.24, 1.18);
+      else if (spec.hasVest === 'hazmat') {
+        // Air tank pack mounted on back of hazmat responder
+        vestMesh.scale.set(0.58, 0.85, 0.56);
+        vestMesh.position.set(0, 0.28, -0.18);
+      }
       torsoPivot.add(vestMesh);
       hitMeshes.push(vestMesh);
     }
@@ -898,6 +945,7 @@ export class InfectedSceneRenderer {
     _sunDir?: THREE.Vector3,
     playerX?: number,
     playerZ?: number,
+    sampleGroundY?: (wx: number, wz: number) => number,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = this.lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001)) : 0.016;
@@ -1027,15 +1075,48 @@ export class InfectedSceneRenderer {
             node.rightHip.rotation.set(-0.12, 0, 0.24);
             node.leftKnee.rotation.x = rg.kneeL;
             node.rightKnee.rotation.x = rg.kneeR;
-            node.shadowDisc.visible = true;
-            node.shadowDisc.rotation.set(-Math.PI / 2, 0, -rg.rz);
-            node.shadowDisc.position.set(rg.x, 0.016, rg.z + Math.sin(rg.rx) * 0.66);
-            node.shadowDisc.scale.set(1.22, 1.88, 1);
+            snapShadowPlaneToGround(
+              node.shadowDisc,
+              inf.x, inf.y, inf.z, inf.yaw,
+              rg.x, rg.z + Math.sin(rg.rx) * 0.66,
+              1.22, 1.88, -rg.rz,
+              sampleGroundY,
+            );
           }
         }
 
+        const sampleCorpseFloorDelta = (): number => {
+          if (!sampleGroundY) return 0;
+          const cosY = Math.cos(inf.yaw);
+          const sinY = Math.sin(inf.yaw);
+          let bestDelta = -999;
+          const offsets = [0, Math.sin(rg.rx) * 0.55, Math.sin(rg.rx) * 1.15];
+          for (const offZ of offsets) {
+            const wx = inf.x + rg.x * cosY + (rg.z + offZ) * sinY;
+            const wz = inf.z - rg.x * sinY + (rg.z + offZ) * cosY;
+            const gY = sampleGroundY(wx, wz);
+            if (Number.isFinite(gY)) {
+              const d = gY - inf.y;
+              if (d >= -2.5 && d <= 1.25 && d > bestDelta) bestDelta = d;
+            }
+          }
+          return bestDelta > -998 ? bestDelta : 0;
+        };
+
         if (rg.settled) {
-          // Glued stiff to ground — skip ALL per-frame math for maximum FPS!
+          // Keep dead zombies strictly grounded on slopes/blocks (never floating or clipping!)
+          const flushY = sampleCorpseFloorDelta() + 0.11;
+          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
+            rg.y = flushY;
+            node.bodyGroup.position.y = flushY;
+            snapShadowPlaneToGround(
+              node.shadowDisc,
+              inf.x, inf.y, inf.z, inf.yaw,
+              rg.x, rg.z + Math.sin(rg.rx) * 0.66,
+              1.22, 1.88, -rg.rz,
+              sampleGroundY,
+            );
+          }
           continue;
         }
 
@@ -1068,9 +1149,10 @@ export class InfectedSceneRenderer {
           rg.vrz *= -0.2;
         }
 
-        // Clamp grounded height (raised slightly as torso goes horizontal so chest rests flush on dirt)
+        // Clamp grounded height against underlying ground surface (never float or sink into dirt/slopes)
         const flatFrac = Math.min(1, Math.abs(rg.rx) / (Math.PI * 0.5));
-        const floorY = 0.13 * flatFrac;
+        const localGroundDelta = sampleCorpseFloorDelta();
+        const floorY = localGroundDelta + 0.11 * flatFrac;
         if (rg.y <= floorY) {
           rg.y = floorY;
           if (Math.abs(rg.vy) > 1.35) {
@@ -1106,11 +1188,14 @@ export class InfectedSceneRenderer {
         node.leftKnee.rotation.x = rg.kneeL * poseE;
         node.rightKnee.rotation.x = rg.kneeR * poseE;
 
-        // Torso-centered feathered contact shadow elongated cleanly under fallen corpse
-        node.shadowDisc.visible = true;
-        node.shadowDisc.rotation.set(-Math.PI / 2, 0, -rg.rz);
-        node.shadowDisc.position.set(rg.x, 0.016, rg.z + Math.sin(rg.rx) * 0.66);
-        node.shadowDisc.scale.set(0.86 + 0.36 * poseE, 0.86 + 1.02 * poseE, 1);
+        // Torso-centered feathered contact shadow elongated cleanly upright on ground block underneath
+        snapShadowPlaneToGround(
+          node.shadowDisc,
+          inf.x, inf.y, inf.z, inf.yaw,
+          rg.x, rg.z + Math.sin(rg.rx) * 0.66,
+          0.86 + 0.36 * poseE, 0.86 + 1.02 * poseE, -rg.rz,
+          sampleGroundY,
+        );
 
         // Once flat and nearly still, glue stiff to the ground permanently!
         const speedSq = rg.vx * rg.vx + rg.vy * rg.vy + rg.vz * rg.vz;
@@ -1130,12 +1215,15 @@ export class InfectedSceneRenderer {
       // Reset ragdoll if entity slot was ever reused alive
       if (node.ragdoll) node.ragdoll = undefined;
 
-      // Soft feathered contact shadow grounded beneath feet (real directional PCF shadows cast long sun shadows!)
+      // Soft feathered contact shadow grounded strictly upright beneath feet
       const isCrawler = inf.archetype === 'crawler';
-      node.shadowDisc.visible = true;
-      node.shadowDisc.position.set(0, 0.016, isCrawler ? -0.08 : 0);
-      node.shadowDisc.rotation.set(-Math.PI / 2, 0, 0);
-      node.shadowDisc.scale.set(isCrawler ? 1.08 : 0.90, isCrawler ? 1.48 : 0.90, 1);
+      snapShadowPlaneToGround(
+        node.shadowDisc,
+        inf.x, inf.y, inf.z, inf.yaw,
+        0, isCrawler ? -0.08 : 0,
+        isCrawler ? 1.08 : 0.90, isCrawler ? 1.48 : 0.90, 0,
+        sampleGroundY,
+      );
 
       node.bodyGroup.rotation.x = 0;
       node.bodyGroup.rotation.z = 0;

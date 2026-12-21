@@ -126,7 +126,9 @@ export class DoorSceneRenderer {
   private readonly handleMat = new THREE.MeshStandardMaterial({ color: 0xcfa44e, roughness: 0.35, metalness: 0.72 });
   private readonly vaultWheelMat = new THREE.MeshStandardMaterial({ color: 0xd08d47, roughness: 0.48, metalness: 0.42 });
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
+  private readonly vaultWheelRingGeo = new THREE.TorusGeometry(0.14, 0.024, 6, 12);
   private readonly leafGeoCache = new Map<string, THREE.BoxGeometry>();
+  private readonly trapGeoCache = new Map<string, THREE.BoxGeometry>();
 
   forceScan(): void {
     this.scanTimer = 0;
@@ -359,29 +361,34 @@ export class DoorSceneRenderer {
     const thick = style === 'vault' ? 0.11 : 0.08;
     const topMat = this.trapMats[style];
     const sideMat = this.trapSideMats[style];
-    const geo = new THREE.BoxGeometry(spanX, thick, spanZ);
-    const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-    // Correct BoxGeometry face order: 0:+X, 1:-X, 2:+Y(top lid), 3:-Y(bottom lid), 4:+Z, 5:-Z
-    const setQuadUv = (faceIdx: number, uMax: number, vMax: number) => {
-      const b = faceIdx * 4;
-      uv.setXY(b + 0, 0, vMax);
-      uv.setXY(b + 1, uMax, vMax);
-      uv.setXY(b + 2, 0, 0);
-      uv.setXY(b + 3, uMax, 0);
-    };
-    const sideRepeatX = Math.max(1, spanX / 0.5);
-    const sideRepeatZ = Math.max(1, spanZ / 0.5);
-    // Keep top/bottom lid texel aspect square if spanX !== spanZ
-    const lidMin = Math.max(0.001, Math.min(spanX, spanZ));
-    const topRepeatX = spanX / lidMin;
-    const topRepeatZ = spanZ / lidMin;
-    setQuadUv(0, sideRepeatZ, 1);         // +X side edge
-    setQuadUv(1, sideRepeatZ, 1);         // -X side edge
-    setQuadUv(2, topRepeatX, topRepeatZ); // +Y top lid panel (aspect-locked)
-    setQuadUv(3, topRepeatX, topRepeatZ); // -Y bottom lid panel (aspect-locked)
-    setQuadUv(4, sideRepeatX, 1);         // +Z side edge
-    setQuadUv(5, sideRepeatX, 1);         // -Z side edge
-    uv.needsUpdate = true;
+    const geoKey = `${style}:${spanX}:${spanZ}`;
+    let geo = this.trapGeoCache.get(geoKey);
+    if (!geo) {
+      geo = new THREE.BoxGeometry(spanX, thick, spanZ);
+      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+      // Correct BoxGeometry face order: 0:+X, 1:-X, 2:+Y(top lid), 3:-Y(bottom lid), 4:+Z, 5:-Z
+      const setQuadUv = (faceIdx: number, uMax: number, vMax: number) => {
+        const b = faceIdx * 4;
+        uv.setXY(b + 0, 0, vMax);
+        uv.setXY(b + 1, uMax, vMax);
+        uv.setXY(b + 2, 0, 0);
+        uv.setXY(b + 3, uMax, 0);
+      };
+      const sideRepeatX = Math.max(1, spanX / 0.5);
+      const sideRepeatZ = Math.max(1, spanZ / 0.5);
+      // Keep top/bottom lid texel aspect square if spanX !== spanZ
+      const lidMin = Math.max(0.001, Math.min(spanX, spanZ));
+      const topRepeatX = spanX / lidMin;
+      const topRepeatZ = spanZ / lidMin;
+      setQuadUv(0, sideRepeatZ, 1);         // +X side edge
+      setQuadUv(1, sideRepeatZ, 1);         // -X side edge
+      setQuadUv(2, topRepeatX, topRepeatZ); // +Y top lid panel (aspect-locked)
+      setQuadUv(3, topRepeatX, topRepeatZ); // -Y bottom lid panel (aspect-locked)
+      setQuadUv(4, sideRepeatX, 1);         // +Z side edge
+      setQuadUv(5, sideRepeatX, 1);         // -Z side edge
+      uv.needsUpdate = true;
+      this.trapGeoCache.set(geoKey, geo);
+    }
     const panel = new THREE.Mesh(geo, [sideMat, sideMat, topMat, topMat, sideMat, sideMat]);
     panel.position.set(spanX * 0.5, -thick * 0.5, spanZ * 0.5);
     panel.castShadow = false;
@@ -389,7 +396,7 @@ export class DoorSceneRenderer {
     pivot.add(panel);
 
     if (style === 'vault') {
-      const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.024, 6, 12), this.vaultWheelMat);
+      const wheelRing = new THREE.Mesh(this.vaultWheelRingGeo, this.vaultWheelMat);
       wheelRing.rotation.x = Math.PI / 2;
       wheelRing.position.set(spanX * 0.5, 0.04, spanZ * 0.5);
       pivot.add(wheelRing);
@@ -708,8 +715,11 @@ export class DoorSceneRenderer {
 
   dispose(): void {
     this.unitBox.dispose();
+    this.vaultWheelRingGeo.dispose();
     for (const g of this.leafGeoCache.values()) g.dispose();
     this.leafGeoCache.clear();
+    for (const g of this.trapGeoCache.values()) g.dispose();
+    this.trapGeoCache.clear();
     this.handleMat.dispose();
     this.vaultWheelMat.dispose();
     for (const m of Object.values(this.mats)) {

@@ -136,7 +136,7 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
         }}
         onClick={(e) => {
           if (!item) return;
-          if (e.shiftKey || side === 'container') {
+          if (e.shiftKey) {
             onQuickTransfer(side, idx);
           } else {
             setHoveredRef({ side, idx });
@@ -160,7 +160,13 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
               ? 'cursor-grab border-[#3d474f] bg-[#161c21] hover:border-[#c95a2e]'
               : 'border-[#252c32] bg-[#161311]/90 hover:border-[#414c55]'
         }`}
-        title={item ? `${item.name} — Drag to move/swap, Click/Shift-Click to transfer` : 'Empty Grid Slot'}
+        title={
+          item
+            ? side === 'container'
+              ? `${item.name} — Double-Click to loot, Shift+Click to transfer, Drag to move/swap`
+              : `${item.name} — Double-Click to use/equip, Shift+Click to store, Drag to move/swap`
+            : 'Empty Grid Slot'
+        }
       >
         {item ? (
           <>
@@ -224,7 +230,7 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090706]/82 p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-center justify-center bg-[#090706]/82 p-4">
       <div className="flex max-h-[88vh] w-full max-w-5xl flex-col border border-[#4d4036] bg-[#1b1715] text-[#ebe2d3] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#3f352d] bg-[#14110f] px-5 py-3">

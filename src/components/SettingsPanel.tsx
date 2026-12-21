@@ -759,7 +759,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <input
                 type="range"
                 min={4}
-                max={10}
+                max={16}
                 step={1}
                 value={settings.renderDistanceChunks ?? 6}
                 onChange={(e) => onUpdateSettings({ renderDistanceChunks: Number(e.target.value) })}
@@ -922,14 +922,172 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onUpdateSettings({ showWorldMessages: settings.showWorldMessages === false })
+                  onUpdateSettings({ showWorldMessages: !settings.showWorldMessages })
                 }
                 className={`rounded-[2px] border px-2 py-2 text-[10px] font-bold uppercase cursor-pointer ${
-                  settings.showWorldMessages !== false ? greenActive : btnIdle
+                  settings.showWorldMessages ? greenActive : btnIdle
                 }`}
               >
-                World Feed: {settings.showWorldMessages !== false ? 'ON' : 'OFF'}
+                World Feed: {settings.showWorldMessages ? 'ON' : 'OFF'}
               </button>
+            </div>
+
+            {/* Dynamic Crosshair Customization + Live Preview */}
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+              <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0b272]">
+                <span>Dynamic Crosshair</span>
+                <span className="text-[9px] text-[#8f8479]">Live Preview</span>
+              </div>
+              <div className="mb-3 flex h-24 w-full items-center justify-center rounded-[2px] border border-[#2f2722] bg-[#1c2329]">
+                {(() => {
+                  const style = settings.crosshairStyle ?? 'cross';
+                  const color = settings.crosshairColor ?? '#f5f0e0';
+                  const size = settings.crosshairSize ?? 7;
+                  const gap = settings.crosshairGap ?? 4;
+                  const thick = settings.crosshairThickness ?? 1.5;
+                  const opacity = settings.crosshairOpacity ?? 0.85;
+                  const showDot = style === 'dot' || style === 'cross_dot' || settings.crosshairCenterDot !== false;
+                  const outline = settings.crosshairOutline !== false;
+                  const c = 44;
+                  const line = (x1: number, y1: number, x2: number, y2: number, k: string) => (
+                    <g key={k}>
+                      {outline && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000" strokeWidth={thick + 1.8} opacity={0.72} />}
+                      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={thick} />
+                    </g>
+                  );
+                  return (
+                    <svg width="88" height="88" viewBox="0 0 88 88" style={{ opacity }}>
+                      {(style === 'cross' || style === 'cross_dot') && (
+                        <>
+                          {line(c, c - gap - size, c, c - gap, 't')}
+                          {line(c, c + gap, c, c + gap + size, 'b')}
+                          {line(c - gap - size, c, c - gap, c, 'l')}
+                          {line(c + gap, c, c + gap + size, c, 'r')}
+                        </>
+                      )}
+                      {style === 't_shape' && (
+                        <>
+                          {line(c, c + gap, c, c + gap + size, 'b')}
+                          {line(c - gap - size, c, c - gap, c, 'l')}
+                          {line(c + gap, c, c + gap + size, c, 'r')}
+                        </>
+                      )}
+                      {style === 'circle' && (
+                        <>
+                          {outline && <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke="#000" strokeWidth={thick + 1.6} opacity={0.72} />}
+                          <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke={color} strokeWidth={thick} />
+                        </>
+                      )}
+                      {style === 'chevron' && (
+                        <>
+                          {outline && (
+                            <path
+                              d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
+                              fill="none"
+                              stroke="#000"
+                              strokeWidth={thick + 1.8}
+                              opacity={0.72}
+                            />
+                          )}
+                          <path
+                            d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
+                            fill="none"
+                            stroke={color}
+                            strokeWidth={thick}
+                          />
+                        </>
+                      )}
+                      {showDot && (
+                        <>
+                          {outline && <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9) + 0.9} fill="#000" opacity={0.72} />}
+                          <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9)} fill={color} />
+                        </>
+                      )}
+                    </svg>
+                  );
+                })()}
+              </div>
+
+              <div className="mb-2 grid grid-cols-3 gap-1">
+                {([
+                  ['cross', 'Cross'],
+                  ['cross_dot', 'Cross+Dot'],
+                  ['dot', 'Dot'],
+                  ['t_shape', 'T-Shape'],
+                  ['circle', 'Circle'],
+                  ['chevron', 'Chevron'],
+                ] as const).map(([st, label]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onUpdateSettings({ crosshairStyle: st })}
+                    className={`rounded-[2px] border py-1 text-[9.5px] font-bold uppercase cursor-pointer ${
+                      (settings.crosshairStyle ?? 'cross') === st ? btnActive : btnIdle
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mb-2 flex items-center gap-1.5">
+                <span className="mr-1 text-[10px] text-[#a89d91]">Color</span>
+                {['#f5f0e0', '#4eff8a', '#ff4d40', '#58d5ff', '#f7d154', '#ff6de8'].map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => onUpdateSettings({ crosshairColor: hex })}
+                    className={`h-5 w-5 rounded-[2px] border cursor-pointer ${
+                      (settings.crosshairColor ?? '#f5f0e0') === hex ? 'border-white scale-110' : 'border-[#4a3e36]'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                    aria-label={`Crosshair color ${hex}`}
+                  />
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[10px]">
+                <label className="flex flex-col gap-0.5 text-[#a89d91]">
+                  <span>Size ({settings.crosshairSize ?? 7}px)</span>
+                  <input type="range" min={3} max={16} step={1} value={settings.crosshairSize ?? 7} onChange={(e) => onUpdateSettings({ crosshairSize: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+                </label>
+                <label className="flex flex-col gap-0.5 text-[#a89d91]">
+                  <span>Gap ({settings.crosshairGap ?? 4}px)</span>
+                  <input type="range" min={0} max={14} step={1} value={settings.crosshairGap ?? 4} onChange={(e) => onUpdateSettings({ crosshairGap: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+                </label>
+                <label className="flex flex-col gap-0.5 text-[#a89d91]">
+                  <span>Thickness ({(settings.crosshairThickness ?? 1.5).toFixed(1)})</span>
+                  <input type="range" min={1} max={4} step={0.5} value={settings.crosshairThickness ?? 1.5} onChange={(e) => onUpdateSettings({ crosshairThickness: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+                </label>
+                <label className="flex flex-col gap-0.5 text-[#a89d91]">
+                  <span>Opacity ({Math.round((settings.crosshairOpacity ?? 0.85) * 100)}%)</span>
+                  <input type="range" min={0.25} max={1} step={0.05} value={settings.crosshairOpacity ?? 0.85} onChange={(e) => onUpdateSettings({ crosshairOpacity: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+                </label>
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ crosshairDynamic: settings.crosshairDynamic === false })}
+                  className={`rounded-[2px] border py-1 text-[9px] font-bold uppercase cursor-pointer ${settings.crosshairDynamic !== false ? btnActive : btnIdle}`}
+                >
+                  Dynamic: {settings.crosshairDynamic !== false ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ crosshairCenterDot: settings.crosshairCenterDot === false })}
+                  className={`rounded-[2px] border py-1 text-[9px] font-bold uppercase cursor-pointer ${settings.crosshairCenterDot !== false ? btnActive : btnIdle}`}
+                >
+                  Dot: {settings.crosshairCenterDot !== false ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ crosshairOutline: settings.crosshairOutline === false })}
+                  className={`rounded-[2px] border py-1 text-[9px] font-bold uppercase cursor-pointer ${settings.crosshairOutline !== false ? btnActive : btnIdle}`}
+                >
+                  Outline: {settings.crosshairOutline !== false ? 'ON' : 'OFF'}
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -1012,6 +1170,75 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     {lvl === 0 ? 'Mute' : `${Math.round(lvl * 100)}%`}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Output Preset: Headphones (3D Wide) vs TV Speakers (Focused Dynamics) */}
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+              <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0b272]">
+                Spatial Output Preset
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ audioPreset: 'headphones', spatialStrength: 1.0 })}
+                  className={`rounded-[2px] border py-2 text-[10px] font-bold uppercase cursor-pointer ${
+                    (settings.audioPreset ?? 'headphones') === 'headphones' ? btnActive : btnIdle
+                  }`}
+                >
+                  Headphones (3D Wide)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ audioPreset: 'tv', spatialStrength: 0.72 })}
+                  className={`rounded-[2px] border py-2 text-[10px] font-bold uppercase cursor-pointer ${
+                    settings.audioPreset === 'tv' ? btnActive : btnIdle
+                  }`}
+                >
+                  TV Speakers
+                </button>
+              </div>
+            </div>
+
+            {/* Audio Mixer Controls */}
+            <div className="flex flex-col gap-2.5 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3 text-[11px]">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0b272]">
+                3D Mixer &amp; Acoustics
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between">
+                  <span className="text-[#a89d91]">Gunfire &amp; Combat</span>
+                  <span className="tabular-nums text-[#e08253]">{Math.round((settings.gunfireVolume ?? 1) * 100)}%</span>
+                </div>
+                <input type="range" min={0} max={1} step={0.05} value={settings.gunfireVolume ?? 1} onChange={(e) => onUpdateSettings({ gunfireVolume: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between">
+                  <span className="text-[#a89d91]">Effects &amp; Foley</span>
+                  <span className="tabular-nums text-[#e08253]">{Math.round((settings.sfxVolume ?? 0.9) * 100)}%</span>
+                </div>
+                <input type="range" min={0} max={1} step={0.05} value={settings.sfxVolume ?? 0.9} onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between">
+                  <span className="text-[#a89d91]">Wind &amp; Ambience</span>
+                  <span className="tabular-nums text-[#e08253]">{Math.round((settings.ambienceVolume ?? 0.72) * 100)}%</span>
+                </div>
+                <input type="range" min={0} max={1} step={0.05} value={settings.ambienceVolume ?? 0.72} onChange={(e) => onUpdateSettings({ ambienceVolume: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between">
+                  <span className="text-[#a89d91]">Reverb / Echo Tail</span>
+                  <span className="tabular-nums text-[#e08253]">{Math.round((settings.reverbAmount ?? 0.65) * 100)}%</span>
+                </div>
+                <input type="range" min={0} max={1} step={0.05} value={settings.reverbAmount ?? 0.65} onChange={(e) => onUpdateSettings({ reverbAmount: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
+              </div>
+              <div>
+                <div className="mb-1 flex justify-between">
+                  <span className="text-[#a89d91]">Directional Stereo Width</span>
+                  <span className="tabular-nums text-[#e08253]">{Math.round((settings.spatialStrength ?? 1) * 100)}%</span>
+                </div>
+                <input type="range" min={0.2} max={1.5} step={0.05} value={settings.spatialStrength ?? 1} onChange={(e) => onUpdateSettings({ spatialStrength: Number(e.target.value) })} className="w-full accent-[#c95a2e]" />
               </div>
             </div>
           </>

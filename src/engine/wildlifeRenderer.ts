@@ -178,6 +178,7 @@ function lerpHex(hexA: number, hexB: number, t: number): number {
 
 export class WildlifeSceneRenderer {
   private readonly parentGroup = new THREE.Group();
+  getGroup(): THREE.Group { return this.parentGroup; }
   private readonly animalNodes = new Map<number, AnimalNode>();
   private readonly birdNodes = new Map<number, BirdNode>();
   private readonly activeAnimalIds = new Set<number>();
@@ -648,30 +649,33 @@ export class WildlifeSceneRenderer {
     // tall pointed upright ears, piercing amber eyes, jointed legs/paws & bushy tail!
     if (a.species === 'timber_wolf' || a.species === 'coyote' || a.species === 'fox') {
       const isFox = a.species === 'fox';
-      const s = a.species === 'timber_wolf' ? 1.0 : a.species === 'coyote' ? 0.78 : 0.66;
-      const bellyHex = isFox ? 0xf0eadc : a.species === 'timber_wolf' ? 0xb8b5ae : 0xc8b48e;
+      const isCoyote = a.species === 'coyote';
+      const s = a.species === 'timber_wolf' ? 1.0 : isCoyote ? 0.80 : 0.66;
+      const bellyHex = isFox ? 0xf0eadc : isCoyote ? 0xd8c8a8 : 0xb8b5ae;
       const bellyTex = this.getFurTex(`${a.species}_belly`, bellyHex, isFox ? 0xe0d6c2 : spec.coatColor, a.species.length * 41);
       const bellyMat = this.getSharedMat(`${a.species}_canid_belly`, () => new THREE.MeshStandardMaterial({ map: bellyTex, roughness: 0.9, metalness: 0.02 }));
       const noseMat = this.getSharedMat('canid_nose', () => new THREE.MeshStandardMaterial({ color: 0x161718, roughness: 0.42, metalness: 0.08 }));
-      const eyeMat = new THREE.MeshStandardMaterial({
-        color: isFox ? 0xf0b83a : a.species === 'timber_wolf' ? 0xe8b948 : 0xd6a642,
-        emissive: isFox ? 0x6e4a0c : a.species === 'timber_wolf' ? 0x8a6412 : 0x5c420a,
+      const eyeMat = this.getSharedMat(`${a.species}_canid_eye`, () => new THREE.MeshStandardMaterial({
+        color: isFox ? 0xf0b83a : a.species === 'timber_wolf' ? 0xe8b948 : 0xdfb14c,
+        emissive: isFox ? 0x6e4a0c : a.species === 'timber_wolf' ? 0x8a6412 : 0x684b0e,
         emissiveIntensity: 0.42,
         roughness: 0.3,
-      });
+      }));
       const foxRussetTex = isFox ? this.getFurTex('fox_russet', 0x8f3414, 0xc25422, 67, 0.32) : undefined;
+      const coyoteSaddleTex = isCoyote ? this.getFurTex('coyote_saddle', 0x6c5942, 0x998468, 79, 0.3) : undefined;
       const backAccentMat = isFox && foxRussetTex
         ? this.getSharedMat('fox_russet_back', () => new THREE.MeshStandardMaterial({ map: foxRussetTex, roughness: 0.92, metalness: 0.0 }))
-        : darkMat;
-      ownedMaterials.push(eyeMat);
+        : isCoyote && coyoteSaddleTex
+          ? this.getSharedMat('coyote_saddle_back', () => new THREE.MeshStandardMaterial({ map: coyoteSaddleTex, roughness: 0.92, metalness: 0.0 }))
+          : darkMat;
 
-      const legH = (isFox ? 0.42 : 0.46) * s;
+      const legH = (isFox ? 0.42 : isCoyote ? 0.48 : 0.46) * s;
       // Muscular front chest & shoulder ruff
-      const chest = makeBox((isFox ? 0.34 : 0.38) * s, (isFox ? 0.33 : 0.36) * s, 0.44 * s, coatMat);
+      const chest = makeBox((isFox ? 0.34 : isCoyote ? 0.35 : 0.38) * s, (isFox ? 0.33 : 0.35) * s, 0.44 * s, coatMat);
       chest.position.set(0, legH + 0.17 * s, 0.20 * s);
       bodyGroup.add(chest);
 
-      const ruff = makeBox((isFox ? 0.37 : 0.42) * s, 0.30 * s, 0.24 * s, isFox ? coatMat : darkMat);
+      const ruff = makeBox((isFox ? 0.37 : isCoyote ? 0.38 : 0.42) * s, 0.30 * s, 0.24 * s, isFox ? coatMat : isCoyote ? backAccentMat : darkMat);
       ruff.position.set(0, legH + 0.21 * s, 0.34 * s);
       bodyGroup.add(ruff);
 
@@ -679,27 +683,27 @@ export class WildlifeSceneRenderer {
       const underChest = makeBox(0.28 * s, 0.11 * s, 0.44 * s, bellyMat);
       underChest.position.set(0, legH + 0.03 * s, 0.18 * s);
       bodyGroup.add(underChest);
-      if (isFox) {
-        const chestBib = makeBox(0.26 * s, 0.22 * s, 0.14 * s, bellyMat);
+      if (isFox || isCoyote) {
+        const chestBib = makeBox((isFox ? 0.26 : 0.24) * s, (isFox ? 0.22 : 0.20) * s, 0.14 * s, bellyMat);
         chestBib.position.set(0, legH + 0.14 * s, 0.42 * s);
         bodyGroup.add(chestBib);
       }
 
       // Lean tucked canine waist & athletic hindquarters
-      const flank = makeBox((isFox ? 0.28 : 0.31) * s, 0.27 * s, (isFox ? 0.48 : 0.46) * s, coatMat);
+      const flank = makeBox((isFox ? 0.28 : isCoyote ? 0.29 : 0.31) * s, 0.27 * s, (isFox || isCoyote ? 0.48 : 0.46) * s, coatMat);
       flank.position.set(0, legH + 0.185 * s, -0.18 * s);
       bodyGroup.add(flank);
 
-      const spineStripe = makeBox(0.18 * s, 0.05 * s, 0.72 * s, backAccentMat);
-      spineStripe.position.set(0, legH + 0.35 * s, 0.02 * s);
+      const spineStripe = makeBox((isCoyote ? 0.22 : 0.18) * s, 0.055 * s, 0.74 * s, backAccentMat);
+      spineStripe.position.set(0, legH + 0.35 * s, 0.01 * s);
       bodyGroup.add(spineStripe);
 
-      // Lush bushy angled tail (white brush tip on Red Fox!)
-      const tailW = isFox ? 0.165 * s : 0.12 * s;
-      const tailH = isFox ? 0.175 * s : 0.13 * s;
-      const tailBase = makeBox(tailW, tailH, (isFox ? 0.42 : 0.34) * s, coatMat);
+      // Lush bushy angled tail (white brush tip on Red Fox, dark brush tip on Coyote & Wolf)
+      const tailW = isFox ? 0.165 * s : isCoyote ? 0.145 * s : 0.12 * s;
+      const tailH = isFox ? 0.175 * s : isCoyote ? 0.15 * s : 0.13 * s;
+      const tailBase = makeBox(tailW, tailH, (isFox ? 0.42 : isCoyote ? 0.38 : 0.34) * s, coatMat);
       tailBase.position.set(0, legH + 0.22 * s, -0.54 * s);
-      tailBase.rotation.x = isFox ? -0.26 : -0.42;
+      tailBase.rotation.x = isFox ? -0.26 : -0.44;
       bodyGroup.add(tailBase);
       if (isFox) {
         const tailMid = makeBox(0.18 * s, 0.185 * s, 0.28 * s, backAccentMat);
@@ -710,6 +714,15 @@ export class WildlifeSceneRenderer {
         tailWhiteTip.position.set(0, legH + 0.12 * s, -0.98 * s);
         tailWhiteTip.rotation.x = -0.1;
         bodyGroup.add(tailWhiteTip);
+      } else if (isCoyote) {
+        const tailMid = makeBox(0.155 * s, 0.15 * s, 0.24 * s, backAccentMat);
+        tailMid.position.set(0, legH + 0.14 * s, -0.75 * s);
+        tailMid.rotation.x = -0.32;
+        bodyGroup.add(tailMid);
+        const tailTip = makeBox(0.115 * s, 0.12 * s, 0.20 * s, darkMat);
+        tailTip.position.set(0, legH + 0.08 * s, -0.90 * s);
+        tailTip.rotation.x = -0.22;
+        bodyGroup.add(tailTip);
       } else {
         const tailTip = makeBox(0.10 * s, 0.11 * s, 0.22 * s, darkMat);
         tailTip.position.set(0, legH + 0.11 * s, -0.74 * s);
@@ -728,53 +741,53 @@ export class WildlifeSceneRenderer {
       neckPivot.add(neck);
 
       // Cranium + cheek ruff
-      const cranium = makeBox((isFox ? 0.24 : 0.25) * s, 0.21 * s, 0.26 * s, coatMat);
+      const cranium = makeBox((isFox || isCoyote ? 0.24 : 0.25) * s, 0.21 * s, 0.26 * s, coatMat);
       cranium.position.set(0, 0.15 * s, 0.22 * s);
       neckPivot.add(cranium);
 
-      const cheekRuff = makeBox((isFox ? 0.31 : 0.29) * s, 0.125 * s, 0.14 * s, bellyMat);
+      const cheekRuff = makeBox((isFox ? 0.31 : isCoyote ? 0.28 : 0.29) * s, 0.125 * s, 0.14 * s, bellyMat);
       cheekRuff.position.set(0, 0.095 * s, 0.19 * s);
       neckPivot.add(cheekRuff);
 
-      // Elongated Muzzle (extra sleek on Red Fox!) + Lower Jaw + Black Nose Tip
-      const snout = makeBox((isFox ? 0.115 : 0.14) * s, (isFox ? 0.095 : 0.11) * s, (isFox ? 0.28 : 0.24) * s, coatMat);
-      snout.position.set(0, 0.12 * s, (isFox ? 0.46 : 0.44) * s);
+      // Elongated Muzzle (sleek tapered on Fox & Coyote) + Lower Jaw + Black Nose Tip
+      const snout = makeBox((isFox ? 0.115 : isCoyote ? 0.128 : 0.14) * s, (isFox ? 0.095 : 0.105) * s, (isFox || isCoyote ? 0.27 : 0.24) * s, isCoyote ? backAccentMat : coatMat);
+      snout.position.set(0, 0.12 * s, (isFox || isCoyote ? 0.45 : 0.44) * s);
       neckPivot.add(snout);
 
-      const lowerJaw = makeBox((isFox ? 0.105 : 0.12) * s, 0.055 * s, (isFox ? 0.24 : 0.20) * s, bellyMat);
-      lowerJaw.position.set(0, 0.058 * s, (isFox ? 0.44 : 0.42) * s);
+      const lowerJaw = makeBox((isFox ? 0.105 : 0.115) * s, 0.055 * s, (isFox || isCoyote ? 0.23 : 0.20) * s, bellyMat);
+      lowerJaw.position.set(0, 0.058 * s, (isFox || isCoyote ? 0.43 : 0.42) * s);
       neckPivot.add(lowerJaw);
 
       const nose = makeBox(0.062 * s, 0.052 * s, 0.05 * s, noseMat);
-      nose.position.set(0, 0.14 * s, (isFox ? 0.60 : 0.56) * s);
+      nose.position.set(0, 0.14 * s, (isFox ? 0.60 : isCoyote ? 0.58 : 0.56) * s);
       neckPivot.add(nose);
 
-      // Amber predator eyes & tall upright pointed ears (fox: taller black-backed with cream inside!)
+      // Amber predator eyes & tall upright pointed ears (fox & coyote have tall inner-tufted ears!)
       for (const side of [-1, 1]) {
         const eye = makeBox(0.042 * s, 0.036 * s, 0.03 * s, eyeMat);
         eye.position.set(side * 0.088 * s, 0.195 * s, 0.345 * s);
         neckPivot.add(eye);
 
-        const earBase = makeBox((isFox ? 0.084 : 0.072) * s, (isFox ? 0.165 : 0.13) * s, 0.068 * s, darkMat);
-        earBase.position.set(side * 0.09 * s, (isFox ? 0.32 : 0.30) * s, 0.17 * s);
+        const earBase = makeBox((isFox ? 0.084 : isCoyote ? 0.078 : 0.072) * s, (isFox ? 0.165 : isCoyote ? 0.155 : 0.13) * s, 0.068 * s, isCoyote ? backAccentMat : darkMat);
+        earBase.position.set(side * 0.09 * s, (isFox ? 0.32 : isCoyote ? 0.315 : 0.30) * s, 0.17 * s);
         earBase.rotation.z = -side * 0.12;
         earBase.rotation.x = 0.14;
         neckPivot.add(earBase);
 
-        if (isFox) {
-          const earInner = makeBox(0.048 * s, 0.12 * s, 0.025 * s, bellyMat);
-          earInner.position.set(side * 0.088 * s, 0.305 * s, 0.205 * s);
+        if (isFox || isCoyote) {
+          const earInner = makeBox(0.046 * s, (isFox ? 0.12 : 0.11) * s, 0.025 * s, bellyMat);
+          earInner.position.set(side * 0.088 * s, (isFox ? 0.305 : 0.30) * s, 0.205 * s);
           earInner.rotation.z = -side * 0.12;
           earInner.rotation.x = 0.14;
           neckPivot.add(earInner);
         }
 
-        const earTip = makeBox(0.046 * s, (isFox ? 0.072 : 0.06) * s, 0.048 * s, darkMat);
-        earTip.position.set(side * 0.098 * s, (isFox ? 0.42 : 0.38) * s, 0.18 * s);
+        const earTip = makeBox(0.046 * s, (isFox || isCoyote ? 0.07 : 0.06) * s, 0.048 * s, darkMat);
+        earTip.position.set(side * 0.098 * s, (isFox ? 0.42 : isCoyote ? 0.405 : 0.38) * s, 0.18 * s);
         neckPivot.add(earTip);
       }
 
-      // 4 Long Articulated Legs (Red Fox has iconic dark charcoal lower "stockings"!)
+      // 4 Long Articulated Legs (Red Fox has dark charcoal stockings; Coyote has warm tawny forearms!)
       const legs: THREE.Group[] = [];
       const legOffsets: Array<[number, number, boolean]> = [
         [-0.125 * s, 0.28 * s, true],
@@ -789,11 +802,11 @@ export class WildlifeSceneRenderer {
         upper.position.set(0, -legH * 0.24, isFront ? 0 : -0.02 * s);
         pivot.add(upper);
 
-        const lower = makeBox((isFox ? 0.068 : 0.075) * s, legH * 0.52, 0.08 * s, darkMat);
+        const lower = makeBox((isFox ? 0.068 : 0.075) * s, legH * 0.52, 0.08 * s, isCoyote ? bellyMat : darkMat);
         lower.position.set(0, -legH * 0.72, 0.01 * s);
         pivot.add(lower);
 
-        const paw = makeBox(0.086 * s, 0.052 * s, 0.12 * s, isFox ? darkMat : bellyMat);
+        const paw = makeBox(0.086 * s, 0.052 * s, 0.12 * s, isFox ? darkMat : isCoyote ? backAccentMat : bellyMat);
         paw.position.set(0, -legH + 0.026 * s, 0.028 * s);
         pivot.add(paw);
 
@@ -806,6 +819,137 @@ export class WildlifeSceneRenderer {
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.018, 0);
       shadowMesh.scale.set(0.54 * s, 1, 1.08 * s);
+      root.add(shadowMesh);
+      this.parentGroup.add(root);
+      return { root, bodyGroup, neckPivot, legs, meshes, geometries, ownedMaterials, shadowMesh, lastFlash: false };
+    }
+
+    // Dedicated Authentic Wyoming Black Bear Model (rare apex woodland scavenger/forager):
+    // Broad barrel torso, muscular shoulder hump, heavy rounded paws with claws,
+    // blocky ursine skull, iconic tan-brown muzzle & dark nose, short rounded ears & stub tail.
+    if (a.species === 'black_bear') {
+      const bearFurTex = this.getFurTex('black_bear_fur', 0x1e1b1a, 0x302925, 83, 0.26);
+      const bearMat = this.getSharedMat('black_bear_body', () => new THREE.MeshStandardMaterial({ map: bearFurTex, roughness: 0.94, metalness: 0.0 }));
+      const bearDarkMat = this.getSharedMat('black_bear_dark', () => new THREE.MeshStandardMaterial({ color: 0x141212, roughness: 0.95, metalness: 0.0 }));
+      const muzzleTex = this.getFurTex('black_bear_muzzle', 0x76583d, 0x563f2a, 91, 0.22);
+      const muzzleMat = this.getSharedMat('black_bear_muzzle', () => new THREE.MeshStandardMaterial({ map: muzzleTex, roughness: 0.88, metalness: 0.0 }));
+      const clawMat = this.getSharedMat('black_bear_claw', () => new THREE.MeshStandardMaterial({ color: 0xd0c6b2, roughness: 0.52, metalness: 0.06 }));
+      const noseMat = this.getSharedMat('canid_nose', () => new THREE.MeshStandardMaterial({ color: 0x161718, roughness: 0.42, metalness: 0.08 }));
+      const eyeMat = this.getSharedMat('black_bear_eye', () => new THREE.MeshStandardMaterial({
+        color: 0xb87f35,
+        emissive: 0x422b0c,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+      }));
+
+      const legH = 0.50;
+      // Heavy barrel torso
+      const torso = makeBox(0.66, 0.54, 1.18, bearMat);
+      torso.position.set(0, legH + 0.28, -0.02);
+      bodyGroup.add(torso);
+
+      // Broad shoulder hump & deep chest brisket
+      const hump = makeBox(0.58, 0.16, 0.48, bearMat);
+      hump.position.set(0, legH + 0.58, 0.28);
+      bodyGroup.add(hump);
+
+      const brisket = makeBox(0.52, 0.22, 0.42, bearDarkMat);
+      brisket.position.set(0, legH + 0.07, 0.40);
+      bodyGroup.add(brisket);
+
+      // Rounded haunch rump & dark stub tail
+      const rump = makeBox(0.62, 0.50, 0.38, bearMat);
+      rump.position.set(0, legH + 0.26, -0.60);
+      bodyGroup.add(rump);
+
+      const stubTail = makeBox(0.14, 0.14, 0.16, bearDarkMat);
+      stubTail.position.set(0, legH + 0.34, -0.82);
+      stubTail.rotation.x = 0.35;
+      bodyGroup.add(stubTail);
+
+      // Thick muscular neck & blocky ursine head pivot
+      const neckPivot = new THREE.Group();
+      neckPivot.position.set(0, legH + 0.36, 0.54);
+      bodyGroup.add(neckPivot);
+
+      const neck = makeBox(0.46, 0.36, 0.28, bearMat);
+      neck.position.set(0, 0.04, 0.08);
+      neckPivot.add(neck);
+
+      const cranium = makeBox(0.42, 0.34, 0.36, bearMat);
+      cranium.position.set(0, 0.09, 0.30);
+      neckPivot.add(cranium);
+
+      const brow = makeBox(0.38, 0.09, 0.22, bearDarkMat);
+      brow.position.set(0, 0.23, 0.38);
+      neckPivot.add(brow);
+
+      // Signature tan-ochre muzzle + lower jaw + wet black nose
+      const muzzle = makeBox(0.22, 0.15, 0.26, muzzleMat);
+      muzzle.position.set(0, 0.03, 0.56);
+      neckPivot.add(muzzle);
+
+      const lowerJaw = makeBox(0.19, 0.07, 0.22, muzzleMat);
+      lowerJaw.position.set(0, -0.06, 0.54);
+      neckPivot.add(lowerJaw);
+
+      const nose = makeBox(0.11, 0.075, 0.065, noseMat);
+      nose.position.set(0, 0.06, 0.70);
+      neckPivot.add(nose);
+
+      // Warm dark-amber eyes & short rounded ears with brown inner patch
+      for (const side of [-1, 1]) {
+        const eye = makeBox(0.046, 0.040, 0.03, eyeMat);
+        eye.position.set(side * 0.135, 0.145, 0.48);
+        neckPivot.add(eye);
+
+        const ear = makeBox(0.115, 0.115, 0.068, bearDarkMat);
+        ear.position.set(side * 0.175, 0.295, 0.24);
+        neckPivot.add(ear);
+
+        const earInner = makeBox(0.068, 0.068, 0.025, muzzleMat);
+        earInner.position.set(side * 0.175, 0.295, 0.278);
+        neckPivot.add(earInner);
+      }
+
+      // 4 Sturdy Pillar Legs with wide paws & 3 ivory claws per paw
+      const legs: THREE.Group[] = [];
+      const legOffsets: Array<[number, number, boolean]> = [
+        [-0.22, 0.34, true],
+        [0.22, 0.34, true],
+        [-0.21, -0.44, false],
+        [0.21, -0.44, false],
+      ];
+      for (const [lx, lz, isFront] of legOffsets) {
+        const pivot = new THREE.Group();
+        pivot.position.set(lx, legH, lz);
+        const upper = makeBox(isFront ? 0.20 : 0.23, legH * 0.56, isFront ? 0.22 : 0.26, bearMat);
+        upper.position.set(0, -legH * 0.26, isFront ? 0 : -0.02);
+        pivot.add(upper);
+
+        const lower = makeBox(0.175, legH * 0.48, 0.185, bearDarkMat);
+        lower.position.set(0, -legH * 0.72, 0.01);
+        pivot.add(lower);
+
+        const paw = makeBox(0.195, 0.085, 0.25, bearDarkMat);
+        paw.position.set(0, -legH + 0.042, 0.045);
+        pivot.add(paw);
+
+        for (let ci = -1; ci <= 1; ci++) {
+          const claw = makeBox(0.026, 0.03, 0.065, clawMat);
+          claw.position.set(ci * 0.058, -legH + 0.025, 0.185);
+          pivot.add(claw);
+        }
+
+        bodyGroup.add(pivot);
+        legs.push(pivot);
+      }
+
+      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      torso.castShadow = true;
+      const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
+      shadowMesh.position.set(0, 0.018, 0);
+      shadowMesh.scale.set(0.76, 1, 1.32);
       root.add(shadowMesh);
       this.parentGroup.add(root);
       return { root, bodyGroup, neckPivot, legs, meshes, geometries, ownedMaterials, shadowMesh, lastFlash: false };
@@ -1143,7 +1287,7 @@ export class WildlifeSceneRenderer {
 
       for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = true;
+      chest.castShadow = false;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.68 * s, 1, 1.32 * s);
@@ -1310,7 +1454,7 @@ export class WildlifeSceneRenderer {
 
       for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = true;
+      chest.castShadow = false;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.84 * s, 1, 1.48 * s);
@@ -1445,7 +1589,7 @@ export class WildlifeSceneRenderer {
 
       for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = true;
+      chest.castShadow = false;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.64 * s, 1, 1.24 * s);
@@ -1563,7 +1707,7 @@ export class WildlifeSceneRenderer {
 
       for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = true;
+      chest.castShadow = false;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.76 * s, 1, 1.25 * s);
@@ -1828,7 +1972,9 @@ export class WildlifeSceneRenderer {
         a.species === 'darkling_beetle' ||
         a.species === 'dragonfly';
 
-      const wolfWindup = (a.species === 'timber_wolf' || a.species === 'coyote') && (a.attackWindupTimer ?? 0) > 0;
+      const wolfWindup =
+        (a.species === 'timber_wolf' || a.species === 'coyote' || a.species === 'black_bear') &&
+        (a.attackWindupTimer ?? 0) > 0;
       if (a.isSwimming) {
         // Minecraft-style dog-paddle swimming animation: nose slightly up, buoyant bobbing, alternating leg strokes!
         const p = a.stridePhase * 1.4;

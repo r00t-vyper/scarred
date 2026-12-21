@@ -429,7 +429,7 @@ export class Fsr3TemporalUpscaler {
   private readonly frameGenMat: THREE.ShaderMaterial;
   private readonly rcasMat: THREE.ShaderMaterial;
 
-  private readonly useHalfFloat: boolean;
+  private useHalfFloat: boolean;
 
   private sceneRt: THREE.WebGLRenderTarget | null = null;
   private motionRts: [THREE.WebGLRenderTarget | null, THREE.WebGLRenderTarget | null] = [null, null];
@@ -470,12 +470,14 @@ export class Fsr3TemporalUpscaler {
     this.exposure = Math.max(0.1, Math.min(4.0, opts.exposure ?? this.renderer.toneMappingExposure ?? 1.0));
     this.frameGenMode = opts.frameGenMode ?? (opts.frameGenEnabled ? '2x' : 'off');
 
-    // Detect HalfFloat render target support cleanly (WebGL2 EXT_color_buffer_float / half_float)
+    // Detect HalfFloat render target support cleanly AND verify actual FBO completeness
+    // so ANGLE-Vulkan / SwiftShader / older drivers never silently render black frames.
     const gl = this.renderer.getContext();
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
-    this.useHalfFloat =
+    const hasFloatExt =
       isWebGL2 &&
       Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    this.useHalfFloat = hasFloatExt && this.probeHalfFloatFbo(gl as WebGL2RenderingContext);
 
     const floatFlag = this.useHalfFloat ? 1.0 : 0.0;
 
@@ -598,6 +600,33 @@ export class Fsr3TemporalUpscaler {
     );
   }
 
+  private probeHalfFloatFbo(gl: WebGL2RenderingContext): boolean {
+    let tex: WebGLTexture | null = null;
+    let fbo: WebGLFramebuffer | null = null;
+    const prevFbo = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    try {
+      tex = gl.createTexture();
+      fbo = gl.createFramebuffer();
+      if (!tex || !fbo) return false;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 4, 4, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      return status === gl.FRAMEBUFFER_COMPLETE;
+    } catch {
+      return false;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, prevFbo);
+      gl.bindTexture(gl.TEXTURE_2D, prevTex);
+      if (fbo) gl.deleteFramebuffer(fbo);
+      if (tex) gl.deleteTexture(tex);
+    }
+  }
+
   private ensureTargets(inW: number, inH: number, outW: number, outH: number): void {
     const safeInW = Math.max(160, Math.round(inW));
     const safeInH = Math.max(90, Math.round(inH));
@@ -664,6 +693,23 @@ export class Fsr3TemporalUpscaler {
       stencilBuffer: false,
       samples: 0,
     });
+
+    // Double-check linear filtering compatibility on half-float targets in WebGL2
+    if (this.useHalfFloat && this.renderer.capabilities.isWebGL2) {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext;
+      const hasFloatLinear = Boolean(
+        gl.getExtension('OES_texture_half_float_linear') || gl.getExtension('OES_texture_float_linear'),
+      );
+      if (!hasFloatLinear) {
+        const targets = [this.sceneRt, this.accumRts[0], this.accumRts[1], this.frameGenRt];
+        for (const rt of targets) {
+          if (!rt) continue;
+          rt.texture.minFilter = THREE.NearestFilter;
+          rt.texture.magFilter = THREE.NearestFilter;
+          rt.texture.needsUpdate = true;
+        }
+      }
+    }
 
     this.inputW = safeInW;
     this.inputH = safeInH;

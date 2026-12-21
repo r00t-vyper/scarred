@@ -79,14 +79,17 @@ export function resolveLiveMeleeAttack(input: LiveMeleeInput): LiveMeleeOutcome 
       throughWindowSlatBlockId: input.throughWindowSlatBlockId,
       targetIsLunging: input.targetIsLunging,
     });
+    const damageBoost = input.heavyPowerSwing ? 1.42 : 1.36;
+    const boostedDmg = res.connected ? Math.round(res.damage * damageBoost * 10) / 10 : 0;
     return {
       ...res,
+      damage: boostedDmg,
       usedExpansionStats: true,
       sharpnessMult: bladed ? edge.damageMult : 1.0,
       staminaMult: bladed ? edge.staminaMult : 1.0,
       isBladed: bladed,
       isDull: bladed && sharpness < 0.35,
-      knockbackMult: res.lungeStopped ? 2.15 : input.heavyPowerSwing ? 1.45 : 1.0,
+      knockbackMult: res.lungeStopped ? 2.25 : input.heavyPowerSwing ? 1.55 : 1.12,
     };
   }
 

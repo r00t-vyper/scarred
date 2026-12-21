@@ -23,6 +23,7 @@ import { applyPlayerTrauma, CharacterState, HitZoneId } from './character';
 import { InfectedEntity } from './infected';
 import { InventorySlotItem } from './inventory';
 import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
+import { computePreyFleeTarget } from './worldPolish';
 import { sharedWildlifePathCache, resolveEntityVerticalMove } from './aiPathfinding';
 import { BiomeId, getBiomeAt } from './worldGen';
 
@@ -39,6 +40,7 @@ export type AnimalSpecies =
   | 'coyote'
   | 'cow'
   | 'timber_wolf'
+  | 'black_bear'
   | 'giant_spider'
   | 'bark_scorpion'
   | 'darkling_beetle'
@@ -72,8 +74,8 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     label: 'Rocky Mountain Elk',
     biomes: ['conifer_forest', 'river_meadow'],
     maxHp: 170,
-    walkSpeedMs: 1.05,
-    fleeSpeedMs: 5.4,
+    walkSpeedMs: 1.08,
+    fleeSpeedMs: 6.4,
     bodyRadius: 0.52,
     bodyHeight: 1.55,
     bodyLength: 1.75,
@@ -83,15 +85,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0x4b3828,
     yieldVenison: 4,
     yieldHide: 3,
-    spookRangeM: 22,
+    spookRangeM: 28,
   },
   mule_deer: {
     species: 'mule_deer',
     label: 'Mule Deer',
     biomes: ['conifer_forest', 'sage_plains', 'river_meadow'],
     maxHp: 110,
-    walkSpeedMs: 0.92,
-    fleeSpeedMs: 5.8,
+    walkSpeedMs: 0.96,
+    fleeSpeedMs: 6.9,
     bodyRadius: 0.38,
     bodyHeight: 1.18,
     bodyLength: 1.25,
@@ -101,15 +103,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0xd8d0c0,
     yieldVenison: 3,
     yieldHide: 2,
-    spookRangeM: 20,
+    spookRangeM: 26,
   },
   deer: {
     species: 'deer',
     label: 'Whitetail Deer',
     biomes: ['conifer_forest', 'river_meadow', 'sage_plains'],
     maxHp: 105,
-    walkSpeedMs: 0.96,
-    fleeSpeedMs: 6.2,
+    walkSpeedMs: 1.02,
+    fleeSpeedMs: 7.2,
     bodyRadius: 0.36,
     bodyHeight: 1.14,
     bodyLength: 1.24,
@@ -119,15 +121,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0xe6e0d2,
     yieldVenison: 3,
     yieldHide: 2,
-    spookRangeM: 21,
+    spookRangeM: 27,
   },
   pronghorn: {
     species: 'pronghorn',
     label: 'Basin Pronghorn',
     biomes: ['sage_plains', 'red_badlands'],
     maxHp: 95,
-    walkSpeedMs: 1.08,
-    fleeSpeedMs: 6.8,
+    walkSpeedMs: 1.12,
+    fleeSpeedMs: 7.9,
     bodyRadius: 0.35,
     bodyHeight: 1.1,
     bodyLength: 1.18,
@@ -137,15 +139,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0xebe4d6,
     yieldVenison: 2,
     yieldHide: 2,
-    spookRangeM: 26,
+    spookRangeM: 32,
   },
   bighorn_sheep: {
     species: 'bighorn_sheep',
     label: 'Cragback Ram',
     biomes: ['alpine_ridge', 'red_badlands'],
     maxHp: 135,
-    walkSpeedMs: 0.85,
-    fleeSpeedMs: 4.8,
+    walkSpeedMs: 0.88,
+    fleeSpeedMs: 5.7,
     bodyRadius: 0.4,
     bodyHeight: 1.12,
     bodyLength: 1.2,
@@ -155,15 +157,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0xd6cfc2,
     yieldVenison: 3,
     yieldHide: 2,
-    spookRangeM: 18,
+    spookRangeM: 24,
   },
   snowshoe_hare: {
     species: 'snowshoe_hare',
     label: 'Snowshoe Hare',
     biomes: ['conifer_forest', 'alpine_ridge', 'river_meadow'],
     maxHp: 28,
-    walkSpeedMs: 0.78,
-    fleeSpeedMs: 4.6,
+    walkSpeedMs: 0.84,
+    fleeSpeedMs: 5.9,
     bodyRadius: 0.22,
     bodyHeight: 0.38,
     bodyLength: 0.46,
@@ -173,15 +175,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0xe6e3dc,
     yieldVenison: 1,
     yieldHide: 1,
-    spookRangeM: 12,
+    spookRangeM: 18,
   },
   rabbit: {
     species: 'rabbit',
     label: 'Cottontail Rabbit',
     biomes: ['conifer_forest', 'river_meadow', 'sage_plains'],
     maxHp: 24,
-    walkSpeedMs: 0.82,
-    fleeSpeedMs: 4.8,
+    walkSpeedMs: 0.88,
+    fleeSpeedMs: 6.1,
     bodyRadius: 0.18,
     bodyHeight: 0.34,
     bodyLength: 0.42,
@@ -191,15 +193,15 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0xe8e2d5,
     yieldVenison: 1,
     yieldHide: 1,
-    spookRangeM: 13,
+    spookRangeM: 19,
   },
   squirrel: {
     species: 'squirrel',
     label: 'Pine Squirrel',
     biomes: ['conifer_forest', 'river_meadow', 'alpine_ridge'],
     maxHp: 16,
-    walkSpeedMs: 0.92,
-    fleeSpeedMs: 4.4,
+    walkSpeedMs: 0.98,
+    fleeSpeedMs: 5.6,
     bodyRadius: 0.14,
     bodyHeight: 0.24,
     bodyLength: 0.34,
@@ -209,7 +211,7 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     accentColor: 0x5c3318,
     yieldVenison: 1,
     yieldHide: 1,
-    spookRangeM: 10,
+    spookRangeM: 16,
   },
   fox: {
     species: 'fox',
@@ -282,6 +284,24 @@ export const ANIMAL_SPECS: Record<AnimalSpecies, AnimalSpec> = {
     yieldVenison: 2,
     yieldHide: 2,
     spookRangeM: 14,
+  },
+  black_bear: {
+    species: 'black_bear',
+    label: 'Black Bear',
+    biomes: ['conifer_forest', 'alpine_ridge', 'peat_bog_mire', 'river_meadow'],
+    maxHp: 240,
+    walkSpeedMs: 1.25,
+    fleeSpeedMs: 4.15,
+    bodyRadius: 0.52,
+    bodyHeight: 1.22,
+    bodyLength: 1.72,
+    hasAntlers: false,
+    hasCurvedHorns: false,
+    coatColor: 0x1b1a19,
+    accentColor: 0x5c4734,
+    yieldVenison: 5,
+    yieldHide: 4,
+    spookRangeM: 12,
   },
   giant_spider: {
     species: 'giant_spider',
@@ -490,15 +510,15 @@ function mulberry32(seed: number): () => number {
 }
 
 const SPECIES_BY_BIOME: Record<BiomeId, AnimalSpecies[]> = {
-  conifer_forest: ['deer', 'elk', 'mule_deer', 'rabbit', 'squirrel', 'fox', 'snowshoe_hare', 'timber_wolf', 'giant_spider', 'darkling_beetle'],
+  conifer_forest: ['deer', 'elk', 'mule_deer', 'rabbit', 'squirrel', 'fox', 'snowshoe_hare', 'timber_wolf', 'black_bear', 'giant_spider', 'darkling_beetle'],
   sage_plains: ['pronghorn', 'deer', 'mule_deer', 'rabbit', 'fox', 'cow', 'coyote', 'bark_scorpion', 'darkling_beetle', 'rattlesnake'],
-  river_meadow: ['deer', 'rabbit', 'squirrel', 'fox', 'cow', 'elk', 'mule_deer', 'snowshoe_hare', 'dragonfly'],
+  river_meadow: ['deer', 'rabbit', 'squirrel', 'fox', 'cow', 'elk', 'mule_deer', 'snowshoe_hare', 'black_bear', 'dragonfly'],
   red_badlands: ['bighorn_sheep', 'pronghorn', 'rabbit', 'coyote', 'bark_scorpion', 'darkling_beetle', 'rattlesnake'],
-  alpine_ridge: ['bighorn_sheep', 'squirrel', 'fox', 'snowshoe_hare', 'timber_wolf'],
+  alpine_ridge: ['bighorn_sheep', 'squirrel', 'fox', 'snowshoe_hare', 'timber_wolf', 'black_bear'],
   frontier_town: ['cow', 'rabbit', 'fox', 'coyote', 'deer'],
   scorched_timber_burn: ['coyote', 'bark_scorpion', 'darkling_beetle', 'rabbit', 'rattlesnake'],
   alkali_salt_flats: ['pronghorn', 'coyote', 'bark_scorpion', 'darkling_beetle', 'rattlesnake'],
-  peat_bog_mire: ['deer', 'rabbit', 'fox', 'dragonfly', 'giant_spider'],
+  peat_bog_mire: ['deer', 'rabbit', 'fox', 'black_bear', 'dragonfly', 'giant_spider'],
   alpine_talus_ridge: ['bighorn_sheep', 'snowshoe_hare', 'timber_wolf', 'squirrel'],
   ashfall_exclusion_zone: ['coyote', 'darkling_beetle', 'giant_spider', 'bark_scorpion'],
   flooded_quarry_flats: ['deer', 'dragonfly', 'rabbit', 'fox', 'coyote'],
@@ -553,6 +573,7 @@ export function spawnWyomingWildlife(
 
   // Spawn 11 sparse biome-authentic land animals across a 20m..88m ring (zombies outnumber animals sharply!)
   let wolfCount = 0;
+  let bearCount = 0;
   for (let attempt = 0; attempt < 320 && animals.length < 11; attempt++) {
     const angle = rng() * Math.PI * 2;
     const dist = 20 + rng() * 68;
@@ -565,21 +586,28 @@ export function spawnWyomingWildlife(
 
     const biome = getBiomeAt(vx, vz);
     const pool = dist < 65
-      ? SPECIES_BY_BIOME[biome].filter((sp) => sp !== 'timber_wolf' && sp !== 'giant_spider')
+      ? SPECIES_BY_BIOME[biome].filter((sp) => sp !== 'timber_wolf' && sp !== 'black_bear' && sp !== 'giant_spider')
       : SPECIES_BY_BIOME[biome];
     const safePool = pool.length > 0 ? pool : (['mule_deer'] as AnimalSpecies[]);
     let species = safePool[Math.floor(rng() * safePool.length)];
     // Cap & throttle timber wolf spawns sharply so players mostly fight zombies
     if (species === 'timber_wolf' && (wolfCount >= 1 || rng() > 0.25)) {
-      const nonWolf = safePool.filter((sp) => sp !== 'timber_wolf');
+      const nonWolf = safePool.filter((sp) => sp !== 'timber_wolf' && sp !== 'black_bear');
       if (nonWolf.length === 0) continue;
       species = nonWolf[Math.floor(rng() * nonWolf.length)];
+    }
+    // Black bears are RARE: max 1 at spawn and ~14% roll when picked
+    if (species === 'black_bear' && (bearCount >= 1 || rng() > 0.14)) {
+      const nonBear = safePool.filter((sp) => sp !== 'black_bear');
+      if (nonBear.length === 0) continue;
+      species = nonBear[Math.floor(rng() * nonBear.length)];
     }
     const spec = ANIMAL_SPECS[species];
     const spawnCheck = isValidNaturalAnimalSpawn(world, x, z, spec.bodyRadius, spec.bodyHeight);
     if (!spawnCheck.ok) continue;
     const groundY = spawnCheck.groundY;
     if (species === 'timber_wolf') wolfCount++;
+    if (species === 'black_bear') bearCount++;
 
     animals.push({
       id: wildlifeNextId++,
@@ -737,7 +765,12 @@ export function maintainInfiniteWildlife(
   }
 
   let activeWolves = 0;
-  for (const a of animals) if (a.alive && a.species === 'timber_wolf') activeWolves++;
+  let activeBears = 0;
+  for (const a of animals) {
+    if (!a.alive) continue;
+    if (a.species === 'timber_wolf') activeWolves++;
+    else if (a.species === 'black_bear') activeBears++;
+  }
 
   const targetCount = 14;
   let attempts = 0;
@@ -749,7 +782,7 @@ export function maintainInfiniteWildlife(
     const z = playerZ + Math.sin(angle) * dist;
     const cx = Math.floor(x / (16 * VOXEL_SIZE));
     const cz = Math.floor(z / (16 * VOXEL_SIZE));
-    if (!world.generatedColumns.has(`${cx},${cz}`)) continue;
+    if (!world.isColumnGenerated(cx, cz)) continue;
 
     const vx = Math.floor(x / VOXEL_SIZE);
     const vz = Math.floor(z / VOXEL_SIZE);
@@ -758,11 +791,24 @@ export function maintainInfiniteWildlife(
     let species = pool[Math.floor(Math.random() * pool.length)];
     if (species === 'timber_wolf' && (activeWolves >= 2 || Math.random() > 0.22)) {
       let nonWolfCount = 0;
-      for (let i = 0; i < pool.length; i++) if (pool[i] !== 'timber_wolf') nonWolfCount++;
+      for (let i = 0; i < pool.length; i++) if (pool[i] !== 'timber_wolf' && pool[i] !== 'black_bear') nonWolfCount++;
       if (nonWolfCount === 0) continue;
       let pick = Math.floor(Math.random() * nonWolfCount);
       for (let i = 0; i < pool.length; i++) {
-        if (pool[i] === 'timber_wolf') continue;
+        if (pool[i] === 'timber_wolf' || pool[i] === 'black_bear') continue;
+        if (pick-- === 0) {
+          species = pool[i];
+          break;
+        }
+      }
+    }
+    if (species === 'black_bear' && (activeBears >= 1 || Math.random() > 0.12)) {
+      let nonBearCount = 0;
+      for (let i = 0; i < pool.length; i++) if (pool[i] !== 'black_bear') nonBearCount++;
+      if (nonBearCount === 0) continue;
+      let pick = Math.floor(Math.random() * nonBearCount);
+      for (let i = 0; i < pool.length; i++) {
+        if (pool[i] === 'black_bear') continue;
         if (pick-- === 0) {
           species = pool[i];
           break;
@@ -774,6 +820,7 @@ export function maintainInfiniteWildlife(
     if (!spawnCheck.ok) continue;
     const groundY = spawnCheck.groundY;
     if (species === 'timber_wolf') activeWolves++;
+    if (species === 'black_bear') activeBears++;
 
     animals.push({
       id: wildlifeNextId++,
@@ -882,6 +929,7 @@ export function applyAnimalHit(
   }
   const isPredator =
     animal.species === 'timber_wolf' ||
+    animal.species === 'black_bear' ||
     animal.species === 'giant_spider' ||
     animal.species === 'bark_scorpion';
   if (isPredator && animal.hp > animal.maxHp * 0.18) {
@@ -911,7 +959,10 @@ export function applyBirdHit(bird: SkyBirdEntity): { killed: boolean } {
   return { killed: true };
 }
 
+const wildlifeGroundCache = new Map<number, { x: number; z: number; floorY: number; waterY: number }>();
+
 export function resetWildlifeAiCaches(): void {
+  wildlifeGroundCache.clear();
   sharedWildlifePathCache.resetAll();
 }
 
@@ -1025,13 +1076,14 @@ export function stepWildlifeAndBirds(
     const toPlayerZ = player.z - a.z;
     const playerDist = Math.hypot(toPlayerX, toPlayerZ);
     const isWolf = a.species === 'timber_wolf';
+    const isBear = a.species === 'black_bear';
     const isCoyote = a.species === 'coyote';
     const isFox = a.species === 'fox';
     const isBug =
       a.species === 'giant_spider' ||
       a.species === 'bark_scorpion' ||
       a.species === 'rattlesnake';
-    const isPredator = isWolf || isBug;
+    const isPredator = isWolf || isBear || isBug;
 
     // Wolves howl periodically in the woods and rally nearby packmates!
     if (isWolf) {
@@ -1105,10 +1157,12 @@ export function stepWildlifeAndBirds(
         // Prey predator-fear check — pick CLOSEST predator!
         const fearedByThisPrey =
           other.species === 'timber_wolf' ||
+          other.species === 'black_bear' ||
           other.species === 'coyote' ||
           (other.species === 'fox' && isFoxPrey(a.species));
         if (isPrey && fearedByThisPrey) {
-          const fearDist2 = other.species === 'timber_wolf' ? 324 : other.species === 'coyote' ? 121 : 100;
+          const fearDist2 =
+            other.species === 'black_bear' ? 361 : other.species === 'timber_wolf' ? 324 : other.species === 'coyote' ? 121 : 100;
           if (od2 < fearDist2 && od2 < fleePredDist2) {
             fleePred = other;
             fleePredDx = -odx;
@@ -1215,30 +1269,76 @@ export function stepWildlifeAndBirds(
       } else {
         a.attackWindupTimer = 0;
       }
+    } else if (isBear && playerVulnerable && player.bio.alive) {
+      // Black bears mostly forage unless startled up close (< 7.5m) or provoked by damage
+      const provoked = a.state === 'hunt' && a.stateTimer > 0 && playerDist < 34;
+      const closeThreat = playerDist < 7.5 * (0.6 + player.stealthVisibility * 0.5) * Math.max(0.6, predatorWardMult);
+      if (
+        (provoked || closeThreat) &&
+        hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)
+      ) {
+        a.state = 'hunt';
+        a.stateTimer = Math.max(a.stateTimer, provoked ? 7.0 : 5.5);
+        a.targetX = player.x;
+        a.targetZ = player.z;
+        if ((a.attackWindupTimer ?? 0) > 0) {
+          a.attackWindupTimer = (a.attackWindupTimer ?? 0) - dt;
+          if (playerDist > 0.9) {
+            const dxB = (player.x - a.x) / playerDist;
+            const dzB = (player.z - a.z) / playerDist;
+            a.vx += dxB * 3.8 * dt;
+            a.vz += dzB * 3.8 * dt;
+          }
+          if ((a.attackWindupTimer ?? 0) <= 0) {
+            if (
+              playerDist < 2.65 &&
+              Math.abs(player.y - a.y) < 1.8 &&
+              hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1.0, player.eyeHeight), player.z)
+            ) {
+              a.attackCooldown = 1.45;
+              const baseDmg = isFullMoon ? 32 : 26;
+              const finalDmg = Math.max(4, Math.round(baseDmg * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
+              const zone: HitZoneId = Math.random() < 0.5 ? 'thorax' : Math.random() < 0.5 ? 'leftArm' : 'rightArm';
+              applyPlayerTrauma(player, zone, finalDmg, 0.42, 0.14);
+              predatorHit = { label: spec.label, damage: finalDmg, zone };
+            }
+          }
+        } else if (
+          playerDist < 2.55 &&
+          Math.abs(player.y - a.y) < 1.8 &&
+          (a.attackCooldown ?? 0) <= 0 &&
+          hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1.0, player.eyeHeight), player.z)
+        ) {
+          a.attackWindupTimer = 0.44;
+          wolfTelegraph = { label: spec.label, distanceM: playerDist };
+        }
+      } else {
+        a.attackWindupTimer = 0;
+      }
     }
 
-    // Prey & Coyote threat awareness: flee visible predators (wolves/coyotes), infected, and close noisy players
-    if (!isWolf && !isBug && !huntingPrey) {
+    // Prey & Coyote threat awareness: flee visible predators (wolves/bears/coyotes), infected, and close noisy players with faster zigzag bursts
+    if (!isWolf && !isBear && !isBug && !huntingPrey) {
       if (fleePred && hasWildlifeLos(a.x, a.y + 0.5, a.z, fleePred.x, fleePred.y + 0.5, fleePred.z)) {
         a.state = 'flee';
-        a.stateTimer = 5.5;
-        const len = Math.max(0.1, Math.sqrt(fleePredDist2));
-        a.targetX = a.x + (fleePredDx / len) * 24;
-        a.targetZ = a.z + (fleePredDz / len) * 24;
+        a.stateTimer = 6.2;
+        const ft = computePreyFleeTarget(a.x, a.z, fleePred.x, fleePred.z, a.id, a.stridePhase * 0.4, 30);
+        a.targetX = ft.x;
+        a.targetZ = ft.z;
       }
 
       if (playerVulnerable && a.state !== 'flee') {
-        const effectiveSpookRange = spec.spookRangeM * (0.28 + player.stealthVisibility * 0.85);
-        const playerSprintNoise = player.isSprinting ? 1.35 : 1.0;
+        const effectiveSpookRange = spec.spookRangeM * (0.34 + player.stealthVisibility * 0.9);
+        const playerSprintNoise = player.isSprinting ? 1.45 : 1.0;
         if (
           playerDist < effectiveSpookRange * playerSprintNoise &&
           hasWildlifeLos(a.x, a.y + 0.5, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)
         ) {
           a.state = 'flee';
-          a.stateTimer = 5.5;
-          const len = Math.max(0.1, playerDist);
-          a.targetX = a.x - (toPlayerX / len) * 26;
-          a.targetZ = a.z - (toPlayerZ / len) * 26;
+          a.stateTimer = 6.4;
+          const ft = computePreyFleeTarget(a.x, a.z, player.x, player.z, a.id, a.stridePhase * 0.4, 32);
+          a.targetX = ft.x;
+          a.targetZ = ft.z;
         }
       }
 
@@ -1249,12 +1349,12 @@ export function stepWildlifeAndBirds(
           const idx = a.x - inf.x;
           const idz = a.z - inf.z;
           const idist2 = idx * idx + idz * idz;
-          if (idist2 < 306.25 && Math.abs(inf.y - a.y) < 4.5 && hasWildlifeLos(a.x, a.y + 0.5, a.z, inf.x, inf.y + 1.0, inf.z)) {
+          if (idist2 < 400 && Math.abs(inf.y - a.y) < 5.0 && hasWildlifeLos(a.x, a.y + 0.5, a.z, inf.x, inf.y + 1.0, inf.z)) {
             a.state = 'flee';
-            a.stateTimer = 5.2;
-            const len = Math.max(0.1, Math.sqrt(idist2));
-            a.targetX = a.x + (idx / len) * 26;
-            a.targetZ = a.z + (idz / len) * 26;
+            a.stateTimer = 6.0;
+            const ft = computePreyFleeTarget(a.x, a.z, inf.x, inf.z, a.id, a.stridePhase * 0.4, 30);
+            a.targetX = ft.x;
+            a.targetZ = ft.z;
             break;
           }
         }
@@ -1285,7 +1385,7 @@ export function stepWildlifeAndBirds(
     if (a.state === 'wander') speed = spec.walkSpeedMs;
     else if (a.state === 'flee') speed = spec.fleeSpeedMs;
     else if (a.state === 'hunt') {
-      speed = isWolf ? (isFullMoon ? 5.2 : 4.5) : isCoyote ? 4.4 : 3.15;
+      speed = isWolf ? (isFullMoon ? 5.2 : 4.5) : isBear ? 4.25 : isCoyote ? 4.4 : 3.15;
     }
 
     const maxStepUp = spec.bodyHeight < 0.45 ? 0.58 : 0.66;
@@ -1323,6 +1423,8 @@ export function stepWildlifeAndBirds(
           -2.1 * bias,
         ];
         let moved = false;
+        const curWaterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        const curInWater = Boolean(a.isSwimming) || (curWaterY > 0 && curWaterY - a.y > -0.15);
         for (let pass = 0; pass < 2 && !moved; pass++) {
           for (const off of steerOffsets) {
             const tryYaw = baseYaw + off;
@@ -1330,37 +1432,40 @@ export function stepWildlifeAndBirds(
             const stepZ = Math.cos(tryYaw) * speed * dt;
             const candX = a.x + stepX;
             const candZ = a.z + stepZ;
-            world.ensureColumn(Math.floor(candX / (16 * VOXEL_SIZE)), Math.floor(candZ / (16 * VOXEL_SIZE)));
-            // Probe slightly ahead with generous vertical step tolerance for 0.5m blocks/slabs/stairs
+            if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(candX / (16 * VOXEL_SIZE)), Math.floor(candZ / (16 * VOXEL_SIZE)))) continue;
+            // Probe slightly ahead with generous vertical step tolerance for 0.5m blocks/slabs/stairs and water exits
+            const probeJumpTol = curInWater ? Math.max(maxStepUp + 0.1, 1.72) : maxStepUp + 0.1;
             let floorY = world.getSupportFloorY(
               candX,
               a.y + 0.14,
               candZ,
               Math.min(0.18, collideRad * 0.72),
-              maxStepUp + 0.1,
+              probeJumpTol,
             );
             const waterY = world.getWaterSurfaceY(candX, a.y + 0.45, candZ, 2.8, true);
             const solidFloor = floorY;
             const inWater = waterY > 0 && waterY - solidFloor > Math.max(0.28, spec.bodyHeight * 0.32);
             if (inWater) {
-              const swimDepth = Math.min(0.65, spec.bodyHeight * 0.56);
+              const swimDepth = Math.min(0.55, spec.bodyHeight * 0.48);
               const swimFloor = waterY - swimDepth;
               if (swimFloor > floorY) floorY = swimFloor;
             }
             const climb = floorY - a.y;
             const drop = a.y - floorY;
 
-            if (inWater && (a.state === 'wander' || a.state === 'graze') && pass === 0) continue;
+            // If currently in water, prefer dry shoreline exits on pass 0; avoid entering water while grazing/wandering
+            if (inWater && (curInWater || a.state === 'wander' || a.state === 'graze') && pass === 0) continue;
 
             // Test collision at target stepped height so small 0.5m voxels and slabs NEVER block forward entry
             const clearanceY = Math.max(a.y, floorY) + 0.06;
-            const effSpd = inWater ? speed * 0.62 : speed;
+            const effSpd = inWater ? speed * 0.65 : speed;
             const adjStepX = Math.sin(tryYaw) * effSpd * dt;
             const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
             const checkX = a.x + adjStepX;
             const checkZ = a.z + adjStepZ;
+            const maxClimbHere = (curInWater && !inWater) ? Math.max(maxStepUp + 0.08, 1.72) : maxStepUp + 0.08;
             if (
-              climb <= maxStepUp + 0.08 &&
+              climb <= maxClimbHere &&
               (drop <= 3.0 || inWater) &&
               !world.collidesBox(checkX, clearanceY, checkZ, collideRad, spec.bodyHeight)
             ) {
@@ -1371,7 +1476,7 @@ export function stepWildlifeAndBirds(
                 a.z = checkZ;
                 a.vx = adjStepX / Math.max(0.001, dt);
                 a.vz = adjStepZ / Math.max(0.001, dt);
-              } else {
+              } else if (!vRes.jumping) {
                 a.vx *= 0.35;
                 a.vz *= 0.35;
               }
@@ -1380,17 +1485,24 @@ export function stepWildlifeAndBirds(
               // Smooth turn rate eliminates jerky yaw snapping
               a.yaw = (Number.isFinite(a.yaw) ? a.yaw : 0) + dyaw * Math.min(1, dt * (isSquirrel ? 10.5 : 6.2));
               a.stridePhase += (inWater ? effSpd * 3.6 : effSpd * (isSquirrel ? 4.2 : 2.6)) * dt;
-              moved = true;
+              moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
               break;
             }
           }
         }
         const applyWildlifeIdleGravity = () => {
-          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-          const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-          const inW = waterY > 0 && waterY - floorY > 0.35;
+          let gCache = wildlifeGroundCache.get(a.id);
+          const dxC = gCache ? a.x - gCache.x : 99;
+          const dzC = gCache ? a.z - gCache.z : 99;
+          if (!gCache || dxC * dxC + dzC * dzC > 0.04) {
+            const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+            const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+            gCache = { x: a.x, z: a.z, floorY, waterY };
+            wildlifeGroundCache.set(a.id, gCache);
+          }
+          const inW = gCache.waterY > 0 && gCache.waterY - gCache.floorY > 0.35;
           a.isSwimming = inW;
-          resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+          resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
         };
         if (!moved) {
           sharedWildlifePathCache.clear(a.id);
@@ -1407,11 +1519,18 @@ export function stepWildlifeAndBirds(
           applyWildlifeIdleGravity();
         }
       } else {
-        const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-        const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-        const inW = waterY > 0 && waterY - floorY > 0.35;
+        let gCache = wildlifeGroundCache.get(a.id);
+        const dxC = gCache ? a.x - gCache.x : 99;
+        const dzC = gCache ? a.z - gCache.z : 99;
+        if (!gCache || dxC * dxC + dzC * dzC > 0.04) {
+          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+          const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+          gCache = { x: a.x, z: a.z, floorY, waterY };
+          wildlifeGroundCache.set(a.id, gCache);
+        }
+        const inW = gCache.waterY > 0 && gCache.waterY - gCache.floorY > 0.35;
         a.isSwimming = inW;
-        resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+        resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
         if (a.state !== 'flee' && a.state !== 'hunt') {
           a.state = 'graze';
           a.stateTimer = isSquirrel ? 1.8 + Math.random() * 2.2 : 2.8 + Math.random() * 3.6;
@@ -1420,11 +1539,18 @@ export function stepWildlifeAndBirds(
     } else {
       a.vx = 0;
       a.vz = 0;
-      const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-      const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-      const inW = waterY > 0 && waterY - floorY > 0.35;
+      let gCache = wildlifeGroundCache.get(a.id);
+      const dxC = gCache ? a.x - gCache.x : 99;
+      const dzC = gCache ? a.z - gCache.z : 99;
+      if (!gCache || dxC * dxC + dzC * dzC > 0.04) {
+        const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+        const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        gCache = { x: a.x, z: a.z, floorY, waterY };
+        wildlifeGroundCache.set(a.id, gCache);
+      }
+      const inW = gCache.waterY > 0 && gCache.waterY - gCache.floorY > 0.35;
       a.isSwimming = inW;
-      resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+      resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
     }
   }
 

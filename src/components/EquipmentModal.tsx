@@ -27,8 +27,10 @@ import {
   serializeNetGearSignature,
 } from '../sim/gearRegistry';
 import { getItemIconUrl } from '../sim/itemIcons';
+import { resolveItemGearId } from '../sim/inventory';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { PLAYER_OUTFIT_COLORS } from '../sim/netProtocol';
+import { TEAM_DEFINITIONS, getTeamColorHex, type TeamId } from '../sim/teams';
 import { SKILL_META, SkillId, getMaterialDiscoveryTier } from '../sim/progression';
 import { HudSnapshot } from '../sim/uiTypes';
 import { DecodedWytexArchive } from '../sim/wytex';
@@ -46,6 +48,7 @@ interface EquipmentModalProps {
   onUnequipGear: (paneSlot: EquipmentPaneSlot, preferredInvIdx?: number) => void;
   onMoveInventorySlot: (fromIdx: number, toIdx: number) => void;
   onSelectOutfitHex: (hex: number) => void;
+  onSelectTeam: (team: TeamId | null) => void;
   onSaveCharacter: () => void;
   onSaveWorld: () => void;
   onClose: () => void;
@@ -90,6 +93,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   onUnequipGear,
   onMoveInventorySlot,
   onSelectOutfitHex,
+  onSelectTeam,
   onSaveCharacter,
   onSaveWorld,
   onClose,
@@ -103,6 +107,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [dragOverInvIdx, setDragOverInvIdx] = useState<number | null>(null);
   const [dragOverGearSlot, setDragOverGearSlot] = useState<EquipmentPaneSlot | null>(null);
+  const lastEquipActionAtRef = useRef<number>(0);
 
   useEffect(() => {
     const next = initialTab ?? hud.preferredDrawerTab;
@@ -132,32 +137,50 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   }, [activeSlot]);
 
   // Mount self-contained 3D PlayerRig preview when Equipment tab is active
+  const previewRendererRef = useRef<{ renderer: THREE.WebGLRenderer; isSoftwareGl: boolean } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      const cached = previewRendererRef.current;
+      previewRendererRef.current = null;
+      if (cached) {
+        cached.renderer.dispose();
+        cached.renderer.forceContextLoss();
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (tab !== 'equipment') return;
     const mount = previewMountRef.current;
     if (!mount) return;
 
-    let renderer: THREE.WebGLRenderer | null = null;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: false,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
-    } catch {
-      return;
+    let cached = previewRendererRef.current;
+    if (!cached) {
+      let r: THREE.WebGLRenderer | null = null;
+      try {
+        r = new THREE.WebGLRenderer({
+          antialias: false,
+          alpha: true,
+          powerPreference: 'high-performance',
+        });
+      } catch {
+        return;
+      }
+      let soft = false;
+      try {
+        const gl = r.getContext();
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+        soft = /swiftshader|llvmpipe|software/i.test(rStr);
+      } catch {
+        soft = false;
+      }
+      cached = { renderer: r, isSoftwareGl: soft };
+      previewRendererRef.current = cached;
     }
 
-    let isSoftwareGl = false;
-    try {
-      const gl = renderer.getContext();
-      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-      const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
-      isSoftwareGl = /swiftshader|llvmpipe|software/i.test(rStr);
-    } catch {
-      isSoftwareGl = false;
-    }
-
+    const { renderer, isSoftwareGl } = cached;
     const width = Math.max(180, mount.clientWidth || 220);
     const height = Math.max(240, mount.clientHeight || 290);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
@@ -198,23 +221,25 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
       gear: gearSig,
       showShadow: false,
     });
+    rig.setTeamColor(getTeamColorHex(hud.playerTeam));
     rig.setHeldItem(heldItemKey);
     scene.add(rig.root);
     rigRef.current = rig;
 
     let contextLost = false;
+    let needsDraw = true;
     const onLost = (e: Event) => {
       e.preventDefault();
       contextLost = true;
     };
     const onRestored = () => {
       contextLost = false;
+      needsDraw = true;
     };
     renderer.domElement.addEventListener('webglcontextlost', onLost);
     renderer.domElement.addEventListener('webglcontextrestored', onRestored);
 
     const ro = new ResizeObserver((entries) => {
-      if (!renderer) return;
       const entry = entries[0];
       if (!entry) return;
       const w = Math.max(120, Math.round(entry.contentRect.width));
@@ -223,23 +248,26 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(w, h, false);
+      needsDraw = true;
     });
     ro.observe(mount);
 
     let rafId = 0;
     const startMs = performance.now();
-    let lastSoftDrawMs = -999;
+    let lastDrawMs = -999;
+    const minFrameMs = isSoftwareGl ? 120 : 42;
 
     const tick = (nowMs: number) => {
       rafId = requestAnimationFrame(tick);
-      if (contextLost || !renderer) return;
-      // Throttle software WebGL preview smoothly (~8 fps) to keep container CPU snappy
-      if (isSoftwareGl && nowMs - lastSoftDrawMs < 120) return;
-      lastSoftDrawMs = nowMs;
+      if (contextLost) return;
+      const elapsed = nowMs - lastDrawMs;
+      if (!needsDraw && !isDraggingPreviewRef.current && elapsed < minFrameMs) return;
+      needsDraw = false;
+      lastDrawMs = nowMs;
 
       const t = (nowMs - startMs) * 0.001;
       if (!isDraggingPreviewRef.current) {
-        previewYawRef.current += isSoftwareGl ? 0.04 : 0.006;
+        previewYawRef.current += isSoftwareGl ? 0.04 : 0.016;
       }
       rig.root.rotation.y = previewYawRef.current;
       rig.applyAnimation({
@@ -255,13 +283,12 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
-      renderer?.domElement.removeEventListener('webglcontextlost', onLost);
-      renderer?.domElement.removeEventListener('webglcontextrestored', onRestored);
+      renderer.domElement.removeEventListener('webglcontextlost', onLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       rig.dispose();
       rigRef.current = null;
       pedestalGeo.dispose();
       pedestalMat.dispose();
-      renderer?.dispose();
       mount.replaceChildren();
     };
   }, [tab]);
@@ -271,8 +298,9 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     const rig = rigRef.current;
     if (!rig) return;
     rig.applyGear(gearSig, hud.playerOutfitHex);
+    rig.setTeamColor(getTeamColorHex(hud.playerTeam));
     rig.setHeldItem(heldItemKey);
-  }, [gearSig, hud.playerOutfitHex, heldItemKey]);
+  }, [gearSig, hud.playerOutfitHex, hud.playerTeam, heldItemKey]);
 
   const selectedItem =
     selectedSlotIdx !== null ? hud.inventorySlots[selectedSlotIdx] ?? null : null;
@@ -545,6 +573,48 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                       })}
                     </div>
                   </div>
+                  {/* Team Armband Selector (Terraria-style) */}
+                  <div className="mt-2 border-t border-[#332a24] pt-2">
+                    <div className="mb-1 flex items-center justify-between font-mono text-[9px] uppercase text-[#9d9286]">
+                      <span>Team Armband</span>
+                      <span style={{ color: TEAM_DEFINITIONS.find((t) => t.id === hud.playerTeam)?.css ?? '#9d9286' }}>
+                        {TEAM_DEFINITIONS.find((t) => t.id === hud.playerTeam)?.label ?? 'Unassigned'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="team-select-none"
+                        title="Unassign Team"
+                        aria-label="Unassign team"
+                        onClick={() => onSelectTeam(null)}
+                        className={`flex h-5 items-center justify-center rounded-[1px] border px-1.5 font-mono text-[8px] font-bold uppercase cursor-pointer ${
+                          !hud.playerTeam
+                            ? 'border-[#f5e3ba] bg-[#2f2620] text-[#f5e3ba]'
+                            : 'border-[#3e342c] bg-[#161311] text-[#8d8276] hover:text-[#c7bbb0]'
+                        }`}
+                      >
+                        None
+                      </button>
+                      {TEAM_DEFINITIONS.map((t) => {
+                        const active = hud.playerTeam === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            data-testid={`team-select-${t.id}`}
+                            title={`Join ${t.label} Team`}
+                            aria-label={`Join ${t.label} team`}
+                            onClick={() => onSelectTeam(t.id)}
+                            className={`h-5 w-5 rounded-[1px] border cursor-pointer ${
+                              active ? 'scale-110 border-[#f5e3ba] ring-1 ring-white/70' : 'border-[#3e342c]'
+                            }`}
+                            style={{ backgroundColor: t.css }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 {/* Live Aggregated Stats */}
@@ -618,7 +688,8 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                       slot?.category === 'block' && typeof slot.wytexTileId === 'number'
                         ? tilePreviews[slot.wytexTileId]
                         : undefined;
-                    const gearDef = slot?.gearId ? getGearItem(slot.gearId) : null;
+                    const resolvedGearId = slot ? resolveItemGearId(slot) : null;
+                    const gearDef = resolvedGearId ? getGearItem(resolvedGearId) : null;
 
                     return (
                       <button
@@ -655,8 +726,15 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                         onClick={() => setSelectedSlotIdx(idx)}
                         onDoubleClick={() => {
                           if (!slot) return;
-                          if (gearDef) onEquipGear(idx);
-                          else onUseInventorySlot(idx);
+                          const now = performance.now();
+                          if (now - lastEquipActionAtRef.current < 180) return;
+                          lastEquipActionAtRef.current = now;
+                          if (gearDef) {
+                            onEquipGear(idx);
+                            setSelectedSlotIdx(null);
+                          } else {
+                            onUseInventorySlot(idx);
+                          }
                         }}
                         className={`relative flex h-16 flex-col items-center justify-center rounded-[2px] border p-1 transition-colors cursor-pointer ${
                           isDrop
@@ -723,16 +801,22 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                         </p>
                       </div>
                       <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (selectedItem.gearId) onEquipGear(selectedSlotIdx);
-                            else onUseInventorySlot(selectedSlotIdx);
-                          }}
-                          className="border border-[#c95a2e] bg-[#2c1c14] px-3 py-1.5 font-mono text-[10px] font-bold uppercase text-[#f5dfb0] hover:bg-[#3b2419] cursor-pointer"
-                        >
-                          {selectedItem.gearId ? 'Equip Gear' : 'Use / Equip'}
-                        </button>
+                        {(() => {
+                          const selGearId = resolveItemGearId(selectedItem);
+                          const isWearable = Boolean(selGearId && getGearItem(selGearId));
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isWearable) onEquipGear(selectedSlotIdx);
+                                else onUseInventorySlot(selectedSlotIdx);
+                              }}
+                              className="border border-[#c95a2e] bg-[#2c1c14] px-3 py-1.5 font-mono text-[10px] font-bold uppercase text-[#f5dfb0] hover:bg-[#3b2419] cursor-pointer"
+                            >
+                              {isWearable ? 'Equip Gear' : 'Use / Equip'}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => {

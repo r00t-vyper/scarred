@@ -107,7 +107,10 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
   if (effectiveBackend === 'vulkan') {
     switches.push(['use-gl', 'angle']);
     switches.push(['use-angle', 'vulkan']);
-    switches.push(['enable-features', 'Vulkan,VulkanFromANGLE,DefaultANGLEVulkan']);
+    // Avoid experimental VulkanFromANGLE/DefaultANGLEVulkan which force Chromium's entire
+    // Skia 2D compositor and DWM swapchain onto ANGLE-Vulkan and cause severe Windows stalls/flickers.
+    switches.push(['enable-features', 'Vulkan']);
+    switches.push(['disable-features', 'VulkanFromANGLE,DefaultANGLEVulkan']);
   } else if (effectiveBackend === 'dx11') {
     switches.push(['use-gl', 'angle']);
     switches.push(['use-angle', 'd3d11']);
