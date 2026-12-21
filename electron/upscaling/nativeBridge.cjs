@@ -37,7 +37,14 @@ function resolveUpscalingBaseDir() {
   if (typeof process.resourcesPath === 'string' && process.resourcesPath) {
     candidates.push(path.join(process.resourcesPath, 'upscaling'));
   }
+  if (typeof process.execPath === 'string' && process.execPath) {
+    candidates.push(path.join(path.dirname(process.execPath), 'resources', 'upscaling'));
+  }
   candidates.push(__dirname);
+  if (typeof process.cwd === 'function') {
+    candidates.push(path.join(process.cwd(), 'resources', 'upscaling'));
+    candidates.push(path.join(process.cwd(), 'electron', 'upscaling'));
+  }
   for (const dir of candidates) {
     if (fs.existsSync(dir)) return dir;
   }

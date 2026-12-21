@@ -833,6 +833,7 @@ export class HighlineGameEngine {
   private fxaaComposer: EffectComposer | null = null;
   private fsrUpscaler: FsrSpatialUpscaler | null = null;
   private nativeUpscalerStatus: NativeUpscalerStatus | null = null;
+  private onRuntimeInfo?: (info: RuntimeGraphicsInfo) => void;
   private fsrFgSubFrame = 0;
   private lastCrackStageIdx = -1;
   private readonly fsrBufSizeScratch = new THREE.Vector2();
@@ -1196,6 +1197,8 @@ export class HighlineGameEngine {
         .then((status) => {
           if (!this.disposed && status) {
             this.nativeUpscalerStatus = status;
+            this.onRuntimeInfo?.(this.getRuntimeGraphicsInfo());
+            this.emitHud();
           }
         })
         .catch(() => {
@@ -3067,6 +3070,10 @@ export class HighlineGameEngine {
     if (this.chatLog.length > 48) this.chatLog.shift();
     this.pushFeed(`You: ${trimmed}`, false);
     this.emitHud();
+  }
+
+  setRuntimeInfoCallback(cb: (info: RuntimeGraphicsInfo) => void): void {
+    this.onRuntimeInfo = cb;
   }
 
   setUiToggleCallbacks(callbacks: {

@@ -37,7 +37,7 @@ for %%F in (nvngx_dlss.dll nvngx_dlssg.dll nvngx_dlssd.dll sl.interposer.dll) do
 echo.
 
 :check_status
-echo Current binary status:
+echo Current binary status (folder: "%DLSS4_BIN%"):
 echo   [FSR 3 WebGL2 Built-in]  READY (runs on all GPUs with zero DLLs)
 for %%F in (amd_fidelityfx_dx12.dll ffx_fsr3_x64.dll) do (
   if exist "%FSR3_BIN%\%%F" (
@@ -54,6 +54,9 @@ for %%F in (nvngx_dlss.dll nvngx_dlssg.dll nvngx_dlssd.dll sl.interposer.dll) do
   )
 )
 
+echo.
+echo NOTE: nvngx_dlssg.dll Frame Gen badge requires sl.interposer.dll in the SAME folder.
+echo NOTE: The built EXE reads from resources\upscaling\dlss4\bin\ (rebuild or copy there).
 echo.
 echo Official SDK Download Links (proprietary binaries cannot be bundled):
 echo   NVIDIA DLSS 4 SDK:        https://github.com/NVIDIA/DLSS/releases

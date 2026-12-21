@@ -539,6 +539,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   >
                     nvngx_dlssg.dll: {runtimeInfo.dlss4FrameGenDllPresent ? 'Ready' : 'Missing'}
                   </span>
+                  <span
+                    className={`rounded-[2px] border px-1.5 py-0.5 ${
+                      runtimeInfo.dlss4InterposerPresent
+                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
+                    }`}
+                  >
+                    sl.interposer.dll: {runtimeInfo.dlss4InterposerPresent ? 'Ready' : 'Missing'}
+                  </span>
                 </div>
               )}
             </div>

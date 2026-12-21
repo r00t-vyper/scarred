@@ -111,6 +111,7 @@ export default function App() {
     );
 
     engineRef.current = engine;
+    engine.setRuntimeInfoCallback((info) => setRuntimeInfo(info));
     setSettings(engine.getSettings());
     setRuntimeInfo(engine.getRuntimeGraphicsInfo());
     setSavedCharacters(engine.getSavedCharacters());
