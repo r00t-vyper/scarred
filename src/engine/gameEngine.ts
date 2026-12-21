@@ -7202,7 +7202,7 @@ export class HighlineGameEngine {
       this.pushFeed(`Placed ${placedCount} blocks (${mode === 'line' ? 'line' : 'wall'}).`);
     }
     this.rebuildHotbarWheel();
-    this.remeshAllDirtySubchunks();
+    this.remeshAllDirtySubchunks(4.5);
     this.emitHud();
   }
 
@@ -8212,7 +8212,7 @@ export class HighlineGameEngine {
     const cz = overrideZ ?? this.player.z;
     const cvx = Math.floor(cx / VOXEL_SIZE);
     const cvz = Math.floor(cz / VOXEL_SIZE);
-    const movedEnough = !Number.isFinite(this.lastLodVx) || Math.hypot(cvx - this.lastLodVx, cvz - this.lastLodVz) >= 56;
+    const movedEnough = !Number.isFinite(this.lastLodVx) || Math.hypot(cvx - this.lastLodVx, cvz - this.lastLodVz) >= 88;
     if (!force && !allowStationaryRefresh && !movedEnough) {
       return;
     }
@@ -9555,8 +9555,8 @@ export class HighlineGameEngine {
       const movedShadow =
         this.mode === 'playing' &&
         this.player &&
-        (Math.abs(this.player.x - this.lastShadowPx) > 8.0 || Math.abs(this.player.z - this.lastShadowPz) > 8.0);
-      const minInterval = 3.5;
+        (Math.abs(this.player.x - this.lastShadowPx) > 16.0 || Math.abs(this.player.z - this.lastShadowPz) > 16.0);
+      const minInterval = 6.0;
       if (this.dirtyShadow || movedShadow || this.shadowUpdateAccum >= minInterval) {
         this.renderer.shadowMap.needsUpdate = true;
         this.dirtyShadow = false;
@@ -10596,11 +10596,11 @@ export class HighlineGameEngine {
       isFinalSubstep &&
       this.lodDirtyFromStream &&
       this.lodRebuildCooldown <= 0 &&
-      this.streamedColsSinceLodRebuild >= (this.isSoftwareGl ? 32 : 24)
+      this.streamedColsSinceLodRebuild >= (this.isSoftwareGl ? 64 : 64)
     ) {
       this.lodDirtyFromStream = false;
       this.streamedColsSinceLodRebuild = 0;
-      this.lodRebuildCooldown = this.isSoftwareGl ? 8.0 : 6.0;
+      this.lodRebuildCooldown = this.isSoftwareGl ? 16.0 : 14.0;
       this.updateDistantLodRings(false, undefined, undefined, true);
     }
 
@@ -12291,8 +12291,9 @@ export class HighlineGameEngine {
     this.lastDirtyCacheSize = Math.min(this.lastDirtyCacheSize, this.world.dirtyKeys.size);
   }
 
-  private remeshAllDirtySubchunks(): void {
+  private remeshAllDirtySubchunks(maxBudgetMs = 0): void {
     if (this.world.dirtyKeys.size === 0) return;
+    const t0 = maxBudgetMs > 0 ? performance.now() : 0;
     const px = this.player ? this.player.x : 0;
     const py = this.player ? this.player.y : 22;
     const pz = this.player ? this.player.z : 0;
@@ -12312,6 +12313,7 @@ export class HighlineGameEngine {
       // On surface startup, defer far-away deep underground cave layers (cy<=1) until player approaches/descends
       if (py > 18 && sc.cy <= 1 && distSq > deepNearSq) continue;
       this.remeshSingleSubchunk(k);
+      if (maxBudgetMs > 0 && performance.now() - t0 >= maxBudgetMs) break;
     }
   }
 

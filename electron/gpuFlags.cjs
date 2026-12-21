@@ -88,9 +88,16 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
   const switches = [
     ['enable-gpu-rasterization', null],
     ['ignore-gpu-blocklist', null],
-    ['enable-zero-copy', null],
     ['enable-accelerated-2d-canvas', null],
+    ['disable-renderer-backgrounding', null],
+    ['disable-background-timer-throttling', null],
+    ['disable-backgrounding-occluded-windows', null],
   ];
+
+  // Zero-copy breaks ANGLE-Vulkan swapchain sync on Windows NVIDIA GPUs (causes heavy stutter)
+  if (effectiveBackend !== 'vulkan') {
+    switches.push(['enable-zero-copy', null]);
+  }
 
   // Force discrete NVIDIA / AMD GPU on Windows hybrid laptops & dual-GPU desktops
   if (prefs.nvidiaReflex !== 'off' || platform === 'win32') {
@@ -119,8 +126,8 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
     switches.push(['disable-gpu-vsync', null]);
   }
 
-  // On Windows, enable hardware overlay promotion for lower display latency
-  if (platform === 'win32') {
+  // Hardware overlay promotion lowers DX11/GL latency, but stalls ANGLE-Vulkan on Windows 11
+  if (platform === 'win32' && effectiveBackend !== 'vulkan') {
     switches.push(['enable-hardware-overlays', 'single-fullscreen,single-on-top,underlay']);
   }
 

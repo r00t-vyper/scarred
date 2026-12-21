@@ -543,10 +543,15 @@ export function getElectronChromiumFlags(
   const flags: string[] = [
     '--enable-gpu-rasterization',
     '--ignore-gpu-blocklist',
-    '--enable-zero-copy',
     '--enable-accelerated-2d-canvas',
+    '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
     '--force_high_performance_gpu',
   ];
+  if (settings.graphicsBackend !== 'vulkan') {
+    flags.push('--enable-zero-copy');
+  }
   if (settings.graphicsBackend === 'vulkan') {
     flags.push('--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan');
   } else if (settings.graphicsBackend === 'dx11' || settings.graphicsBackend === 'auto') {
