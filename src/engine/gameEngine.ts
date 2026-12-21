@@ -2348,7 +2348,7 @@ export class HighlineGameEngine {
       this.psilocybinPermanentBonus = 0;
       this.weaponAttachments = {};
     }
-    this.adminGodMode = this.playMode === 'creative';
+    this.adminGodMode = false;
     this.adminInvisible = false;
     this.recoilPitchOffset = 0;
     this.recoilYawOffset = 0;
@@ -2972,7 +2972,8 @@ export class HighlineGameEngine {
         }
       },
       onPlayerDamage: (msg) => {
-        if (msg.targetId === this.mpClient?.getPlayerId() && this.playMode !== 'creative' && !this.adminGodMode) {
+        if (msg.targetId === this.mpClient?.getPlayerId()) {
+          if (this.adminGodMode) return;
           const zoneMap: Record<string, 'head' | 'neck' | 'thorax' | 'abdomen' | 'pelvis' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = {
             head: 'head', neck: 'neck', thorax: 'thorax', abdomen: 'abdomen', pelvis: 'pelvis',
             leftArm: 'leftArm', left_arm: 'leftArm', rightArm: 'rightArm', right_arm: 'rightArm',
@@ -2988,6 +2989,15 @@ export class HighlineGameEngine {
           this.trauma = Math.min(1, this.trauma + Math.min(0.55, 0.18 + msg.damage * 0.008));
           this.audio.playImpact('flesh', 0.95, 0, 0.4);
           this.emitHud();
+        } else {
+          const rp = this.mpClient?.getRemotePlayers().find((p) => p.id === msg.targetId);
+          if (rp) {
+            rp.hp = msg.hp;
+            if (msg.hp <= 0) {
+              rp.alive = false;
+              rp.anim = 'dead';
+            }
+          }
         }
       },
       onSleepState: (status, wakeupHours) => {
@@ -6646,7 +6656,7 @@ export class HighlineGameEngine {
     });
     if (!owner) return false;
     const rp = this.mpClient.getRemotePlayers().find((p) => p.id === owner.playerId);
-    if (rp && (rp.playMode === 'creative' || rp.godMode)) return false;
+    if (rp && rp.godMode) return false;
     const relY = rp ? h.point.y - rp.y : 1.0;
     const zone = relY > 1.36 ? 'head' : relY > 0.72 ? 'thorax' : 'leftLeg';
     const dmg = Math.round(Math.max(8, Math.min(95, baseDamage * (zone === 'head' ? 1.85 : zone === 'thorax' ? 1.0 : 0.65))));

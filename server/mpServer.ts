@@ -498,8 +498,8 @@ export function attachMultiplayerServer(
           const oz = sp.z + Math.sin(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
           const oy = Number.isFinite(rawGroundY) && rawGroundY > 0 ? rawGroundY : sp.y;
-          client.state.x = ox; client.state.y = oy; client.state.z = oz;
-          client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
+          client.state.x = ox; client.state.y = oy + 52; client.state.z = oz;
+          client.simChar.x = ox; client.simChar.y = oy + 52; client.simChar.z = oz;
 
           sendJson(ws, {
             type: 'welcome',
@@ -540,9 +540,9 @@ export function attachMultiplayerServer(
             const maxStep = client.state.playMode === 'creative' ? 28 : 12;
             const dStep = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStep <= maxStep && dY <= 16) {
+            if (dStep <= maxStep && dY <= 60) {
               client.state.x = msg.x;
-              client.state.y = Math.max(-10, Math.min(64, msg.y));
+              client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
             }
             client.state.vx = msg.vx;
@@ -555,8 +555,8 @@ export function attachMultiplayerServer(
             client.state.heldItem = msg.heldItem;
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
-            // Server-authoritative HP/alive: honor godMode/creative invincibility and prevent instant-heal cheats
-            if (client.state.godMode || client.state.playMode === 'creative') {
+            // Server-authoritative HP/alive: honor godMode invincibility and prevent instant-heal cheats
+            if (client.state.godMode) {
               client.state.hp = 100;
               client.state.alive = true;
             } else {
@@ -749,9 +749,9 @@ export function attachMultiplayerServer(
           }
 
           case 'player_hit': {
-            if (!client.state.alive || !canDoAction(client, 'pvp_hit', 70)) return;
+            if (!client.state.alive || !canDoAction(client, 'pvp_hit', 35)) return;
             const target = clients.get(msg.targetId);
-            if (!target || !target.joined || !target.state.alive || target.id === id || target.state.playMode === 'creative' || target.state.godMode) return;
+            if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
             const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
             if (dist > 140) return;
             const dmg = Math.max(1, Math.min(85, Math.round(msg.damage)));
