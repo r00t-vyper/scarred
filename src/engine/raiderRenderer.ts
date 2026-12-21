@@ -10,8 +10,25 @@
 
 import * as THREE from 'three';
 import { RaiderEntity } from '../sim/raiders';
+import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 
 type RaiderWeaponKey = 'akm' | 'lever' | 'smg' | 'shotgun' | 'pistol' | 'bat' | 'machete' | 'pipe' | 'axe';
+
+interface RaiderVariantAssets {
+  textures: THREE.CanvasTexture[];
+  coatMat: THREE.MeshStandardMaterial;
+  rigMat: THREE.MeshStandardMaterial;
+  pantsMat: THREE.MeshStandardMaterial;
+  bootMat: THREE.MeshStandardMaterial;
+  headMat: THREE.MeshStandardMaterial;
+  hoodMat: THREE.MeshStandardMaterial;
+  gloveMat: THREE.MeshStandardMaterial;
+  gunMat: THREE.MeshStandardMaterial;
+  bladeMat: THREE.MeshStandardMaterial;
+  rustMat: THREE.MeshStandardMaterial;
+  woodMat: THREE.MeshStandardMaterial;
+  brassMat: THREE.MeshStandardMaterial;
+}
 
 interface RaiderVisualNode {
   root: THREE.Group;
@@ -31,9 +48,6 @@ interface RaiderVisualNode {
   muzzleFlash: THREE.Mesh;
   weaponGroups: Record<RaiderWeaponKey, THREE.Group>;
   shadow: THREE.Mesh;
-  ownedTextures: THREE.CanvasTexture[];
-  ownedMaterials: THREE.Material[];
-  ownedGeos: THREE.BufferGeometry[];
   lastFlash: boolean;
 }
 
@@ -51,27 +65,31 @@ function makeWorldBox(
   d: number,
   mat: THREE.Material | THREE.Material[],
   castShadow = false,
-  geoOut?: THREE.BufferGeometry[],
+  geoCache?: Map<string, THREE.BufferGeometry>,
 ): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  const scales: Array<[number, number]> = [
-    [d / 0.5, h / 0.5],
-    [d / 0.5, h / 0.5],
-    [w / 0.5, d / 0.5],
-    [w / 0.5, d / 0.5],
-    [w / 0.5, h / 0.5],
-    [w / 0.5, h / 0.5],
-  ];
-  for (let f = 0; f < 6; f++) {
-    const [su, sv] = scales[f];
-    for (let k = 0; k < 4; k++) {
-      const idx = f * 4 + k;
-      uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+  const key = `${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
+  let geo = geoCache?.get(key);
+  if (!geo) {
+    geo = new THREE.BoxGeometry(w, h, d);
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    const scales: Array<[number, number]> = [
+      [d / 0.5, h / 0.5],
+      [d / 0.5, h / 0.5],
+      [w / 0.5, d / 0.5],
+      [w / 0.5, d / 0.5],
+      [w / 0.5, h / 0.5],
+      [w / 0.5, h / 0.5],
+    ];
+    for (let f = 0; f < 6; f++) {
+      const [su, sv] = scales[f];
+      for (let k = 0; k < 4; k++) {
+        const idx = f * 4 + k;
+        uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+      }
     }
+    uv.needsUpdate = true;
+    geoCache?.set(key, geo);
   }
-  uv.needsUpdate = true;
-  if (geoOut) geoOut.push(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
@@ -186,37 +204,26 @@ export class RaiderSceneRenderer {
   private readonly parentGroup = new THREE.Group();
   private readonly nodes = new Map<number, RaiderVisualNode>();
   private readonly activeIds = new Set<number>();
+  private readonly variantCache = new Map<number, RaiderVariantAssets>();
+  private readonly boxGeoCache = new Map<string, THREE.BufferGeometry>();
+  private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.27, 0.25));
+  private readonly shadowGeo = new THREE.CircleGeometry(0.28, 14);
+  private readonly shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x090b0d, transparent: true, opacity: 0.22, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  });
+  private readonly flashMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+  private readonly pipWarnMat = new THREE.MeshBasicMaterial({ color: 0xe8a838 });
+  private readonly pipCombatMat = new THREE.MeshBasicMaterial({ color: 0xd94436 });
 
   constructor(scene: THREE.Scene) {
     scene.add(this.parentGroup);
   }
 
-  private disposeNode(node: RaiderVisualNode): void {
-    this.parentGroup.remove(node.root);
-    for (const t of node.ownedTextures) t.dispose();
-    for (const m of node.ownedMaterials) m.dispose();
-    for (const g of node.ownedGeos) g.dispose();
-    node.ownedTextures.length = 0;
-    node.ownedMaterials.length = 0;
-    node.ownedGeos.length = 0;
-  }
-
-  private buildNode(raiderId: number): RaiderVisualNode {
-    const root = new THREE.Group();
-    const bodyGroup = new THREE.Group();
-    root.add(bodyGroup);
-
-    const ownedTextures: THREE.CanvasTexture[] = [];
-    const ownedMaterials: THREE.Material[] = [];
-    const ownedGeos: THREE.BufferGeometry[] = [];
-    const trackMat = <T extends THREE.Material>(m: T): T => {
-      ownedMaterials.push(m);
-      return m;
-    };
-
-    const variant = Math.abs(raiderId) % 3;
-    const seed = raiderId * 79 + 13;
-
+  private getVariantAssets(variant: number): RaiderVariantAssets {
+    let assets = this.variantCache.get(variant);
+    if (assets) return assets;
+    const seed = variant * 79 + 13;
     const coatBase = variant === 0 ? 0x524234 : variant === 1 ? 0x434d3a : 0x35373c;
     const coatAccent = variant === 0 ? 0x2f251d : variant === 1 ? 0x2c3326 : 0x5c4230;
     const rigBase = variant === 0 ? 0x382c22 : variant === 1 ? 0x3a3e34 : 0x453b32;
@@ -228,59 +235,79 @@ export class RaiderSceneRenderer {
     const bootTex = makeRaiderClothTex(0x282320, 0x181513, seed + 4, 'leather');
     const faceTex = makeRaiderFaceTex(variant, seed + 5);
     const hoodTex = makeRaiderClothTex(variant === 1 ? 0x3a4234 : 0x2d2825, 0x1d1a18, seed + 6, 'canvas');
+    const headAtlas = packHeadAtlasTexture([hoodTex, hoodTex, hoodTex, hoodTex, faceTex, hoodTex]);
     const gunTex = makeRaiderClothTex(0x2c3035, 0x181a1c, seed + 7, 'metal');
     const bladeTex = makeRaiderClothTex(0x7c848c, 0x4a4f54, seed + 11, 'metal');
     const rustTex = makeRaiderClothTex(0x6c4230, 0x3d241a, seed + 17, 'metal');
     const woodTex = makeRaiderClothTex(0x7a5230, 0x4a2e1a, seed + 8, 'leather');
-    ownedTextures.push(coatTex, rigTex, pantsTex, bootTex, faceTex, hoodTex, gunTex, bladeTex, rustTex, woodTex);
 
-    const coatMat = trackMat(new THREE.MeshStandardMaterial({ map: coatTex, roughness: 0.86 }));
-    const rigMat = trackMat(new THREE.MeshStandardMaterial({ map: rigTex, roughness: 0.8 }));
-    const pantsMat = trackMat(new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.9 }));
-    const bootMat = trackMat(new THREE.MeshStandardMaterial({ map: bootTex, roughness: 0.88 }));
-    const faceMat = trackMat(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.84 }));
-    const hoodMat = trackMat(new THREE.MeshStandardMaterial({ map: hoodTex, roughness: 0.9 }));
-    const gloveMat = trackMat(new THREE.MeshStandardMaterial({ map: bootTex, roughness: 0.88 }));
-    const gunMat = trackMat(new THREE.MeshStandardMaterial({ map: gunTex, roughness: 0.48, metalness: 0.65 }));
-    const bladeMat = trackMat(new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.36, metalness: 0.72 }));
-    const rustMat = trackMat(new THREE.MeshStandardMaterial({ map: rustTex, roughness: 0.74, metalness: 0.48 }));
-    const woodMat = trackMat(new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.82 }));
-    const brassMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc9a24b, roughness: 0.4, metalness: 0.72 }));
+    assets = {
+      textures: [coatTex, rigTex, pantsTex, bootTex, faceTex, hoodTex, headAtlas, gunTex, bladeTex, rustTex, woodTex],
+      coatMat: new THREE.MeshStandardMaterial({ map: coatTex, roughness: 0.86 }),
+      rigMat: new THREE.MeshStandardMaterial({ map: rigTex, roughness: 0.8 }),
+      pantsMat: new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.9 }),
+      bootMat: new THREE.MeshStandardMaterial({ map: bootTex, roughness: 0.88 }),
+      headMat: new THREE.MeshStandardMaterial({ map: headAtlas, roughness: 0.86 }),
+      hoodMat: new THREE.MeshStandardMaterial({ map: hoodTex, roughness: 0.9 }),
+      gloveMat: new THREE.MeshStandardMaterial({ map: bootTex, roughness: 0.88 }),
+      gunMat: new THREE.MeshStandardMaterial({ map: gunTex, roughness: 0.48, metalness: 0.65 }),
+      bladeMat: new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.36, metalness: 0.72 }),
+      rustMat: new THREE.MeshStandardMaterial({ map: rustTex, roughness: 0.74, metalness: 0.48 }),
+      woodMat: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.82 }),
+      brassMat: new THREE.MeshStandardMaterial({ color: 0xc9a24b, roughness: 0.4, metalness: 0.72 }),
+    };
+    this.variantCache.set(variant, assets);
+    return assets;
+  }
+
+  private disposeNode(node: RaiderVisualNode): void {
+    this.parentGroup.remove(node.root);
+  }
+
+  private buildNode(raiderId: number): RaiderVisualNode {
+    const root = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    root.add(bodyGroup);
+
+    const variant = Math.abs(raiderId) % 3;
+    const {
+      coatMat, rigMat, pantsMat, bootMat, headMat, hoodMat, gloveMat,
+      gunMat, bladeMat, rustMat, woodMat, brassMat,
+    } = this.getVariantAssets(variant);
+    const geoCache = this.boxGeoCache;
 
     const hitMeshes: THREE.Mesh[] = [];
 
     // Torso + chest rig + pouches + pack + belt
-    const torso = makeWorldBox(0.42, 0.56, 0.24, coatMat, true, ownedGeos);
+    const torso = makeWorldBox(0.42, 0.56, 0.24, coatMat, true, geoCache);
     torso.position.set(0, 1.07, 0);
     bodyGroup.add(torso);
     hitMeshes.push(torso);
 
-    const plateRig = makeWorldBox(0.36, 0.36, 0.28, rigMat, false, ownedGeos);
+    const plateRig = makeWorldBox(0.36, 0.36, 0.28, rigMat, false, geoCache);
     plateRig.position.set(0, 1.12, 0.005);
     bodyGroup.add(plateRig);
 
     for (let p = -1; p <= 1; p++) {
-      const pouch = makeWorldBox(0.085, 0.13, 0.055, rigMat, false, ownedGeos);
+      const pouch = makeWorldBox(0.085, 0.13, 0.055, rigMat, false, geoCache);
       pouch.position.set(p * 0.105, 1.01, 0.155);
       bodyGroup.add(pouch);
     }
 
-    const pack = makeWorldBox(0.30, 0.38, 0.15, rigMat, false, ownedGeos);
+    const pack = makeWorldBox(0.30, 0.38, 0.15, rigMat, false, geoCache);
     pack.position.set(0, 1.12, -0.18);
     bodyGroup.add(pack);
 
-    const belt = makeWorldBox(0.44, 0.075, 0.265, bootMat, false, ownedGeos);
+    const belt = makeWorldBox(0.44, 0.075, 0.265, bootMat, false, geoCache);
     belt.position.set(0, 0.81, 0);
     bodyGroup.add(belt);
 
-    // Separate Head Pivot at neck base for natural clamped tracking (no owl necks!)
+    // Separate Head Pivot at neck base (single draw call via packed 48x32 head atlas!)
     const headPivot = new THREE.Group();
     headPivot.position.set(0, 1.37, 0);
     bodyGroup.add(headPivot);
 
-    const headGeo = new THREE.BoxGeometry(0.25, 0.27, 0.25);
-    ownedGeos.push(headGeo);
-    const head = new THREE.Mesh(headGeo, [hoodMat, hoodMat, hoodMat, hoodMat, faceMat, hoodMat]);
+    const head = new THREE.Mesh(this.headGeo, headMat);
     head.position.set(0, 0.135, 0);
     head.castShadow = true;
     head.receiveShadow = true;
@@ -288,11 +315,11 @@ export class RaiderSceneRenderer {
     hitMeshes.push(head);
 
     if (variant === 1) {
-      const helmet = makeWorldBox(0.29, 0.13, 0.29, hoodMat, false, ownedGeos);
+      const helmet = makeWorldBox(0.29, 0.13, 0.29, hoodMat, false, geoCache);
       helmet.position.set(0, 0.245, -0.01);
       headPivot.add(helmet);
     } else if (variant === 2) {
-      const pauldron = makeWorldBox(0.18, 0.12, 0.19, rigMat, false, ownedGeos);
+      const pauldron = makeWorldBox(0.18, 0.12, 0.19, rigMat, false, geoCache);
       pauldron.position.set(-0.29, 1.32, 0);
       bodyGroup.add(pauldron);
     }
@@ -300,13 +327,13 @@ export class RaiderSceneRenderer {
     // Articulated Left Arm: shoulder -> upper -> elbow -> forearm -> glove
     const leftArm = new THREE.Group();
     leftArm.position.set(-0.28, 1.28, 0);
-    const lUpper = makeWorldBox(0.135, 0.23, 0.135, coatMat, false, ownedGeos);
+    const lUpper = makeWorldBox(0.135, 0.23, 0.135, coatMat, false, geoCache);
     lUpper.position.set(0, -0.10, 0);
     const leftElbow = new THREE.Group();
     leftElbow.position.set(0, -0.22, 0);
-    const lFore = makeWorldBox(0.124, 0.21, 0.124, coatMat, false, ownedGeos);
+    const lFore = makeWorldBox(0.124, 0.21, 0.124, coatMat, false, geoCache);
     lFore.position.set(0, -0.10, 0);
-    const lGlove = makeWorldBox(0.115, 0.11, 0.115, gloveMat, false, ownedGeos);
+    const lGlove = makeWorldBox(0.115, 0.11, 0.115, gloveMat, false, geoCache);
     lGlove.position.set(0, -0.22, 0);
     leftElbow.add(lFore, lGlove);
     leftArm.add(lUpper, leftElbow);
@@ -316,13 +343,13 @@ export class RaiderSceneRenderer {
     // Articulated Right Arm: shoulder -> upper -> elbow -> forearm -> glove -> weaponMount
     const rightArm = new THREE.Group();
     rightArm.position.set(0.28, 1.28, 0);
-    const rUpper = makeWorldBox(0.135, 0.23, 0.135, coatMat, false, ownedGeos);
+    const rUpper = makeWorldBox(0.135, 0.23, 0.135, coatMat, false, geoCache);
     rUpper.position.set(0, -0.10, 0);
     const rightElbow = new THREE.Group();
     rightElbow.position.set(0, -0.22, 0);
-    const rFore = makeWorldBox(0.124, 0.21, 0.124, coatMat, false, ownedGeos);
+    const rFore = makeWorldBox(0.124, 0.21, 0.124, coatMat, false, geoCache);
     rFore.position.set(0, -0.10, 0);
-    const rGlove = makeWorldBox(0.115, 0.11, 0.115, gloveMat, false, ownedGeos);
+    const rGlove = makeWorldBox(0.115, 0.11, 0.115, gloveMat, false, geoCache);
     rGlove.position.set(0, -0.22, 0);
     rightElbow.add(rFore, rGlove);
     rightArm.add(rUpper, rightElbow);
@@ -341,79 +368,79 @@ export class RaiderSceneRenderer {
       return g;
     };
 
-    const akRec = makeWorldBox(0.056, 0.085, 0.24, gunMat, false, ownedGeos);
+    const akRec = makeWorldBox(0.056, 0.085, 0.24, gunMat, false, geoCache);
     akRec.position.set(0, 0.03, 0.12);
-    const akBar = makeWorldBox(0.036, 0.04, 0.48, gunMat, false, ownedGeos);
+    const akBar = makeWorldBox(0.036, 0.04, 0.48, gunMat, false, geoCache);
     akBar.position.set(0, 0.04, 0.44);
-    const akHand = makeWorldBox(0.05, 0.06, 0.22, woodMat, false, ownedGeos);
+    const akHand = makeWorldBox(0.05, 0.06, 0.22, woodMat, false, geoCache);
     akHand.position.set(0, 0.025, 0.30);
-    const akMag = makeWorldBox(0.038, 0.16, 0.065, gunMat, false, ownedGeos);
+    const akMag = makeWorldBox(0.038, 0.16, 0.065, gunMat, false, geoCache);
     akMag.position.set(0, -0.07, 0.18);
     akMag.rotation.x = 0.22;
-    const akStock = makeWorldBox(0.052, 0.10, 0.25, woodMat, false, ownedGeos);
+    const akStock = makeWorldBox(0.052, 0.10, 0.25, woodMat, false, geoCache);
     akStock.position.set(0, 0.0, -0.10);
     const akmGroup = makeGun([akRec, akBar, akHand, akMag, akStock]);
 
-    const lvRec = makeWorldBox(0.052, 0.075, 0.20, gunMat, false, ownedGeos);
+    const lvRec = makeWorldBox(0.052, 0.075, 0.20, gunMat, false, geoCache);
     lvRec.position.set(0, 0.03, 0.10);
-    const lvBar = makeWorldBox(0.03, 0.032, 0.56, gunMat, false, ownedGeos);
+    const lvBar = makeWorldBox(0.03, 0.032, 0.56, gunMat, false, geoCache);
     lvBar.position.set(0, 0.04, 0.44);
-    const lvTube = makeWorldBox(0.026, 0.026, 0.46, gunMat, false, ownedGeos);
+    const lvTube = makeWorldBox(0.026, 0.026, 0.46, gunMat, false, geoCache);
     lvTube.position.set(0, 0.015, 0.38);
-    const lvLoop = makeWorldBox(0.025, 0.07, 0.10, brassMat, false, ownedGeos);
+    const lvLoop = makeWorldBox(0.025, 0.07, 0.10, brassMat, false, geoCache);
     lvLoop.position.set(0, -0.03, 0.04);
-    const lvStock = makeWorldBox(0.048, 0.095, 0.27, woodMat, false, ownedGeos);
+    const lvStock = makeWorldBox(0.048, 0.095, 0.27, woodMat, false, geoCache);
     lvStock.position.set(0, 0.0, -0.12);
     const leverGroup = makeGun([lvRec, lvBar, lvTube, lvLoop, lvStock]);
 
-    const smgRec = makeWorldBox(0.058, 0.09, 0.24, gunMat, false, ownedGeos);
+    const smgRec = makeWorldBox(0.058, 0.09, 0.24, gunMat, false, geoCache);
     smgRec.position.set(0, 0.03, 0.10);
-    const smgBar = makeWorldBox(0.038, 0.04, 0.22, gunMat, false, ownedGeos);
+    const smgBar = makeWorldBox(0.038, 0.04, 0.22, gunMat, false, geoCache);
     smgBar.position.set(0, 0.04, 0.30);
-    const smgMag = makeWorldBox(0.034, 0.15, 0.05, gunMat, false, ownedGeos);
+    const smgMag = makeWorldBox(0.034, 0.15, 0.05, gunMat, false, geoCache);
     smgMag.position.set(0, -0.06, 0.17);
-    const smgStock = makeWorldBox(0.036, 0.06, 0.18, gunMat, false, ownedGeos);
+    const smgStock = makeWorldBox(0.036, 0.06, 0.18, gunMat, false, geoCache);
     smgStock.position.set(0, 0.02, -0.08);
     const smgGroup = makeGun([smgRec, smgBar, smgMag, smgStock]);
 
-    const sgRec = makeWorldBox(0.06, 0.085, 0.22, gunMat, false, ownedGeos);
+    const sgRec = makeWorldBox(0.06, 0.085, 0.22, gunMat, false, geoCache);
     sgRec.position.set(0, 0.03, 0.10);
-    const sgBar = makeWorldBox(0.044, 0.046, 0.56, gunMat, false, ownedGeos);
+    const sgBar = makeWorldBox(0.044, 0.046, 0.56, gunMat, false, geoCache);
     sgBar.position.set(0, 0.045, 0.45);
-    const sgPump = makeWorldBox(0.058, 0.062, 0.22, woodMat, false, ownedGeos);
+    const sgPump = makeWorldBox(0.058, 0.062, 0.22, woodMat, false, geoCache);
     sgPump.position.set(0, 0.01, 0.34);
-    const sgStock = makeWorldBox(0.056, 0.105, 0.26, woodMat, false, ownedGeos);
+    const sgStock = makeWorldBox(0.056, 0.105, 0.26, woodMat, false, geoCache);
     sgStock.position.set(0, 0.0, -0.11);
     const shotgunGroup = makeGun([sgRec, sgBar, sgPump, sgStock]);
 
-    const pSlide = makeWorldBox(0.038, 0.055, 0.18, gunMat, false, ownedGeos);
+    const pSlide = makeWorldBox(0.038, 0.055, 0.18, gunMat, false, geoCache);
     pSlide.position.set(0, 0.045, 0.12);
-    const pGrip = makeWorldBox(0.034, 0.10, 0.05, woodMat, false, ownedGeos);
+    const pGrip = makeWorldBox(0.034, 0.10, 0.05, woodMat, false, geoCache);
     pGrip.position.set(0, -0.02, 0.02);
     const pistolGroup = makeGun([pSlide, pGrip]);
 
     // Melee Weapons anchored along +Z outward from fist
-    const batShaft = makeWorldBox(0.045, 0.045, 0.26, woodMat, false, ownedGeos);
+    const batShaft = makeWorldBox(0.045, 0.045, 0.26, woodMat, false, geoCache);
     batShaft.position.set(0, 0, 0.10);
-    const batBarrel = makeWorldBox(0.068, 0.068, 0.44, woodMat, false, ownedGeos);
+    const batBarrel = makeWorldBox(0.068, 0.068, 0.44, woodMat, false, geoCache);
     batBarrel.position.set(0, 0, 0.44);
     const batGroup = makeGun([batShaft, batBarrel]);
 
-    const machHilt = makeWorldBox(0.036, 0.052, 0.15, woodMat, false, ownedGeos);
+    const machHilt = makeWorldBox(0.036, 0.052, 0.15, woodMat, false, geoCache);
     machHilt.position.set(0, 0, 0.04);
-    const machBlade = makeWorldBox(0.018, 0.072, 0.48, bladeMat, false, ownedGeos);
+    const machBlade = makeWorldBox(0.018, 0.072, 0.48, bladeMat, false, geoCache);
     machBlade.position.set(0, 0.01, 0.34);
     const macheteGroup = makeGun([machHilt, machBlade]);
 
-    const pipeShaft = makeWorldBox(0.042, 0.042, 0.62, rustMat, false, ownedGeos);
+    const pipeShaft = makeWorldBox(0.042, 0.042, 0.62, rustMat, false, geoCache);
     pipeShaft.position.set(0, 0, 0.26);
-    const pipeValve = makeWorldBox(0.075, 0.075, 0.08, rustMat, false, ownedGeos);
+    const pipeValve = makeWorldBox(0.075, 0.075, 0.08, rustMat, false, geoCache);
     pipeValve.position.set(0, 0, 0.56);
     const pipeGroup = makeGun([pipeShaft, pipeValve]);
 
-    const axeHandle = makeWorldBox(0.042, 0.052, 0.68, woodMat, false, ownedGeos);
+    const axeHandle = makeWorldBox(0.042, 0.052, 0.68, woodMat, false, geoCache);
     axeHandle.position.set(0, 0, 0.28);
-    const axeHead = makeWorldBox(0.03, 0.18, 0.14, bladeMat, false, ownedGeos);
+    const axeHead = makeWorldBox(0.03, 0.18, 0.14, bladeMat, false, geoCache);
     axeHead.position.set(0, 0.07, 0.56);
     const axeGroup = makeGun([axeHandle, axeHead]);
 
@@ -423,8 +450,7 @@ export class RaiderSceneRenderer {
     };
     weaponMount.add(akmGroup, leverGroup, smgGroup, shotgunGroup, pistolGroup, batGroup, macheteGroup, pipeGroup, axeGroup);
 
-    const flashMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xffd27a }));
-    const muzzleFlash = makeWorldBox(0.11, 0.11, 0.18, flashMat, false, ownedGeos);
+    const muzzleFlash = makeWorldBox(0.11, 0.11, 0.18, this.flashMat, false, geoCache);
     muzzleFlash.position.set(0, 0.04, 0.72);
     muzzleFlash.visible = false;
     weaponMount.add(muzzleFlash);
@@ -433,15 +459,15 @@ export class RaiderSceneRenderer {
     const buildLeg = (sideX: number) => {
       const leg = new THREE.Group();
       leg.position.set(sideX, 0.78, 0);
-      const thigh = makeWorldBox(0.165, 0.30, 0.165, pantsMat, false, ownedGeos);
+      const thigh = makeWorldBox(0.165, 0.30, 0.165, pantsMat, false, geoCache);
       thigh.position.set(0, -0.15, 0);
-      const kneePad = makeWorldBox(0.175, 0.10, 0.055, rigMat, false, ownedGeos);
+      const kneePad = makeWorldBox(0.175, 0.10, 0.055, rigMat, false, geoCache);
       kneePad.position.set(0, -0.29, 0.078);
       const knee = new THREE.Group();
       knee.position.set(0, -0.30, 0);
-      const shin = makeWorldBox(0.158, 0.27, 0.158, pantsMat, false, ownedGeos);
+      const shin = makeWorldBox(0.158, 0.27, 0.158, pantsMat, false, geoCache);
       shin.position.set(0, -0.135, 0);
-      const boot = makeWorldBox(0.175, 0.22, 0.22, bootMat, false, ownedGeos);
+      const boot = makeWorldBox(0.175, 0.22, 0.22, bootMat, false, geoCache);
       boot.position.set(0, -0.37, 0.02);
       knee.add(shin, boot);
       leg.add(thigh, kneePad, knee);
@@ -452,21 +478,12 @@ export class RaiderSceneRenderer {
     const rightLegParts = buildLeg(0.11);
     bodyGroup.add(leftLegParts.leg, rightLegParts.leg);
 
-    const shadowGeo = new THREE.CircleGeometry(0.28, 14);
-    ownedGeos.push(shadowGeo);
-    const shadow = new THREE.Mesh(
-      shadowGeo,
-      trackMat(new THREE.MeshBasicMaterial({
-        color: 0x090b0d, transparent: true, opacity: 0.22, depthWrite: false,
-        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-      })),
-    );
+    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.rotation.x = -Math.PI * 0.5;
     shadow.position.set(0, 0.016, 0);
     root.add(shadow);
 
-    const pipMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xe6a23c }));
-    const alertPip = makeWorldBox(0.09, 0.22, 0.09, pipMat, false, ownedGeos);
+    const alertPip = makeWorldBox(0.09, 0.22, 0.09, this.pipWarnMat, false, geoCache);
     alertPip.position.set(0, 1.96, 0);
     alertPip.visible = false;
     root.add(alertPip);
@@ -478,7 +495,7 @@ export class RaiderSceneRenderer {
       leftLeg: leftLegParts.leg, leftKnee: leftLegParts.knee,
       rightLeg: rightLegParts.leg, rightKnee: rightLegParts.knee,
       hitMeshes, alertPip, muzzleFlash, weaponGroups, shadow,
-      ownedTextures, ownedMaterials, ownedGeos, lastFlash: false,
+      lastFlash: false,
     };
   }
 
@@ -653,8 +670,7 @@ export class RaiderSceneRenderer {
 
       node.alertPip.visible = r.detectionMeter > 0.15;
       if (node.alertPip.visible) {
-        const pm = node.alertPip.material as THREE.MeshBasicMaterial;
-        pm.color.setHex(r.state === 'combat' ? 0xd94436 : 0xe8a838);
+        node.alertPip.material = r.state === 'combat' ? this.pipCombatMat : this.pipWarnMat;
       }
     }
 
@@ -672,5 +688,29 @@ export class RaiderSceneRenderer {
     }
     this.nodes.clear();
     this.activeIds.clear();
+    for (const assets of this.variantCache.values()) {
+      for (const t of assets.textures) t.dispose();
+      assets.coatMat.dispose();
+      assets.rigMat.dispose();
+      assets.pantsMat.dispose();
+      assets.bootMat.dispose();
+      assets.headMat.dispose();
+      assets.hoodMat.dispose();
+      assets.gloveMat.dispose();
+      assets.gunMat.dispose();
+      assets.bladeMat.dispose();
+      assets.rustMat.dispose();
+      assets.woodMat.dispose();
+      assets.brassMat.dispose();
+    }
+    this.variantCache.clear();
+    for (const g of this.boxGeoCache.values()) g.dispose();
+    this.boxGeoCache.clear();
+    this.headGeo.dispose();
+    this.shadowGeo.dispose();
+    this.shadowMat.dispose();
+    this.flashMat.dispose();
+    this.pipWarnMat.dispose();
+    this.pipCombatMat.dispose();
   }
 }

@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { FrontierNpc, FrontierQuest } from '../sim/npcs';
+import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 
 interface NpcVisualNode {
   root: THREE.Group;
@@ -30,7 +31,6 @@ interface NpcVisualNode {
   lastWeaponKey: keyof NpcVisualNode['weaponGroups'] | '';
   ownedTextures: THREE.CanvasTexture[];
   ownedMaterials: THREE.Material[];
-  ownedGeos: THREE.BufferGeometry[];
 }
 
 const WEAPON_GROUP_KEYS: ReadonlyArray<keyof NpcVisualNode['weaponGroups']> = [
@@ -59,48 +59,53 @@ function makeWorldBox(
   d: number,
   mat: THREE.Material | THREE.Material[],
   castShadow = false,
-  geoOut?: THREE.BufferGeometry[],
+  geoCache?: Map<string, THREE.BufferGeometry>,
 ): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  // Exact 32 px/m (16px per 0.5m half-voxel) world-scaled UVs so pixel size matches terrain blocks
-  const scales: Array<[number, number]> = [
-    [d / 0.5, h / 0.5],
-    [d / 0.5, h / 0.5],
-    [w / 0.5, d / 0.5],
-    [w / 0.5, d / 0.5],
-    [w / 0.5, h / 0.5],
-    [w / 0.5, h / 0.5],
-  ];
-  for (let f = 0; f < 6; f++) {
-    const [su, sv] = scales[f];
-    for (let k = 0; k < 4; k++) {
-      const idx = f * 4 + k;
-      uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+  const key = `${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
+  let geo = geoCache?.get(key);
+  if (!geo) {
+    geo = new THREE.BoxGeometry(w, h, d);
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    // Exact 32 px/m (16px per 0.5m half-voxel) world-scaled UVs so pixel size matches terrain blocks
+    const scales: Array<[number, number]> = [
+      [d / 0.5, h / 0.5],
+      [d / 0.5, h / 0.5],
+      [w / 0.5, d / 0.5],
+      [w / 0.5, d / 0.5],
+      [w / 0.5, h / 0.5],
+      [w / 0.5, h / 0.5],
+    ];
+    for (let f = 0; f < 6; f++) {
+      const [su, sv] = scales[f];
+      for (let k = 0; k < 4; k++) {
+        const idx = f * 4 + k;
+        uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+      }
     }
+    uv.needsUpdate = true;
+    geoCache?.set(key, geo);
   }
-  uv.needsUpdate = true;
-  if (geoOut) geoOut.push(geo);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = castShadow;
   mesh.receiveShadow = true;
   return mesh;
 }
 
-function makeHeadBox(
-  w: number,
-  h: number,
-  d: number,
-  mats: THREE.Material[],
-  geoOut?: THREE.BufferGeometry[],
-): THREE.Mesh {
-  // Dedicated 1:1 face mapping (16x16 portrait fits cleanly on 0.25m head!)
-  const geo = new THREE.BoxGeometry(w, h, d);
-  if (geoOut) geoOut.push(geo);
-  const mesh = new THREE.Mesh(geo, mats);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+function makeSolidSkinTileTex(hex: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = `#${hex.toString(16).padStart(6, '0')}`;
+    ctx.fillRect(0, 0, 16, 16);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
 }
 
 function makeFrontierFaceTex(seed: number, hairHex: number, hasBeard: boolean): THREE.CanvasTexture {
@@ -259,31 +264,65 @@ export class NpcSceneRenderer {
   private readonly nodes = new Map<string, NpcVisualNode>();
   private readonly activeIds = new Set<string>();
   private readonly pendingQuestIds = new Set<string>();
+  private readonly boxGeoCache = new Map<string, THREE.BufferGeometry>();
+  private readonly clothTexCache = new Map<string, THREE.CanvasTexture>();
+  private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.26, 0.25));
+  private readonly skinTileTex = makeSolidSkinTileTex(0xd2a884);
+  private readonly shadowGeo = new THREE.CircleGeometry(0.28, 14);
+  private readonly shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x090b0d,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+  });
+  private readonly flashMat = new THREE.MeshBasicMaterial({ color: 0xffd57e });
+  private readonly pipMat = new THREE.MeshBasicMaterial({ color: 0xe6be5a });
+  private readonly skinMat = new THREE.MeshStandardMaterial({ color: 0xd2a884, roughness: 0.84 });
+  private readonly bootMat: THREE.MeshStandardMaterial;
+  private readonly beltMat: THREE.MeshStandardMaterial;
+  private readonly gunMetalMat: THREE.MeshStandardMaterial;
+  private readonly woodMat: THREE.MeshStandardMaterial;
+  private readonly badgeSheriffMat = new THREE.MeshStandardMaterial({ color: 0xd8b454, roughness: 0.35, metalness: 0.72 });
+  private readonly badgeMedicMat = new THREE.MeshStandardMaterial({ color: 0xc4362e, roughness: 0.35, metalness: 0.1 });
 
   constructor(scene: THREE.Scene) {
     scene.add(this.parentGroup);
+    this.bootMat = new THREE.MeshStandardMaterial({ map: this.getClothTex(0x3a281c, 51, 'leather'), roughness: 0.86 });
+    this.beltMat = new THREE.MeshStandardMaterial({ map: this.getClothTex(0x2e2016, 67, 'leather'), roughness: 0.78 });
+    this.gunMetalMat = new THREE.MeshStandardMaterial({ map: this.getClothTex(0x30363c, 103, 'canvas'), roughness: 0.44, metalness: 0.65 });
+    this.woodMat = new THREE.MeshStandardMaterial({ map: this.getClothTex(0x6e4729, 117, 'leather'), roughness: 0.8 });
+  }
+
+  private getClothTex(hex: number, seed: number, style: 'flannel' | 'denim' | 'leather' | 'clinic' | 'canvas'): THREE.CanvasTexture {
+    const key = `${hex}:${style}`;
+    let t = this.clothTexCache.get(key);
+    if (!t) {
+      t = makeDetailedClothTex(hex, seed, style);
+      this.clothTexCache.set(key, t);
+    }
+    return t;
   }
 
   private disposeNode(node: NpcVisualNode): void {
     this.parentGroup.remove(node.root);
     for (const t of node.ownedTextures) t.dispose();
     for (const m of node.ownedMaterials) m.dispose();
-    const uniqueGeos = new Set<THREE.BufferGeometry>(node.ownedGeos);
-    for (const g of uniqueGeos) g.dispose();
     node.ownedTextures.length = 0;
     node.ownedMaterials.length = 0;
-    node.ownedGeos.length = 0;
   }
 
   private buildNode(npc: FrontierNpc): NpcVisualNode {
     const root = new THREE.Group();
     const ownedTextures: THREE.CanvasTexture[] = [];
     const ownedMaterials: THREE.Material[] = [];
-    const ownedGeos: THREE.BufferGeometry[] = [];
     const trackMat = <T extends THREE.Material>(m: T): T => {
       ownedMaterials.push(m);
       return m;
     };
+    const geoCache = this.boxGeoCache;
 
     const idSeed = npc.id.split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0), 17);
     const roleLower = npc.role.toLowerCase();
@@ -298,56 +337,52 @@ export class NpcSceneRenderer {
 
     const shirtStyle = isMedic || isCook ? 'clinic' : isSheriff || isRadio ? 'canvas' : 'flannel';
     const vestHex = isSheriff ? 0x3b352c : isMedic ? 0xd9d6ce : isBlacksmith ? 0x2b201a : isCook ? 0xdfd8cb : isRadio ? 0x3a4954 : 0x5a432d;
-    const shirtTex = makeDetailedClothTex(npc.shirtHex, idSeed + 11, shirtStyle);
-    const vestTex = makeDetailedClothTex(vestHex, idSeed + 23, isMedic || isCook ? 'clinic' : 'leather');
-    const pantsTex = makeDetailedClothTex(npc.pantsHex, idSeed + 37, 'denim');
-    const bootTex = makeDetailedClothTex(0x3a281c, idSeed + 51, 'leather');
-    const beltTex = makeDetailedClothTex(0x2e2016, idSeed + 67, 'leather');
+    const shirtTex = this.getClothTex(npc.shirtHex, idSeed + 11, shirtStyle);
+    const vestTex = this.getClothTex(vestHex, idSeed + 23, isMedic || isCook ? 'clinic' : 'leather');
+    const pantsTex = this.getClothTex(npc.pantsHex, idSeed + 37, 'denim');
     const faceTex = makeFrontierFaceTex(idSeed + 79, hairHex, hasBeard);
     const hairTex = makeHairBackTex(idSeed + 91, hairHex);
-    const metalTex = makeDetailedClothTex(0x30363c, idSeed + 103, 'canvas');
-    const woodTex = makeDetailedClothTex(0x6e4729, idSeed + 117, 'leather');
-    ownedTextures.push(shirtTex, vestTex, pantsTex, bootTex, beltTex, faceTex, hairTex, metalTex, woodTex);
+    const headAtlas = packHeadAtlasTexture([hairTex, hairTex, hairTex, this.skinTileTex, faceTex, hairTex]);
+    ownedTextures.push(faceTex, hairTex, headAtlas);
 
     const shirtMat = trackMat(new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.88 }));
     const vestMat = trackMat(new THREE.MeshStandardMaterial({ map: vestTex, roughness: 0.82 }));
     const pantsMat = trackMat(new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.9 }));
-    const bootMat = trackMat(new THREE.MeshStandardMaterial({ map: bootTex, roughness: 0.86 }));
-    const beltMat = trackMat(new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.78 }));
-    const skinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd2a884, roughness: 0.84 }));
-    const faceMat = trackMat(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.82 }));
-    const hairMat = trackMat(new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.9 }));
-    const badgeMat = trackMat(new THREE.MeshStandardMaterial({ color: isMedic ? 0xc4362e : 0xd8b454, roughness: 0.35, metalness: isMedic ? 0.1 : 0.72 }));
-    const gunMetalMat = trackMat(new THREE.MeshStandardMaterial({ map: metalTex, roughness: 0.44, metalness: 0.65 }));
-    const woodMat = trackMat(new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.8 }));
+    const headMat = trackMat(new THREE.MeshStandardMaterial({ map: headAtlas, roughness: 0.84 }));
+    const bootMat = this.bootMat;
+    const beltMat = this.beltMat;
+    const skinMat = this.skinMat;
+    const badgeMat = isMedic ? this.badgeMedicMat : this.badgeSheriffMat;
+    const gunMetalMat = this.gunMetalMat;
+    const woodMat = this.woodMat;
 
     // Layered frontier torso: base flannel/shirt + jacket/vest lapels + leather belt + buckle/holster + badge!
-    const torso = makeWorldBox(0.42, 0.54, 0.24, shirtMat, true, ownedGeos);
+    const torso = makeWorldBox(0.42, 0.54, 0.24, shirtMat, true, geoCache);
     torso.position.set(0, 1.07, 0);
     root.add(torso);
 
-    const vestLeft = makeWorldBox(0.15, 0.48, 0.26, vestMat, false, ownedGeos);
+    const vestLeft = makeWorldBox(0.15, 0.48, 0.26, vestMat, false, geoCache);
     vestLeft.position.set(-0.145, 1.08, 0);
-    const vestRight = makeWorldBox(0.15, 0.48, 0.26, vestMat, false, ownedGeos);
+    const vestRight = makeWorldBox(0.15, 0.48, 0.26, vestMat, false, geoCache);
     vestRight.position.set(0.145, 1.08, 0);
-    const vestBack = makeWorldBox(0.43, 0.48, 0.08, vestMat, false, ownedGeos);
+    const vestBack = makeWorldBox(0.43, 0.48, 0.08, vestMat, false, geoCache);
     vestBack.position.set(0, 1.08, -0.095);
     root.add(vestLeft, vestRight, vestBack);
 
-    const belt = makeWorldBox(0.44, 0.075, 0.265, beltMat, false, ownedGeos);
+    const belt = makeWorldBox(0.44, 0.075, 0.265, beltMat, false, geoCache);
     belt.position.set(0, 0.82, 0);
-    const buckle = makeWorldBox(0.08, 0.065, 0.03, badgeMat, false, ownedGeos);
+    const buckle = makeWorldBox(0.08, 0.065, 0.03, badgeMat, false, geoCache);
     buckle.position.set(0, 0.82, 0.13);
     root.add(belt, buckle);
 
     if (isSheriff || isMedic) {
-      const emblem = makeWorldBox(0.06, 0.06, 0.025, badgeMat, false, ownedGeos);
+      const emblem = makeWorldBox(0.06, 0.06, 0.025, badgeMat, false, geoCache);
       emblem.position.set(0.13, 1.22, 0.132);
       root.add(emblem);
     }
 
-    // Neck + separate Head Pivot for natural clamped look tracking (never owl necks!)
-    const neck = makeWorldBox(0.12, 0.08, 0.12, skinMat, false, ownedGeos);
+    // Neck + separate Head Pivot (single draw call via packed 48x32 head atlas!)
+    const neck = makeWorldBox(0.12, 0.08, 0.12, skinMat, false, geoCache);
     neck.position.set(0, 1.36, 0);
     root.add(neck);
 
@@ -355,19 +390,20 @@ export class NpcSceneRenderer {
     headPivot.position.set(0, 1.38, 0);
     root.add(headPivot);
 
-    const head = makeHeadBox(0.25, 0.26, 0.25, [hairMat, hairMat, hairMat, skinMat, faceMat, hairMat], ownedGeos);
+    const head = new THREE.Mesh(this.headGeo, headMat);
     head.position.set(0, 0.13, 0);
+    head.castShadow = true;
+    head.receiveShadow = true;
     headPivot.add(head);
 
     if (npc.hatHex) {
-      const hatTex = makeDetailedClothTex(npc.hatHex, idSeed + 131, 'leather');
-      ownedTextures.push(hatTex);
+      const hatTex = this.getClothTex(npc.hatHex, idSeed + 131, 'leather');
       const hatMat = trackMat(new THREE.MeshStandardMaterial({ map: hatTex, roughness: 0.84 }));
-      const brim = makeWorldBox(0.44, 0.036, 0.44, hatMat, false, ownedGeos);
+      const brim = makeWorldBox(0.44, 0.036, 0.44, hatMat, false, geoCache);
       brim.position.set(0, 0.26, 0);
-      const crown = makeWorldBox(0.26, 0.13, 0.26, hatMat, false, ownedGeos);
+      const crown = makeWorldBox(0.26, 0.13, 0.26, hatMat, false, geoCache);
       crown.position.set(0, 0.34, 0);
-      const band = makeWorldBox(0.27, 0.032, 0.27, beltMat, false, ownedGeos);
+      const band = makeWorldBox(0.27, 0.032, 0.27, beltMat, false, geoCache);
       band.position.set(0, 0.29, 0);
       headPivot.add(brim, crown, band);
     }
@@ -375,15 +411,15 @@ export class NpcSceneRenderer {
     // Articulated arms with shoulder -> upper arm -> elbow joint -> forearm -> cuff & hand
     const leftArm = new THREE.Group();
     leftArm.position.set(-0.28, 1.28, 0);
-    const lUpperSleeve = makeWorldBox(0.135, 0.22, 0.135, shirtMat, false, ownedGeos);
+    const lUpperSleeve = makeWorldBox(0.135, 0.22, 0.135, shirtMat, false, geoCache);
     lUpperSleeve.position.set(0, -0.09, 0);
-    const lElbowCap = makeWorldBox(0.132, 0.08, 0.132, shirtMat, false, ownedGeos);
+    const lElbowCap = makeWorldBox(0.132, 0.08, 0.132, shirtMat, false, geoCache);
     lElbowCap.position.set(0, -0.20, 0);
     const leftElbow = new THREE.Group();
     leftElbow.position.set(0, -0.20, 0);
-    const lForearm = makeWorldBox(0.124, 0.21, 0.124, shirtMat, false, ownedGeos);
+    const lForearm = makeWorldBox(0.124, 0.21, 0.124, shirtMat, false, geoCache);
     lForearm.position.set(0, -0.095, 0);
-    const lHand = makeWorldBox(0.11, 0.12, 0.11, skinMat, false, ownedGeos);
+    const lHand = makeWorldBox(0.11, 0.12, 0.11, skinMat, false, geoCache);
     lHand.position.set(0, -0.23, 0);
     leftElbow.add(lForearm, lHand);
     leftArm.add(lUpperSleeve, lElbowCap, leftElbow);
@@ -391,15 +427,15 @@ export class NpcSceneRenderer {
 
     const rightArm = new THREE.Group();
     rightArm.position.set(0.28, 1.28, 0);
-    const rUpperSleeve = makeWorldBox(0.135, 0.22, 0.135, shirtMat, false, ownedGeos);
+    const rUpperSleeve = makeWorldBox(0.135, 0.22, 0.135, shirtMat, false, geoCache);
     rUpperSleeve.position.set(0, -0.09, 0);
-    const rElbowCap = makeWorldBox(0.132, 0.08, 0.132, shirtMat, false, ownedGeos);
+    const rElbowCap = makeWorldBox(0.132, 0.08, 0.132, shirtMat, false, geoCache);
     rElbowCap.position.set(0, -0.20, 0);
     const rightElbow = new THREE.Group();
     rightElbow.position.set(0, -0.20, 0);
-    const rForearm = makeWorldBox(0.124, 0.21, 0.124, shirtMat, false, ownedGeos);
+    const rForearm = makeWorldBox(0.124, 0.21, 0.124, shirtMat, false, geoCache);
     rForearm.position.set(0, -0.095, 0);
-    const rHand = makeWorldBox(0.11, 0.12, 0.11, skinMat, false, ownedGeos);
+    const rHand = makeWorldBox(0.11, 0.12, 0.11, skinMat, false, geoCache);
     rHand.position.set(0, -0.23, 0);
     rightElbow.add(rForearm, rHand);
     rightArm.add(rUpperSleeve, rElbowCap, rightElbow);
@@ -410,7 +446,7 @@ export class NpcSceneRenderer {
     rightElbow.add(weaponMount);
 
     const mkPart = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
-      const m = makeWorldBox(w, h, d, mat, false, ownedGeos);
+      const m = makeWorldBox(w, h, d, mat, false, geoCache);
       m.position.set(x, y, z);
       return m;
     };
@@ -471,14 +507,7 @@ export class NpcSceneRenderer {
     };
     weaponMount.add(leverGroup, shotgunGroup, smgGroup, rifleGroup, pistolGroup, batGroup, macheteGroup, pipeGroup, axeGroup);
 
-    const muzzleFlash = makeWorldBox(
-      0.11,
-      0.11,
-      0.16,
-      trackMat(new THREE.MeshBasicMaterial({ color: 0xffd57e })),
-      false,
-      ownedGeos,
-    );
+    const muzzleFlash = makeWorldBox(0.11, 0.11, 0.16, this.flashMat, false, geoCache);
     muzzleFlash.position.set(0, 0.04, 0.72);
     muzzleFlash.visible = false;
     weaponMount.add(muzzleFlash);
@@ -488,15 +517,15 @@ export class NpcSceneRenderer {
     const buildLeg = (sideX: number) => {
       const leg = new THREE.Group();
       leg.position.set(sideX, 0.78, 0);
-      const thigh = makeWorldBox(0.165, 0.30, 0.165, pantsMat, false, ownedGeos);
+      const thigh = makeWorldBox(0.165, 0.30, 0.165, pantsMat, false, geoCache);
       thigh.position.set(0, -0.15, 0);
-      const kneeCap = makeWorldBox(0.16, 0.08, 0.16, pantsMat, false, ownedGeos);
+      const kneeCap = makeWorldBox(0.16, 0.08, 0.16, pantsMat, false, geoCache);
       kneeCap.position.set(0, -0.30, 0);
       const knee = new THREE.Group();
       knee.position.set(0, -0.30, 0);
-      const shin = makeWorldBox(0.156, 0.26, 0.156, pantsMat, false, ownedGeos);
+      const shin = makeWorldBox(0.156, 0.26, 0.156, pantsMat, false, geoCache);
       shin.position.set(0, -0.13, 0);
-      const boot = makeWorldBox(0.175, 0.22, 0.21, bootMat, false, ownedGeos);
+      const boot = makeWorldBox(0.175, 0.22, 0.21, bootMat, false, geoCache);
       boot.position.set(0, -0.37, 0.02);
       knee.add(shin, boot);
       leg.add(thigh, kneeCap, knee);
@@ -511,29 +540,13 @@ export class NpcSceneRenderer {
     root.add(leftLeg, rightLeg);
 
     // Soft grounded contact shadow disc beneath feet with polygonOffset (zero Z-fighting!)
-    const shadowGeo = new THREE.CircleGeometry(0.28, 14);
-    ownedGeos.push(shadowGeo);
-    const shadow = new THREE.Mesh(
-      shadowGeo,
-      trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x090b0d,
-          transparent: true,
-          opacity: 0.22,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -2,
-        }),
-      ),
-    );
+    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.castShadow = false;
     shadow.rotation.x = -Math.PI * 0.5;
     shadow.position.set(0, 0.016, 0);
     root.add(shadow);
 
-    const pipMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xe6be5a }));
-    const questPip = makeWorldBox(0.1, 0.22, 0.1, pipMat, false, ownedGeos);
+    const questPip = makeWorldBox(0.1, 0.22, 0.1, this.pipMat, false, geoCache);
     questPip.position.set(0, 2.06, 0);
     questPip.visible = false;
     root.add(questPip);
@@ -561,7 +574,6 @@ export class NpcSceneRenderer {
       lastWeaponKey: '',
       ownedTextures,
       ownedMaterials,
-      ownedGeos,
     };
   }
 
@@ -790,5 +802,22 @@ export class NpcSceneRenderer {
     }
     this.nodes.clear();
     this.activeIds.clear();
+    for (const g of this.boxGeoCache.values()) g.dispose();
+    this.boxGeoCache.clear();
+    for (const t of this.clothTexCache.values()) t.dispose();
+    this.clothTexCache.clear();
+    this.headGeo.dispose();
+    this.skinTileTex.dispose();
+    this.shadowGeo.dispose();
+    this.shadowMat.dispose();
+    this.flashMat.dispose();
+    this.pipMat.dispose();
+    this.skinMat.dispose();
+    this.bootMat.dispose();
+    this.beltMat.dispose();
+    this.gunMetalMat.dispose();
+    this.woodMat.dispose();
+    this.badgeSheriffMat.dispose();
+    this.badgeMedicMat.dispose();
   }
 }

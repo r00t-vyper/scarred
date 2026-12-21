@@ -21,9 +21,71 @@ interface InfectedTextures {
   headTop: THREE.CanvasTexture;
   headSide: THREE.CanvasTexture;
   headBack: THREE.CanvasTexture;
+  headAtlas: THREE.CanvasTexture;
   shirt: THREE.CanvasTexture;
   pants: THREE.CanvasTexture;
   gear: THREE.CanvasTexture;
+}
+
+interface InfectedMaterialSet {
+  skin: THREE.MeshStandardMaterial;
+  head: THREE.MeshStandardMaterial;
+  shirt: THREE.MeshStandardMaterial;
+  pants: THREE.MeshStandardMaterial;
+  gear: THREE.MeshStandardMaterial;
+}
+
+export function applyHeadAtlasUVs(geo: THREE.BoxGeometry, texW = 48, texH = 32): THREE.BoxGeometry {
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const epsU = 0.25 / texW;
+  const epsV = 0.25 / texH;
+  const uStep = 1 / 3;
+  const vStep = 0.5;
+  for (let f = 0; f < 6; f++) {
+    const col = f % 3;
+    const row = f < 3 ? 1 : 0; // Canvas top row (f=0..2) maps to v=[0.5..1.0] with flipY=true
+    const u0 = col * uStep + epsU;
+    const u1 = (col + 1) * uStep - epsU;
+    const v0 = row * vStep + epsV;
+    const v1 = (row + 1) * vStep - epsV;
+    for (let k = 0; k < 4; k++) {
+      const idx = f * 4 + k;
+      uv.setXY(idx, uv.getX(idx) > 0.5 ? u1 : u0, uv.getY(idx) > 0.5 ? v1 : v0);
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+export function packHeadAtlasTexture(
+  faces: readonly [
+    THREE.CanvasTexture,
+    THREE.CanvasTexture,
+    THREE.CanvasTexture,
+    THREE.CanvasTexture,
+    THREE.CanvasTexture,
+    THREE.CanvasTexture,
+  ],
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 48;
+  c.height = 32;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    for (let f = 0; f < 6; f++) {
+      const col = f % 3;
+      const row = Math.floor(f / 3);
+      ctx.drawImage(faces[f].image as HTMLCanvasElement, col * 16, row * 16, 16, 16);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 interface InfectedRagdollState {
@@ -79,7 +141,14 @@ interface InfectedVisualNode {
   lLegStump: THREE.Group;
   rLegStump: THREE.Group;
   woundDecals: THREE.Mesh[];
-  ownedMaterials: THREE.Material[];
+  pelvisMesh: THREE.Mesh;
+  lFore: THREE.Mesh;
+  rFore: THREE.Mesh;
+  lShin: THREE.Mesh;
+  rShin: THREE.Mesh;
+  helmMesh: THREE.Mesh | null;
+  vestMesh: THREE.Mesh | null;
+  matKey: string;
   shadowDisc: THREE.Mesh;
   limpSide: number;
   lastEmissiveState: number;
@@ -378,7 +447,8 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
     }
   });
 
-  return { face, skin, headTop, headSide, headBack, shirt, pants, gear };
+  const headAtlas = packHeadAtlasTexture([headSide, headSide, headTop, skin, face, headBack]);
+  return { face, skin, headTop, headSide, headBack, headAtlas, shirt, pants, gear };
 }
 
 export class InfectedSceneRenderer {
@@ -386,9 +456,10 @@ export class InfectedSceneRenderer {
   private readonly activeIds = new Set<number>();
   private readonly parentGroup = new THREE.Group();
   private readonly textureCache = new Map<string, InfectedTextures>();
+  private readonly materialCache = new Map<string, InfectedMaterialSet>();
 
   // Shared articulated limb segment geometries matched to exact 32 px/m world voxel pixel density!
-  private readonly headGeo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
+  private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.25, 0.25));
   private readonly pelvisGeo = applyWorldBoxUVs(new THREE.BoxGeometry(0.36, 0.16, 0.22), 0.36, 0.16, 0.22, 0.5);
   private readonly torsoGeo = applyWorldBoxUVs(new THREE.BoxGeometry(0.41, 0.48, 0.23), 0.41, 0.48, 0.23, 0.5);
   private readonly upperArmGeo = applyWorldBoxUVs(new THREE.BoxGeometry(0.13, 0.29, 0.13), 0.13, 0.29, 0.13, 0.5);
@@ -476,9 +547,38 @@ export class InfectedSceneRenderer {
     return cached;
   }
 
+  private getMaterialSet(arch: InfectedArchetypeId, outfitId: ZombieOutfitId, emissiveState: number): InfectedMaterialSet {
+    const cacheKey = `${arch}:${outfitId}:${emissiveState}`;
+    let set = this.materialCache.get(cacheKey);
+    if (set) return set;
+
+    const spec = INFECTED_ARCHETYPES[arch];
+    const tex = this.getTextures(arch, outfitId);
+    const emissiveHex =
+      emissiveState === 1 ? 0xe8dfd0 : emissiveState === 2 ? 0x7c1d16 : emissiveState === 3 ? 0x3a8c2c : 0x000000;
+    const emissiveIntensity = emissiveState === 1 ? 0.65 : emissiveState === 2 ? 0.42 : emissiveState === 3 ? 0.32 : 0;
+
+    set = {
+      skin: new THREE.MeshStandardMaterial({ map: tex.skin, roughness: 0.88, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      head: new THREE.MeshStandardMaterial({ map: tex.headAtlas, roughness: 0.88, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      shirt: new THREE.MeshStandardMaterial({ map: tex.shirt, roughness: 0.9, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      pants: new THREE.MeshStandardMaterial({ map: tex.pants, roughness: 0.92, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      gear: new THREE.MeshStandardMaterial({
+        map: tex.gear,
+        roughness: spec.hasHelmet ? 0.42 : 0.74,
+        metalness: spec.hasHelmet === 'ballistic' ? 0.34 : 0.1,
+        emissive: emissiveHex,
+        emissiveIntensity,
+      }),
+    };
+    this.materialCache.set(cacheKey, set);
+    return set;
+  }
+
   private buildNode(inf: InfectedEntity): InfectedVisualNode {
     const spec = INFECTED_ARCHETYPES[inf.archetype];
-    const tex = this.getTextures(inf.archetype, inf.outfitId);
+    const matKey = `${inf.archetype}:${inf.outfitId}`;
+    const mats = this.getMaterialSet(inf.archetype, inf.outfitId, 0);
 
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -488,38 +588,12 @@ export class InfectedSceneRenderer {
     const scaleY = inf.archetype === 'ranch_heavy' ? 1.06 : inf.archetype === 'frail_exposed' ? 0.96 : 1.0;
     bodyGroup.scale.set(scaleXZ, scaleY, scaleXZ);
 
-    const skinMat = new THREE.MeshStandardMaterial({ map: tex.skin, roughness: 0.88, metalness: 0.02 });
-    const faceMat = new THREE.MeshStandardMaterial({ map: tex.face, roughness: 0.86, metalness: 0.02 });
-    const headTopMat = new THREE.MeshStandardMaterial({ map: tex.headTop, roughness: 0.94, metalness: 0.0 });
-    const headSideMat = new THREE.MeshStandardMaterial({ map: tex.headSide, roughness: 0.92, metalness: 0.0 });
-    const headBackMat = new THREE.MeshStandardMaterial({ map: tex.headBack, roughness: 0.94, metalness: 0.0 });
-    const shirtMat = new THREE.MeshStandardMaterial({ map: tex.shirt, roughness: 0.9, metalness: 0.02 });
-    const pantsMat = new THREE.MeshStandardMaterial({ map: tex.pants, roughness: 0.92, metalness: 0.02 });
-    const gearMat = new THREE.MeshStandardMaterial({
-      map: tex.gear,
-      roughness: spec.hasHelmet ? 0.42 : 0.74,
-      metalness: spec.hasHelmet === 'ballistic' ? 0.34 : 0.1,
-    });
-    const ownedMaterials: THREE.Material[] = [
-      skinMat,
-      faceMat,
-      headTopMat,
-      headSideMat,
-      headBackMat,
-      shirtMat,
-      pantsMat,
-      gearMat,
-    ];
-
-    // Multi-face head materials: +X/-X sides with hair, +Y hair scalp, -Y skin, +Z face, -Z back hair!
-    const headMats = [headSideMat, headSideMat, headTopMat, skinMat, faceMat, headBackMat];
-
     // Pelvis root at y = 0.74m
     const pelvis = new THREE.Group();
     pelvis.position.set(0, 0.74, 0);
     bodyGroup.add(pelvis);
 
-    const pelvisMesh = new THREE.Mesh(this.pelvisGeo, pantsMat);
+    const pelvisMesh = new THREE.Mesh(this.pelvisGeo, mats.pants);
     pelvisMesh.castShadow = false;
     pelvis.add(pelvisMesh);
 
@@ -528,17 +602,17 @@ export class InfectedSceneRenderer {
     torsoPivot.position.set(0, 0.08, 0);
     pelvis.add(torsoPivot);
 
-    const torsoMesh = new THREE.Mesh(this.torsoGeo, shirtMat);
+    const torsoMesh = new THREE.Mesh(this.torsoGeo, mats.shirt);
     torsoMesh.position.set(0, 0.24, 0);
     torsoMesh.castShadow = true;
     torsoPivot.add(torsoMesh);
 
-    // Neck -> Head pivot
+    // Neck -> Head pivot (single draw call via packed 48x32 head atlas!)
     const neckPivot = new THREE.Group();
     neckPivot.position.set(0, 0.5, 0.02);
     torsoPivot.add(neckPivot);
 
-    const headMesh = new THREE.Mesh(this.headGeo, headMats);
+    const headMesh = new THREE.Mesh(this.headGeo, mats.head);
     headMesh.position.set(0, 0.14, 0);
     headMesh.castShadow = false;
     neckPivot.add(headMesh);
@@ -546,25 +620,27 @@ export class InfectedSceneRenderer {
     const hitMeshes: THREE.Mesh[] = [pelvisMesh, torsoMesh, headMesh];
 
     // Optional armored helmet & vest attached to articulated neck/torso
+    let helmMesh: THREE.Mesh | null = null;
     if (spec.hasHelmet) {
-      const helm = new THREE.Mesh(this.helmetGeo, gearMat);
-      helm.position.set(0, 0.26, 0);
-      neckPivot.add(helm);
-      hitMeshes.push(helm);
+      helmMesh = new THREE.Mesh(this.helmetGeo, mats.gear);
+      helmMesh.position.set(0, 0.26, 0);
+      neckPivot.add(helmMesh);
+      hitMeshes.push(helmMesh);
     }
+    let vestMesh: THREE.Mesh | null = null;
     if (spec.hasVest) {
-      const vest = new THREE.Mesh(this.vestGeo, gearMat);
-      vest.position.set(0, 0.25, 0);
-      if (spec.hasVest === 'parka') vest.scale.set(1.12, 1.24, 1.18);
-      torsoPivot.add(vest);
-      hitMeshes.push(vest);
+      vestMesh = new THREE.Mesh(this.vestGeo, mats.gear);
+      vestMesh.position.set(0, 0.25, 0);
+      if (spec.hasVest === 'parka') vestMesh.scale.set(1.12, 1.24, 1.18);
+      torsoPivot.add(vestMesh);
+      hitMeshes.push(vestMesh);
     }
 
     // Left Arm: Shoulder -> UpperArm -> Elbow -> Forearm
     const leftShoulder = new THREE.Group();
     leftShoulder.position.set(-0.27, 0.44, 0);
     torsoPivot.add(leftShoulder);
-    const lUpper = new THREE.Mesh(this.upperArmGeo, shirtMat);
+    const lUpper = new THREE.Mesh(this.upperArmGeo, mats.shirt);
     lUpper.position.set(0, -0.14, 0);
     lUpper.castShadow = false;
     leftShoulder.add(lUpper);
@@ -572,7 +648,7 @@ export class InfectedSceneRenderer {
     const leftElbow = new THREE.Group();
     leftElbow.position.set(0, -0.28, 0);
     leftShoulder.add(leftElbow);
-    const lFore = new THREE.Mesh(this.forearmGeo, skinMat);
+    const lFore = new THREE.Mesh(this.forearmGeo, mats.skin);
     lFore.position.set(0, -0.13, 0);
     lFore.castShadow = false;
     leftElbow.add(lFore);
@@ -582,7 +658,7 @@ export class InfectedSceneRenderer {
     const rightShoulder = new THREE.Group();
     rightShoulder.position.set(0.27, 0.44, 0);
     torsoPivot.add(rightShoulder);
-    const rUpper = new THREE.Mesh(this.upperArmGeo, shirtMat);
+    const rUpper = new THREE.Mesh(this.upperArmGeo, mats.shirt);
     rUpper.position.set(0, -0.14, 0);
     rUpper.castShadow = false;
     rightShoulder.add(rUpper);
@@ -590,7 +666,7 @@ export class InfectedSceneRenderer {
     const rightElbow = new THREE.Group();
     rightElbow.position.set(0, -0.28, 0);
     rightShoulder.add(rightElbow);
-    const rFore = new THREE.Mesh(this.forearmGeo, skinMat);
+    const rFore = new THREE.Mesh(this.forearmGeo, mats.skin);
     rFore.position.set(0, -0.13, 0);
     rFore.castShadow = false;
     rightElbow.add(rFore);
@@ -600,7 +676,7 @@ export class InfectedSceneRenderer {
     const leftHip = new THREE.Group();
     leftHip.position.set(-0.11, -0.04, 0);
     pelvis.add(leftHip);
-    const lThigh = new THREE.Mesh(this.thighGeo, pantsMat);
+    const lThigh = new THREE.Mesh(this.thighGeo, mats.pants);
     lThigh.position.set(0, -0.17, 0);
     lThigh.castShadow = false;
     leftHip.add(lThigh);
@@ -608,7 +684,7 @@ export class InfectedSceneRenderer {
     const leftKnee = new THREE.Group();
     leftKnee.position.set(0, -0.34, 0);
     leftHip.add(leftKnee);
-    const lShin = new THREE.Mesh(this.shinGeo, pantsMat);
+    const lShin = new THREE.Mesh(this.shinGeo, mats.pants);
     lShin.position.set(0, -0.18, 0);
     lShin.castShadow = false;
     leftKnee.add(lShin);
@@ -618,7 +694,7 @@ export class InfectedSceneRenderer {
     const rightHip = new THREE.Group();
     rightHip.position.set(0.11, -0.04, 0);
     pelvis.add(rightHip);
-    const rThigh = new THREE.Mesh(this.thighGeo, pantsMat);
+    const rThigh = new THREE.Mesh(this.thighGeo, mats.pants);
     rThigh.position.set(0, -0.17, 0);
     rThigh.castShadow = false;
     rightHip.add(rThigh);
@@ -626,7 +702,7 @@ export class InfectedSceneRenderer {
     const rightKnee = new THREE.Group();
     rightKnee.position.set(0, -0.34, 0);
     rightHip.add(rightKnee);
-    const rShin = new THREE.Mesh(this.shinGeo, pantsMat);
+    const rShin = new THREE.Mesh(this.shinGeo, mats.pants);
     rShin.position.set(0, -0.18, 0);
     rShin.castShadow = false;
     rightKnee.add(rShin);
@@ -685,7 +761,14 @@ export class InfectedSceneRenderer {
       lLegStump,
       rLegStump,
       woundDecals: [],
-      ownedMaterials,
+      pelvisMesh,
+      lFore,
+      rFore,
+      lShin,
+      rShin,
+      helmMesh,
+      vestMesh,
+      matKey,
       shadowDisc,
       limpSide: (inf.id & 1) === 0 ? 1 : -1,
       lastEmissiveState: 0,
@@ -849,28 +932,20 @@ export class InfectedSceneRenderer {
       const emissiveState = flash ? 1 : windup ? 2 : inf.archetype === 'uranium_ghoul' && inf.alive ? 3 : 0;
       if (emissiveState !== node.lastEmissiveState) {
         node.lastEmissiveState = emissiveState;
-        for (const m of node.hitMeshes) {
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const rawMat of mats) {
-            if (!('emissive' in rawMat) || !rawMat.emissive || typeof (rawMat.emissive as THREE.Color).setHex !== 'function') {
-              continue;
-            }
-            const mat = rawMat as THREE.MeshStandardMaterial;
-            if (emissiveState === 1) {
-              mat.emissive.setHex(0xe8dfd0);
-              mat.emissiveIntensity = 0.65;
-            } else if (emissiveState === 2) {
-              mat.emissive.setHex(0x7c1d16);
-              mat.emissiveIntensity = 0.42;
-            } else if (emissiveState === 3) {
-              mat.emissive.setHex(0x3a8c2c);
-              mat.emissiveIntensity = 0.32;
-            } else {
-              mat.emissive.setHex(0x000000);
-              mat.emissiveIntensity = 0;
-            }
-          }
-        }
+        const mSet = this.getMaterialSet(inf.archetype, inf.outfitId, emissiveState);
+        node.pelvisMesh.material = mSet.pants;
+        node.torsoMesh.material = mSet.shirt;
+        node.headMesh.material = mSet.head;
+        node.lUpper.material = mSet.shirt;
+        node.rUpper.material = mSet.shirt;
+        node.lFore.material = mSet.skin;
+        node.rFore.material = mSet.skin;
+        node.lThigh.material = mSet.pants;
+        node.rThigh.material = mSet.pants;
+        node.lShin.material = mSet.pants;
+        node.rShin.material = mSet.pants;
+        if (node.helmMesh) node.helmMesh.material = mSet.gear;
+        if (node.vestMesh) node.vestMesh.material = mSet.gear;
       }
 
       // Reflect popped-off gore limbs immediately on the articulated rig & reveal bloody stumps
@@ -1206,8 +1281,6 @@ export class InfectedSceneRenderer {
       if (!this.activeIds.has(id)) {
         this.parentGroup.remove(node.root);
         node.woundDecals.length = 0;
-        for (const mat of node.ownedMaterials) mat.dispose();
-        node.ownedMaterials.length = 0;
         this.nodes.delete(id);
       }
     }
@@ -1234,12 +1307,21 @@ export class InfectedSceneRenderer {
     this.neckStumpFleshGeo.dispose();
     this.stumpFleshMat.dispose();
     this.stumpBoneMat.dispose();
+    for (const set of this.materialCache.values()) {
+      set.skin.dispose();
+      set.head.dispose();
+      set.shirt.dispose();
+      set.pants.dispose();
+      set.gear.dispose();
+    }
+    this.materialCache.clear();
     for (const tex of this.textureCache.values()) {
       tex.face.dispose();
       tex.skin.dispose();
       tex.headTop.dispose();
       tex.headSide.dispose();
       tex.headBack.dispose();
+      tex.headAtlas.dispose();
       tex.shirt.dispose();
       tex.pants.dispose();
       tex.gear.dispose();
@@ -1248,8 +1330,6 @@ export class InfectedSceneRenderer {
     for (const n of this.nodes.values()) {
       this.parentGroup.remove(n.root);
       n.woundDecals.length = 0;
-      for (const mat of n.ownedMaterials) mat.dispose();
-      n.ownedMaterials.length = 0;
     }
     this.nodes.clear();
     this.activeIds.clear();

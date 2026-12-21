@@ -184,6 +184,7 @@ export class WildlifeSceneRenderer {
   private readonly activeBirdIds = new Set<number>();
   private readonly furTexCache = new Map<string, THREE.CanvasTexture>();
   private readonly speciesMatCache = new Map<string, [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial, THREE.MeshStandardMaterial, THREE.MeshStandardMaterial]>();
+  private readonly sharedMatCache = new Map<string, THREE.Material>();
   private readonly boxGeoCache = new Map<string, THREE.BufferGeometry>();
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
   private readonly shadowGeo = new THREE.PlaneGeometry(1, 1);
@@ -200,6 +201,15 @@ export class WildlifeSceneRenderer {
       polygonOffset: true,
       polygonOffsetFactor: -2,
     });
+  }
+
+  private getSharedMat<T extends THREE.Material>(key: string, create: () => T): T {
+    let m = this.sharedMatCache.get(key) as T | undefined;
+    if (!m) {
+      m = create();
+      this.sharedMatCache.set(key, m);
+    }
+    return m;
   }
 
   private getFurTex(key: string, baseHex: number, accentHex: number, salt: number, accentWeight = 0.24): THREE.CanvasTexture {
@@ -253,11 +263,10 @@ export class WildlifeSceneRenderer {
 
     // Articulated slithering Prairie Rattlesnake with diamond-patterned segments & buzzing rattle tail!
     if (a.species === 'rattlesnake') {
-      const scaleMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.14 });
-      const rattleMat = new THREE.MeshStandardMaterial({ color: 0xc2aa74, roughness: 0.65 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0xe6b835, emissive: 0x4a3808, emissiveIntensity: 0.35 });
-      const tongueMat = new THREE.MeshStandardMaterial({ color: 0xcc2b2b, roughness: 0.4 });
-      ownedMaterials.push(scaleMat, rattleMat, eyeMat, tongueMat);
+      const scaleMat = this.getSharedMat('snake_scale', () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.14 }));
+      const rattleMat = this.getSharedMat('snake_rattle', () => new THREE.MeshStandardMaterial({ color: 0xc2aa74, roughness: 0.65 }));
+      const eyeMat = this.getSharedMat('snake_eye', () => new THREE.MeshStandardMaterial({ color: 0xe6b835, emissive: 0x4a3808, emissiveIntensity: 0.35 }));
+      const tongueMat = this.getSharedMat('snake_tongue', () => new THREE.MeshStandardMaterial({ color: 0xcc2b2b, roughness: 0.4 }));
       const neckPivot = new THREE.Group();
       const segGroups: THREE.Group[] = [];
       // Head (wedge triangular pit-viper head + flicking forked tongue)
@@ -314,20 +323,18 @@ export class WildlifeSceneRenderer {
       a.species === 'darkling_beetle' ||
       a.species === 'dragonfly'
     ) {
-      const chitinMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.22 });
-      ownedMaterials.push(chitinMat);
+      const chitinMat = this.getSharedMat(`${a.species}_chitin`, () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.22 }));
       const neckPivot = new THREE.Group();
       const legs: THREE.Group[] = [];
 
       if (a.species === 'giant_spider') {
         bodyGroup.scale.setScalar(0.32); // Realistic small ground spider (~32cm span max -> ~0.3m total!)
-        const eyeMat = new THREE.MeshStandardMaterial({
+        const eyeMat = this.getSharedMat('spider_eye', () => new THREE.MeshStandardMaterial({
           color: 0xcc382e,
           emissive: 0x66120c,
           emissiveIntensity: 0.4,
           roughness: 0.35,
-        });
-        ownedMaterials.push(eyeMat);
+        }));
         const ceph = makeBox(0.36, 0.22, 0.34, chitinMat);
         ceph.position.set(0, 0.24, 0.14);
         bodyGroup.add(ceph);
@@ -411,13 +418,12 @@ export class WildlifeSceneRenderer {
         }
       } else {
         // Hovering Creek Dragonfly
-        const wingMat = new THREE.MeshBasicMaterial({
+        const wingMat = this.getSharedMat('dragonfly_wing', () => new THREE.MeshBasicMaterial({
           color: 0xbfe7f0,
           transparent: true,
           opacity: 0.55,
           side: THREE.DoubleSide,
-        });
-        ownedMaterials.push(wingMat);
+        }));
         const thorax = makeBox(0.04, 0.04, 0.07, chitinMat);
         thorax.position.set(0, 0.55, 0.02);
         const tail = makeBox(0.024, 0.024, 0.18, chitinMat);
@@ -455,12 +461,11 @@ export class WildlifeSceneRenderer {
       const bellyTex = this.getFurTex('squirrel_belly', 0xe6d5b8, 0xcab08a, 73, 0.2);
       const earDarkTex = this.getFurTex('squirrel_dark', 0x5c3318, 0x3b1f0e, 89, 0.28);
       const plumeTipTex = this.getFurTex('squirrel_tip', 0xd9a870, 0x8f4e22, 101, 0.35);
-      const bellyMat = new THREE.MeshStandardMaterial({ map: bellyTex, roughness: 0.92, metalness: 0.0 });
-      const earDarkMat = new THREE.MeshStandardMaterial({ map: earDarkTex, roughness: 0.9, metalness: 0.0 });
-      const plumeTipMat = new THREE.MeshStandardMaterial({ map: plumeTipTex, roughness: 0.94, metalness: 0.0 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.2, metalness: 0.1 });
-      const noseMat = new THREE.MeshStandardMaterial({ color: 0x5b3530, roughness: 0.55, metalness: 0.05 });
-      ownedMaterials.push(bellyMat, earDarkMat, plumeTipMat, eyeMat, noseMat);
+      const bellyMat = this.getSharedMat(`${a.species}_belly`, () => new THREE.MeshStandardMaterial({ map: bellyTex, roughness: 0.92, metalness: 0.0 }));
+      const earDarkMat = this.getSharedMat(`${a.species}_ear`, () => new THREE.MeshStandardMaterial({ map: earDarkTex, roughness: 0.9, metalness: 0.0 }));
+      const plumeTipMat = this.getSharedMat('squirrel_plume', () => new THREE.MeshStandardMaterial({ map: plumeTipTex, roughness: 0.94, metalness: 0.0 }));
+      const eyeMat = this.getSharedMat('small_eye', () => new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.2, metalness: 0.1 }));
+      const noseMat = this.getSharedMat('small_nose', () => new THREE.MeshStandardMaterial({ color: 0x5b3530, roughness: 0.55, metalness: 0.05 }));
 
       const neckPivot = new THREE.Group();
       const legs: THREE.Group[] = [];
@@ -646,8 +651,8 @@ export class WildlifeSceneRenderer {
       const s = a.species === 'timber_wolf' ? 1.0 : a.species === 'coyote' ? 0.78 : 0.66;
       const bellyHex = isFox ? 0xf0eadc : a.species === 'timber_wolf' ? 0xb8b5ae : 0xc8b48e;
       const bellyTex = this.getFurTex(`${a.species}_belly`, bellyHex, isFox ? 0xe0d6c2 : spec.coatColor, a.species.length * 41);
-      const bellyMat = new THREE.MeshStandardMaterial({ map: bellyTex, roughness: 0.9, metalness: 0.02 });
-      const noseMat = new THREE.MeshStandardMaterial({ color: 0x161718, roughness: 0.42, metalness: 0.08 });
+      const bellyMat = this.getSharedMat(`${a.species}_canid_belly`, () => new THREE.MeshStandardMaterial({ map: bellyTex, roughness: 0.9, metalness: 0.02 }));
+      const noseMat = this.getSharedMat('canid_nose', () => new THREE.MeshStandardMaterial({ color: 0x161718, roughness: 0.42, metalness: 0.08 }));
       const eyeMat = new THREE.MeshStandardMaterial({
         color: isFox ? 0xf0b83a : a.species === 'timber_wolf' ? 0xe8b948 : 0xd6a642,
         emissive: isFox ? 0x6e4a0c : a.species === 'timber_wolf' ? 0x8a6412 : 0x5c420a,
@@ -656,10 +661,9 @@ export class WildlifeSceneRenderer {
       });
       const foxRussetTex = isFox ? this.getFurTex('fox_russet', 0x8f3414, 0xc25422, 67, 0.32) : undefined;
       const backAccentMat = isFox && foxRussetTex
-        ? new THREE.MeshStandardMaterial({ map: foxRussetTex, roughness: 0.92, metalness: 0.0 })
+        ? this.getSharedMat('fox_russet_back', () => new THREE.MeshStandardMaterial({ map: foxRussetTex, roughness: 0.92, metalness: 0.0 }))
         : darkMat;
-      ownedMaterials.push(bellyMat, noseMat, eyeMat);
-      if (backAccentMat !== darkMat) ownedMaterials.push(backAccentMat);
+      ownedMaterials.push(eyeMat);
 
       const legH = (isFox ? 0.42 : 0.46) * s;
       // Muscular front chest & shoulder ruff
@@ -818,14 +822,13 @@ export class WildlifeSceneRenderer {
         cowHideTex = makeCowHideTexture(0xe2dbd0, cowSalt % 2 === 0 ? 0x3b312a : 0x5c3c28, cowSalt + 11);
         this.furTexCache.set(cowHideKey, cowHideTex);
       }
-      const cowHideMat = new THREE.MeshStandardMaterial({ map: cowHideTex, roughness: 0.92, metalness: 0.0 });
+      const cowHideMat = this.getSharedMat(cowHideKey, () => new THREE.MeshStandardMaterial({ map: cowHideTex, roughness: 0.92, metalness: 0.0 }));
       const cowCreamTex = this.getFurTex('cow_cream', 0xe2dbd0, 0xc9bfb0, 37, 0.16);
-      const cowCreamMat = new THREE.MeshStandardMaterial({ map: cowCreamTex, roughness: 0.92, metalness: 0.0 });
-      const muzzleMat = new THREE.MeshStandardMaterial({ color: 0x6f5956, roughness: 0.65, metalness: 0.04 });
-      const hoofMat = new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.72, metalness: 0.08 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x161412, roughness: 0.3, metalness: 0.1 });
-      const udderMat = new THREE.MeshStandardMaterial({ color: 0xd4a6a0, roughness: 0.85, metalness: 0.0 });
-      ownedMaterials.push(cowHideMat, cowCreamMat, muzzleMat, hoofMat, eyeMat, udderMat);
+      const cowCreamMat = this.getSharedMat('cow_cream', () => new THREE.MeshStandardMaterial({ map: cowCreamTex, roughness: 0.92, metalness: 0.0 }));
+      const muzzleMat = this.getSharedMat('cow_muzzle', () => new THREE.MeshStandardMaterial({ color: 0x6f5956, roughness: 0.65, metalness: 0.04 }));
+      const hoofMat = this.getSharedMat('cow_hoof', () => new THREE.MeshStandardMaterial({ color: 0x26211d, roughness: 0.72, metalness: 0.08 }));
+      const eyeMat = this.getSharedMat('cow_eye', () => new THREE.MeshStandardMaterial({ color: 0x161412, roughness: 0.3, metalness: 0.1 }));
+      const udderMat = this.getSharedMat('cow_udder', () => new THREE.MeshStandardMaterial({ color: 0xd4a6a0, roughness: 0.85, metalness: 0.0 }));
 
       const legH = 0.56;
       // Broad rounded bovine barrel torso (uses baked organic piebald texture!)
@@ -955,12 +958,11 @@ export class WildlifeSceneRenderer {
       const creamTex = this.getFurTex(`${a.species}_cream`, 0xeee5d5, 0xd4c3a7, isMule ? 53 : 47, 0.18);
       const backTex = this.getFurTex(`${a.species}_back`, isMule ? 0x6e5b47 : 0x7c502b, isMule ? 0x524234 : 0x5a371b, 61, 0.24);
       const hoofTex = this.getFurTex(`${a.species}_hoof`, 0x26211d, 0x171412, 71, 0.18);
-      const creamMat = new THREE.MeshStandardMaterial({ map: creamTex, roughness: 0.9, metalness: 0.0 });
-      const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.92, metalness: 0.0 });
-      const hoofMat = new THREE.MeshStandardMaterial({ map: hoofTex, roughness: 0.72, metalness: 0.06 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x151110, roughness: 0.22, metalness: 0.1 });
-      const noseMat = new THREE.MeshStandardMaterial({ color: 0x1c1816, roughness: 0.4, metalness: 0.08 });
-      ownedMaterials.push(creamMat, backMat, hoofMat, eyeMat, noseMat);
+      const creamMat = this.getSharedMat(`${a.species}_cream`, () => new THREE.MeshStandardMaterial({ map: creamTex, roughness: 0.9, metalness: 0.0 }));
+      const backMat = this.getSharedMat(`${a.species}_back`, () => new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.92, metalness: 0.0 }));
+      const hoofMat = this.getSharedMat(`${a.species}_hoof`, () => new THREE.MeshStandardMaterial({ map: hoofTex, roughness: 0.72, metalness: 0.06 }));
+      const eyeMat = this.getSharedMat('ungulate_eye', () => new THREE.MeshStandardMaterial({ color: 0x151110, roughness: 0.22, metalness: 0.1 }));
+      const noseMat = this.getSharedMat('ungulate_nose', () => new THREE.MeshStandardMaterial({ color: 0x1c1816, roughness: 0.4, metalness: 0.08 }));
 
       const legH = 0.68 * s;
 
@@ -1158,13 +1160,12 @@ export class WildlifeSceneRenderer {
       const flankTex = this.getFurTex('elk_flank', 0xb39772, 0x8d7250, 89, 0.22);
       const rumpTex = this.getFurTex('elk_rump', 0xebe0c7, 0xd4c3a3, 97, 0.16);
       const hoofTex = this.getFurTex('elk_hoof', 0x231d19, 0x151210, 101, 0.18);
-      const maneMat = new THREE.MeshStandardMaterial({ map: maneTex, roughness: 0.92, metalness: 0.0 });
-      const flankMat = new THREE.MeshStandardMaterial({ map: flankTex, roughness: 0.9, metalness: 0.0 });
-      const rumpMat = new THREE.MeshStandardMaterial({ map: rumpTex, roughness: 0.9, metalness: 0.0 });
-      const hoofMat = new THREE.MeshStandardMaterial({ map: hoofTex, roughness: 0.72, metalness: 0.06 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x151110, roughness: 0.22, metalness: 0.1 });
-      const noseMat = new THREE.MeshStandardMaterial({ color: 0x1b1614, roughness: 0.4, metalness: 0.08 });
-      ownedMaterials.push(maneMat, flankMat, rumpMat, hoofMat, eyeMat, noseMat);
+      const maneMat = this.getSharedMat('elk_mane', () => new THREE.MeshStandardMaterial({ map: maneTex, roughness: 0.92, metalness: 0.0 }));
+      const flankMat = this.getSharedMat('elk_flank', () => new THREE.MeshStandardMaterial({ map: flankTex, roughness: 0.9, metalness: 0.0 }));
+      const rumpMat = this.getSharedMat('elk_rump', () => new THREE.MeshStandardMaterial({ map: rumpTex, roughness: 0.9, metalness: 0.0 }));
+      const hoofMat = this.getSharedMat('elk_hoof', () => new THREE.MeshStandardMaterial({ map: hoofTex, roughness: 0.72, metalness: 0.06 }));
+      const eyeMat = this.getSharedMat('elk_eye', () => new THREE.MeshStandardMaterial({ color: 0x151110, roughness: 0.22, metalness: 0.1 }));
+      const noseMat = this.getSharedMat('elk_nose', () => new THREE.MeshStandardMaterial({ color: 0x1b1614, roughness: 0.4, metalness: 0.08 }));
 
       const legH = 0.72 * s;
 
@@ -1325,11 +1326,10 @@ export class WildlifeSceneRenderer {
       const whiteTex = this.getFurTex('prong_white', 0xf2ece0, 0xddd4c3, 107, 0.12);
       const darkFurTex = this.getFurTex('prong_dark', 0x261f1b, 0x171210, 113, 0.18);
       const backTex = this.getFurTex('prong_back', 0x9b6436, 0x774a24, 127, 0.22);
-      const whiteMat = new THREE.MeshStandardMaterial({ map: whiteTex, roughness: 0.88, metalness: 0.0 });
-      const darkFurMat = new THREE.MeshStandardMaterial({ map: darkFurTex, roughness: 0.72, metalness: 0.04 });
-      const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.9, metalness: 0.0 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x120f0e, roughness: 0.2, metalness: 0.12 });
-      ownedMaterials.push(whiteMat, darkFurMat, backMat, eyeMat);
+      const whiteMat = this.getSharedMat('prong_white', () => new THREE.MeshStandardMaterial({ map: whiteTex, roughness: 0.88, metalness: 0.0 }));
+      const darkFurMat = this.getSharedMat('prong_dark', () => new THREE.MeshStandardMaterial({ map: darkFurTex, roughness: 0.72, metalness: 0.04 }));
+      const backMat = this.getSharedMat('prong_back', () => new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.9, metalness: 0.0 }));
+      const eyeMat = this.getSharedMat('prong_eye', () => new THREE.MeshStandardMaterial({ color: 0x120f0e, roughness: 0.2, metalness: 0.12 }));
 
       const legH = 0.68 * s;
 
@@ -1462,12 +1462,11 @@ export class WildlifeSceneRenderer {
       const creamTex = this.getFurTex('ram_cream', 0xe8e1d3, 0xcfc4b0, 137, 0.16);
       const hornTex = this.getFurTex('ram_horn', 0xb6996c, 0x7e6540, 139, 0.28);
       const hoofTex = this.getFurTex('ram_hoof', 0x24201c, 0x151210, 149, 0.18);
-      const woolMat = new THREE.MeshStandardMaterial({ map: woolTex, roughness: 0.94, metalness: 0.0 });
-      const creamMat = new THREE.MeshStandardMaterial({ map: creamTex, roughness: 0.92, metalness: 0.0 });
-      const hornMat = new THREE.MeshStandardMaterial({ map: hornTex, roughness: 0.72, metalness: 0.06 });
-      const hoofMat = new THREE.MeshStandardMaterial({ map: hoofTex, roughness: 0.74, metalness: 0.06 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x18130f, roughness: 0.25, metalness: 0.08 });
-      ownedMaterials.push(woolMat, creamMat, hornMat, hoofMat, eyeMat);
+      const woolMat = this.getSharedMat('ram_wool', () => new THREE.MeshStandardMaterial({ map: woolTex, roughness: 0.94, metalness: 0.0 }));
+      const creamMat = this.getSharedMat('ram_cream', () => new THREE.MeshStandardMaterial({ map: creamTex, roughness: 0.92, metalness: 0.0 }));
+      const hornMat = this.getSharedMat('ram_horn', () => new THREE.MeshStandardMaterial({ map: hornTex, roughness: 0.72, metalness: 0.06 }));
+      const hoofMat = this.getSharedMat('ram_hoof', () => new THREE.MeshStandardMaterial({ map: hoofTex, roughness: 0.74, metalness: 0.06 }));
+      const eyeMat = this.getSharedMat('ram_eye', () => new THREE.MeshStandardMaterial({ color: 0x18130f, roughness: 0.25, metalness: 0.08 }));
 
       const legH = 0.56 * s;
 
@@ -1678,9 +1677,9 @@ export class WildlifeSceneRenderer {
   private buildBirdNode(b: SkyBirdEntity): BirdNode {
     const spec = BIRD_SPECS[b.species];
     const tex = this.getFurTex(`bird_${b.species}`, spec.plumageColor, spec.accentColor, b.species.length * 29);
-    const bodyMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0.02 });
-    const beakMat = new THREE.MeshStandardMaterial({ color: 0xd4a448, roughness: 0.6 });
-    const ownedMaterials: THREE.Material[] = [bodyMat, beakMat];
+    const bodyMat = this.getSharedMat(`bird_body_${b.species}`, () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0.02 }));
+    const beakMat = this.getSharedMat('bird_beak', () => new THREE.MeshStandardMaterial({ color: 0xd4a448, roughness: 0.6 }));
+    const ownedMaterials: THREE.Material[] = [];
 
     const root = new THREE.Group();
     const meshes: THREE.Mesh[] = [];
@@ -1956,6 +1955,8 @@ export class WildlifeSceneRenderer {
       for (const m of mats) m.dispose();
     }
     this.speciesMatCache.clear();
+    for (const m of this.sharedMatCache.values()) m.dispose();
+    this.sharedMatCache.clear();
     for (const g of this.boxGeoCache.values()) g.dispose();
     this.boxGeoCache.clear();
     for (const n of this.animalNodes.values()) {
