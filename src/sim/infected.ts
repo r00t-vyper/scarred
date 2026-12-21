@@ -1166,7 +1166,7 @@ export function stepInfectedAI(
   // Helper: settle gravity on non-moving states (eat, windup, recover, stagger, close idle)
   const applySimpleGravity = (inf: InfectedEntity, npcRadius: number) => {
     const standFloor = world.getSupportFloorY(inf.x, inf.y + 0.06, inf.z, npcRadius * 0.72, 0.54);
-    const waterY = world.getWaterSurfaceY(inf.x, inf.y + 0.35, inf.z, 2.2);
+    const waterY = world.getWaterSurfaceY(inf.x, inf.y + 0.35, inf.z, 2.2, true);
     const swimFloor = waterY > 0 ? waterY - (inf.archetype === 'crawler' ? 0.35 : 1.0) : -1;
     const targetFloor = swimFloor > standFloor ? swimFloor : standFloor;
     resolveEntityVerticalMove(inf, targetFloor, 0.54, waterY > 0 && swimFloor >= standFloor, dt);
@@ -1769,7 +1769,7 @@ export function stepInfectedAI(
       moveSpeed = spec.chaseSpeedMs * coldPenalty;
       if (inf.archetype === 'brisk_jogger' && distP < 10) moveSpeed *= 1.15;
       // Pack flanking slots so hordes surround rather than stacking in one line
-      if (chaseTargetKind === 'player' && distP > 2.2 && distP < 12) {
+      if (perceived && chaseTargetKind === 'player' && distP > 2.2 && distP < 12) {
         const slotAng = ((inf.id % 5) - 2) * 0.62;
         const baseTo = Math.atan2(inf.x - activePlayer.x, inf.z - activePlayer.z);
         const flankR = Math.min(2.0, distP * 0.3);
@@ -1828,10 +1828,11 @@ export function stepInfectedAI(
       const maxStep = 0.54;
       const maxJump = inf.archetype === 'crawler' ? 0.54 : 1.08;
       const infTrap = sharedInfectedTrappedRegister.get(inf.id);
-      const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !(spec.breachesWood && inf.state === 'chase'));
+      const isBreachingChase = spec.breachesWood && inf.state === 'chase';
+      const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !isBreachingChase);
 
       // Query cached 2.5D A* path for smooth corner/doorway/slab/stair/block navigation!
-      const wp = isRelaxingTrapped
+      const wp = isRelaxingTrapped || (infTrap?.trapped && !isBreachingChase)
         ? { x: desiredX, z: desiredZ }
         : sharedInfectedPathCache.getNextWaypoint(
             inf.id,
@@ -1954,8 +1955,10 @@ export function stepInfectedAI(
               const trySwimFloor = tryWaterY - swimDepth;
               if (trySwimFloor > tryFloor) tryFloor = trySwimFloor;
             }
+            const tryDrop = inf.y - tryFloor;
             const useTry =
               tryFloor - inf.y <= maxJump &&
+              (tryDrop <= 3.6 || inWater) &&
               !world.collidesBox(tryX, tryFloor - inf.y > maxStep ? tryFloor + 0.03 : Math.max(inf.y, tryFloor) + 0.03, tryZ, npcRadius, npcHeight);
             const activeFloor = useTry ? tryFloor : localFloor;
             const candX = useTry ? tryX : stepX;
@@ -1977,12 +1980,11 @@ export function stepInfectedAI(
             }
             const velSpd = Math.hypot(inf.vx, inf.vz);
             const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
-            let dyaw = moveAng - inf.yaw;
-            while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-            while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-            inf.yaw += dyaw * (1 - Math.exp(-7.5 * dt));
+            const rawDyaw = moveAng - inf.yaw;
+            const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
             inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
-            moved = true;
+            moved = vRes.horizontalAllowed;
             break;
           }
         }
@@ -1992,8 +1994,10 @@ export function stepInfectedAI(
         inf.vx *= Math.exp(-10 * dt);
         inf.vz *= Math.exp(-10 * dt);
         if (!isRelaxingTrapped) {
-          inf.steerBias *= -1;
-          inf.steerHoldTimer = 0.5;
+          if (inf.steerHoldTimer <= 0) {
+            inf.steerBias *= -1;
+            inf.steerHoldTimer = 0.5;
+          }
           // Force path recompute next tick if blocked unexpectedly
           sharedInfectedPathCache.clear(inf.id);
         }
@@ -2020,7 +2024,8 @@ export function stepInfectedAI(
       }
 
       // Restricted Door Mechanics: only heavy breachers batter closed non-reinforced doors/barricades
-      if (!moved && blockedDoorInfo && spec.breachesWood && inf.state === 'chase' && inf.breachCooldown <= 0) {
+      // Allow breaching even if lateral sliding succeeded along the wall face.
+      if (blockedDoorInfo && spec.breachesWood && inf.state === 'chase' && inf.breachCooldown <= 0) {
         if (blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
           inf.breachCooldown = 1.65;
           const res = world.damageBlock(blockedDoorInfo.vx, blockedDoorInfo.vy, blockedDoorInfo.vz, 34);
@@ -2039,10 +2044,9 @@ export function stepInfectedAI(
       applySimpleGravity(inf, npcRadius);
       if (toDist > 0.08) {
         const targetYaw = Math.atan2(toTx, toTz);
-        let dyaw = targetYaw - inf.yaw;
-        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-        inf.yaw += dyaw * (1 - Math.exp(-7.5 * dt));
+        const rawDyaw = targetYaw - inf.yaw;
+        const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
       }
       if (inf.archetype !== 'crawler') inf.groundPitch = 0;
     }

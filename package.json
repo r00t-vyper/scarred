@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "scarred",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -10,14 +10,15 @@
     "start": "node --import tsx server.ts",
     "start:prod": "NODE_ENV=production node --import tsx server.ts",
     "build": "vite build",
+    "build:mp-bundle": "esbuild server/mpServer.ts --bundle --platform=node --target=node20 --format=cjs --outfile=electron/mpServerBundle.cjs --external:electron --external:bufferutil --external:utf-8-validate",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js release",
     "lint": "tsc --noEmit",
     "electron:dev": "electron .",
-    "electron:dx11": "npm run build && electron . --backend=dx11 --unlock-fps",
-    "electron:vulkan": "npm run build && electron . --backend=vulkan --unlock-fps",
-    "electron:opengl": "npm run build && electron . --backend=opengl --unlock-fps",
-    "electron:build:win": "npm run build && electron-builder --win --x64"
+    "electron:dx11": "npm run build && npm run build:mp-bundle && electron . --backend=dx11 --unlock-fps",
+    "electron:vulkan": "npm run build && npm run build:mp-bundle && electron . --backend=vulkan --unlock-fps",
+    "electron:opengl": "npm run build && npm run build:mp-bundle && electron . --backend=opengl --unlock-fps",
+    "electron:build:win": "npm run build && npm run build:mp-bundle && electron-builder --win --x64"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

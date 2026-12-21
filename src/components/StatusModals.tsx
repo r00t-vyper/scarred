@@ -67,7 +67,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
         <div className="scarred-panel w-full max-w-[350px] p-5 text-[#ebe2d3]">
           <div className="mb-3 text-center">
             <img
-              src="/assets/aistudio/image_43bd31d3.png"
+              src="./assets/scarred-logo.png"
               alt="SCARRED"
               className="mx-auto mb-2 h-9 w-auto object-contain [image-rendering:pixelated]"
             />

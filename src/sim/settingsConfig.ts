@@ -9,6 +9,7 @@ import {
   DEFAULT_GAME_SETTINGS,
   DisplayResolutionPreset,
   DlssMultiFrameGenMode,
+  FrameGenMode,
   FrameLimitOption,
   GameSettings,
   GraphicsBackendApi,
@@ -114,19 +115,25 @@ export const UPSCALER_MODE_OPTIONS: LabeledOption<UpscalerMode>[] = [
   { id: 'dlss', label: 'DLSS 4', hint: 'NVIDIA RTX Transformer SR + MFG' },
 ];
 
+export const FRAME_GEN_OPTIONS: LabeledOption<FrameGenMode>[] = [
+  { id: 'off', label: 'None', hint: 'Standard frame pacing' },
+  { id: '2x', label: '2×', hint: '1 interpolated frame per real frame' },
+  { id: '3x', label: '3×', hint: '2 interpolated frames per real frame' },
+];
+
 export const DLSS_MFG_OPTIONS: LabeledOption<DlssMultiFrameGenMode>[] = [
-  { id: 'off', label: 'Off', hint: 'No generated frames' },
+  { id: 'off', label: 'None', hint: 'No generated frames' },
   { id: '2x', label: '2×', hint: 'RTX 40 / 50 series' },
   { id: '3x', label: '3×', hint: 'RTX 50 series' },
   { id: '4x', label: '4×', hint: 'RTX 50 series' },
 ];
 
 export const UPSCALER_QUALITY_OPTIONS: LabeledOption<UpscalerQuality>[] = [
-  { id: 'ultra_perf', label: 'Ultra Perf', hint: '50% internal res' },
-  { id: 'performance', label: 'Perf', hint: '59% internal res' },
+  { id: 'ultra_perf', label: 'Ultra Performance', hint: '50% internal res' },
+  { id: 'performance', label: 'Performance', hint: '59% internal res' },
   { id: 'balanced', label: 'Balanced', hint: '67% internal res' },
   { id: 'quality', label: 'Quality', hint: '77% internal res' },
-  { id: 'native_aa', label: 'Native AA', hint: '100% + sharpen' },
+  { id: 'native_aa', label: 'Native (DLAA)', hint: '100% native + temporal AA' },
 ];
 
 export function resolveUpscalerScale(quality: UpscalerQuality): number {
@@ -625,7 +632,12 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
     0,
     Math.min(1, Number.isFinite(Number(merged.upscalerSharpness)) ? Number(merged.upscalerSharpness) : 0.65),
   );
-  merged.fsrFrameGen = Boolean(merged.fsrFrameGen);
+  if (raw.fsrFrameGenMode === 'off' || raw.fsrFrameGenMode === '2x' || raw.fsrFrameGenMode === '3x') {
+    merged.fsrFrameGenMode = raw.fsrFrameGenMode;
+  } else {
+    merged.fsrFrameGenMode = raw.fsrFrameGen ? '2x' : 'off';
+  }
+  merged.fsrFrameGen = merged.fsrFrameGenMode !== 'off';
   if (!DLSS_MFG_OPTIONS.some((o) => o.id === merged.dlssMultiFrameGen)) {
     merged.dlssMultiFrameGen = 'off';
   }

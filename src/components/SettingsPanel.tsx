@@ -16,6 +16,7 @@ import {
   AA_MODE_OPTIONS,
   CLOUD_QUALITY_OPTIONS,
   DLSS_MFG_OPTIONS,
+  FRAME_GEN_OPTIONS,
   FRAME_LIMIT_OPTIONS,
   GRAPHICS_BACKEND_OPTIONS,
   LEAF_QUALITY_OPTIONS,
@@ -35,6 +36,7 @@ import {
   ColorLutPreset,
   DisplayResolutionPreset,
   DlssMultiFrameGenMode,
+  FrameGenMode,
   FrameLimitOption,
   GameSettings,
   GraphicsBackendApi,
@@ -328,15 +330,15 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </div>
 
-            {/* Upscaling (AMD FSR 3 Temporal + Frame Gen / NVIDIA DLSS 4 auto-detection) */}
+            {/* Upscaling & Frame Generation (AMD FSR 3 / NVIDIA DLSS 4) */}
             <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#c7bbb0]">Upscaling (FSR 3 / DLSS 4)</span>
+                <span className="text-[#c7bbb0]">Upscaling &amp; Frame Gen</span>
                 <span className="tabular-nums text-[9.5px] text-[#e08253]">
                   {settings.upscalerMode === 'fsr'
-                    ? `FSR 3 ${Math.round(resolveUpscalerScale(settings.upscalerQuality) * 100)}%${settings.fsrFrameGen ? ' + FG' : ''}`
+                    ? `FSR 3 ${Math.round(resolveUpscalerScale(settings.upscalerQuality) * 100)}%${(settings.fsrFrameGenMode ?? (settings.fsrFrameGen ? '2x' : 'off')) !== 'off' ? ` • FG ${settings.fsrFrameGenMode ?? '2x'}` : ''}`
                     : settings.upscalerMode === 'dlss' && runtimeInfo?.dlssSupported
-                      ? `DLSS 4${runtimeInfo.dlss4MfgSupported && settings.dlssMultiFrameGen !== 'off' ? ` ${settings.dlssMultiFrameGen}` : ''}`
+                      ? `DLSS 4 ${Math.round(resolveUpscalerScale(settings.upscalerQuality) * 100)}%${runtimeInfo.dlss4MfgSupported && settings.dlssMultiFrameGen !== 'off' ? ` • FG ${settings.dlssMultiFrameGen}` : ''}`
                       : 'Native'}
                 </span>
               </div>
@@ -368,118 +370,126 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   );
                 })}
               </div>
+
               {!runtimeInfo?.dlssSupported && (
                 <div className="text-[9.5px] leading-snug text-[#8f8479]">
                   {runtimeInfo?.dlssReason || 'DLSS 4 unavailable on this GPU — use FSR 3 Temporal + Frame Gen.'}
                 </div>
               )}
-              {settings.upscalerMode === 'fsr' && (
-                <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#2f2722] bg-[#100d0b] px-2.5 py-1.5">
-                  <div className="text-[10px]">
-                    <div className="font-bold uppercase text-[#c7bbb0]">FSR 3 Frame Generation</div>
-                    <div className="text-[8.5px] text-[#8f8479]">Optical-flow motion-vector midpoint pass</div>
-                  </div>
-                  <button
-                    type="button"
-                    aria-pressed={Boolean(settings.fsrFrameGen)}
-                    onClick={() => onUpdateSettings({ fsrFrameGen: !settings.fsrFrameGen })}
-                    className={`rounded-[2px] border px-2.5 py-1 text-[9.5px] font-bold uppercase cursor-pointer ${
-                      settings.fsrFrameGen ? greenActive : btnIdle
-                    }`}
-                  >
-                    {settings.fsrFrameGen ? 'ON' : 'OFF'}
-                  </button>
-                </div>
-              )}
-              {settings.upscalerMode === 'dlss' && runtimeInfo?.dlssSupported && (
-                <div className="space-y-1 rounded-[2px] border border-[#2f2722] bg-[#100d0b] px-2.5 py-1.5">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-bold uppercase text-[#c7bbb0]">DLSS 4 Multi-Frame Gen</span>
-                    <span className="text-[8.5px] text-[#8f8479]">
-                      Max {runtimeInfo.dlss4MaxMfgFactor ?? 1}×
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1">
-                    {DLSS_MFG_OPTIONS.map((m) => {
-                      const factor = m.id === 'off' ? 1 : Number(m.id.replace('x', ''));
-                      const allowed =
-                        factor === 1 ||
-                        (Boolean(runtimeInfo.dlss4MfgSupported) &&
-                          factor <= (runtimeInfo.dlss4MaxMfgFactor ?? 1));
-                      const active = (settings.dlssMultiFrameGen ?? 'off') === m.id && allowed;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          disabled={!allowed}
-                          title={allowed ? m.hint : `Requires RTX ${factor >= 3 ? '50' : '40+'} & nvngx_dlssg.dll`}
-                          onClick={() => {
-                            if (allowed) {
-                              onUpdateSettings({ dlssMultiFrameGen: m.id as DlssMultiFrameGenMode });
-                            }
-                          }}
-                          className={`rounded-[2px] border py-1 text-[9px] font-bold uppercase ${
-                            !allowed
-                              ? 'border-[#2b241f] bg-[#0c0a08] text-[#5c534c] cursor-not-allowed opacity-60'
-                              : active
-                                ? `${btnActive} cursor-pointer`
-                                : `${btnIdle} cursor-pointer`
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              {runtimeInfo?.isElectron && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[8.5px] uppercase tracking-[0.04em]">
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.fsr3NativeDllPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
-                    }`}
-                  >
-                    FSR 3 DX12 DLL: {runtimeInfo.fsr3NativeDllPresent ? 'Ready' : 'WebGL2 Mode'}
-                  </span>
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.dlss4NativeDllPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
-                    }`}
-                  >
-                    nvngx_dlss.dll: {runtimeInfo.dlss4NativeDllPresent ? 'Found' : 'Missing'}
-                  </span>
-                  <span
-                    className={`rounded-[2px] border px-1.5 py-0.5 ${
-                      runtimeInfo.dlss4FrameGenDllPresent
-                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
-                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
-                    }`}
-                  >
-                    nvngx_dlssg.dll: {runtimeInfo.dlss4FrameGenDllPresent ? 'Found' : 'Missing'}
-                  </span>
-                </div>
-              )}
+
               {settings.upscalerMode !== 'off' && (
-                <>
-                  <div className="grid grid-cols-5 gap-1">
-                    {UPSCALER_QUALITY_OPTIONS.map((q) => (
-                      <button
-                        key={q.id}
-                        type="button"
-                        onClick={() => onUpdateSettings({ upscalerQuality: q.id as UpscalerQuality })}
-                        className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
-                          settings.upscalerQuality === q.id ? btnActive : btnIdle
-                        }`}
-                      >
-                        {q.label}
-                      </button>
-                    ))}
+                <div className="space-y-2 rounded-[2px] border border-[#2f2722] bg-[#100d0b] p-2">
+                  {/* Quality Preset Drop-Down Menu (FSR 3 & DLSS 4) */}
+                  <div>
+                    <label
+                      htmlFor={`${idPrefix}-upscaler-quality`}
+                      className="mb-1 flex items-center justify-between text-[10px]"
+                    >
+                      <span className="font-bold uppercase text-[#c7bbb0]">
+                        {settings.upscalerMode === 'dlss' ? 'DLSS 4 Quality Mode' : 'FSR 3 Quality Mode'}
+                      </span>
+                      <span className="tabular-nums text-[9px] text-[#e08253]">
+                        {Math.round(resolveUpscalerScale(settings.upscalerQuality) * 100)}% internal res
+                      </span>
+                    </label>
+                    <select
+                      id={`${idPrefix}-upscaler-quality`}
+                      value={settings.upscalerQuality}
+                      onChange={(e) =>
+                        onUpdateSettings({ upscalerQuality: e.target.value as UpscalerQuality })
+                      }
+                      className={selectCls}
+                    >
+                      {UPSCALER_QUALITY_OPTIONS.map((q) => (
+                        <option key={q.id} value={q.id} className="bg-[#14110f] text-[#f2e8d9]">
+                          {q.label} — {q.hint}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+
+                  {/* Frame Generation (None / 2x / 3x) */}
+                  {settings.upscalerMode === 'fsr' && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-bold uppercase text-[#c7bbb0]">FSR 3 Frame Generation</span>
+                        <span className="text-[8.5px] text-[#8f8479]">Optical-flow interpolation</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {FRAME_GEN_OPTIONS.map((fg) => {
+                          const currentFg: FrameGenMode =
+                            settings.fsrFrameGenMode ?? (settings.fsrFrameGen ? '2x' : 'off');
+                          const active = currentFg === fg.id;
+                          return (
+                            <button
+                              key={fg.id}
+                              type="button"
+                              aria-pressed={active}
+                              title={fg.hint}
+                              onClick={() =>
+                                onUpdateSettings({
+                                  fsrFrameGenMode: fg.id,
+                                  fsrFrameGen: fg.id !== 'off',
+                                })
+                              }
+                              className={`rounded-[2px] border py-1 text-[9.5px] font-bold uppercase cursor-pointer ${
+                                active ? (fg.id === 'off' ? btnActive : greenActive) : btnIdle
+                              }`}
+                            >
+                              {fg.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {settings.upscalerMode === 'dlss' && runtimeInfo?.dlssSupported && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-bold uppercase text-[#c7bbb0]">DLSS 4 Frame Generation</span>
+                        <span className="text-[8.5px] text-[#8f8479]">
+                          Max {Math.min(3, runtimeInfo.dlss4MaxMfgFactor ?? 1)}×
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {FRAME_GEN_OPTIONS.map((fg) => {
+                          const factor = fg.id === 'off' ? 1 : Number(fg.id.replace('x', ''));
+                          const allowed =
+                            factor === 1 ||
+                            (Boolean(runtimeInfo.dlss4MfgSupported) &&
+                              factor <= (runtimeInfo.dlss4MaxMfgFactor ?? 1));
+                          const active = (settings.dlssMultiFrameGen ?? 'off') === fg.id && allowed;
+                          const dlssHint = DLSS_MFG_OPTIONS.find((m) => m.id === fg.id)?.hint ?? fg.hint;
+                          return (
+                            <button
+                              key={fg.id}
+                              type="button"
+                              disabled={!allowed}
+                              aria-pressed={active}
+                              title={allowed ? dlssHint : `Requires RTX ${factor >= 3 ? '50' : '40+'} & nvngx_dlssg.dll`}
+                              onClick={() => {
+                                if (allowed) {
+                                  onUpdateSettings({ dlssMultiFrameGen: fg.id as DlssMultiFrameGenMode });
+                                }
+                              }}
+                              className={`rounded-[2px] border py-1 text-[9.5px] font-bold uppercase ${
+                                !allowed
+                                  ? 'border-[#2b241f] bg-[#0c0a08] text-[#5c534c] cursor-not-allowed opacity-60'
+                                  : active
+                                    ? `${fg.id === 'off' ? btnActive : greenActive} cursor-pointer`
+                                    : `${btnIdle} cursor-pointer`
+                              }`}
+                            >
+                              {fg.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* RCAS Sharpness */}
                   <div>
                     <div className="mb-1 flex justify-between text-[10px]">
                       <span className="text-[#a89d91]">RCAS Sharpness</span>
@@ -497,7 +507,39 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       className="w-full accent-[#c95a2e]"
                     />
                   </div>
-                </>
+                </div>
+              )}
+
+              {runtimeInfo?.isElectron && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[8.5px] uppercase tracking-[0.04em]">
+                  <span
+                    className={`rounded-[2px] border px-1.5 py-0.5 ${
+                      runtimeInfo.fsr3NativeDllPresent
+                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                        : 'border-[#4d4036] bg-[#100d0b] text-[#c7bbb0]'
+                    }`}
+                  >
+                    FSR 3: {runtimeInfo.fsr3NativeDllPresent ? 'Native DX12 Ready' : 'WebGL2 Temporal Active'}
+                  </span>
+                  <span
+                    className={`rounded-[2px] border px-1.5 py-0.5 ${
+                      runtimeInfo.dlss4NativeDllPresent
+                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
+                    }`}
+                  >
+                    nvngx_dlss.dll: {runtimeInfo.dlss4NativeDllPresent ? 'Ready' : 'Missing'}
+                  </span>
+                  <span
+                    className={`rounded-[2px] border px-1.5 py-0.5 ${
+                      runtimeInfo.dlss4FrameGenDllPresent
+                        ? 'border-[#6f8c4f] bg-[#1e2715] text-[#dcecc8]'
+                        : 'border-[#3a3029] bg-[#100d0b] text-[#8f8479]'
+                    }`}
+                  >
+                    nvngx_dlssg.dll: {runtimeInfo.dlss4FrameGenDllPresent ? 'Ready' : 'Missing'}
+                  </span>
+                </div>
               )}
             </div>
 

@@ -145,10 +145,14 @@ function registerDistProtocol() {
       const normalized = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
       let filePath = path.join(DIST_DIR, normalized);
 
-      if (!filePath.startsWith(DIST_DIR)) {
+      if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + path.sep)) {
         return new Response('Forbidden', { status: 403 });
       }
       if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        const reqExt = path.extname(filePath).toLowerCase();
+        if (reqExt && reqExt !== '.html') {
+          return new Response('Not Found', { status: 404 });
+        }
         filePath = path.join(DIST_DIR, 'index.html');
       }
 
@@ -325,6 +329,27 @@ function registerIpcHandlers() {
         fallbackTriggered: gpuLaunch.fallbackTriggered,
         cliFlags: gpuLaunch.cliFlags,
         error: err.message,
+      };
+    }
+  });
+
+  ipcMain.handle('scarred:get-upscaler-status', () => {
+    try {
+      // eslint-disable-next-line global-require
+      const { scanUpscalerStatus } = require(path.join(__dirname, 'upscaling', 'nativeBridge.cjs'));
+      return scanUpscalerStatus();
+    } catch (err) {
+      return {
+        baseDir: path.join(__dirname, 'upscaling'),
+        fsr3: { webgl2RuntimeActive: true, shadersPresent: false, nativeDx12Present: false, files: {} },
+        dlss4: {
+          nativeNgxPresent: false,
+          frameGenDllPresent: false,
+          rayReconDllPresent: false,
+          streamlineInterposerPresent: false,
+          files: {},
+        },
+        error: err instanceof Error ? err.message : String(err),
       };
     }
   });

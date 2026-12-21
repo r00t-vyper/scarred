@@ -392,8 +392,21 @@ export class WorkbenchSceneRenderer {
       }
 
       for (const [lx, ly, lz, sx, sy, sz] of parts) {
-        const wx = alongX ? lx : lz;
-        const wz = alongX ? lz : lx;
+        let wx = lx;
+        let wz = lz;
+        if (b.facing === 0) {
+          // yaw = PI
+          wx = -lx;
+          wz = -lz;
+        } else if (b.facing === 2) {
+          // yaw = +PI/2
+          wx = lz;
+          wz = -lx;
+        } else if (b.facing === 3) {
+          // yaw = -PI/2
+          wx = -lz;
+          wz = lx;
+        }
         const wSx = alongX ? sx : sz;
         const wSz = alongX ? sz : sx;
 

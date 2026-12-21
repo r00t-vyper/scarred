@@ -142,7 +142,7 @@ export class DoorSceneRenderer {
       }
     }
     for (const node of this.trapdoors.values()) {
-      if (node.vx === vx && node.vy === vy && node.vz === vz) {
+      if (node.vy === vy && Math.abs(node.vx - vx) <= 1 && Math.abs(node.vz - vz) <= 1) {
         node.targetOpen = open;
         node.checkAccum = 0.2;
       }

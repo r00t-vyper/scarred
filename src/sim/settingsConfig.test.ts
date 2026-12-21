@@ -165,6 +165,15 @@ describe('settingsConfig', () => {
 
     const migrated = migrateLegacySettings({ fsrFrameGen: true, dlssMultiFrameGen: '99x' as never });
     assert.equal(migrated.fsrFrameGen, true);
+    assert.equal(migrated.fsrFrameGenMode, '2x');
     assert.equal(migrated.dlssMultiFrameGen, 'off');
+
+    const migrated3x = migrateLegacySettings({ fsrFrameGenMode: '3x' });
+    assert.equal(migrated3x.fsrFrameGen, true);
+    assert.equal(migrated3x.fsrFrameGenMode, '3x');
+
+    const migratedBad = migrateLegacySettings({ fsrFrameGenMode: '9x' as never, fsrFrameGen: false });
+    assert.equal(migratedBad.fsrFrameGen, false);
+    assert.equal(migratedBad.fsrFrameGenMode, 'off');
   });
 });

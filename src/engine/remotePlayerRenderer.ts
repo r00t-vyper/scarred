@@ -202,7 +202,7 @@ export class RemotePlayerRenderer {
         node.targetY - node.renderY,
         node.targetZ - node.renderZ,
       );
-      if (snapDist > 12) {
+      if (!Number.isFinite(node.renderX) || !Number.isFinite(node.renderY) || !Number.isFinite(node.renderZ) || !Number.isFinite(snapDist) || snapDist > 12) {
         node.renderX = node.targetX;
         node.renderY = node.targetY;
         node.renderZ = node.targetZ;
@@ -211,10 +211,9 @@ export class RemotePlayerRenderer {
         node.renderY += (node.targetY - node.renderY) * lerpK;
         node.renderZ += (node.targetZ - node.renderZ) * lerpK;
       }
-      let dy = node.targetYaw - node.renderYaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      node.renderYaw += dy * lerpK;
+      const rawDy = node.targetYaw - node.renderYaw;
+      const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+      node.renderYaw = (Number.isFinite(node.renderYaw) ? node.renderYaw : 0) + dy * lerpK;
 
       node.root.position.set(node.renderX, node.renderY, node.renderZ);
       node.rig.bodyGroup.rotation.y = node.renderYaw;

@@ -590,12 +590,15 @@ export function sanitizeCookingStationState(raw: unknown): CookingStationState |
       const progress = typeof so.progress === 'number' && Number.isFinite(so.progress) ? Math.max(0, Math.min(1.5, so.progress)) : 0;
       const fresh: FoodFreshness = so.freshness === 'stale' || so.freshness === 'spoiled' ? so.freshness : 'fresh';
       const prof = FOOD_COOK_PROFILES[itemKey];
+      const rawDoneness: FoodDoneness = prof.isDrink && Boolean(so.purified)
+        ? 'cooked'
+        : donenessFromProgress(progress);
       slots[i] = {
         id: typeof so.id === 'string' ? so.id.slice(0, 32) : `ck_${i}`,
         itemKey,
         label: prof.label,
         quantity: typeof so.quantity === 'number' ? Math.max(1, Math.min(16, Math.round(so.quantity))) : 1,
-        doneness: donenessFromProgress(progress),
+        doneness: rawDoneness,
         freshness: fresh,
         progress,
         tempC: typeof so.tempC === 'number' && Number.isFinite(so.tempC) ? Math.max(-20, Math.min(260, so.tempC)) : 20,

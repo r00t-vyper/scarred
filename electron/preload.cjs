@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('scarredElectron', {
     return () => ipcRenderer.removeListener('scarred:fullscreen-changed', handler);
   },
   getGpuInfo: () => ipcRenderer.invoke('scarred:get-gpu-info'),
+  getUpscalerStatus: () => ipcRenderer.invoke('scarred:get-upscaler-status'),
   startHostServer: (options) => ipcRenderer.invoke('scarred:mp-host-start', options),
   stopHostServer: () => ipcRenderer.invoke('scarred:mp-host-stop'),
   getHostStatus: () => ipcRenderer.invoke('scarred:mp-host-status'),

@@ -877,6 +877,7 @@ export function applyAnimalHit(
     animal.hp = 0;
     animal.alive = false;
     animal.fallTimer = 0;
+    sharedWildlifePathCache.clear(animal.id);
     return { killed: true };
   }
   const isPredator =
@@ -977,8 +978,15 @@ export function stepWildlifeAndBirds(
     if (a.attackCooldown && a.attackCooldown > 0) a.attackCooldown = Math.max(0, a.attackCooldown - dt);
     if (a.staggerTimer && a.staggerTimer > 0) {
       a.staggerTimer = Math.max(0, a.staggerTimer - dt);
+      a.attackWindupTimer = 0;
       a.vx *= Math.exp(-9 * dt);
       a.vz *= Math.exp(-9 * dt);
+      const stagSpec = ANIMAL_SPECS[a.species];
+      const stagRad = Math.min(0.24, stagSpec.bodyRadius);
+      const stagFloor = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, stagRad * 0.7), 0.54);
+      const stagWater = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+      const stagInWater = stagWater > 0 && stagWater - stagFloor > 0.35;
+      resolveEntityVerticalMove(a, stagInWater ? Math.max(stagFloor, stagWater - 0.38) : stagFloor, 0.54, stagInWater, dt);
       continue;
     }
     if (!a.alive) {
@@ -1083,8 +1091,8 @@ export function stepWildlifeAndBirds(
           continue;
         }
 
-        // Predator-to-prey hunt candidate (skip when wolf already chasing player)
-        if ((isWolf && !wolfDetectPlayer) || isCoyote || isFox) {
+        // Predator-to-prey hunt candidate (skip when wolf already chasing player or currently fleeing)
+        if (a.state !== 'flee' && ((isWolf && !wolfDetectPlayer) || isCoyote || isFox)) {
           const validTarget = isFox
             ? isFoxPrey(other.species)
             : isPreySpecies(other.species) && (!isCoyote || other.species === 'rabbit' || other.species === 'snowshoe_hare' || other.species === 'squirrel');
@@ -1159,18 +1167,21 @@ export function stepWildlifeAndBirds(
           a.attackWindupTimer = 0.36;
           wolfTelegraph = { label: spec.label, distanceM: playerDist };
         }
-      } else if (bestPrey && hasWildlifeLos(a.x, a.y + 0.5, a.z, bestPrey.x, bestPrey.y + 0.4, bestPrey.z)) {
-        // Foxes still yield to immediate nearby wolves, zombies, or sprinting humans
-        const foxThreatened = isFox && (fleePred !== null || (playerVulnerable && playerDist < 10));
-        if (!foxThreatened) {
-          huntingPrey = true;
-          a.state = 'hunt';
-          a.stateTimer = 5.0;
-          a.targetX = bestPrey.x;
-          a.targetZ = bestPrey.z;
-          if (bestPreyDist2 < 2.7225 && Math.abs(bestPrey.y - a.y) < 1.25 && (a.attackCooldown ?? 0) <= 0) {
-            a.attackCooldown = 1.2;
-            applyAnimalHit(bestPrey, isWolf ? 340 : isCoyote ? 180 : 120, a.x, a.z);
+      } else {
+        a.attackWindupTimer = 0;
+        if (bestPrey && hasWildlifeLos(a.x, a.y + 0.5, a.z, bestPrey.x, bestPrey.y + 0.4, bestPrey.z)) {
+          // Foxes still yield to immediate nearby wolves, zombies, or sprinting humans
+          const foxThreatened = isFox && (fleePred !== null || (playerVulnerable && playerDist < 10));
+          if (!foxThreatened) {
+            huntingPrey = true;
+            a.state = 'hunt';
+            a.stateTimer = 5.0;
+            a.targetX = bestPrey.x;
+            a.targetZ = bestPrey.z;
+            if (bestPreyDist2 < 2.7225 && Math.abs(bestPrey.y - a.y) < 1.25 && (a.attackCooldown ?? 0) <= 0) {
+              a.attackCooldown = 1.2;
+              applyAnimalHit(bestPrey, isWolf ? 340 : isCoyote ? 180 : 120, a.x, a.z);
+            }
           }
         }
       }
@@ -1201,6 +1212,8 @@ export function stepWildlifeAndBirds(
         } else if (playerDist < 1.2 && Math.abs(player.y - a.y) < 1.1 && (a.attackCooldown ?? 0) <= 0) {
           a.attackWindupTimer = 0.28;
         }
+      } else {
+        a.attackWindupTimer = 0;
       }
     }
 
@@ -1341,55 +1354,65 @@ export function stepWildlifeAndBirds(
 
             // Test collision at target stepped height so small 0.5m voxels and slabs NEVER block forward entry
             const clearanceY = Math.max(a.y, floorY) + 0.06;
+            const effSpd = inWater ? speed * 0.62 : speed;
+            const adjStepX = Math.sin(tryYaw) * effSpd * dt;
+            const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
+            const checkX = a.x + adjStepX;
+            const checkZ = a.z + adjStepZ;
             if (
               climb <= maxStepUp + 0.08 &&
               (drop <= 3.0 || inWater) &&
-              !world.collidesBox(candX, clearanceY, candZ, collideRad, spec.bodyHeight)
+              !world.collidesBox(checkX, clearanceY, checkZ, collideRad, spec.bodyHeight)
             ) {
-              const effSpd = inWater ? speed * 0.62 : isSquirrel ? speed * 1.12 : speed;
-              const adjStepX = Math.sin(tryYaw) * effSpd * dt;
-              const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
               const vRes = resolveEntityVerticalMove(a, floorY, maxStepUp, inWater, dt);
               a.isSwimming = inWater;
               if (vRes.horizontalAllowed) {
-                a.x += adjStepX;
-                a.z += adjStepZ;
+                a.x = checkX;
+                a.z = checkZ;
                 a.vx = adjStepX / Math.max(0.001, dt);
                 a.vz = adjStepZ / Math.max(0.001, dt);
               } else {
                 a.vx *= 0.35;
                 a.vz *= 0.35;
               }
-              let dyaw = tryYaw - a.yaw;
-              while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-              while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+              const rawDyaw = tryYaw - a.yaw;
+              const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
               // Smooth turn rate eliminates jerky yaw snapping
-              a.yaw += dyaw * Math.min(1, dt * (isSquirrel ? 10.5 : 6.2));
+              a.yaw = (Number.isFinite(a.yaw) ? a.yaw : 0) + dyaw * Math.min(1, dt * (isSquirrel ? 10.5 : 6.2));
               a.stridePhase += (inWater ? effSpd * 3.6 : effSpd * (isSquirrel ? 4.2 : 2.6)) * dt;
               moved = true;
               break;
             }
           }
         }
+        const applyWildlifeIdleGravity = () => {
+          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+          const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+          const inW = waterY > 0 && waterY - floorY > 0.35;
+          a.isSwimming = inW;
+          resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+        };
         if (!moved) {
           sharedWildlifePathCache.clear(a.id);
           // Smoothly rotate 110° toward open side instead of flickering back and forth
           const openAng = a.yaw + bias * (1.6 + Math.random() * 0.9);
           a.targetX = a.x + Math.sin(openAng) * (isSquirrel ? 10 : 14);
           a.targetZ = a.z + Math.cos(openAng) * (isSquirrel ? 10 : 14);
-          if (a.state !== 'flee') {
+          if (a.state !== 'flee' && a.state !== 'hunt') {
             a.state = 'wander';
             a.stateTimer = 2.4 + Math.random() * 1.4;
           }
           a.vx *= Math.exp(-8 * dt);
           a.vz *= Math.exp(-8 * dt);
-          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-          resolveEntityVerticalMove(a, floorY, maxStepUp, false, dt);
+          applyWildlifeIdleGravity();
         }
       } else {
         const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-        resolveEntityVerticalMove(a, floorY, maxStepUp, false, dt);
-        if (a.state !== 'flee') {
+        const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        const inW = waterY > 0 && waterY - floorY > 0.35;
+        a.isSwimming = inW;
+        resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+        if (a.state !== 'flee' && a.state !== 'hunt') {
           a.state = 'graze';
           a.stateTimer = isSquirrel ? 1.8 + Math.random() * 2.2 : 2.8 + Math.random() * 3.6;
         }
@@ -1398,7 +1421,10 @@ export function stepWildlifeAndBirds(
       a.vx = 0;
       a.vz = 0;
       const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-      resolveEntityVerticalMove(a, floorY, maxStepUp, false, dt);
+      const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+      const inW = waterY > 0 && waterY - floorY > 0.35;
+      a.isSwimming = inW;
+      resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
     }
   }
 

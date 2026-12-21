@@ -493,9 +493,6 @@ export class RaiderSceneRenderer {
         node = this.buildNode(r.id);
         this.nodes.set(r.id, node);
       }
-      node.root.position.set(r.x, r.y, r.z);
-      node.root.rotation.y = r.yaw;
-
       if (hasPlayer) {
         const dx = r.x - playerX;
         const dz = r.z - playerZ;
@@ -505,6 +502,8 @@ export class RaiderSceneRenderer {
         }
       }
       node.root.visible = true;
+      node.root.position.set(r.x, r.y, r.z);
+      node.root.rotation.y = r.yaw;
 
       const wCode = r.weaponCode || 'wpn_akm_762';
       let wKey = node.root.userData._cachedWKey as RaiderWeaponKey | undefined;

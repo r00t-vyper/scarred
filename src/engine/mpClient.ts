@@ -210,8 +210,12 @@ export class ScarredMpClient {
           window.clearTimeout(this.connectTimer);
           window.clearInterval(this.pingTimer);
           this.p2p = null;
-          if (!this.manualDisconnect && this.status === 'connected') {
-            this.setStatus('disconnected', `Disconnected from room ${code}.`);
+          if (!this.manualDisconnect) {
+            if (this.status === 'connected') {
+              this.setStatus('disconnected', `Disconnected from room ${code}.`);
+            } else if (this.status === 'connecting') {
+              this.setStatus('error', `Connection to room ${code} closed before entering world.`);
+            }
           }
         },
       })

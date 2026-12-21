@@ -363,6 +363,10 @@ export class ControllerInputManager {
         this.notifyMode();
       }
       this.buttons.fill(0);
+      this.prevButtons.fill(0);
+      this.consumed.fill(0);
+      this.gamepadName = '';
+      this.snapshot.gamepadName = '';
       this.snapshot.lsX = 0;
       this.snapshot.lsY = 0;
       this.snapshot.rsX = 0;
@@ -415,7 +419,7 @@ export class ControllerInputManager {
     if (
       this.settings.inputModeOverride === 'auto' &&
       this.activeMode !== 'controller' &&
-      shouldSwitchToController(anyPressed, lt, rt, Math.hypot(rawLsX, rawLsY), Math.hypot(rawRsX, rawRsY))
+      shouldSwitchToController(anyPressed, lt, rt, Math.hypot(this.lsTmp.x, this.lsTmp.y), Math.hypot(this.rsTmp.x, this.rsTmp.y))
     ) {
       this.setActiveMode('controller');
     }
@@ -509,12 +513,14 @@ export class ControllerInputManager {
     const act = pad?.vibrationActuator;
     if (!act || typeof act.playEffect !== 'function') return;
     try {
-      void act.playEffect('dual-rumble', {
-        startDelay: 0,
-        duration: Math.max(20, Math.min(600, Math.round(durationMs))),
-        weakMagnitude: Math.max(0, Math.min(1, weakMagnitude)),
-        strongMagnitude: Math.max(0, Math.min(1, strongMagnitude)),
-      });
+      void act
+        .playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: Math.max(20, Math.min(600, Math.round(durationMs))),
+          weakMagnitude: Math.max(0, Math.min(1, weakMagnitude)),
+          strongMagnitude: Math.max(0, Math.min(1, strongMagnitude)),
+        })
+        .catch(() => {});
     } catch {
       // Unsupported actuator in headless/browser environments
     }

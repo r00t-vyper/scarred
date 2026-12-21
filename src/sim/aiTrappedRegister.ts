@@ -87,12 +87,10 @@ export class AiTrappedRegister {
         e.anchorX = x;
         e.anchorZ = z;
         e.stuckTimeSec = 0;
-        if (netMoved > 1.35) {
-          e.trapped = false;
-          e.relaxTimerSec = 0;
-          return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
-        }
-        e.recheckTimerSec = 6.5;
+        e.trapped = false;
+        e.relaxTimerSec = 0;
+        e.recheckTimerSec = 0;
+        return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
       }
 
       if (e.relaxTimerSec > 0) {

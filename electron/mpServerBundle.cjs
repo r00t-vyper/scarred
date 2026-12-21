@@ -32139,12 +32139,13 @@ function sanitizeCookingStationState(raw) {
       const progress = typeof so.progress === "number" && Number.isFinite(so.progress) ? Math.max(0, Math.min(1.5, so.progress)) : 0;
       const fresh = so.freshness === "stale" || so.freshness === "spoiled" ? so.freshness : "fresh";
       const prof = FOOD_COOK_PROFILES[itemKey];
+      const rawDoneness = prof.isDrink && Boolean(so.purified) ? "cooked" : donenessFromProgress(progress);
       slots[i] = {
         id: typeof so.id === "string" ? so.id.slice(0, 32) : `ck_${i}`,
         itemKey,
         label: prof.label,
         quantity: typeof so.quantity === "number" ? Math.max(1, Math.min(16, Math.round(so.quantity))) : 1,
-        doneness: donenessFromProgress(progress),
+        doneness: rawDoneness,
         freshness: fresh,
         progress,
         tempC: typeof so.tempC === "number" && Number.isFinite(so.tempC) ? Math.max(-20, Math.min(260, so.tempC)) : 20,
@@ -32228,12 +32229,10 @@ var AiTrappedRegister = class {
         e.anchorX = x;
         e.anchorZ = z;
         e.stuckTimeSec = 0;
-        if (netMoved > 1.35) {
-          e.trapped = false;
-          e.relaxTimerSec = 0;
-          return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
-        }
-        e.recheckTimerSec = 6.5;
+        e.trapped = false;
+        e.relaxTimerSec = 0;
+        e.recheckTimerSec = 0;
+        return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
       }
       if (e.relaxTimerSec > 0) {
         e.relaxTimerSec -= dt;
@@ -32348,8 +32347,7 @@ function sampleCellTransition(world, vx, vz, fromY, opts) {
   if (footTr?.isTrap) {
     extraCost += 3.5;
   }
-  const testY = Math.max(fromY > surfaceY ? surfaceY : fromY, surfaceY) + 0.03;
-  const checkY = climb > opts.maxStepM ? surfaceY + 0.03 : testY;
+  const checkY = surfaceY + 0.03;
   const blocked = world.collidesBox(wx, checkY, wz, opts.radius, opts.height);
   if (blocked) {
     if (opts.breachWood) {
@@ -32397,6 +32395,9 @@ var DIAGONAL_DIRS = [
   [-1, -1, Math.SQRT2]
 ];
 function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
+  if (!Number.isFinite(startX) || !Number.isFinite(startY) || !Number.isFinite(startZ) || !Number.isFinite(goalX) || !Number.isFinite(goalZ)) {
+    return [];
+  }
   const opts = {
     radius: Math.min(0.22, options.radius),
     height: options.height,
@@ -32588,6 +32589,10 @@ var AiPathCache = class {
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35
         };
         this.entries.set(id, entry);
+      } else if (entry) {
+        entry.waypoints = [];
+        entry.goalX = goalX;
+        entry.goalZ = goalZ;
       }
     }
     if (entry && entry.waypoints.length > 0) {
@@ -32601,6 +32606,10 @@ var sharedRaiderPathCache = new AiPathCache();
 var sharedNpcPathCache = new AiPathCache();
 var sharedWildlifePathCache = new AiPathCache();
 function resolveEntityVerticalMove(entity, targetFloorY, maxStepM, inWater, dt) {
+  if (!Number.isFinite(entity.y) || !Number.isFinite(targetFloorY) || !Number.isFinite(dt)) {
+    entity.vy = 0;
+    return { horizontalAllowed: false };
+  }
   const stepDt = Math.min(0.05, Math.max(1e-3, dt));
   const climb = targetFloorY - entity.y;
   if (inWater) {
@@ -32614,13 +32623,28 @@ function resolveEntityVerticalMove(entity, targetFloorY, maxStepM, inWater, dt) 
     return { horizontalAllowed: true };
   }
   const effectiveStep = Math.max(0.56, maxStepM + 0.06);
+  const maxSingleJumpM = 1.56;
   if (climb > effectiveStep) {
-    if ((entity.vy ?? 0) <= 0.05) {
+    const curVy = entity.vy ?? 0;
+    if (curVy === 0 && climb <= maxSingleJumpM) {
       entity.vy = Math.max(5.8, Math.min(7.4, Math.sqrt(2 * 18 * (climb + 0.14))));
     }
-    entity.y = Math.min(targetFloorY + 0.02, entity.y + (entity.vy ?? 0) * stepDt);
-    entity.vy = (entity.vy ?? 0) - 18 * stepDt;
-    return { horizontalAllowed: entity.y >= targetFloorY - 0.24 };
+    if (entity.vy && entity.vy !== 0) {
+      const nextVy = entity.vy - 18 * stepDt;
+      const nextY = entity.y + entity.vy * stepDt;
+      if (nextY >= targetFloorY - 0.02) {
+        entity.y = targetFloorY;
+        entity.vy = 0;
+      } else if (nextVy <= 0 && nextY <= entity.y) {
+        entity.y = nextY;
+        entity.vy = Math.max(-14, nextVy);
+      } else {
+        entity.y = nextY;
+        entity.vy = Math.max(-14, nextVy);
+      }
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.24 };
+    }
+    return { horizontalAllowed: false };
   }
   if (climb > 0.025) {
     entity.y += climb * (1 - Math.exp(-20 * stepDt));
@@ -33367,7 +33391,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
   };
   const applySimpleGravity = (inf, npcRadius) => {
     const standFloor = world.getSupportFloorY(inf.x, inf.y + 0.06, inf.z, npcRadius * 0.72, 0.54);
-    const waterY = world.getWaterSurfaceY(inf.x, inf.y + 0.35, inf.z, 2.2);
+    const waterY = world.getWaterSurfaceY(inf.x, inf.y + 0.35, inf.z, 2.2, true);
     const swimFloor = waterY > 0 ? waterY - (inf.archetype === "crawler" ? 0.35 : 1) : -1;
     const targetFloor = swimFloor > standFloor ? swimFloor : standFloor;
     resolveEntityVerticalMove(inf, targetFloor, 0.54, waterY > 0 && swimFloor >= standFloor, dt);
@@ -33808,7 +33832,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     if (inf.state === "chase") {
       moveSpeed = spec.chaseSpeedMs * coldPenalty;
       if (inf.archetype === "brisk_jogger" && distP < 10) moveSpeed *= 1.15;
-      if (chaseTargetKind === "player" && distP > 2.2 && distP < 12) {
+      if (perceived && chaseTargetKind === "player" && distP > 2.2 && distP < 12) {
         const slotAng = (inf.id % 5 - 2) * 0.62;
         const baseTo = Math.atan2(inf.x - activePlayer.x, inf.z - activePlayer.z);
         const flankR = Math.min(2, distP * 0.3);
@@ -33863,8 +33887,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       const maxStep = 0.54;
       const maxJump = inf.archetype === "crawler" ? 0.54 : 1.08;
       const infTrap = sharedInfectedTrappedRegister.get(inf.id);
-      const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !(spec.breachesWood && inf.state === "chase"));
-      const wp = isRelaxingTrapped ? { x: desiredX, z: desiredZ } : sharedInfectedPathCache.getNextWaypoint(
+      const isBreachingChase = spec.breachesWood && inf.state === "chase";
+      const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !isBreachingChase);
+      const wp = isRelaxingTrapped || infTrap?.trapped && !isBreachingChase ? { x: desiredX, z: desiredZ } : sharedInfectedPathCache.getNextWaypoint(
         inf.id,
         world,
         inf.x,
@@ -33966,7 +33991,8 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
               const trySwimFloor = tryWaterY - swimDepth;
               if (trySwimFloor > tryFloor) tryFloor = trySwimFloor;
             }
-            const useTry = tryFloor - inf.y <= maxJump && !world.collidesBox(tryX, tryFloor - inf.y > maxStep ? tryFloor + 0.03 : Math.max(inf.y, tryFloor) + 0.03, tryZ, npcRadius, npcHeight);
+            const tryDrop = inf.y - tryFloor;
+            const useTry = tryFloor - inf.y <= maxJump && (tryDrop <= 3.6 || inWater) && !world.collidesBox(tryX, tryFloor - inf.y > maxStep ? tryFloor + 0.03 : Math.max(inf.y, tryFloor) + 0.03, tryZ, npcRadius, npcHeight);
             const activeFloor = useTry ? tryFloor : localFloor;
             const candX = useTry ? tryX : stepX;
             const candZ = useTry ? tryZ : stepZ;
@@ -33986,12 +34012,11 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             }
             const velSpd = Math.hypot(inf.vx, inf.vz);
             const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
-            let dyaw = moveAng - inf.yaw;
-            while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-            while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-            inf.yaw += dyaw * (1 - Math.exp(-7.5 * dt));
+            const rawDyaw = moveAng - inf.yaw;
+            const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
             inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
-            moved = true;
+            moved = vRes.horizontalAllowed;
             break;
           }
         }
@@ -34000,8 +34025,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         inf.vx *= Math.exp(-10 * dt);
         inf.vz *= Math.exp(-10 * dt);
         if (!isRelaxingTrapped) {
-          inf.steerBias *= -1;
-          inf.steerHoldTimer = 0.5;
+          if (inf.steerHoldTimer <= 0) {
+            inf.steerBias *= -1;
+            inf.steerHoldTimer = 0.5;
+          }
           sharedInfectedPathCache.clear(inf.id);
         }
         applySimpleGravity(inf, npcRadius);
@@ -34022,7 +34049,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       } else {
         inf.groundPitch = 0;
       }
-      if (!moved && blockedDoorInfo && spec.breachesWood && inf.state === "chase" && inf.breachCooldown <= 0) {
+      if (blockedDoorInfo && spec.breachesWood && inf.state === "chase" && inf.breachCooldown <= 0) {
         if (blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
           inf.breachCooldown = 1.65;
           const res = world.damageBlock(blockedDoorInfo.vx, blockedDoorInfo.vy, blockedDoorInfo.vz, 34);
@@ -34040,10 +34067,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       applySimpleGravity(inf, npcRadius);
       if (toDist > 0.08) {
         const targetYaw = Math.atan2(toTx, toTz);
-        let dyaw = targetYaw - inf.yaw;
-        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-        inf.yaw += dyaw * (1 - Math.exp(-7.5 * dt));
+        const rawDyaw = targetYaw - inf.yaw;
+        const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
       }
       if (inf.archetype !== "crawler") inf.groundPitch = 0;
     }
@@ -38575,7 +38601,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       }
       if (isMeleeRaider) {
         r.inCover = false;
-        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85) {
+        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85 && Math.abs(aimY - eyeY) <= 1.65) {
           r.meleeSwingTimer = 0.34;
           r.fireCooldown = 1.05 + Math.random() * 0.35;
           const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
@@ -38593,10 +38619,11 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
               victimChar: activePlayer,
               damage: mDmg,
               zone,
-              raiderName: r.name
+              raiderName: r.name,
+              isMelee: true
             });
           } else if (aimTargetKind === "infected" && nearestInf) {
-            const zRes = applyInfectedBallisticHit(nearestInf, "torso", 650, 1, tdx / tLen, tdz / tLen);
+            const zRes = applyInfectedBallisticHit(nearestInf, "torso", 650, 1, tdx / tLen, tdz / tLen, r.x, r.z, infected);
             shots.push({
               fromX: r.x,
               fromY: eyeY,
@@ -38608,14 +38635,30 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
               hitInfectedId: nearestInf.id,
               killedInfectedId: zRes.killed ? nearestInf.id : void 0,
               damage: Math.round(zRes.damageDealt),
-              raiderName: r.name
+              raiderName: r.name,
+              isMelee: true
             });
           } else if (aimTargetKind === "npc" && nearestNpc) {
             const mutableNpc = nearestNpc;
             if (typeof mutableNpc.hp === "number" && mutableNpc.alive !== false) {
               mutableNpc.hp = Math.max(0, mutableNpc.hp - mDmg);
               mutableNpc.hitFlashTimer = 0.14;
-              if (mutableNpc.hp <= 0) mutableNpc.alive = false;
+              const killed = mutableNpc.hp <= 0;
+              if (killed) mutableNpc.alive = false;
+              shots.push({
+                fromX: r.x,
+                fromY: eyeY,
+                fromZ: r.z,
+                toX: aimX,
+                toY: aimY,
+                toZ: aimZ,
+                hitPlayer: false,
+                hitNpcId: nearestNpc.id,
+                killedNpcId: killed ? nearestNpc.id : void 0,
+                damage: mDmg,
+                raiderName: r.name,
+                isMelee: true
+              });
             }
           }
         }
@@ -38674,7 +38717,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
               const dirX = rayX / rNorm;
               const dirY = rayY / rNorm;
               const dirZ = rayZ / rNorm;
-              const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, true);
+              const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, false);
               const maxFlight = voxStop ? voxStop.distanceM : aimDist + 4;
               let endX = r.x + dirX * maxFlight;
               let endY = eyeY + dirY * maxFlight;
@@ -38703,14 +38746,14 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
                   dmg = Math.max(2, Math.round(wBaseDmg * zoneScale * damageMult * (1 - Math.min(0.68, armorDamageReduction))));
                   applyPlayerTrauma(activePlayer, hitZone, dmg, isShotgun ? 0.14 : 0.22, 0);
                 }
-              } else if (aimTargetKind === "infected" && nearestInf && maxFlight >= nearestInfDist - 0.25) {
+              } else if (aimTargetKind === "infected" && nearestInf && nearestInf.alive && maxFlight >= nearestInfDist - 0.25) {
                 const cx = r.x + dirX * nearestInfDist;
                 const cy = eyeY + dirY * nearestInfDist;
                 const cz = r.z + dirZ * nearestInfDist;
                 const infH = nearestInf.archetype === "crawler" ? 0.65 : 1.8;
                 const headY = nearestInf.archetype === "crawler" ? 0.42 : 1.35;
                 if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
-                  const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? "head" : "torso", wEnergyJ, wPenClass, dirX, dirZ);
+                  const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? "head" : "torso", wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected);
                   hitInfectedId = nearestInf.id;
                   dmg = Math.round(zRes.damageDealt);
                   if (zRes.killed) killedInfectedId = nearestInf.id;
@@ -38761,10 +38804,11 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         }
       }
     }
+    const isMeleeRaiderMove = (r.weaponCode || "").startsWith("melee_") || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
     let moveSpeed = 1.2;
     if (r.stumbleTimer > 0) {
       moveSpeed = 0;
-    } else if (nearestInf && nearestInfDist < 8) {
+    } else if (!isMeleeRaiderMove && nearestInf && nearestInfDist < 8) {
       const awayYaw = Math.atan2(r.x - nearestInf.x, r.z - nearestInf.z);
       r.targetX = r.x + Math.sin(awayYaw) * 5;
       r.targetZ = r.z + Math.cos(awayYaw) * 5;
@@ -38783,15 +38827,13 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
     } else if (r.state === "suspicious") {
       moveSpeed = 0.4;
       const lookYaw = Math.atan2(r.targetX - r.x, r.targetZ - r.z);
-      let dy = lookYaw - r.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      r.yaw += dy * Math.min(1, dt * 4.5);
+      const rawDy = lookYaw - r.yaw;
+      const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+      r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 4.5);
     } else if (r.state === "investigate") {
       moveSpeed = 2.1;
     } else if (r.state === "combat") {
-      const isMeleeChase = (r.weaponCode || "").startsWith("melee_") || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
-      if (isMeleeChase && aimTargetKind !== "none") {
+      if (isMeleeRaiderMove && aimTargetKind !== "none") {
         r.targetX = aimX;
         r.targetZ = aimZ;
         moveSpeed = aimDist > 1.7 ? 2.85 : 0.6;
@@ -38837,14 +38879,20 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
     const tx = r.targetX - r.x;
     const tz = r.targetZ - r.z;
     const tDist = Math.hypot(tx, tz);
+    const applyRaiderIdleGravity = () => {
+      const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+      const waterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
+      const inW = waterY > 0 && waterY - floorY > 0.62;
+      r.isSwimming = inW;
+      resolveEntityVerticalMove(r, inW ? Math.max(floorY, waterY - 0.94) : floorY, 0.54, inW, dt);
+    };
     if (tDist > 0.65 && moveSpeed > 0.45) {
       const trapState = sharedRaiderTrappedRegister.get(r.id);
       if (trapState?.trapped && trapState.relaxTimerSec > 0) {
         sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
         r.vx = 0;
         r.vz = 0;
-        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-        resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+        applyRaiderIdleGravity();
         continue;
       }
       const effSpeed = trapState?.trapped ? Math.min(moveSpeed, 0.78) : moveSpeed;
@@ -38895,10 +38943,9 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
             r.vz = 0;
           }
           if (r.state !== "combat") {
-            let dy = ang - r.yaw;
-            while (dy > Math.PI) dy -= Math.PI * 2;
-            while (dy < -Math.PI) dy += Math.PI * 2;
-            r.yaw += dy * Math.min(1, dt * 6.5);
+            const rawDy = ang - r.yaw;
+            const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+            r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 6.5);
           }
           r.stridePhase += (vRes.horizontalAllowed ? waterSpd : waterSpd * 0.3) * dt * (inWater ? 3.4 : 2.4);
           moved = true;
@@ -38912,15 +38959,13 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         r.strafeDir *= -1;
         sharedRaiderPathCache.clear(r.id);
         if (!trRes.trapped && r.state === "patrol") r.patrolTimer = 0.2;
-        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-        resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+        applyRaiderIdleGravity();
       }
     } else {
       sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
       r.vx = 0;
       r.vz = 0;
-      const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-      resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+      applyRaiderIdleGravity();
     }
   }
   return { maxDetectionMeter, shots, detectionArcs, speechEvents };
@@ -44663,6 +44708,7 @@ function applyAnimalHit(animal, energyJ, hitX, hitZ) {
     animal.hp = 0;
     animal.alive = false;
     animal.fallTimer = 0;
+    sharedWildlifePathCache.clear(animal.id);
     return { killed: true };
   }
   const isPredator = animal.species === "timber_wolf" || animal.species === "giant_spider" || animal.species === "bark_scorpion";
@@ -44702,8 +44748,15 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     if (a.attackCooldown && a.attackCooldown > 0) a.attackCooldown = Math.max(0, a.attackCooldown - dt);
     if (a.staggerTimer && a.staggerTimer > 0) {
       a.staggerTimer = Math.max(0, a.staggerTimer - dt);
+      a.attackWindupTimer = 0;
       a.vx *= Math.exp(-9 * dt);
       a.vz *= Math.exp(-9 * dt);
+      const stagSpec = ANIMAL_SPECS[a.species];
+      const stagRad = Math.min(0.24, stagSpec.bodyRadius);
+      const stagFloor = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, stagRad * 0.7), 0.54);
+      const stagWater = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+      const stagInWater = stagWater > 0 && stagWater - stagFloor > 0.35;
+      resolveEntityVerticalMove(a, stagInWater ? Math.max(stagFloor, stagWater - 0.38) : stagFloor, 0.54, stagInWater, dt);
       continue;
     }
     if (!a.alive) {
@@ -44781,7 +44834,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           other.targetZ = player.z;
           continue;
         }
-        if (isWolf && !wolfDetectPlayer || isCoyote || isFox) {
+        if (a.state !== "flee" && (isWolf && !wolfDetectPlayer || isCoyote || isFox)) {
           const validTarget = isFox ? isFoxPrey(other.species) : isPreySpecies(other.species) && (!isCoyote || other.species === "rabbit" || other.species === "snowshoe_hare" || other.species === "squirrel");
           if (validTarget && od2 < bestPreyDist2 && Math.abs(other.y - a.y) < 4.5) {
             bestPreyDist2 = od2;
@@ -44836,17 +44889,20 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           a.attackWindupTimer = 0.36;
           wolfTelegraph = { label: spec.label, distanceM: playerDist };
         }
-      } else if (bestPrey && hasWildlifeLos(a.x, a.y + 0.5, a.z, bestPrey.x, bestPrey.y + 0.4, bestPrey.z)) {
-        const foxThreatened = isFox && (fleePred !== null || playerVulnerable && playerDist < 10);
-        if (!foxThreatened) {
-          huntingPrey = true;
-          a.state = "hunt";
-          a.stateTimer = 5;
-          a.targetX = bestPrey.x;
-          a.targetZ = bestPrey.z;
-          if (bestPreyDist2 < 2.7225 && Math.abs(bestPrey.y - a.y) < 1.25 && (a.attackCooldown ?? 0) <= 0) {
-            a.attackCooldown = 1.2;
-            applyAnimalHit(bestPrey, isWolf ? 340 : isCoyote ? 180 : 120, a.x, a.z);
+      } else {
+        a.attackWindupTimer = 0;
+        if (bestPrey && hasWildlifeLos(a.x, a.y + 0.5, a.z, bestPrey.x, bestPrey.y + 0.4, bestPrey.z)) {
+          const foxThreatened = isFox && (fleePred !== null || playerVulnerable && playerDist < 10);
+          if (!foxThreatened) {
+            huntingPrey = true;
+            a.state = "hunt";
+            a.stateTimer = 5;
+            a.targetX = bestPrey.x;
+            a.targetZ = bestPrey.z;
+            if (bestPreyDist2 < 2.7225 && Math.abs(bestPrey.y - a.y) < 1.25 && (a.attackCooldown ?? 0) <= 0) {
+              a.attackCooldown = 1.2;
+              applyAnimalHit(bestPrey, isWolf ? 340 : isCoyote ? 180 : 120, a.x, a.z);
+            }
           }
         }
       }
@@ -44877,6 +44933,8 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         } else if (playerDist < 1.2 && Math.abs(player.y - a.y) < 1.1 && (a.attackCooldown ?? 0) <= 0) {
           a.attackWindupTimer = 0.28;
         }
+      } else {
+        a.attackWindupTimer = 0;
       }
     }
     if (!isWolf && !isBug && !huntingPrey) {
@@ -45000,49 +45058,59 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             const drop = a.y - floorY;
             if (inWater && (a.state === "wander" || a.state === "graze") && pass === 0) continue;
             const clearanceY = Math.max(a.y, floorY) + 0.06;
-            if (climb <= maxStepUp + 0.08 && (drop <= 3 || inWater) && !world.collidesBox(candX, clearanceY, candZ, collideRad, spec.bodyHeight)) {
-              const effSpd = inWater ? speed * 0.62 : isSquirrel ? speed * 1.12 : speed;
-              const adjStepX = Math.sin(tryYaw) * effSpd * dt;
-              const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
+            const effSpd = inWater ? speed * 0.62 : speed;
+            const adjStepX = Math.sin(tryYaw) * effSpd * dt;
+            const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
+            const checkX = a.x + adjStepX;
+            const checkZ = a.z + adjStepZ;
+            if (climb <= maxStepUp + 0.08 && (drop <= 3 || inWater) && !world.collidesBox(checkX, clearanceY, checkZ, collideRad, spec.bodyHeight)) {
               const vRes = resolveEntityVerticalMove(a, floorY, maxStepUp, inWater, dt);
               a.isSwimming = inWater;
               if (vRes.horizontalAllowed) {
-                a.x += adjStepX;
-                a.z += adjStepZ;
+                a.x = checkX;
+                a.z = checkZ;
                 a.vx = adjStepX / Math.max(1e-3, dt);
                 a.vz = adjStepZ / Math.max(1e-3, dt);
               } else {
                 a.vx *= 0.35;
                 a.vz *= 0.35;
               }
-              let dyaw = tryYaw - a.yaw;
-              while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-              while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-              a.yaw += dyaw * Math.min(1, dt * (isSquirrel ? 10.5 : 6.2));
+              const rawDyaw = tryYaw - a.yaw;
+              const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+              a.yaw = (Number.isFinite(a.yaw) ? a.yaw : 0) + dyaw * Math.min(1, dt * (isSquirrel ? 10.5 : 6.2));
               a.stridePhase += (inWater ? effSpd * 3.6 : effSpd * (isSquirrel ? 4.2 : 2.6)) * dt;
               moved = true;
               break;
             }
           }
         }
+        const applyWildlifeIdleGravity = () => {
+          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+          const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+          const inW = waterY > 0 && waterY - floorY > 0.35;
+          a.isSwimming = inW;
+          resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+        };
         if (!moved) {
           sharedWildlifePathCache.clear(a.id);
           const openAng = a.yaw + bias * (1.6 + Math.random() * 0.9);
           a.targetX = a.x + Math.sin(openAng) * (isSquirrel ? 10 : 14);
           a.targetZ = a.z + Math.cos(openAng) * (isSquirrel ? 10 : 14);
-          if (a.state !== "flee") {
+          if (a.state !== "flee" && a.state !== "hunt") {
             a.state = "wander";
             a.stateTimer = 2.4 + Math.random() * 1.4;
           }
           a.vx *= Math.exp(-8 * dt);
           a.vz *= Math.exp(-8 * dt);
-          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-          resolveEntityVerticalMove(a, floorY, maxStepUp, false, dt);
+          applyWildlifeIdleGravity();
         }
       } else {
         const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-        resolveEntityVerticalMove(a, floorY, maxStepUp, false, dt);
-        if (a.state !== "flee") {
+        const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        const inW = waterY > 0 && waterY - floorY > 0.35;
+        a.isSwimming = inW;
+        resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+        if (a.state !== "flee" && a.state !== "hunt") {
           a.state = "graze";
           a.stateTimer = isSquirrel ? 1.8 + Math.random() * 2.2 : 2.8 + Math.random() * 3.6;
         }
@@ -45051,7 +45119,10 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
       a.vx = 0;
       a.vz = 0;
       const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-      resolveEntityVerticalMove(a, floorY, maxStepUp, false, dt);
+      const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+      const inW = waterY > 0 && waterY - floorY > 0.35;
+      a.isSwimming = inW;
+      resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
     }
   }
   for (const b of birds) {
@@ -45163,6 +45234,7 @@ function isOriginAllowed(req) {
   const origin = req.headers.origin;
   if (!origin) return true;
   const lower = origin.toLowerCase();
+  if (lower === "app://scarred") return true;
   if (ALLOWED_ORIGINS.has(lower)) return true;
   try {
     const parsed = new URL(origin);
@@ -45333,7 +45405,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         if (c.ip === ip) ipCount++;
         if (!c.joined) unjoined++;
       }
-      if (ipCount >= MAX_CONNS_PER_IP || unjoined >= 12) {
+      const perIpLimit = isLoopbackIp(ip) ? Math.max(MAX_CONNS_PER_IP, config.maxPlayers + 4) : MAX_CONNS_PER_IP;
+      if (ipCount >= perIpLimit || unjoined >= 12) {
         cb(false, 429, "Too many connections");
         return;
       }

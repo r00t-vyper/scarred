@@ -43,6 +43,8 @@ interface HostedPeerSession {
   localWs: WebSocket | null;
   pendingToLocal: string[];
   failedAttempts: number;
+  sendChain: Promise<void>;
+  recvChain: Promise<void>;
 }
 
 export interface P2pHostCallbacks {
@@ -156,6 +158,8 @@ export class ScarredP2pHost {
       localWs: null,
       pendingToLocal: [],
       failedAttempts: 0,
+      sendChain: Promise.resolve(),
+      recvChain: Promise.resolve(),
     };
     this.sessions.set(conn.peer, session);
 
@@ -168,46 +172,49 @@ export class ScarredP2pHost {
       try { conn.send(challenge); } catch { /* ignore */ }
     });
 
-    conn.on('data', async (rawData) => {
+    conn.on('data', (rawData) => {
       if (this.stopped) return;
-      try {
-        if (!session.authenticated) {
-          const ctrl = rawData as Partial<P2pControlFrame>;
-          if (!ctrl || ctrl.kind !== 'auth_response' || typeof ctrl.proof !== 'string') {
-            return;
-          }
-          const expected = await derivePasswordProof(this.password, session.salt);
-          const ok = await verifyPasswordProof(ctrl.proof, expected);
-          if (!ok) {
-            session.failedAttempts++;
-            const fail: P2pControlFrame = { kind: 'auth_fail', message: 'Wrong room password.' };
-            try { conn.send(fail); } catch { /* ignore */ }
-            if (session.failedAttempts >= 2) {
-              window.setTimeout(() => {
-                try { conn.close(); } catch { /* ignore */ }
-              }, 120);
+      session.recvChain = session.recvChain.then(async () => {
+        if (this.stopped || !this.sessions.has(conn.peer)) return;
+        try {
+          if (!session.authenticated) {
+            const ctrl = rawData as Partial<P2pControlFrame>;
+            if (!ctrl || ctrl.kind !== 'auth_response' || typeof ctrl.proof !== 'string') {
+              return;
             }
+            const expected = await derivePasswordProof(this.password, session.salt);
+            const ok = await verifyPasswordProof(ctrl.proof, expected);
+            if (!ok) {
+              session.failedAttempts++;
+              const fail: P2pControlFrame = { kind: 'auth_fail', message: 'Wrong room password.' };
+              try { conn.send(fail); } catch { /* ignore */ }
+              if (session.failedAttempts >= 2) {
+                window.setTimeout(() => {
+                  try { conn.close(); } catch { /* ignore */ }
+                }, 120);
+              }
+              return;
+            }
+            session.authenticated = true;
+            const okFrame: P2pControlFrame = { kind: 'auth_ok' };
+            try { conn.send(okFrame); } catch { /* ignore */ }
+            this.openLocalBridge(conn.peer, session);
+            this.callbacks.onPeerCountChange?.(this.getConnectedPeerCount());
             return;
           }
-          session.authenticated = true;
-          const okFrame: P2pControlFrame = { kind: 'auth_ok' };
-          try { conn.send(okFrame); } catch { /* ignore */ }
-          this.openLocalBridge(conn.peer, session);
-          this.callbacks.onPeerCountChange?.(this.getConnectedPeerCount());
-          return;
-        }
 
-        // Authenticated game packets MUST be valid AES-256-GCM encrypted envelopes
-        if (!this.cipherKey || !isEncryptedEnvelope(rawData)) return;
-        const json = await decryptNetPacket(this.cipherKey, rawData);
-        if (session.localWs && session.localWs.readyState === WebSocket.OPEN) {
-          session.localWs.send(json);
-        } else if (session.pendingToLocal.length < 32) {
-          session.pendingToLocal.push(json);
+          // Authenticated game packets MUST be valid AES-256-GCM encrypted envelopes
+          if (!this.cipherKey || !isEncryptedEnvelope(rawData)) return;
+          const json = await decryptNetPacket(this.cipherKey, rawData);
+          if (session.localWs && session.localWs.readyState === WebSocket.OPEN) {
+            session.localWs.send(json);
+          } else if (session.pendingToLocal.length < 128) {
+            session.pendingToLocal.push(json);
+          }
+        } catch {
+          // Drop invalid/tampered ciphertext silently
         }
-      } catch {
-        // Drop invalid/tampered ciphertext silently
-      }
+      });
     });
 
     const cleanup = () => {
@@ -235,14 +242,19 @@ export class ScarredP2pHost {
         }
       };
 
-      ws.onmessage = async (evt) => {
+      ws.onmessage = (evt) => {
         if (!this.cipherKey || typeof evt.data !== 'string' || !session.conn.open) return;
-        try {
-          const encrypted = await encryptNetPacket(this.cipherKey, evt.data);
-          if (session.conn.open) session.conn.send(encrypted);
-        } catch {
-          // ignore closed peer race
-        }
+        const payload = evt.data;
+        const key = this.cipherKey;
+        session.sendChain = session.sendChain.then(async () => {
+          if (!session.conn.open || this.stopped) return;
+          try {
+            const encrypted = await encryptNetPacket(key, payload);
+            if (session.conn.open) session.conn.send(encrypted);
+          } catch {
+            // ignore closed peer race
+          }
+        });
       };
 
       ws.onclose = () => {
@@ -326,44 +338,50 @@ export async function connectScarredP2pClient(opts: {
     }
   }, timeoutMs);
 
+  let sendChain: Promise<void> = Promise.resolve();
+  let recvChain: Promise<void> = Promise.resolve();
+
   peer.on('open', () => {
     if (closed) return;
     conn = peer.connect(targetPeerId, { reliable: true, serialization: 'json' });
 
-    conn.on('data', async (rawData) => {
+    conn.on('data', (rawData) => {
       if (closed) return;
-      try {
-        if (!authenticated) {
-          const ctrl = rawData as Partial<P2pControlFrame>;
-          if (!ctrl || typeof ctrl.kind !== 'string') return;
-          if (ctrl.kind === 'auth_challenge' && typeof ctrl.salt === 'string') {
-            const proof = await derivePasswordProof(password, ctrl.salt);
-            conn?.send({ kind: 'auth_response', proof } satisfies P2pControlFrame);
+      recvChain = recvChain.then(async () => {
+        if (closed) return;
+        try {
+          if (!authenticated) {
+            const ctrl = rawData as Partial<P2pControlFrame>;
+            if (!ctrl || typeof ctrl.kind !== 'string') return;
+            if (ctrl.kind === 'auth_challenge' && typeof ctrl.salt === 'string') {
+              const proof = await derivePasswordProof(password, ctrl.salt);
+              conn?.send({ kind: 'auth_response', proof } satisfies P2pControlFrame);
+              return;
+            }
+            if (ctrl.kind === 'auth_ok') {
+              window.clearTimeout(timer);
+              authenticated = true;
+              opts.onOpen();
+              return;
+            }
+            if (ctrl.kind === 'auth_fail') {
+              opts.onError(ctrl.message || 'Invalid room password.');
+              cleanup();
+              return;
+            }
             return;
           }
-          if (ctrl.kind === 'auth_ok') {
-            window.clearTimeout(timer);
-            authenticated = true;
-            opts.onOpen();
-            return;
-          }
-          if (ctrl.kind === 'auth_fail') {
-            opts.onError(ctrl.message || 'Invalid room password.');
-            cleanup();
-            return;
-          }
-          return;
-        }
 
-        if (!isEncryptedEnvelope(rawData)) return;
-        const json = await decryptNetPacket(cipherKey, rawData);
-        opts.onMessage(json);
-      } catch {
-        if (!authenticated) {
-          opts.onError('Failed to verify encrypted room handshake.');
-          cleanup();
+          if (!isEncryptedEnvelope(rawData)) return;
+          const json = await decryptNetPacket(cipherKey, rawData);
+          if (!closed) opts.onMessage(json);
+        } catch {
+          if (!authenticated) {
+            opts.onError('Failed to verify encrypted room handshake.');
+            cleanup();
+          }
         }
-      }
+      });
     });
 
     conn.on('close', () => {
@@ -392,13 +410,15 @@ export async function connectScarredP2pClient(opts: {
   return {
     send: (jsonText: string) => {
       if (closed || !authenticated || !conn || !conn.open) return;
-      void encryptNetPacket(cipherKey, jsonText)
-        .then((env) => {
+      sendChain = sendChain.then(async () => {
+        if (closed || !authenticated || !conn || !conn.open) return;
+        try {
+          const env = await encryptNetPacket(cipherKey, jsonText);
           if (!closed && conn && conn.open) conn.send(env);
-        })
-        .catch(() => {
+        } catch {
           // ignore closed channel race
-        });
+        }
+      });
     },
     close: () => {
       cleanup();

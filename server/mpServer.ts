@@ -129,6 +129,7 @@ function isOriginAllowed(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin) return true; // Non-browser CLI/native WS clients
   const lower = origin.toLowerCase();
+  if (lower === 'app://scarred') return true; // Bundled Electron standalone origin
   if (ALLOWED_ORIGINS.has(lower)) return true;
   try {
     const parsed = new URL(origin);
@@ -348,7 +349,8 @@ export function attachMultiplayerServer(
         if (c.ip === ip) ipCount++;
         if (!c.joined) unjoined++;
       }
-      if (ipCount >= MAX_CONNS_PER_IP || unjoined >= 12) {
+      const perIpLimit = isLoopbackIp(ip) ? Math.max(MAX_CONNS_PER_IP, config.maxPlayers + 4) : MAX_CONNS_PER_IP;
+      if (ipCount >= perIpLimit || unjoined >= 12) {
         cb(false, 429, 'Too many connections');
         return;
       }

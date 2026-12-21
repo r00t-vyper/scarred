@@ -289,6 +289,7 @@ export interface RaiderShotEvent {
   damage: number;
   zone?: HitZoneId;
   raiderName: string;
+  isMelee?: boolean;
 }
 
 export interface RaiderNpcTarget {
@@ -655,7 +656,7 @@ export function stepRaidersAI(
 
       if (isMeleeRaider) {
         r.inCover = false;
-        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85) {
+        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85 && Math.abs(aimY - eyeY) <= 1.65) {
           r.meleeSwingTimer = 0.34;
           r.fireCooldown = 1.05 + Math.random() * 0.35;
           const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
@@ -665,21 +666,27 @@ export function stepRaidersAI(
             shots.push({
               fromX: r.x, fromY: eyeY, fromZ: r.z,
               toX: aimX, toY: aimY, toZ: aimZ,
-              hitPlayer: true, victimChar: activePlayer, damage: mDmg, zone, raiderName: r.name,
+              hitPlayer: true, victimChar: activePlayer, damage: mDmg, zone, raiderName: r.name, isMelee: true,
             });
           } else if (aimTargetKind === 'infected' && nearestInf) {
-            const zRes = applyInfectedBallisticHit(nearestInf, 'torso', 650, 1, tdx / tLen, tdz / tLen);
+            const zRes = applyInfectedBallisticHit(nearestInf, 'torso', 650, 1, tdx / tLen, tdz / tLen, r.x, r.z, infected);
             shots.push({
               fromX: r.x, fromY: eyeY, fromZ: r.z,
               toX: aimX, toY: aimY, toZ: aimZ,
-              hitPlayer: false, hitInfectedId: nearestInf.id, killedInfectedId: zRes.killed ? nearestInf.id : undefined, damage: Math.round(zRes.damageDealt), raiderName: r.name,
+              hitPlayer: false, hitInfectedId: nearestInf.id, killedInfectedId: zRes.killed ? nearestInf.id : undefined, damage: Math.round(zRes.damageDealt), raiderName: r.name, isMelee: true,
             });
           } else if (aimTargetKind === 'npc' && nearestNpc) {
             const mutableNpc = nearestNpc as { hp?: number; alive?: boolean; hitFlashTimer?: number };
             if (typeof mutableNpc.hp === 'number' && mutableNpc.alive !== false) {
               mutableNpc.hp = Math.max(0, mutableNpc.hp - mDmg);
               mutableNpc.hitFlashTimer = 0.14;
-              if (mutableNpc.hp <= 0) mutableNpc.alive = false;
+              const killed = mutableNpc.hp <= 0;
+              if (killed) mutableNpc.alive = false;
+              shots.push({
+                fromX: r.x, fromY: eyeY, fromZ: r.z,
+                toX: aimX, toY: aimY, toZ: aimZ,
+                hitPlayer: false, hitNpcId: nearestNpc.id, killedNpcId: killed ? nearestNpc.id : undefined, damage: mDmg, raiderName: r.name, isMelee: true,
+              });
             }
           }
         }
@@ -753,7 +760,7 @@ export function stepRaidersAI(
             const dirY = rayY / rNorm;
             const dirZ = rayZ / rNorm;
 
-            const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, true);
+            const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, false);
             const maxFlight = voxStop ? voxStop.distanceM : aimDist + 4;
 
             let endX = r.x + dirX * maxFlight;
@@ -785,14 +792,14 @@ export function stepRaidersAI(
                 dmg = Math.max(2, Math.round(wBaseDmg * zoneScale * damageMult * (1 - Math.min(0.68, armorDamageReduction))));
                 applyPlayerTrauma(activePlayer, hitZone, dmg, isShotgun ? 0.14 : 0.22, 0);
               }
-            } else if (aimTargetKind === 'infected' && nearestInf && maxFlight >= nearestInfDist - 0.25) {
+            } else if (aimTargetKind === 'infected' && nearestInf && nearestInf.alive && maxFlight >= nearestInfDist - 0.25) {
               const cx = r.x + dirX * nearestInfDist;
               const cy = eyeY + dirY * nearestInfDist;
               const cz = r.z + dirZ * nearestInfDist;
               const infH = nearestInf.archetype === 'crawler' ? 0.65 : 1.8;
               const headY = nearestInf.archetype === 'crawler' ? 0.42 : 1.35;
               if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
-                const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? 'head' : 'torso', wEnergyJ, wPenClass, dirX, dirZ);
+                const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? 'head' : 'torso', wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected);
                 hitInfectedId = nearestInf.id;
                 dmg = Math.round(zRes.damageDealt);
                 if (zRes.killed) killedInfectedId = nearestInf.id;
@@ -838,10 +845,11 @@ export function stepRaidersAI(
     }
 
     // 4. Movement: Stumble pause, Backpedal Kiting, Cover Peek Strafe, Investigate & Patrol + 2.5D A* Pathfinding
+    const isMeleeRaiderMove = (r.weaponCode || '').startsWith('melee_') || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
     let moveSpeed = 1.2;
     if (r.stumbleTimer > 0) {
       moveSpeed = 0;
-    } else if (nearestInf && nearestInfDist < 8.0) {
+    } else if (!isMeleeRaiderMove && nearestInf && nearestInfDist < 8.0) {
       const awayYaw = Math.atan2(r.x - nearestInf.x, r.z - nearestInf.z);
       r.targetX = r.x + Math.sin(awayYaw) * 5.0;
       r.targetZ = r.z + Math.cos(awayYaw) * 5.0;
@@ -860,15 +868,13 @@ export function stepRaidersAI(
     } else if (r.state === 'suspicious') {
       moveSpeed = 0.4;
       const lookYaw = Math.atan2(r.targetX - r.x, r.targetZ - r.z);
-      let dy = lookYaw - r.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      r.yaw += dy * Math.min(1, dt * 4.5);
+      const rawDy = lookYaw - r.yaw;
+      const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+      r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 4.5);
     } else if (r.state === 'investigate') {
       moveSpeed = 2.1;
     } else if (r.state === 'combat') {
-      const isMeleeChase = (r.weaponCode || '').startsWith('melee_') || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
-      if (isMeleeChase && aimTargetKind !== 'none') {
+      if (isMeleeRaiderMove && aimTargetKind !== 'none') {
         r.targetX = aimX;
         r.targetZ = aimZ;
         moveSpeed = aimDist > 1.7 ? 2.85 : 0.6;
@@ -918,14 +924,20 @@ export function stepRaidersAI(
     const tx = r.targetX - r.x;
     const tz = r.targetZ - r.z;
     const tDist = Math.hypot(tx, tz);
+    const applyRaiderIdleGravity = () => {
+      const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+      const waterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
+      const inW = waterY > 0 && waterY - floorY > 0.62;
+      r.isSwimming = inW;
+      resolveEntityVerticalMove(r, inW ? Math.max(floorY, waterY - 0.94) : floorY, 0.54, inW, dt);
+    };
     if (tDist > 0.65 && moveSpeed > 0.45) {
       const trapState = sharedRaiderTrappedRegister.get(r.id);
       if (trapState?.trapped && trapState.relaxTimerSec > 0) {
         sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
         r.vx = 0;
         r.vz = 0;
-        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-        resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+        applyRaiderIdleGravity();
         continue;
       }
       const effSpeed = trapState?.trapped ? Math.min(moveSpeed, 0.78) : moveSpeed;
@@ -980,10 +992,9 @@ export function stepRaidersAI(
             r.vz = 0;
           }
           if (r.state !== 'combat') {
-            let dy = ang - r.yaw;
-            while (dy > Math.PI) dy -= Math.PI * 2;
-            while (dy < -Math.PI) dy += Math.PI * 2;
-            r.yaw += dy * Math.min(1, dt * 6.5);
+            const rawDy = ang - r.yaw;
+            const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+            r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 6.5);
           }
           r.stridePhase += (vRes.horizontalAllowed ? waterSpd : waterSpd * 0.3) * dt * (inWater ? 3.4 : 2.4);
           moved = true;
@@ -997,15 +1008,13 @@ export function stepRaidersAI(
         r.strafeDir *= -1;
         sharedRaiderPathCache.clear(r.id);
         if (!trRes.trapped && r.state === 'patrol') r.patrolTimer = 0.2;
-        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-        resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+        applyRaiderIdleGravity();
       }
     } else {
       sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
       r.vx = 0;
       r.vz = 0;
-      const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-      resolveEntityVerticalMove(r, floorY, 0.54, false, dt);
+      applyRaiderIdleGravity();
     }
   }
 

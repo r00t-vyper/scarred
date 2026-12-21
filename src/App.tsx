@@ -15,8 +15,10 @@ import { CookingModal } from './components/CookingModal';
 import { VirtualKeyboardModal } from './components/VirtualKeyboardModal';
 import { WorldMapModal } from './components/WorldMapModal';
 import { sharedControllerInput } from './engine/controllerInput';
+import { getElectronBridge } from './engine/electronBridge';
 import { HighlineGameEngine } from './engine/gameEngine';
 import type { MpConnectionStatus } from './engine/mpClient';
+import type { ScarredP2pHost } from './engine/p2pBridge';
 import { useControllerMenuNav } from './engine/useControllerMenuNav';
 import { SavedCharacterProfile, SavedWorldSlot } from './sim/saves';
 import {
@@ -146,7 +148,15 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       if (hud?.mode !== 'playing') return;
-      if (activeOverlay !== 'none' || hud?.openLootTarget || hud?.activeNpcDialogue || chatOpen || vkState.open) return;
+      if (
+        activeOverlay !== 'none' ||
+        hud?.openLootTarget ||
+        hud?.activeNpcDialogue ||
+        hud?.weaponCustomizerOpen ||
+        hud?.activeCookingStationKey ||
+        chatOpen ||
+        vkState.open
+      ) return;
       e.preventDefault();
       if (sharedControllerInput.getActiveMode() === 'controller') {
         setVkState({
@@ -288,13 +298,38 @@ export default function App() {
     refreshSaveLists();
   }, [refreshSaveLists]);
 
+  const p2pHostRef = useRef<ScarredP2pHost | null>(null);
+
+  const stopHostedRoom = useCallback(() => {
+    const activeHost = p2pHostRef.current;
+    p2pHostRef.current = null;
+    if (activeHost) {
+      try { activeHost.stop(); } catch { /* ignore */ }
+    }
+    try { void getElectronBridge()?.stopHostServer?.(); } catch { /* ignore */ }
+  }, []);
+
+  const handleRegisterP2pHost = useCallback((host: ScarredP2pHost | null) => {
+    if (p2pHostRef.current && p2pHostRef.current !== host) {
+      try { p2pHostRef.current.stop(); } catch { /* ignore */ }
+    }
+    p2pHostRef.current = host;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopHostedRoom();
+    };
+  }, [stopHostedRoom]);
+
   const handleReturnToTitle = useCallback(() => {
     setActiveOverlay('none');
     setMpStatus('idle');
     setMpStatusDetail('');
+    stopHostedRoom();
     engineRef.current?.returnToTitle();
     refreshSaveLists();
-  }, [refreshSaveLists]);
+  }, [refreshSaveLists, stopHostedRoom]);
 
   const handleConnectMultiplayer = useCallback((req: MultiplayerConnectRequest) => {
     const engine = engineRef.current;
@@ -316,10 +351,11 @@ export default function App() {
   }, []);
 
   const handleCancelMultiplayer = useCallback(() => {
+    stopHostedRoom();
     engineRef.current?.disconnectMultiplayer(false);
     setMpStatus('idle');
     setMpStatusDetail('');
-  }, []);
+  }, [stopHostedRoom]);
 
   const handleToggleMute = useCallback(() => {
     const engine = engineRef.current;
@@ -444,6 +480,7 @@ export default function App() {
           onStartGame={handleStartGame}
           onConnectMultiplayer={handleConnectMultiplayer}
           onCancelMultiplayer={handleCancelMultiplayer}
+          onRegisterP2pHost={handleRegisterP2pHost}
         />
       )}
 

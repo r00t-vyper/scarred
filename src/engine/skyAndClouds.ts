@@ -149,19 +149,22 @@ export class WyomingSkyAndClouds {
             col = mix(col, cTint, wispMask * 0.24 * (1.0 - uNightFactor));
           }
 
-          // Warm golden sun halo, crisp corona, glowing disc & ultra-optimized crepuscular sunrays
+          // Warm golden sun halo, crisp corona, glowing disc & guarded crepuscular sunrays
           float halo = pow(sunDot, 7.5) * 0.52 * sunAbove * (1.0 - uNightFactor * 0.7);
           float corona = pow(sunDot, 72.0) * 0.88 * sunAbove;
           float core = smoothstep(0.9978, 0.9991, sunDot) * 2.15 * sunAbove;
-          vec3 rayUp = abs(sDir.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-          vec3 rayRight = normalize(cross(rayUp, sDir));
-          vec3 rayOrtho = normalize(cross(sDir, rayRight));
-          vec3 rel = dir - sDir * dot(dir, sDir);
-          float rayAng = atan(dot(rel, rayOrtho), dot(rel, rayRight));
-          float rayWave = 0.5 + 0.5 * sin(rayAng * 9.0 + uTime * 0.08);
-          float rayWave2 = 0.5 + 0.5 * sin(rayAng * 15.0 - uTime * 0.05 + 1.7);
-          float rayMask = pow(rayWave * 0.62 + rayWave2 * 0.38, 3.2);
-          float sunRays = pow(sunDot, 4.2) * rayMask * 0.42 * sunAbove * (1.0 - uNightFactor) * smoothstep(-0.08, 0.32, h + 0.12);
+          float sunRays = 0.0;
+          if (sunAbove > 0.001 && uNightFactor < 0.99) {
+            vec3 rayUp = abs(sDir.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+            vec3 rayRight = normalize(cross(rayUp, sDir));
+            vec3 rayOrtho = normalize(cross(sDir, rayRight));
+            vec3 rel = dir - sDir * dot(dir, sDir);
+            float rayAng = atan(dot(rel, rayOrtho), dot(rel, rayRight));
+            float rayWave = 0.5 + 0.5 * sin(rayAng * 9.0 + uTime * 0.08);
+            float rayWave2 = 0.5 + 0.5 * sin(rayAng * 15.0 - uTime * 0.05 + 1.7);
+            float rayMask = pow(rayWave * 0.62 + rayWave2 * 0.38, 3.2);
+            sunRays = pow(sunDot, 4.2) * rayMask * 0.42 * sunAbove * (1.0 - uNightFactor) * smoothstep(-0.08, 0.32, h + 0.12);
+          }
           col += uSunColor * (halo + corona + core + sunRays);
 
           // Rich Multi-Magnitude Twinkling Wyoming Night Starfield + Subtle Milky Way Band
@@ -622,10 +625,14 @@ export class WyomingSkyAndClouds {
       for (const c of this.clouds) {
         c.x += windX * c.speedMult * dt;
         c.z += windZ * c.speedMult * dt;
-        while (c.x - cameraPos.x > wrapHalf) c.x -= wrapSpan;
-        while (c.x - cameraPos.x < -wrapHalf) c.x += wrapSpan;
-        while (c.z - cameraPos.z > wrapHalf) c.z -= wrapSpan;
-        while (c.z - cameraPos.z < -wrapHalf) c.z += wrapSpan;
+        const dx = c.x - cameraPos.x;
+        if (dx > wrapHalf || dx < -wrapHalf) {
+          c.x = cameraPos.x + ((((dx + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+        }
+        const dz = c.z - cameraPos.z;
+        if (dz > wrapHalf || dz < -wrapHalf) {
+          c.z = cameraPos.z + ((((dz + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+        }
       }
       this.cloudFlushAccum += dt;
       if (this.cloudFlushAccum >= 0.05) {

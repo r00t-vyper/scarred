@@ -78,6 +78,7 @@ interface TitleScreenProps {
   onStartGame: (config: StartDeploymentConfig) => void;
   onConnectMultiplayer: (req: MultiplayerConnectRequest) => void;
   onCancelMultiplayer: () => void;
+  onRegisterP2pHost?: (host: ScarredP2pHost | null) => void;
 }
 
 type MenuView = 'main' | 'singleplayer' | 'multiplayer' | 'settings' | 'quit';
@@ -125,6 +126,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartGame,
   onConnectMultiplayer,
   onCancelMultiplayer,
+  onRegisterP2pHost,
 }) => {
   const [view, setView] = useState<MenuView>('main');
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -278,26 +280,32 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       }
 
       // 3. Publish encrypted public room code (NO port forwarding / NO IP sharing needed!)
+      let activeJoinLabel = lanLabel || 'localhost';
       try {
         await mpP2pHost.start({
           roomCode: chosenCode,
           password: chosenPassword,
           localWsUrl,
         });
+        onRegisterP2pHost?.(mpP2pHost);
         setMpHostActiveCode(chosenCode);
         setMpHostedJoin(chosenCode);
+        activeJoinLabel = chosenCode;
       } catch (err) {
+        onRegisterP2pHost?.(null);
         // Even if public signaling is unreachable on an offline LAN, let host join local server
+        const fallbackLabel = bridge?.startHostServer ? 'localhost (Offline)' : (lanLabel || 'localhost');
         setMpHostError(
           err instanceof Error
-            ? `${err.message} Playing locally on LAN (${lanLabel || 'localhost'}).`
-            : `Offline mode — hosting on ${lanLabel || 'localhost'}.`,
+            ? `${err.message} Hosting locally (${fallbackLabel}).`
+            : `Offline mode — hosting locally (${fallbackLabel}).`,
         );
-        setMpHostedJoin(lanLabel || 'localhost');
+        setMpHostedJoin(fallbackLabel);
+        activeJoinLabel = fallbackLabel;
       }
 
       // Host joins their own authoritative server over loopback WebSocket with matching password
-      handleConnectMp(localWsUrl, chosenCode, chosenPassword);
+      handleConnectMp(localWsUrl, activeJoinLabel, chosenPassword);
     } catch {
       setMpHostError('Failed to start multiplayer room. Check network connection and try again.');
     } finally {
@@ -368,7 +376,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           <div className="flex max-w-lg flex-col items-start">
             <img
-              src="/assets/aistudio/image_43bd31d3.png"
+              src="./assets/scarred-logo.png"
               alt="SCARRED"
               className="mb-5 h-auto w-[min(430px,82vw)] object-contain [image-rendering:pixelated] drop-shadow-[0_10px_28px_rgba(0,0,0,0.88)]"
             />
@@ -438,7 +446,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {isSubView && (
         <div className="relative z-10 flex w-full flex-col items-center justify-center p-4">
           <img
-            src="/assets/aistudio/image_43bd31d3.png"
+            src="./assets/scarred-logo.png"
             alt="SCARRED"
             className="mb-4 h-12 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
           />
@@ -457,7 +465,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     Back
                   </button>
                   <img
-                    src="/assets/aistudio/image_43bd31d3.png"
+                    src="./assets/scarred-logo.png"
                     alt="SCARRED"
                     className="h-9 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
                   />

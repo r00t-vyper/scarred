@@ -132,9 +132,7 @@ function sampleCellTransition(
   }
 
   // Headroom / obstacle collision check at destination cell center
-  const testY = Math.max(fromY > surfaceY ? surfaceY : fromY, surfaceY) + 0.03;
-  // When jumping onto a higher block, check space AT surfaceY (since we arc upward before moving over)
-  const checkY = climb > opts.maxStepM ? surfaceY + 0.03 : testY;
+  const checkY = surfaceY + 0.03;
   const blocked = world.collidesBox(wx, checkY, wz, opts.radius, opts.height);
   if (blocked) {
     if (opts.breachWood) {
@@ -213,6 +211,15 @@ export function findLocalPath(
   goalZ: number,
   options: PathQueryOptions,
 ): PathWaypoint[] {
+  if (
+    !Number.isFinite(startX) ||
+    !Number.isFinite(startY) ||
+    !Number.isFinite(startZ) ||
+    !Number.isFinite(goalX) ||
+    !Number.isFinite(goalZ)
+  ) {
+    return [];
+  }
   const opts = {
     radius: Math.min(0.22, options.radius),
     height: options.height,
@@ -455,6 +462,10 @@ export class AiPathCache {
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
         };
         this.entries.set(id, entry);
+      } else if (entry) {
+        entry.waypoints = [];
+        entry.goalX = goalX;
+        entry.goalZ = goalZ;
       }
     }
 
@@ -480,8 +491,9 @@ export function resetAllAiPathCaches(): void {
 /**
  * Shared smooth horizontal + vertical stepping helper preventing jump-inside-block clipping.
  * - Upward slabs (0.25m), stairs (0.25m), and 0.5m blocks glide up smoothly without stopping.
- * - Higher ledges (up to maxJumpM) trigger a vertical jump impulse FIRST; X/Z waits until feet clear
- *   within 0.18m of the ledge surface so entities NEVER teleport horizontally inside solid stone!
+ * - Higher ledges (up to maxJumpM) trigger a single grounded vertical jump impulse FIRST; X/Z waits
+ *   until feet clear within 0.24m of the ledge surface so entities NEVER teleport inside solid stone
+ *   and NEVER chain infinite mid-air jumps up cliffs.
  */
 export function resolveEntityVerticalMove(
   entity: { y: number; vy?: number },
@@ -490,6 +502,10 @@ export function resolveEntityVerticalMove(
   inWater: boolean,
   dt: number,
 ): { horizontalAllowed: boolean } {
+  if (!Number.isFinite(entity.y) || !Number.isFinite(targetFloorY) || !Number.isFinite(dt)) {
+    entity.vy = 0;
+    return { horizontalAllowed: false };
+  }
   const stepDt = Math.min(0.05, Math.max(0.001, dt));
   const climb = targetFloorY - entity.y;
   if (inWater) {
@@ -504,14 +520,30 @@ export function resolveEntityVerticalMove(
     return { horizontalAllowed: true };
   }
   const effectiveStep = Math.max(0.56, maxStepM + 0.06);
+  const maxSingleJumpM = 1.56;
   if (climb > effectiveStep) {
-    // Clean single upward jump arc before stepping onto high ledge
-    if ((entity.vy ?? 0) <= 0.05) {
+    // Only initiate a jump if practically stationary vertically and target is reachable in one jump.
+    const curVy = entity.vy ?? 0;
+    if (curVy === 0 && climb <= maxSingleJumpM) {
       entity.vy = Math.max(5.8, Math.min(7.4, Math.sqrt(2 * 18.0 * (climb + 0.14))));
     }
-    entity.y = Math.min(targetFloorY + 0.02, entity.y + (entity.vy ?? 0) * stepDt);
-    entity.vy = (entity.vy ?? 0) - 18.0 * stepDt;
-    return { horizontalAllowed: entity.y >= targetFloorY - 0.24 };
+    if (entity.vy && entity.vy !== 0) {
+      const nextVy = entity.vy - 18.0 * stepDt;
+      const nextY = entity.y + entity.vy * stepDt;
+      if (nextY >= targetFloorY - 0.02) {
+        entity.y = targetFloorY;
+        entity.vy = 0;
+      } else if (nextVy <= 0 && nextY <= entity.y) {
+        // Apex reached without clearing ledge — descend cleanly instead of re-jumping mid-air
+        entity.y = nextY;
+        entity.vy = Math.max(-14, nextVy);
+      } else {
+        entity.y = nextY;
+        entity.vy = Math.max(-14, nextVy);
+      }
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.24 };
+    }
+    return { horizontalAllowed: false };
   }
   if (climb > 0.025) {
     // Smooth ramp/slab/0.5m-block auto-step glide with zero hitching

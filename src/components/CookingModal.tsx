@@ -64,6 +64,9 @@ export const CookingModal: React.FC<CookingModalProps> = ({
         item.effectKind === 'murky_water' ||
         item.effectKind === 'cooked_meat' ||
         item.effectKind === 'psilocybin_mushroom' ||
+        item.effectKind === 'lions_mane_mushroom' ||
+        item.effectKind === 'reishi_mushroom' ||
+        item.effectKind === 'amanita_mushroom' ||
         item.resourceKey === 'mushrooms'
       );
     });

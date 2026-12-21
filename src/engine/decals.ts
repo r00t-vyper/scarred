@@ -641,7 +641,8 @@ export class WorldDecalManager {
       mat.roughness = surface === 'mud' || isWet ? 0.32 : 0.88;
       mat.opacity = baseOpacity;
     }
-    const sideSign = this.footCursor % 2 === 0 ? 1 : -1;
+    const sideIndex = this.footprintPool.length < 128 ? this.footprintPool.length : this.footCursor;
+    const sideSign = sideIndex % 2 === 0 ? 1 : -1;
     const rightX = Math.cos(yaw) * (opts?.isPaw ? 0.08 : 0.13) * sideSign;
     const rightZ = -Math.sin(yaw) * (opts?.isPaw ? 0.08 : 0.13) * sideSign;
     slot.mesh.position.set(x + rightX, y + 0.012, z + rightZ);
@@ -748,6 +749,10 @@ export class WorldDecalManager {
     for (const t of this.tireTrackPool) {
       t.visible = false;
     }
+    this.bloodCursor = 0;
+    this.impactCursor = 0;
+    this.footCursor = 0;
+    this.trackCursor = 0;
   }
 
   dispose(): void {

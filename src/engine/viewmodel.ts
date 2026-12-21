@@ -1811,7 +1811,7 @@ export class ViewmodelRig {
       this.leverLoop.rotation.x = -cyc * 0.65;
     }
     if (this.revolverCyl && this.activeMode === 'revolver_357') {
-      this.revolverCyl.rotation.z += cyc * dt * 16;
+      this.revolverCyl.rotation.z = (this.revolverCyl.rotation.z + cyc * dt * 16) % (Math.PI * 2);
     }
     if (this.pistolSlide && this.activeMode === 'pistol_9mm') {
       this.pistolSlide.position.z = cyc * 0.048;
@@ -1991,7 +1991,7 @@ export class ViewmodelRig {
         for (const m of mList) {
           mats.add(m);
           const std = m as THREE.MeshStandardMaterial;
-          if (std.map) texs.add(std.map);
+          if (std.map && m !== this.buildCubeMat) texs.add(std.map);
         }
       }
     });

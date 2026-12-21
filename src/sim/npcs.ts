@@ -465,7 +465,7 @@ export function spawnFrontierTownNpcs(
       maxHp: 120,
       alive: true,
       hitFlashTimer: 0,
-      isShopkeeper: s.id === 'npc_marge' || s.id === 'npc_carol' || s.id === 'npc_dale',
+      isShopkeeper: s.id === 'npc_marge' || s.id === 'npc_carol' || s.id === 'npc_dale' || s.id === 'npc_tessa',
       weaponCode:
         s.id === 'npc_jed'
           ? 'wpn_trench_1897'
@@ -691,7 +691,10 @@ export function stepTownNpcsCombat(
   const npcRadius = 0.21;
   const applyNpcGravity = (npc: FrontierNpc) => {
     const floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58);
-    resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
+    const wSurf = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+    const inWater = wSurf > 0 && wSurf - floorY > 0.62;
+    npc.isSwimming = inWater;
+    resolveEntityVerticalMove(npc, inWater ? Math.max(floorY, wSurf - 0.94) : floorY, 0.58, inWater, dt);
   };
 
   const isWalkableTownSurface = (wx: number, wy: number, wz: number, streetBaseY: number): boolean => {
@@ -900,21 +903,23 @@ export function stepTownNpcsCombat(
       }
 
       const aimYaw = Math.atan2(tx - npc.x, tz - npc.z);
-      let dyaw = aimYaw - npc.yaw;
-      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      npc.yaw += dyaw * Math.min(1, dt * 6.5);
+      const rawDyaw = aimYaw - npc.yaw;
+      const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+      npc.yaw = (Number.isFinite(npc.yaw) ? npc.yaw : 0) + dyaw * Math.min(1, dt * 6.5);
 
-      if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.35) {
-        // Re-verify LOS right before pulling trigger
+      const isMeleeNpc = Boolean(npc.weaponCode && npc.weaponCode.startsWith('melee_'));
+      const maxAttackDist = isMeleeNpc ? 2.2 : 26;
+
+      if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.35 && bestD <= maxAttackDist) {
+        // Re-verify LOS right before attacking
         const sdx = tx - npc.x;
         const sdy = ty - eyeY;
         const sdz = tz - npc.z;
         const sLen = Math.hypot(sdx, sdy, sdz) || 1;
-        if (!world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
-          npc.fireCooldown = 0.72 + Math.random() * 0.45;
-          npc.muzzleFlashTimer = 0.08;
-          const hitRoll = Math.random() < 0.62;
+        if (isMeleeNpc || !world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
+          npc.fireCooldown = isMeleeNpc ? 0.92 + Math.random() * 0.25 : 0.72 + Math.random() * 0.45;
+          npc.muzzleFlashTimer = isMeleeNpc ? 0 : 0.08;
+          const hitRoll = isMeleeNpc ? Math.abs(sdy) <= 1.7 : Math.random() < 0.62;
           const shot: TownNpcShotEvent = {
             fromX: npc.x,
             fromY: eyeY,
@@ -928,16 +933,33 @@ export function stepTownNpcsCombat(
             const dx = sdx / Math.max(0.1, bestD);
             const dz = sdz / Math.max(0.1, bestD);
             if (threatKind === 'infected' && targetInf) {
-              const hit = applyInfectedBallisticHit(targetInf, Math.random() < 0.25 ? 'head' : 'torso', 1550, 2, dx, dz);
+              const hit = applyInfectedBallisticHit(
+                targetInf,
+                Math.random() < 0.25 ? 'head' : 'torso',
+                isMeleeNpc ? 750 : 1550,
+                isMeleeNpc ? 0 : 2,
+                dx,
+                dz,
+                npc.x,
+                npc.z,
+                infected,
+              );
               shot.hitInfectedId = targetInf.id;
               if (hit.killed) shot.killedInfectedId = targetInf.id;
             } else if (threatKind === 'raider' && targetRaider) {
-              const hit = applyRaiderHit(targetRaider, Math.random() < 0.25 ? 'head' : 'torso', 1350, dx, dz, world);
+              const hit = applyRaiderHit(
+                targetRaider,
+                Math.random() < 0.25 ? 'head' : 'torso',
+                isMeleeNpc ? 680 : 1350,
+                dx,
+                dz,
+                world,
+              );
               shot.hitRaiderId = targetRaider.id;
               if (hit.killed) shot.killedRaiderId = targetRaider.id;
             }
           }
-          shots.push(shot);
+          if (!isMeleeNpc) shots.push(shot);
         }
       }
       continue;
@@ -949,7 +971,7 @@ export function stepTownNpcsCombat(
     const centerZ = npc.townCenterZ ?? npc.homeZ;
     const streetBaseY = npc.streetY ?? npc.y;
 
-    const isShopkeeper = npc.id === 'npc_marge' || npc.id === 'npc_carol' || npc.id === 'npc_dale';
+    const isShopkeeper = npc.id === 'npc_marge' || npc.id === 'npc_carol' || npc.id === 'npc_dale' || npc.id === 'npc_tessa';
     npc.isShopkeeper = isShopkeeper;
 
     // Only pause and turn politely when a player walks right up close (< 2.2m), never creeping the whole town!
@@ -992,6 +1014,7 @@ export function stepTownNpcsCombat(
       for (let j = nIdx + 1; j < npcs.length; j++) {
         const other = npcs[j];
         if (!other.alive || other.isAiming || other.routineState === 'chat') continue;
+        if (other.id === 'npc_marge' || other.id === 'npc_carol' || other.id === 'npc_dale' || other.id === 'npc_tessa') continue;
         if (other.routineState === 'visit_house' || other.routineState === 'indoors' || other.routineState === 'exit_house') continue;
         if (other.chatCooldown && other.chatCooldown > 0) continue;
         const dMate = Math.hypot(other.x - npc.x, other.z - npc.z);
@@ -1165,12 +1188,13 @@ export function stepTownNpcsCombat(
         sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, false, false, dt, 1.3);
         npc.moveSpeed = 0;
         npc.routineState = 'pause';
+        npc.patrolTimer = Math.min(Math.max(0.25, npc.patrolTimer), Math.max(0.25, trapState.relaxTimerSec));
         npc.activeDoor = undefined;
         applyNpcGravity(npc);
         continue;
       }
       const wp =
-        trapState?.trapped || busyWithHouse
+        trapState?.trapped
           ? { x: npc.targetX, z: npc.targetZ }
           : sharedNpcPathCache.getNextWaypoint(npc.id, world, npc.x, npc.y, npc.z, npc.targetX, npc.targetZ, dt, {
               radius: npcRadius,
@@ -1232,6 +1256,15 @@ export function stepTownNpcsCombat(
       if (!moved || (trRes.trapped && trRes.relax)) {
         npc.moveSpeed = 0;
         npc.routineState = 'pause';
+        if (npc.activeDoor?.opened && world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+          outEvents?.doorEvents.push({
+            vx: npc.activeDoor.vx,
+            vy: npc.activeDoor.vy,
+            vz: npc.activeDoor.vz,
+            open: false,
+            npcName: npc.name,
+          });
+        }
         npc.activeDoor = undefined;
         sharedNpcPathCache.clear(npc.id);
         applyNpcGravity(npc);
@@ -1244,6 +1277,7 @@ export function stepTownNpcsCombat(
       if (npc.routineState === 'visit_house' && npc.activeDoor) {
         if (!npc.activeDoor.opened) {
           npc.activeDoor.opened = true;
+          npc.patrolTimer = Math.max(npc.patrolTimer, 6.0);
           if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
             outEvents?.doorEvents.push({
               vx: npc.activeDoor.vx,

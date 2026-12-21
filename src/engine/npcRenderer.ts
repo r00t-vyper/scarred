@@ -566,6 +566,12 @@ export class NpcSceneRenderer {
 
   sync(npcs: FrontierNpc[], quests: FrontierQuest[], playerX: number, playerZ: number, timeSec: number): void {
     this.activeIds.clear();
+    const pendingQuestIds = new Set<string>();
+    for (let i = 0; i < quests.length; i++) {
+      const q = quests[i];
+      if (q.status !== 'completed') pendingQuestIds.add(q.id);
+    }
+    const npcCullSq = 115 * 115;
     for (const npc of npcs) {
       this.activeIds.add(npc.id);
       let node = this.nodes.get(npc.id);
@@ -573,6 +579,13 @@ export class NpcSceneRenderer {
         node = this.buildNode(npc);
         this.nodes.set(npc.id, node);
       }
+      const cdx = npc.x - playerX;
+      const cdz = npc.z - playerZ;
+      if (cdx * cdx + cdz * cdz > npcCullSq) {
+        node.root.visible = false;
+        continue;
+      }
+      node.root.visible = true;
       node.root.position.set(npc.x, npc.y, npc.z);
       const ext = npc as FrontierNpc & {
         alive?: boolean;
@@ -747,10 +760,13 @@ export class NpcSceneRenderer {
         }
       }
 
-      const hasPending = npc.questIds.some((qid) => {
-        const q = quests.find((item) => item.id === qid);
-        return q && q.status !== 'completed';
-      });
+      let hasPending = false;
+      for (let i = 0; i < npc.questIds.length; i++) {
+        if (pendingQuestIds.has(npc.questIds[i])) {
+          hasPending = true;
+          break;
+        }
+      }
       node.questPip.visible = hasPending;
       if (hasPending) {
         node.questPip.position.y = 2.06 + Math.sin(timeSec * 3.0) * 0.06;

@@ -17,7 +17,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ loading, onCance
       <div className="scarred-panel w-full max-w-md px-8 py-7">
         <div className="mb-4 flex items-center justify-center">
           <img
-            src="/assets/aistudio/image_43bd31d3.png"
+            src="./assets/scarred-logo.png"
             alt="SCARRED"
             className="h-14 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
           />

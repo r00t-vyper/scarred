@@ -214,7 +214,7 @@ export class HighlineAudio {
         this.windFilter.Q.value = 1.9;
         this.windGain = this.ctx.createGain();
         this.windGain.gain.value = 0.015;
-        this.windSrc.connect(this.windFilter).connect(this.windGain).connect(this.masterGain);
+        this.windSrc.connect(this.windFilter).connect(this.windGain).connect(this.ambienceBus ?? this.masterGain);
         this.windSrc.start();
 
         this.riverSrc = this.ctx.createBufferSource();
@@ -226,11 +226,11 @@ export class HighlineAudio {
         rFilter.Q.value = 0.85;
         this.riverGain = this.ctx.createGain();
         this.riverGain.gain.value = 0.0;
-        this.riverSrc.connect(rFilter).connect(this.riverGain).connect(this.masterGain);
+        this.riverSrc.connect(rFilter).connect(this.riverGain).connect(this.ambienceBus ?? this.masterGain);
         this.riverSrc.start();
       }
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+        void this.ctx.resume().catch(() => {});
       }
     } catch {
       // Ignore audio errors in headless environments
@@ -245,7 +245,12 @@ export class HighlineAudio {
   }
 
   private canPlaySfx(): boolean {
-    return !this.muted && this.ctx !== null && this.activeSfxVoices < this.maxActiveSfxVoices;
+    return (
+      !this.muted &&
+      this.ctx !== null &&
+      this.ctx.state === 'running' &&
+      this.activeSfxVoices < this.maxActiveSfxVoices
+    );
   }
 
   private routeSfx(
@@ -493,7 +498,7 @@ export class HighlineAudio {
       oscB.connect(lp);
       lp.connect(g);
       this.routeSfx(g, 0.92, oscA);
-      oscA.onended = () => {
+      oscA.addEventListener('ended', () => {
         try {
           oscA.disconnect();
           oscB.disconnect();
@@ -502,7 +507,7 @@ export class HighlineAudio {
           lp.disconnect();
           g.disconnect();
         } catch { /* ignore */ }
-      };
+      }, { once: true });
       oscA.start(now);
       oscB.start(now);
       vib.start(now);
@@ -529,9 +534,9 @@ export class HighlineAudio {
         cOsc.connect(cG);
         cOver.connect(cOg).connect(cG);
         this.routeSfx(cG, 1.0, cOsc);
-        cOsc.onended = () => {
+        cOsc.addEventListener('ended', () => {
           try { cOsc.disconnect(); cOver.disconnect(); cOg.disconnect(); cG.disconnect(); } catch { /* ignore */ }
-        };
+        }, { once: true });
         cOsc.start(now + 0.25);
         cOver.start(now + 0.25);
         cOsc.stop(now + 3.3);
@@ -1063,10 +1068,13 @@ export class HighlineAudio {
     gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.12 : shotgun ? 0.38 : 0.29));
 
-    if (this.gritShaper && !suppressed) {
-      noise.connect(filter).connect(this.gritShaper).connect(gain);
+    if (this.gritShaper?.curve && !suppressed) {
+      const shotShaper = this.ctx.createWaveShaper();
+      shotShaper.curve = this.gritShaper.curve;
+      shotShaper.oversample = this.gritShaper.oversample;
+      noise.connect(filter).connect(shotShaper).connect(gain);
       noise.addEventListener('ended', () => {
-        try { this.gritShaper?.disconnect(gain); } catch { /* already disconnected */ }
+        try { shotShaper.disconnect(); } catch { /* already disconnected */ }
       }, { once: true });
     } else {
       noise.connect(filter).connect(gain);
@@ -2067,7 +2075,7 @@ export class HighlineAudio {
     gainPeak: number,
     occlusionLossDb = this.lastOcclusionLossDb,
   ): void {
-    if (this.muted || !this.ctx || !this.dryBus) return;
+    if (this.muted || !this.ctx || this.ctx.state !== 'running' || !this.dryBus) return;
     const dx = sx - listenerX;
     const dy = sy - listenerY;
     const dz = sz - listenerZ;
@@ -2727,7 +2735,7 @@ export class HighlineAudio {
   /** Deep sub-bass touchdown slam + gravel rattle when a supply airdrop pallet lands. */
   playAirdropThud(distanceM = 18): void {
     if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
-    if (shouldCullVoiceDistSq(distanceM * distanceM, 130 * 130)) return;
+    if (shouldCullVoiceDistSq(distanceM * distanceM, 130)) return;
     const now = this.ctx.currentTime;
     const att = Math.max(0.08, Math.min(1, 1 - distanceM / 120));
 

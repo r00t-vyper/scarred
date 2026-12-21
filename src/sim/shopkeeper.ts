@@ -67,7 +67,7 @@ export interface ShopOffer {
   rewardQty: number;
   /** Optional medical/ammo subtype */
   medKind?: 'bandage' | 'painkillers' | 'cbd_oil' | 'ki_tablet' | 'antiseptic';
-  ammoKind?: 'rifle3006' | 'pistol9mm' | 'buckshot12ga' | 'arrows' | 'rounds556';
+  ammoKind?: 'rifle3006' | 'pistol9mm' | 'shotgun12ga' | 'arrows' | 'carbine300blk';
   /** One-time purchase cap? (for unique firearms/gear) */
   unique?: boolean;
 }
@@ -154,7 +154,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
       { key: 'iron', amount: 12 },
     ],
     rewardKind: 'gear',
-    rewardCode: 'expedition_pack',
+    rewardCode: 'alpine_pack',
     rewardQty: 1,
   },
 
@@ -234,8 +234,8 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
       { key: 'sulfur', amount: 6 },
     ],
     rewardKind: 'ammo',
-    rewardCode: 'buckshot12ga',
-    ammoKind: 'buckshot12ga',
+    rewardCode: 'shotgun12ga',
+    ammoKind: 'shotgun12ga',
     rewardQty: 8,
   },
   {
@@ -266,7 +266,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
       { key: 'hide', amount: 10 },
     ],
     rewardKind: 'weapon',
-    rewardCode: 'wpn_pistol_9mm',
+    rewardCode: 'wpn_9mm_pistol',
     rewardQty: 1,
     unique: true,
   },

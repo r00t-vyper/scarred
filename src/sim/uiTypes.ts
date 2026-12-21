@@ -277,6 +277,10 @@ export type UpscalerQuality =
   | 'quality'
   | 'native_aa';
 
+export type FrameGenMode = 'off' | '2x' | '3x';
+
+export type DlssMultiFrameGenMode = 'off' | '2x' | '3x' | '4x';
+
 export interface RuntimeGraphicsInfo {
   rendererName: string;
   detectedBackend: GraphicsBackendApi;
@@ -293,6 +297,16 @@ export interface RuntimeGraphicsInfo {
   recommendedLaunchFlags: string[];
   dlssSupported: boolean;
   dlssReason: string;
+  dlss4RtxSeries?: 0 | 20 | 30 | 40 | 50;
+  dlss4MfgSupported?: boolean;
+  dlss4MaxMfgFactor?: 1 | 2 | 4;
+  fsr3NativeDllPresent?: boolean;
+  fsr3ShadersPresent?: boolean;
+  dlss4NativeDllPresent?: boolean;
+  dlss4FrameGenDllPresent?: boolean;
+  dlss4RayReconDllPresent?: boolean;
+  dlss4InterposerPresent?: boolean;
+  activeFrameGenMode?: FrameGenMode;
   upscalerInputWidth?: number;
   upscalerInputHeight?: number;
 }
@@ -322,6 +336,9 @@ export interface GameSettings {
   upscalerMode: UpscalerMode;
   upscalerQuality: UpscalerQuality;
   upscalerSharpness: number; // 0..1
+  fsrFrameGen: boolean; // legacy boolean synced with fsrFrameGenMode !== 'off'
+  fsrFrameGenMode: FrameGenMode; // 'off' | '2x' | '3x'
+  dlssMultiFrameGen: DlssMultiFrameGenMode; // 'off' | '2x' | '3x' | '4x'
   normalDofEnabled: boolean;
   colorLut?: ColorLutPreset;
 
@@ -366,6 +383,9 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   upscalerMode: 'off',
   upscalerQuality: 'quality',
   upscalerSharpness: 0.65,
+  fsrFrameGen: false,
+  fsrFrameGenMode: 'off',
+  dlssMultiFrameGen: 'off',
   normalDofEnabled: true,
   colorLut: 'default',
 

@@ -13,7 +13,7 @@ import path from 'node:path';
 import express, { Request, Response, NextFunction } from 'express';
 import { attachMultiplayerServer } from './server/mpServer';
 
-const PORT = Math.max(1024, Math.min(65535, Number(process.env.MP_PORT || process.env.PORT || 3000)));
+const PORT = Math.max(1024, Math.min(65535, Number(process.env.MP_PORT || process.env.PORT || 3001)));
 const HOST = process.env.HOST || '0.0.0.0';
 const isProd = process.env.NODE_ENV === 'production';
 const ALLOWED_ORIGINS = new Set(

@@ -101,7 +101,6 @@ export function mergeStaticGroupByMaterial(
     if (b.entries.length < 2) continue;
 
     const prepared: THREE.BufferGeometry[] = [];
-    let ok = true;
     for (let i = 0; i < b.entries.length; i++) {
       const { mesh, relMatrix } = b.entries[i];
       const src = mesh.geometry;
@@ -113,7 +112,7 @@ export function mergeStaticGroupByMaterial(
       prepared.push(g);
     }
 
-    const merged = ok ? mergeGeometries(prepared, false) : null;
+    const merged = mergeGeometries(prepared, false);
     for (let i = 0; i < prepared.length; i++) prepared[i].dispose();
 
     if (!merged) continue;

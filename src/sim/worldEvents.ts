@@ -180,7 +180,7 @@ export function stepAirdrops(
         }
       }
     }
-    if (d.looted && d.ageSec > 90) {
+    if ((d.looted && d.ageSec > 90) || d.ageSec > 900) {
       drops.splice(i, 1);
     }
   }
@@ -220,7 +220,7 @@ export function stepDistressCaches(
         beepPulses.push(c);
       }
     }
-    if (c.looted && c.ageSec > 60) {
+    if ((c.looted && c.ageSec > 60) || c.ageSec > 900) {
       caches.splice(i, 1);
     }
   }

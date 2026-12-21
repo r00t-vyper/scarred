@@ -1757,8 +1757,6 @@ export class WildlifeSceneRenderer {
       }
 
       const spec = ANIMAL_SPECS[a.species];
-      node.root.position.set(a.x, a.y, a.z);
-      node.root.rotation.y = a.yaw;
       if (hasPlayer) {
         const dx = a.x - playerX;
         const dz = a.z - playerZ;
@@ -1768,6 +1766,8 @@ export class WildlifeSceneRenderer {
         }
       }
       node.root.visible = true;
+      node.root.position.set(a.x, a.y, a.z);
+      node.root.rotation.y = a.yaw;
 
       // Tight grounded soft contact shadow directly under paws/hooves (never stretches into mid-air off slopes!)
       const baseW = Math.min(1.15, spec.bodyRadius * 2.0);
@@ -1896,6 +1896,7 @@ export class WildlifeSceneRenderer {
     }
 
     this.activeBirdIds.clear();
+    const birdCullSq = 115 * 115;
     for (const b of birds) {
       if (b.harvested) continue;
       this.activeBirdIds.add(b.id);
@@ -1905,6 +1906,15 @@ export class WildlifeSceneRenderer {
         this.birdNodes.set(b.id, node);
       }
 
+      if (playerX !== undefined && playerZ !== undefined) {
+        const bdx = b.x - playerX;
+        const bdz = b.z - playerZ;
+        if (bdx * bdx + bdz * bdz > birdCullSq) {
+          node.root.visible = false;
+          continue;
+        }
+      }
+      node.root.visible = true;
       node.root.position.set(b.x, b.y, b.z);
       node.root.rotation.y = b.yaw;
 

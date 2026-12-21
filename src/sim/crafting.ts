@@ -57,7 +57,7 @@ export interface CraftingRecipe {
   cost: Partial<Record<ResourceKey, number>>;
   output:
     | { kind: 'resource'; resource: ResourceKey; amount: number }
-    | { kind: 'ammo'; ammoKey: 'rifle3006' | 'carbine300blk' | 'shotgun12ga' | 'pistol9mm' | 'rimfire22' | 'arrows'; amount: number }
+    | { kind: 'ammo'; ammoKey: 'rifle3006' | 'carbine300blk' | 'shotgun12ga' | 'pistol9mm' | 'rimfire22' | 'arrows' | 'rocks'; amount: number }
     | { kind: 'block'; blockId: number; amount: number }
     | { kind: 'heal'; hp: number; calories: number; hydration: number; warmthC: number }
     | { kind: 'tool'; meleeId: MeleeWeaponId }
@@ -527,7 +527,7 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     station: 'hand',
     description: 'Chipped stone projectiles usable with bows or to distract patrols.',
     cost: { stone: 1 },
-    output: { kind: 'ammo', ammoKey: 'arrows', amount: 4 },
+    output: { kind: 'ammo', ammoKey: 'rocks', amount: 4 },
   },
   {
     id: 'hand_tripwire_alarm',
@@ -1054,9 +1054,9 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
   },
   {
     id: 'smith_sulfur_powder',
-    name: 'Mill Sulfur + Coal → Propellant (×3)',
+    name: 'Enrich Coal Charge (×3)',
     station: 'smithing',
-    description: 'Grind native sulfur and coal into black-powder stock for ammo reloading.',
+    description: 'Blend native sulfur with coal to stretch high-energy furnace & reloading coal stock.',
     cost: { sulfur: 1, coal: 1 },
     output: { kind: 'resource', resource: 'coal', amount: 3 },
   },
