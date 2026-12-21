@@ -33,9 +33,21 @@ if errorlevel 1 (
 for /f "delims=" %%v in ('node -v') do set "NODE_VER=%%v"
 echo [1/5] Detected Node.js %NODE_VER%
 
-:: 2. Install dependencies if missing
-if not exist "node_modules" (
-  echo [2/5] Installing project dependencies...
+:: 2. Install/sync dependencies if missing (handles stale node_modules after updates)
+set "NEED_NPM_INSTALL=0"
+if not exist "node_modules" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\peerjs\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\ws\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\express\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\three\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\react\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\react-dom\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\lucide-react\package.json" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\.bin\vite.cmd" set "NEED_NPM_INSTALL=1"
+if not exist "node_modules\.bin\esbuild.cmd" set "NEED_NPM_INSTALL=1"
+
+if "%NEED_NPM_INSTALL%"=="1" (
+  echo [2/5] Installing/updating project dependencies...
   call npm install --legacy-peer-deps
   if errorlevel 1 (
     echo [ERROR] npm install failed.
@@ -43,7 +55,15 @@ if not exist "node_modules" (
     exit /b 1
   )
 ) else (
-  echo [2/5] node_modules found. Checking Electron desktop packager...
+  echo [2/5] Project dependencies found. Checking Electron desktop packager...
+)
+
+if not exist "node_modules\peerjs\package.json" (
+  echo [ERROR] peerjs is still missing from node_modules.
+  echo         Your package.json may be outdated - pull the latest changes from GitHub,
+  echo         or run: npm install --legacy-peer-deps peerjs
+  pause
+  exit /b 1
 )
 
 :: Ensure electron & electron-builder are installed locally
