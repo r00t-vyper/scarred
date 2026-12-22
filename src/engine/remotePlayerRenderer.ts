@@ -21,10 +21,14 @@ interface RemotePlayerNode {
   nameCtx: CanvasRenderingContext2D;
   nameTex: THREE.CanvasTexture;
   lastNameKey: string;
+  lastGearKey: string;
+  lastTeamHex: number | null;
+  lastHeldKey: string;
   renderX: number;
   renderY: number;
   renderZ: number;
   renderYaw: number;
+  renderPitch: number;
   targetX: number;
   targetY: number;
   targetZ: number;
@@ -43,6 +47,41 @@ export class RemotePlayerRenderer {
   getGroup(): THREE.Group { return this.group; }
   private readonly nodes = new Map<string, RemotePlayerNode>();
   private readonly scratchSeen = new Set<string>();
+  private readonly scratchHitMeshes: Array<{ playerId: string; mesh: THREE.Object3D }> = [];
+  private readonly scratchAnimParams: Parameters<PlayerRig['applyAnimation']>[0] = {
+    anim: 'idle',
+    stance: 'stand',
+    pitch: 0,
+    headYaw: 0,
+    stridePhase: 0,
+    swingPhase: 0,
+    reloadPhase: 0,
+    shovePhase: 0,
+    eatPhase: 0,
+    moving: false,
+    sprinting: false,
+    isSwimming: false,
+    onLadder: false,
+    reloading: false,
+    aiming: false,
+    shooting: false,
+    landing: false,
+    hitTwitch: 0,
+    horizSpeed: 0,
+    dt: 0,
+    timeSec: 0,
+    hitFlash: 0,
+    sleeping: false,
+    alive: true,
+    sliding: false,
+    lean: 0,
+    mountedVehicle: 'none',
+    vehicleSeat: 0,
+    vehicleLean: 0,
+    pedalPhase: 0,
+    paddlePhase: 0,
+    vy: 0,
+  };
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
@@ -51,7 +90,8 @@ export class RemotePlayerRenderer {
   private drawNameplate(node: RemotePlayerNode): void {
     const p = node.latest;
     const statusTag = !p.alive ? ' [DOWN]' : p.sleeping ? ' [ZZZ]' : '';
-    const key = `${p.name}|${p.outfitHex}|${p.team ?? ''}|${Math.round(p.hp / 5)}|${statusTag}`;
+    const showBar = p.alive && p.hp < 99;
+    const key = `${p.name}|${p.outfitHex}|${p.team ?? ''}|${Math.round(p.hp / 5)}|${showBar ? 1 : 0}|${statusTag}`;
     if (key === node.lastNameKey) return;
     node.lastNameKey = key;
 
@@ -119,6 +159,7 @@ export class RemotePlayerRenderer {
 
     this.group.add(root);
 
+    const initTeamHex = getTeamColorHex(p.team ?? null);
     const node: RemotePlayerNode = {
       id: p.id,
       root,
@@ -128,21 +169,25 @@ export class RemotePlayerRenderer {
       nameCtx,
       nameTex,
       lastNameKey: '',
-      renderX: p.x,
-      renderY: p.y,
-      renderZ: p.z,
-      renderYaw: p.yaw,
-      targetX: p.x,
-      targetY: p.y,
-      targetZ: p.z,
-      targetYaw: p.yaw,
-      targetPitch: p.pitch,
+      lastGearKey: `${p.outfitHex}|${JSON.stringify(p.gear ?? null)}`,
+      lastTeamHex: initTeamHex,
+      lastHeldKey: '',
+      renderX: Number.isFinite(p.x) ? p.x : 0,
+      renderY: Number.isFinite(p.y) ? p.y : 0,
+      renderZ: Number.isFinite(p.z) ? p.z : 0,
+      renderYaw: Number.isFinite(p.yaw) ? p.yaw : 0,
+      renderPitch: Number.isFinite(p.pitch) ? p.pitch : 0,
+      targetX: Number.isFinite(p.x) ? p.x : 0,
+      targetY: Number.isFinite(p.y) ? p.y : 0,
+      targetZ: Number.isFinite(p.z) ? p.z : 0,
+      targetYaw: Number.isFinite(p.yaw) ? p.yaw : 0,
+      targetPitch: Number.isFinite(p.pitch) ? p.pitch : 0,
       latest: p,
       stridePhase: 0,
       hitFlash: 0,
       swingPhase: 0,
       losVisible: true,
-      losCheckTimer: 0,
+      losCheckTimer: Math.random() * 0.18,
     };
     this.drawNameplate(node);
     return node;
@@ -161,15 +206,23 @@ export class RemotePlayerRenderer {
         node = this.buildNode(p);
         this.nodes.set(p.id, node);
       } else {
-        if (p.hp < node.latest.hp) node.hitFlash = 0.22;
+        if (p.hp < node.latest.hp - 1) node.hitFlash = 0.22;
         node.latest = p;
-        node.targetX = p.x;
-        node.targetY = p.y;
-        node.targetZ = p.z;
-        node.targetYaw = p.yaw;
-        node.targetPitch = p.pitch;
-        node.rig.applyGear(p.gear ?? null, p.outfitHex);
-        node.rig.setTeamColor(getTeamColorHex(p.team ?? null));
+        if (Number.isFinite(p.x)) node.targetX = p.x;
+        if (Number.isFinite(p.y)) node.targetY = p.y;
+        if (Number.isFinite(p.z)) node.targetZ = p.z;
+        if (Number.isFinite(p.yaw)) node.targetYaw = p.yaw;
+        if (Number.isFinite(p.pitch)) node.targetPitch = p.pitch;
+        const gearKey = `${p.outfitHex}|${p.gear ? JSON.stringify(p.gear) : ''}`;
+        if (gearKey !== node.lastGearKey) {
+          node.lastGearKey = gearKey;
+          node.rig.applyGear(p.gear ?? null, p.outfitHex);
+        }
+        const teamHex = getTeamColorHex(p.team ?? null);
+        if (teamHex !== node.lastTeamHex) {
+          node.lastTeamHex = teamHex;
+          node.rig.setTeamColor(teamHex);
+        }
         this.drawNameplate(node);
       }
     }
@@ -202,17 +255,28 @@ export class RemotePlayerRenderer {
     world: HalfVoxelWorld | null,
     timeSec: number,
   ): void {
-    const lerpK = Math.min(1, dt * 13);
+    const lerpK = 1 - Math.exp(-13 * Math.max(0, dt));
+    const bodyLerpK = 1 - Math.exp(-14 * Math.max(0, dt));
+    const animParams = this.scratchAnimParams;
     for (const node of this.nodes.values()) {
       const snapDist = Math.hypot(
         node.targetX - node.renderX,
         node.targetY - node.renderY,
         node.targetZ - node.renderZ,
       );
-      if (!Number.isFinite(node.renderX) || !Number.isFinite(node.renderY) || !Number.isFinite(node.renderZ) || !Number.isFinite(snapDist) || snapDist > 12) {
-        node.renderX = node.targetX;
-        node.renderY = node.targetY;
-        node.renderZ = node.targetZ;
+      if (
+        !Number.isFinite(node.renderX) ||
+        !Number.isFinite(node.renderY) ||
+        !Number.isFinite(node.renderZ) ||
+        !Number.isFinite(node.targetX) ||
+        !Number.isFinite(node.targetY) ||
+        !Number.isFinite(node.targetZ) ||
+        !Number.isFinite(snapDist) ||
+        snapDist > 12
+      ) {
+        if (Number.isFinite(node.targetX)) node.renderX = node.targetX;
+        if (Number.isFinite(node.targetY)) node.renderY = node.targetY;
+        if (Number.isFinite(node.targetZ)) node.renderZ = node.targetZ;
       } else {
         node.renderX += (node.targetX - node.renderX) * lerpK;
         node.renderY += (node.targetY - node.renderY) * lerpK;
@@ -220,7 +284,11 @@ export class RemotePlayerRenderer {
       }
       const rawDy = node.targetYaw - node.renderYaw;
       const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
-      node.renderYaw = (Number.isFinite(node.renderYaw) ? node.renderYaw : 0) + dy * lerpK;
+      const nextYaw = (Number.isFinite(node.renderYaw) ? node.renderYaw : 0) + dy * lerpK;
+      node.renderYaw = Math.atan2(Math.sin(nextYaw), Math.cos(nextYaw));
+      if (Number.isFinite(node.targetPitch)) {
+        node.renderPitch += (node.targetPitch - node.renderPitch) * lerpK;
+      }
 
       node.root.position.set(node.renderX, node.renderY, node.renderZ);
       const p = node.latest;
@@ -231,6 +299,7 @@ export class RemotePlayerRenderer {
       const moving = horizSpeed > 0.35 || p.anim === 'walk' || isSprint;
       if (moving) node.stridePhase += dt * (isSprint ? 12.8 : 8.2);
       if (p.anim === 'swing' && !p.swingPhase) node.swingPhase += dt * 15;
+      else if (p.anim !== 'swing') node.swingPhase = 0;
       if (node.hitFlash > 0) node.hitFlash = Math.max(0, node.hitFlash - dt);
 
       // Use synced bodyYaw/headYaw if sent by peer, otherwise solve dead-zone locally
@@ -239,7 +308,7 @@ export class RemotePlayerRenderer {
       const bodyDiff = Number.isFinite(rawBodyDiff) ? Math.atan2(Math.sin(rawBodyDiff), Math.cos(rawBodyDiff)) : 0;
       node.rig.bodyGroup.rotation.y =
         p.bodyYaw !== undefined
-          ? node.rig.bodyGroup.rotation.y + bodyDiff * Math.min(1, dt * 14)
+          ? node.rig.bodyGroup.rotation.y + bodyDiff * bodyLerpK
           : node.renderYaw + Math.PI;
       const headYawVal =
         p.headYaw !== undefined
@@ -247,41 +316,45 @@ export class RemotePlayerRenderer {
           : Math.max(-1.02, Math.min(1.02, Math.atan2(Math.sin(node.targetYaw - node.renderYaw), Math.cos(node.targetYaw - node.renderYaw))));
 
       const hideHeld = !p.alive || p.sleeping || p.anim === 'sleep';
-      node.rig.setHeldItem(p.heldItem, (p as NetPlayerState & { attachments?: Record<string, string> }).attachments, hideHeld);
-      node.rig.applyAnimation({
-        anim: p.anim,
-        stance: p.stance,
-        pitch: node.targetPitch,
-        headYaw: headYawVal,
-        stridePhase: node.stridePhase,
-        swingPhase: p.swingPhase && p.swingPhase > 0 ? p.swingPhase : node.swingPhase,
-        reloadPhase: p.reloadPhase,
-        shovePhase: p.shovePhase,
-        eatPhase: p.eatPhase,
-        moving,
-        sprinting: isSprint,
-        isSwimming: Boolean(p.isSwimming) || p.anim === 'swim',
-        onLadder: Boolean(p.onLadder) || p.anim === 'ladder',
-        reloading: Boolean(p.reloading) || p.anim === 'reload',
-        aiming: Boolean(p.aiming) || p.anim === 'aim',
-        shooting: Boolean(p.shooting) || p.anim === 'shoot',
-        landing: Boolean(p.landing) || p.anim === 'land',
-        hitTwitch: Math.max(p.hitTwitch ?? 0, node.hitFlash > 0 ? Math.min(1, node.hitFlash * 4) : 0),
-        horizSpeed,
-        dt,
-        timeSec,
-        hitFlash: node.hitFlash,
-        sleeping: p.sleeping,
-        alive: p.alive,
-        sliding: p.anim === 'slide',
-        lean: p.lean ?? 0,
-        mountedVehicle: p.vehicle ?? 'none',
-        vehicleSeat: p.vehicleSeat ?? 0,
-        vehicleLean: p.vehicleLean ?? 0,
-        pedalPhase: p.vehicle === 'bike' ? (p.pedalPhase ?? node.stridePhase) : node.stridePhase,
-        paddlePhase: timeSec * 4.2,
-        vy: p.vy,
-      });
+      const heldKey = `${p.heldItem}|${hideHeld ? 1 : 0}|${p.attachments ? JSON.stringify(p.attachments) : ''}`;
+      if (heldKey !== node.lastHeldKey) {
+        node.lastHeldKey = heldKey;
+        node.rig.setHeldItem(p.heldItem, p.attachments as Record<string, string> | undefined, hideHeld);
+      }
+
+      animParams.anim = p.anim;
+      animParams.stance = p.stance;
+      animParams.pitch = node.renderPitch;
+      animParams.headYaw = headYawVal;
+      animParams.stridePhase = node.stridePhase;
+      animParams.swingPhase = p.swingPhase && p.swingPhase > 0 ? p.swingPhase : node.swingPhase;
+      animParams.reloadPhase = p.reloadPhase;
+      animParams.shovePhase = p.shovePhase;
+      animParams.eatPhase = p.eatPhase;
+      animParams.moving = moving;
+      animParams.sprinting = isSprint;
+      animParams.isSwimming = Boolean(p.isSwimming) || p.anim === 'swim';
+      animParams.onLadder = Boolean(p.onLadder) || p.anim === 'ladder';
+      animParams.reloading = Boolean(p.reloading) || p.anim === 'reload';
+      animParams.aiming = Boolean(p.aiming) || p.anim === 'aim';
+      animParams.shooting = Boolean(p.shooting) || p.anim === 'shoot';
+      animParams.landing = Boolean(p.landing) || p.anim === 'land';
+      animParams.hitTwitch = Math.max(p.hitTwitch ?? 0, node.hitFlash > 0 ? Math.min(1, node.hitFlash * 4) : 0);
+      animParams.horizSpeed = horizSpeed;
+      animParams.dt = dt;
+      animParams.timeSec = timeSec;
+      animParams.hitFlash = node.hitFlash;
+      animParams.sleeping = p.sleeping;
+      animParams.alive = p.alive;
+      animParams.sliding = p.anim === 'slide';
+      animParams.lean = p.lean ?? 0;
+      animParams.mountedVehicle = p.vehicle ?? 'none';
+      animParams.vehicleSeat = p.vehicleSeat ?? 0;
+      animParams.vehicleLean = p.vehicleLean ?? 0;
+      animParams.pedalPhase = p.vehicle === 'bike' ? (p.pedalPhase ?? node.stridePhase) : node.stridePhase;
+      animParams.paddlePhase = timeSec * 4.2;
+      animParams.vy = p.vy;
+      node.rig.applyAnimation(animParams);
 
       // Scale nameplate & LOS height cleanly to current stance/state
       const plateY = !p.alive || p.sleeping ? 0.92 : p.stance === 'prone' ? 0.95 : p.stance === 'crouch' ? 1.56 : 1.98;
@@ -316,7 +389,8 @@ export class RemotePlayerRenderer {
   }
 
   getHitMeshes(): Array<{ playerId: string; mesh: THREE.Object3D }> {
-    const out: Array<{ playerId: string; mesh: THREE.Object3D }> = [];
+    const out = this.scratchHitMeshes;
+    out.length = 0;
     for (const node of this.nodes.values()) {
       if (node.latest.alive && !node.latest.invisible) out.push({ playerId: node.id, mesh: node.rig.bodyGroup });
     }

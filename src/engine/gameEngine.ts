@@ -1726,7 +1726,9 @@ export class HighlineGameEngine {
     this.decalManager = new WorldDecalManager(this.scene);
 
     // Builder wireframe & ghost silhouette
-    const wireGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(VOXEL_SIZE + 0.01, VOXEL_SIZE + 0.01, VOXEL_SIZE + 0.01));
+    const wireBoxGeo = new THREE.BoxGeometry(VOXEL_SIZE + 0.01, VOXEL_SIZE + 0.01, VOXEL_SIZE + 0.01);
+    const wireGeo = new THREE.EdgesGeometry(wireBoxGeo);
+    wireBoxGeo.dispose();
     this.buildWireframe = new THREE.LineSegments(
       wireGeo,
       new THREE.LineBasicMaterial({ color: 0xe3b974, transparent: true, opacity: 0.72 }),
@@ -2900,12 +2902,12 @@ export class HighlineGameEngine {
     resetWorldEventIds();
     for (const entry of this.airdropMeshes.values()) {
       this.scene.remove(entry.grp);
-      entry.beaconMat.dispose();
+      this.disposeWorldEventVisual(entry.grp, entry.beaconMat);
     }
     this.airdropMeshes.clear();
     for (const entry of this.distressCacheMeshes.values()) {
       this.scene.remove(entry.grp);
-      entry.beaconMat.dispose();
+      this.disposeWorldEventVisual(entry.grp, entry.beaconMat);
     }
     this.distressCacheMeshes.clear();
 
@@ -3266,7 +3268,7 @@ export class HighlineGameEngine {
   }
 
   private spawnSurvivalDeathBackpack(): void {
-    if (this.handledDeathPack || this.playMode === 'creative' || this.adminGodMode) return;
+    if (this.player.bio.alive || this.handledDeathPack || this.playMode === 'creative' || this.adminGodMode) return;
     this.handledDeathPack = true;
     const hasItems = this.inventory.slots.some((s) => s !== null);
     if (!hasItems) return;
@@ -7629,6 +7631,29 @@ export class HighlineGameEngine {
     this.distressCacheMeshes.set(cache.id, { grp, beaconMat });
   }
 
+  private disposeWorldEventVisual(grp: THREE.Group, beaconMat: THREE.MeshStandardMaterial): void {
+    const sharedGeos = new Set<THREE.BufferGeometry | null>([
+      this.airdropCrateGeo,
+      this.airdropStrapGeo,
+      this.airdropChuteGeo,
+    ]);
+    const disposedLineMats = new Set<THREE.Material>();
+    grp.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+        if (obj.geometry && !sharedGeos.has(obj.geometry)) {
+          obj.geometry.dispose();
+        }
+      }
+      if (obj instanceof THREE.Line && obj.material instanceof THREE.Material) {
+        if (!disposedLineMats.has(obj.material)) {
+          disposedLineMats.add(obj.material);
+          obj.material.dispose();
+        }
+      }
+    });
+    beaconMat.dispose();
+  }
+
   private spawnBulletTracer(sx: number, sy: number, sz: number, ex: number, ey: number, ez: number, colorHex = 0xffdd94): void {
     if (!this.tracerSegments) {
       const geo = new THREE.BufferGeometry();
@@ -11270,7 +11295,7 @@ export class HighlineGameEngine {
           const entry = this.airdropMeshes.get(drop.id);
           if (entry) {
             this.scene.remove(entry.grp);
-            entry.beaconMat.dispose();
+            this.disposeWorldEventVisual(entry.grp, entry.beaconMat);
             this.airdropMeshes.delete(drop.id);
           }
           const grid = generateContainerLootGrid('airdrop_supply', drop.id * 977 + Math.round(drop.x * 13), 12, 0.3, this.lootDifficulty);
@@ -11311,7 +11336,7 @@ export class HighlineGameEngine {
           const entry = this.distressCacheMeshes.get(cache.id);
           if (entry) {
             this.scene.remove(entry.grp);
-            entry.beaconMat.dispose();
+            this.disposeWorldEventVisual(entry.grp, entry.beaconMat);
             this.distressCacheMeshes.delete(cache.id);
           }
           const grid = generateContainerLootGrid('distress_beacon', cache.id * 613 + Math.round(cache.z * 17), 12, 0.2, this.lootDifficulty);
@@ -13849,7 +13874,7 @@ export class HighlineGameEngine {
         this.spawnParticles(ev.x, ev.y, ev.z, 18, 0xaee2f2, 5.2, 0.065);
         this.audio.playGlassShatter();
         if (ev.brokenVoxel) {
-          this.remeshAllDirtySubchunks();
+          this.remeshAllDirtySubchunks(4.0);
           if (this.mpClient?.getStatus() === 'connected') {
             this.mpClient.send({
               type: 'voxel_edit',
@@ -17922,8 +17947,16 @@ export class HighlineGameEngine {
     if (this.airdropSteelMat) disposePbrMaterial(this.airdropSteelMat);
     if (this.airdropWoodMat) disposePbrMaterial(this.airdropWoodMat);
     if (this.airdropFlareMat) disposePbrMaterial(this.airdropFlareMat);
-    for (const entry of this.airdropMeshes.values()) entry.beaconMat.dispose();
-    for (const entry of this.distressCacheMeshes.values()) entry.beaconMat.dispose();
+    for (const entry of this.airdropMeshes.values()) {
+      this.scene.remove(entry.grp);
+      this.disposeWorldEventVisual(entry.grp, entry.beaconMat);
+    }
+    this.airdropMeshes.clear();
+    for (const entry of this.distressCacheMeshes.values()) {
+      this.scene.remove(entry.grp);
+      this.disposeWorldEventVisual(entry.grp, entry.beaconMat);
+    }
+    this.distressCacheMeshes.clear();
     if (this.cleanupElectronFullscreen) {
       this.cleanupElectronFullscreen();
       this.cleanupElectronFullscreen = null;
@@ -17936,6 +17969,7 @@ export class HighlineGameEngine {
       this.fxaaComposer.dispose();
       this.fxaaComposer = null;
       this.fxaaPass = null;
+      this.celShadePass = null;
     }
     this.unsubUpscalerProgress?.();
     this.unsubUpscalerProgress = undefined;

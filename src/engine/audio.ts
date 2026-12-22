@@ -76,8 +76,6 @@ export class HighlineAudio {
   private windFilter: BiquadFilterNode | null = null;
   private riverSrc: AudioBufferSourceNode | null = null;
   private riverGain: GainNode | null = null;
-  private rainSrc: AudioBufferSourceNode | null = null;
-  private rainGain: GainNode | null = null;
   private birdTimer = 3.0;
   private wildlifeAmbTimer = 8.0;
   private isIndoors = false;
@@ -86,6 +84,8 @@ export class HighlineAudio {
   private titleMusicTimer: number | null = null;
   private titleMusicStep = 0;
   private titleDroneCleanup: (() => void) | null = null;
+  private titleDroneTimeoutId: number | null = null;
+  private readonly pendingCleanupTimers = new Set<number>();
   private titleGestureDetach: (() => void) | null = null;
   private masterVolume = 0.85;
   muted = false;
@@ -391,6 +391,9 @@ export class HighlineAudio {
       if (node instanceof GainNode) {
         try { node.gain.value = 0; } catch { /* ignore */ }
       }
+      if (sourceNode) {
+        try { sourceNode.disconnect(); } catch { /* ignore */ }
+      }
       return;
     }
     this.activeSfxVoices++;
@@ -412,9 +415,15 @@ export class HighlineAudio {
       outNode.connect(this.reverbSendBuses[idx]);
     }
     let cleaned = false;
+    let fallbackTimerId = 0;
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      if (fallbackTimerId) {
+        window.clearTimeout(fallbackTimerId);
+        this.pendingCleanupTimers.delete(fallbackTimerId);
+        fallbackTimerId = 0;
+      }
       try { node.disconnect(); } catch { /* already disconnected */ }
       if (panner) {
         try { panner.disconnect(); } catch { /* already disconnected */ }
@@ -424,12 +433,21 @@ export class HighlineAudio {
     if (sourceNode) {
       sourceNode.onended = cleanup;
     } else {
-      window.setTimeout(cleanup, 2600);
+      fallbackTimerId = window.setTimeout(cleanup, 2600);
+      this.pendingCleanupTimers.add(fallbackTimerId);
     }
   }
 
   dispose(): void {
     this.stopTitleMusic();
+    if (this.titleDroneTimeoutId !== null) {
+      window.clearTimeout(this.titleDroneTimeoutId);
+      this.titleDroneTimeoutId = null;
+    }
+    for (const id of this.pendingCleanupTimers) {
+      window.clearTimeout(id);
+    }
+    this.pendingCleanupTimers.clear();
     try {
       this.windSrc?.stop();
       this.windSrc?.disconnect();
@@ -458,6 +476,10 @@ export class HighlineAudio {
     this.brownNoiseBuffer = null;
     this.crunchBuffer = null;
     this.masterGain = null;
+    this.sfxBus = null;
+    this.ambienceBus = null;
+    this.weaponsBus = null;
+    this.uiBus = null;
     this.gasMaskFilter = null;
     this.dryBus = null;
     this.outdoorReverb = null;
@@ -469,6 +491,8 @@ export class HighlineAudio {
     this.activeReverbMode = null;
     this.reverbSendBuses = [];
     this.activeSfxVoices = 0;
+    this.activeZombieGroans = 0;
+    this.activeGunshots = 0;
     this.ctx = null;
   }
 
@@ -572,7 +596,9 @@ export class HighlineAudio {
         d2.stop(stopAt);
         d3.stop(stopAt);
         lfo.stop(stopAt);
-        window.setTimeout(() => {
+        if (this.titleDroneTimeoutId !== null) window.clearTimeout(this.titleDroneTimeoutId);
+        this.titleDroneTimeoutId = window.setTimeout(() => {
+          this.titleDroneTimeoutId = null;
           try {
             d1.disconnect();
             d2.disconnect();
@@ -1508,6 +1534,8 @@ export class HighlineAudio {
     }
     if (volume <= 0.001) return;
     if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    if (this.activeGunshots >= MAX_GUNSHOT_VOICES) return;
+    this.activeGunshots++;
     const now = this.ctx.currentTime;
     const pitchJitter = 0.93 + Math.random() * 0.14;
     const isRevolver = action === 'revolver';
@@ -1542,6 +1570,9 @@ export class HighlineAudio {
       noise.connect(filter).connect(gain);
     }
     this.routeSfx(gain, suppressed ? 0.24 : 0.96, noise, pan);
+    noise.addEventListener('ended', () => {
+      this.activeGunshots = Math.max(0, this.activeGunshots - 1);
+    }, { once: true });
     noise.start(now);
     noise.stop(now + 0.46);
 

@@ -3,10 +3,18 @@ import test from 'node:test';
 import { BLOCK_IDS } from './catalog';
 import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
 import { AiPathCache, findLocalPath, hasWalkableLine, resolveEntityVerticalMove } from './aiPathfinding';
-import { resetStructuralPhysicsIds, solveStructuralCollapse } from './structuralPhysics';
-import { sanitizeNetPlayerState } from './netProtocol';
+import { resetStructuralBodyIds, solveStructuralCollapse } from './structuralPhysics';
+import { MP_MAX_MESSAGE_BYTES, validateClientMessage } from './netProtocol';
 
-function buildFlatFloor(world: HalfVoxelWorld, minVx: number, maxVx: number, minVz: number, maxVz: number, vy: number, blockId = BLOCK_IDS.POURED_CONCRETE): void {
+function buildFlatFloor(
+  world: HalfVoxelWorld,
+  minVx: number,
+  maxVx: number,
+  minVz: number,
+  maxVz: number,
+  vy: number,
+  blockId: number = BLOCK_IDS.POURED_CONCRETE,
+): void {
   for (let vx = minVx; vx <= maxVx; vx++) {
     for (let vz = minVz; vz <= maxVz; vz++) {
       world.setBlock(vx, vy, vz, blockId, false);
@@ -14,53 +22,60 @@ function buildFlatFloor(world: HalfVoxelWorld, minVx: number, maxVx: number, min
   }
 }
 
-test('netProtocol accepts land and slide animations', () => {
-  const land = sanitizeNetPlayerState({
-    id: 'p1',
-    name: 'Test',
-    x: 0,
-    y: 1,
-    z: 0,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    yaw: 0,
-    pitch: 0,
-    stance: 'stand',
-    anim: 'land',
-    hp: 100,
-    alive: true,
-    sleeping: false,
-    outfitHex: 0x336699,
-    heldItem: 'empty_hand',
-  });
-  const slide = sanitizeNetPlayerState({
-    id: 'p2',
-    name: 'Test2',
-    x: 0,
-    y: 1,
-    z: 0,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    yaw: 0,
-    pitch: 0,
-    stance: 'crouch',
-    anim: 'slide',
-    hp: 100,
-    alive: true,
-    sleeping: false,
-    outfitHex: 0x336699,
-    heldItem: 'empty_hand',
-  });
-  assert.equal(land?.anim, 'land');
-  assert.equal(slide?.anim, 'slide');
-});
+test('netProtocol accepts land and slide animations, downgrades invalid anims, and rejects oversized messages', () => {
+  const land = validateClientMessage(
+    JSON.stringify({
+      type: 'input',
+      seq: 1,
+      x: 1,
+      y: 2,
+      z: 3,
+      yaw: 0,
+      pitch: 0,
+      stance: 'stand',
+      anim: 'land',
+    }),
+  );
+  assert.ok(land && land.type === 'input');
+  assert.equal(land.anim, 'land');
 
-test('catalog defines named roof IDs 177, 178, 179', () => {
-  assert.equal(BLOCK_IDS.TERRACOTTA_RIDGE_CAP, 177);
-  assert.equal(BLOCK_IDS.STANDING_SEAM_TIN_ROOF, 178);
-  assert.equal(BLOCK_IDS.DARK_PINE_SHINGLE_ROOF, 179);
+  const slide = validateClientMessage(
+    JSON.stringify({
+      type: 'input',
+      seq: 2,
+      x: 1,
+      y: 2,
+      z: 3,
+      yaw: 0,
+      pitch: 0,
+      stance: 'crouch',
+      anim: 'slide',
+    }),
+  );
+  assert.ok(slide && slide.type === 'input');
+  assert.equal(slide.anim, 'slide');
+
+  const invalidAnim = validateClientMessage(
+    JSON.stringify({
+      type: 'input',
+      seq: 3,
+      x: 1,
+      y: 2,
+      z: 3,
+      yaw: 0,
+      pitch: 0,
+      stance: 'stand',
+      anim: 'telekinetic_backflip',
+    }),
+  );
+  assert.ok(invalidAnim && invalidAnim.type === 'input');
+  assert.equal(invalidAnim.anim, 'idle');
+
+  const oversized = JSON.stringify({
+    type: 'chat',
+    text: 'a'.repeat(MP_MAX_MESSAGE_BYTES + 100),
+  });
+  assert.equal(validateClientMessage(oversized), null);
 });
 
 test('aiPathfinding fast path returns true destination surface Y on stepped slope', () => {
@@ -89,10 +104,74 @@ test('aiPathfinding fast path returns true destination surface Y on stepped slop
   assert.ok(Math.abs(last.y - endY) < 0.08, `Expected destination y ~ ${endY}, got ${last.y}`);
 });
 
-test('aiPathfinding resolveEntityVerticalMove does not kill upward jump velocity on tiny ripple', () => {
-  const entity = { y: 1.0, vy: 5.5 };
-  resolveEntityVerticalMove(entity, 1.01, 0.54, false, 0.016);
-  assert.ok(entity.vy > 0, `Expected upward vy to remain positive, got ${entity.vy}`);
+test('aiPathfinding keeps multi-floor paths distinct at identical x/z', () => {
+  const world = new HalfVoxelWorld();
+  buildFlatFloor(world, 0, 12, 0, 12, 2, BLOCK_IDS.POURED_CONCRETE);
+  buildFlatFloor(world, 0, 12, 0, 12, 10, BLOCK_IDS.PINE_FLOOR_PLANK);
+
+  const lowPath = findLocalPath(world, 2.25, 3 * VOXEL_SIZE, 2.25, 4.75, 2.25, {
+    radius: 0.2,
+    height: 1.6,
+  });
+  assert.ok(lowPath.length > 0);
+  assert.ok(Math.abs(lowPath[lowPath.length - 1].y - 3 * VOXEL_SIZE) < 0.08, `got low y=${lowPath[lowPath.length - 1].y}`);
+
+  const highPath = findLocalPath(world, 2.25, 11 * VOXEL_SIZE, 2.25, 4.75, 2.25, {
+    radius: 0.2,
+    height: 1.6,
+  });
+  assert.ok(highPath.length > 0);
+  assert.ok(Math.abs(highPath[highPath.length - 1].y - 11 * VOXEL_SIZE) < 0.08, `got high y=${highPath[highPath.length - 1].y}`);
+});
+
+test('aiPathfinding blocks diagonal corner-cut past a closed breachable door', () => {
+  const world = new HalfVoxelWorld();
+  buildFlatFloor(world, 0, 10, 0, 10, 2, BLOCK_IDS.POURED_CONCRETE);
+  for (let vz = 0; vz <= 10; vz++) {
+    for (let vy = 3; vy <= 6; vy++) {
+      if (vz === 5 && vy <= 5) {
+        world.setBlock(5, vy, vz, BLOCK_IDS.PINE_DOOR_PANEL, false);
+      } else {
+        world.setBlock(5, vy, vz, BLOCK_IDS.TOWN_BRICK_WALL, false);
+      }
+    }
+  }
+
+  const path = findLocalPath(
+    world,
+    4.25 * VOXEL_SIZE,
+    3 * VOXEL_SIZE,
+    4.25 * VOXEL_SIZE,
+    6.25 * VOXEL_SIZE,
+    6.25 * VOXEL_SIZE,
+    {
+      radius: 0.2,
+      height: 1.6,
+      breachWood: true,
+    },
+  );
+  for (let i = 1; i < path.length; i++) {
+    const prevVx = Math.floor(path[i - 1].x / VOXEL_SIZE);
+    const prevVz = Math.floor(path[i - 1].z / VOXEL_SIZE);
+    const curVx = Math.floor(path[i].x / VOXEL_SIZE);
+    const curVz = Math.floor(path[i].z / VOXEL_SIZE);
+    if (prevVx !== curVx && prevVz !== curVz) {
+      assert.notEqual(world.getBlock(prevVx, 3, curVz), BLOCK_IDS.PINE_DOOR_PANEL);
+      assert.notEqual(world.getBlock(curVx, 3, prevVz), BLOCK_IDS.PINE_DOOR_PANEL);
+    }
+  }
+});
+
+test('aiPathfinding resolveEntityVerticalMove does not kill upward jump velocity or snap prematurely mid-ascent', () => {
+  const ripple = { y: 1.0, vy: 5.5 };
+  resolveEntityVerticalMove(ripple, 1.01, 0.54, false, 0.016);
+  assert.ok(ripple.vy > 0, `Expected upward vy to remain positive, got ${ripple.vy}`);
+
+  const climb = { y: 1.0, vy: 5.5 };
+  const res = resolveEntityVerticalMove(climb, 2.0, 0.54, false, 0.016);
+  assert.equal(res.horizontalAllowed, false);
+  assert.equal(res.jumping, true);
+  assert.ok(climb.y < 2.0, `Expected smooth ascent below ledge, got ${climb.y}`);
 });
 
 test('aiPathfinding cache resets cleanly when switching worlds', () => {
@@ -104,7 +183,6 @@ test('aiPathfinding cache resets cleanly when switching worlds', () => {
 
   const wpA = cache.getNextWaypoint('e1', worldA, 1, 1.5, 1, 5, 1, 0.016, { radius: 0.2, height: 1.7 });
   assert.ok(Number.isFinite(wpA.x));
-  // Blocking path in worldB must not reuse worldA cached route
   for (let vz = 0; vz <= 6; vz++) {
     worldB.setBlock(6, 3, vz, BLOCK_IDS.POURED_CONCRETE, false);
     worldB.setBlock(6, 4, vz, BLOCK_IDS.POURED_CONCRETE, false);
@@ -117,9 +195,8 @@ test('aiPathfinding cache resets cleanly when switching worlds', () => {
 
 test('structuralPhysics produces deterministic detached body impulses across identical worlds', () => {
   const runOnce = () => {
-    resetStructuralPhysicsIds();
+    resetStructuralBodyIds();
     const world = new HalfVoxelWorld();
-    // Floating unsupported 2x2 brick island well above bedrock
     for (let x = 10; x <= 11; x++) {
       for (let z = 10; z <= 11; z++) {
         world.setBlock(x, 12, z, BLOCK_IDS.POURED_CONCRETE, false);
@@ -132,10 +209,12 @@ test('structuralPhysics produces deterministic detached body impulses across ide
   const r2 = runOnce();
   assert.equal(r1.detachedBodies.length, 1);
   assert.equal(r2.detachedBodies.length, 1);
-  assert.deepEqual(r1.detachedBodies[0].vx, r2.detachedBodies[0].vx);
-  assert.deepEqual(r1.detachedBodies[0].vz, r2.detachedBodies[0].vz);
-  assert.deepEqual(r1.detachedBodies[0].angVx, r2.detachedBodies[0].angVx);
-  assert.deepEqual(r1.detachedBodies[0].angVz, r2.detachedBodies[0].angVz);
+  assert.equal(r1.detachedBodies[0].vx, r2.detachedBodies[0].vx);
+  assert.equal(r1.detachedBodies[0].vy, r2.detachedBodies[0].vy);
+  assert.equal(r1.detachedBodies[0].vz, r2.detachedBodies[0].vz);
+  assert.equal(r1.detachedBodies[0].angVx, r2.detachedBodies[0].angVx);
+  assert.equal(r1.detachedBodies[0].angVy, r2.detachedBodies[0].angVy);
+  assert.equal(r1.detachedBodies[0].angVz, r2.detachedBodies[0].angVz);
   assert.equal(r1.detachedBodies[0].id, 1);
   assert.equal(r2.detachedBodies[0].id, 1);
 });

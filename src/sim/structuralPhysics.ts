@@ -54,8 +54,24 @@ const DIRS: ReadonlyArray<[number, number, number]> = [
 
 let nextBodyId = 1;
 
-function key3(x: number, y: number, z: number): string {
-  return `${x},${y},${z}`;
+export function resetStructuralBodyIds(): void {
+  nextBodyId = 1;
+}
+
+// 53-bit safe packed integer key eliminating heap string churn
+function key3(x: number, y: number, z: number): number {
+  const ix = Math.max(0, Math.min(131071, x + 65536));
+  const iz = Math.max(0, Math.min(131071, z + 65536));
+  const iy = Math.max(0, Math.min(511, y + 64));
+  return (ix * 131072 + iz) * 512 + iy;
+}
+
+function deterministicFloat(seed: number): number {
+  let h = seed | 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  h ^= h >>> 16;
+  return ((h >>> 0) / 4294967296) * 2 - 1;
 }
 
 function isAnchorBlock(world: HalfVoxelWorld, vx: number, vy: number, vz: number): boolean {
@@ -70,17 +86,19 @@ function isAnchorBlock(world: HalfVoxelWorld, vx: number, vy: number, vz: number
  * Evaluates structural connectivity, lateral cantilever shear budget, and compressive load
  * across non-bedrock architectural islands adjacent to modified/destroyed voxels.
  */
-const _visitedGlobal = new Set<string>();
-const _islandSet = new Set<string>();
-const _keyToIdx = new Map<string, number>();
+const _visitedGlobal = new Set<number>();
+const _islandSet = new Set<number>();
+const _keyToIdx = new Map<number, number>();
 const _startCandidates: Array<[number, number, number]> = [];
 const _islandNodes: Array<{ vx: number; vy: number; vz: number; blockId: number }> = [];
 const _queue: Array<[number, number, number]> = [];
 const _anchoredNodes: number[] = [];
 const _relaxQueue: number[] = [];
 const _detachedIndices: number[] = [];
+const _sortIdx: number[] = [];
 let _supportBuf = new Float32Array(768);
 let _loadBuf = new Float32Array(768);
+let _inQueueBuf = new Uint8Array(768);
 
 export function solveStructuralCollapse(
   world: HalfVoxelWorld,
@@ -122,7 +140,6 @@ export function solveStructuralCollapse(
     const queue = _queue;
     queue.push([sx, sy, sz]);
     islandSet.add(sk);
-    visitedGlobal.add(sk);
 
     // Track anchor-contact nodes (blocks resting directly on bedrock/terrain or side-anchored)
     _anchoredNodes.length = 0;
@@ -161,12 +178,12 @@ export function solveStructuralCollapse(
           continue;
         }
         islandSet.add(nk);
-        visitedGlobal.add(nk);
         queue.push([nx, ny, nz]);
       }
     }
 
     if (capped || islandNodes.length === 0) continue;
+    for (const k of islandSet) visitedGlobal.add(k);
 
     // Map coordinate key -> node index
     _keyToIdx.clear();
@@ -180,21 +197,29 @@ export function solveStructuralCollapse(
     if (_supportBuf.length < islandNodes.length) {
       _supportBuf = new Float32Array(islandNodes.length * 2);
       _loadBuf = new Float32Array(islandNodes.length * 2);
+      _inQueueBuf = new Uint8Array(islandNodes.length * 2);
     }
     const support = _supportBuf.subarray(0, islandNodes.length);
+    const inQueue = _inQueueBuf.subarray(0, islandNodes.length);
     support.fill(0);
+    inQueue.fill(0);
     _relaxQueue.length = 0;
     const relaxQueue = _relaxQueue;
     for (const aIdx of anchoredNodes) {
       if (support[aIdx] < 1.0) {
         support[aIdx] = 1.0;
-        relaxQueue.push(aIdx);
+        if (!inQueue[aIdx]) {
+          inQueue[aIdx] = 1;
+          relaxQueue.push(aIdx);
+        }
       }
     }
 
     let rHead = 0;
-    while (rHead < relaxQueue.length) {
+    const maxRelaxIters = islandNodes.length * 8;
+    while (rHead < relaxQueue.length && rHead < maxRelaxIters) {
       const curIdx = relaxQueue[rHead++];
+      inQueue[curIdx] = 0;
       const curNode = islandNodes[curIdx];
       const curSup = support[curIdx];
       if (curSup <= 0.08) continue;
@@ -209,24 +234,28 @@ export function solveStructuralCollapse(
         const nextSup = dy === 1 ? curSup - 0.015 : dy === -1 ? curSup - 0.18 : curSup - latDecay;
         if (nextSup > support[nIdx] + 0.005) {
           support[nIdx] = nextSup;
-          relaxQueue.push(nIdx);
+          if (!inQueue[nIdx]) {
+            inQueue[nIdx] = 1;
+            relaxQueue.push(nIdx);
+          }
         }
       }
     }
 
     // Pass 2b: Top-down gravitational axial load accumulation & compressive stress check
-    const sortedTopDown = islandNodes
-      .map((n, i) => ({ i, y: n.vy }))
-      .sort((a, b) => b.y - a.y);
+    _sortIdx.length = islandNodes.length;
+    for (let i = 0; i < islandNodes.length; i++) _sortIdx[i] = i;
+    _sortIdx.sort((a, b) => islandNodes[b].vy - islandNodes[a].vy);
     const loadN = _loadBuf.subarray(0, islandNodes.length);
     loadN.fill(0);
-    for (const { i } of sortedTopDown) {
+    for (let s = 0; s < _sortIdx.length; s++) {
+      const i = _sortIdx[s];
       const n = islandNodes[i];
       const tr = getBlockTrait(n.blockId);
       const selfWeightN = (tr ? tr.densityKgM3 : 500) * 0.125 * GRAVITY;
       loadN[i] += selfWeightN;
       const belowIdx = keyToIdx.get(key3(n.vx, n.vy - 1, n.vz));
-      if (belowIdx !== undefined) {
+      if (belowIdx !== undefined && support[belowIdx] >= 0.09) {
         loadN[belowIdx] += loadN[i];
       }
     }
@@ -278,21 +307,26 @@ export function solveStructuralCollapse(
       fracturedVoxels++;
     }
 
-    // Slight realistic torque from asymmetric cantilever detachment
+    // Deterministic torque from collapse origin so SP, server, and clients match identically
+    const baseSeed =
+      (Math.round(cx * 2) * 73856093) ^
+      (Math.round(cy * 2) * 19349663) ^
+      (Math.round(cz * 2) * 83492791) ^
+      (detachedBodies.length * 49979687);
     detachedBodies.push({
       id: nextBodyId++,
       cx,
       cy,
       cz,
-      vx: (Math.random() - 0.5) * 0.7,
+      vx: deterministicFloat(baseSeed + 1) * 0.35,
       vy: -0.25,
-      vz: (Math.random() - 0.5) * 0.7,
+      vz: deterministicFloat(baseSeed + 2) * 0.35,
       rotX: 0,
       rotY: 0,
       rotZ: 0,
-      angVx: (Math.random() - 0.5) * 1.4,
-      angVy: (Math.random() - 0.5) * 0.6,
-      angVz: (Math.random() - 0.5) * 1.4,
+      angVx: deterministicFloat(baseSeed + 3) * 0.7,
+      angVy: deterministicFloat(baseSeed + 4) * 0.3,
+      angVz: deterministicFloat(baseSeed + 5) * 0.7,
       totalMassKg: totalMass,
       cells,
       age: 0,
@@ -324,7 +358,13 @@ export function stepDetachedBodies(
     b.rotZ += b.angVz * dt;
 
     const groundY = world.getGroundHeightAt(b.cx, b.cz);
-    if (b.cy <= groundY + 0.35 || b.age > 5.0) {
+    let minExtent = 0.25;
+    for (let c = 0; c < b.cells.length; c++) {
+      const ext = Math.abs(b.cells[c].ry) + VOXEL_SIZE * 0.5;
+      if (ext > minExtent) minExtent = ext;
+    }
+    const contactOffset = Math.min(2.0, minExtent * 0.65 + 0.12);
+    if (b.cy <= groundY + contactOffset || b.age > 5.0) {
       b.impacted = true;
       onImpact?.(b.cx, groundY + 0.3, b.cz, b.totalMassKg);
       // Deposit realistic rubble debris voxels on the ground (subset so it doesn't over-stack)

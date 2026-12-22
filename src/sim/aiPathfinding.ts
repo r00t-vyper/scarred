@@ -44,10 +44,19 @@ interface AStarNode {
   parent: number;
   key: number;
   inWater: boolean;
+  passable: boolean;
 }
 
-function xzKey(vx: number, vz: number): number {
-  return (vx + 1048576) * 2097152 + (vz + 1048576);
+const TERRACOTTA_RIDGE_CAP_ID = 177;
+const STANDING_SEAM_TIN_ROOF_ID = 178;
+const DARK_PINE_SHINGLE_ROOF_ID = 179;
+
+// 53-bit safe key encoding (vx, vz, quantized floor bucket) so multi-story buildings & caves never collide
+function xyzKey(vx: number, vz: number, y: number): number {
+  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 1.5) + 16));
+  const ix = Math.max(0, Math.min(131071, vx + 65536));
+  const iz = Math.max(0, Math.min(131071, vz + 65536));
+  return (ix * 131072 + iz) * 256 + yBucket;
 }
 
 function isRoofBlockId(id: number): boolean {
@@ -55,9 +64,9 @@ function isRoofBlockId(id: number): boolean {
     id === BLOCK_IDS.CEDAR_SHINGLE_ROOF ||
     id === BLOCK_IDS.SLATE_ROOF_TILE ||
     id === BLOCK_IDS.CORRUGATED_TIN_SHEET ||
-    id === 177 || // Terracotta Ridge Cap
-    id === 178 || // Standing-Seam Tin Roof
-    id === 179 // Dark Pine Shingle Roof
+    id === TERRACOTTA_RIDGE_CAP_ID ||
+    id === STANDING_SEAM_TIN_ROOF_ID ||
+    id === DARK_PINE_SHINGLE_ROOF_ID
   );
 }
 
@@ -156,6 +165,55 @@ function sampleCellTransition(
  * Checks whether a straight segment from (ax, ay, az) to (bx, by, bz) is smoothly walkable without
  * colliding, jumping excessively, dropping dangerously, or crossing unallowed water/sludge.
  */
+const _lineScratchOpts = {
+  radius: 0.2,
+  height: 1.7,
+  maxStepM: 0.54,
+  maxJumpM: 0.62,
+  maxDropM: 3.2,
+  allowWater: true,
+  avoidSludge: true,
+  avoidRoofs: false,
+  breachWood: false,
+};
+
+function traceWalkableLineEndY(
+  world: HalfVoxelWorld,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  bz: number,
+  opts: Required<Pick<PathQueryOptions, 'radius' | 'height' | 'maxStepM' | 'maxJumpM' | 'maxDropM' | 'allowWater' | 'avoidSludge' | 'avoidRoofs' | 'breachWood'>>,
+): number | null {
+  const dist = Math.hypot(bx - ax, bz - az);
+  if (dist < 0.05) return ay;
+  const steps = Math.ceil(dist / 0.32);
+  let curY = ay;
+  let curInWater = world.getWaterSurfaceY(ax, ay + 0.45, az, 2.4, true) > 0;
+  _lineScratchOpts.radius = opts.radius;
+  _lineScratchOpts.height = opts.height;
+  _lineScratchOpts.maxStepM = opts.maxStepM;
+  _lineScratchOpts.maxJumpM = Math.min(opts.maxJumpM, opts.maxStepM + 0.08);
+  _lineScratchOpts.maxDropM = opts.maxDropM;
+  _lineScratchOpts.allowWater = opts.allowWater;
+  _lineScratchOpts.avoidSludge = opts.avoidSludge;
+  _lineScratchOpts.avoidRoofs = opts.avoidRoofs;
+  _lineScratchOpts.breachWood = false;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const sx = ax + (bx - ax) * t;
+    const sz = az + (bz - az) * t;
+    const vx = Math.floor(sx / VOXEL_SIZE);
+    const vz = Math.floor(sz / VOXEL_SIZE);
+    const tr = sampleCellTransition(world, vx, vz, curY, _lineScratchOpts, curInWater);
+    if (!tr || tr.extraCost >= 5.2) return null;
+    curY = tr.y;
+    curInWater = tr.inWater;
+  }
+  return curY;
+}
+
 export function hasWalkableLine(
   world: HalfVoxelWorld,
   ax: number,
@@ -165,27 +223,7 @@ export function hasWalkableLine(
   bz: number,
   opts: Required<Pick<PathQueryOptions, 'radius' | 'height' | 'maxStepM' | 'maxJumpM' | 'maxDropM' | 'allowWater' | 'avoidSludge' | 'avoidRoofs' | 'breachWood'>>,
 ): boolean {
-  const dist = Math.hypot(bx - ax, bz - az);
-  if (dist < 0.05) return true;
-  const steps = Math.ceil(dist / 0.32);
-  let curY = ay;
-  let curInWater = world.getWaterSurfaceY(ax, ay + 0.45, az, 2.4, true) > 0;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const sx = ax + (bx - ax) * t;
-    const sz = az + (bz - az) * t;
-    const vx = Math.floor(sx / VOXEL_SIZE);
-    const vz = Math.floor(sz / VOXEL_SIZE);
-    const tr = sampleCellTransition(world, vx, vz, curY, {
-      ...opts,
-      maxJumpM: Math.min(opts.maxJumpM, opts.maxStepM + 0.08),
-      breachWood: false,
-    }, curInWater);
-    if (!tr || tr.extraCost >= 5.2) return false;
-    curY = tr.y;
-    curInWater = tr.inWater;
-  }
-  return true;
+  return traceWalkableLineEndY(world, ax, ay, az, bx, bz, opts) !== null;
 }
 
 const CARDINAL_DIRS: readonly [number, number, number][] = [
@@ -208,7 +246,44 @@ const DIAGONAL_DIRS: readonly [number, number, number][] = [
  * closest reachable node explored within the budget so the entity still approaches intelligently.
  */
 const _astarBestG = new Map<number, number>();
-const _astarClosed = new Set<number>();
+const _astarClosed = new Map<number, boolean>(); // value = passable (false if breach door)
+const _cardOk: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+
+function heapPush(heap: number[], nodes: AStarNode[], idx: number): void {
+  let pos = heap.length;
+  heap.push(idx);
+  const f = nodes[idx].f;
+  while (pos > 0) {
+    const parentPos = (pos - 1) >> 1;
+    const parentIdx = heap[parentPos];
+    if (nodes[parentIdx].f <= f) break;
+    heap[pos] = parentIdx;
+    pos = parentPos;
+  }
+  heap[pos] = idx;
+}
+
+function heapPop(heap: number[], nodes: AStarNode[]): number {
+  const top = heap[0];
+  const last = heap.pop()!;
+  const len = heap.length;
+  if (len > 0) {
+    let pos = 0;
+    const f = nodes[last].f;
+    while (true) {
+      const left = (pos << 1) + 1;
+      if (left >= len) break;
+      const right = left + 1;
+      let smallest = left;
+      if (right < len && nodes[heap[right]].f < nodes[heap[left]].f) smallest = right;
+      if (nodes[heap[smallest]].f >= f) break;
+      heap[pos] = heap[smallest];
+      pos = smallest;
+    }
+    heap[pos] = last;
+  }
+  return top;
+}
 
 export function findLocalPath(
   world: HalfVoxelWorld,
@@ -249,10 +324,11 @@ export function findLocalPath(
 
   if (sVx === gVx && sVz === gVz) return [];
 
-  // Fast path: if direct unobstructed walk line reaches goal within 12m, skip A* entirely
+  // Fast path: if direct unobstructed walk line reaches goal within 12m, return destination surface Y
   const directDist = Math.hypot(goalX - startX, goalZ - startZ);
-  if (directDist <= 12 && hasWalkableLine(world, startX, startY, startZ, goalX, goalZ, opts)) {
-    return [{ x: goalX, y: startY, z: goalZ }];
+  if (directDist <= 12) {
+    const endY = traceWalkableLineEndY(world, startX, startY, startZ, goalX, goalZ, opts);
+    if (endY !== null) return [{ x: goalX, y: endY, z: goalZ }];
   }
 
   const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
@@ -261,11 +337,10 @@ export function findLocalPath(
   const closed = _astarClosed;
   bestG.clear();
   closed.clear();
-  // Small binary-ish min-heap using array (maxExpansions <= 220 keeps this ultra fast)
   const open: number[] = [];
 
   const heuristic = (vx: number, vz: number) => Math.hypot(gVx - vx, gVz - vz);
-  const startKey = xzKey(sVx, sVz);
+  const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
   nodes.push({
     vx: sVx,
@@ -276,32 +351,21 @@ export function findLocalPath(
     parent: -1,
     key: startKey,
     inWater: startInWater,
+    passable: true,
   });
   bestG.set(startKey, 0);
-  open.push(0);
+  heapPush(open, nodes, 0);
 
   let bestNodeIdx = 0;
   let bestNodeH = heuristic(sVx, sVz);
   let expansions = 0;
+  const cardOk = _cardOk;
 
   while (open.length > 0 && expansions < opts.maxExpansions) {
-    // Pop lowest f from open
-    let minPos = 0;
-    let minF = nodes[open[0]].f;
-    for (let i = 1; i < open.length; i++) {
-      const f = nodes[open[i]].f;
-      if (f < minF) {
-        minF = f;
-        minPos = i;
-      }
-    }
-    const curIdx = open[minPos];
-    open[minPos] = open[open.length - 1];
-    open.pop();
-
+    const curIdx = heapPop(open, nodes);
     const cur = nodes[curIdx];
     if (closed.has(cur.key)) continue;
-    closed.add(cur.key);
+    closed.set(cur.key, cur.passable);
     expansions++;
 
     const curH = heuristic(cur.vx, cur.vz);
@@ -316,29 +380,35 @@ export function findLocalPath(
     }
 
     // Evaluate cardinal moves first (and cache passability for corner-safe diagonals)
-    const cardOk: boolean[] = [false, false, false, false];
+    cardOk[0] = false;
+    cardOk[1] = false;
+    cardOk[2] = false;
+    cardOk[3] = false;
     for (let d = 0; d < 4; d++) {
       const [dx, dz, stepCost] = CARDINAL_DIRS[d];
       const nvx = cur.vx + dx;
       const nvz = cur.vz + dz;
       if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
-      const nk = xzKey(nvx, nvz);
-      if (closed.has(nk)) {
-        cardOk[d] = true;
+      const curBucketKey = xyzKey(nvx, nvz, cur.y);
+      const closedPass = closed.get(curBucketKey);
+      if (closedPass !== undefined) {
+        if (closedPass) cardOk[d] = true;
         continue;
       }
       const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts, cur.inWater);
       if (!tr) continue;
-      // Only allow diagonal cutting across low-cost clear cells (never squeeze across breach doors/corners)
-      if (tr.extraCost < 6.0) cardOk[d] = true;
+      const passable = tr.extraCost < 6.0;
+      if (passable) cardOk[d] = true;
+      const nk = xyzKey(nvx, nvz, tr.y);
+      if (closed.has(nk)) continue;
       const ng = cur.g + stepCost + tr.extraCost;
       const prevG = bestG.get(nk);
       if (prevG === undefined || ng < prevG) {
         bestG.set(nk, ng);
         const h = heuristic(nvx, nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater });
-        open.push(idx);
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        heapPush(open, nodes, idx);
       }
     }
 
@@ -351,18 +421,18 @@ export function findLocalPath(
       const nvx = cur.vx + dx;
       const nvz = cur.vz + dz;
       if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
-      const nk = xzKey(nvx, nvz);
-      if (closed.has(nk)) continue;
       const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts, cur.inWater);
       if (!tr) continue;
+      const nk = xyzKey(nvx, nvz, tr.y);
+      if (closed.has(nk)) continue;
       const ng = cur.g + stepCost + tr.extraCost;
       const prevG = bestG.get(nk);
       if (prevG === undefined || ng < prevG) {
         bestG.set(nk, ng);
         const h = heuristic(nvx, nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater });
-        open.push(idx);
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6.0 });
+        heapPush(open, nodes, idx);
       }
     }
   }
@@ -407,16 +477,18 @@ export function findLocalPath(
 
 interface CachedEntityPath {
   waypoints: PathWaypoint[];
+  wpIndex: number;
   goalX: number;
   goalZ: number;
   ttlSec: number;
   failCooldownSec: number;
-  lastUsedTick: number;
+  lastUsedSec: number;
 }
 
 export class AiPathCache {
   private readonly entries = new Map<number | string, CachedEntityPath>();
-  private tick = 0;
+  private simTimeSec = 0;
+  private lastSweepSec = 0;
 
   clear(id: number | string): void {
     this.entries.delete(id);
@@ -424,6 +496,8 @@ export class AiPathCache {
 
   resetAll(): void {
     this.entries.clear();
+    this.simTimeSec = 0;
+    this.lastSweepSec = 0;
   }
 
   /**
@@ -442,35 +516,36 @@ export class AiPathCache {
     options: PathQueryOptions,
     forceRecompute = false,
   ): { x: number; z: number } {
-    const nowTick = ++this.tick;
-    if ((nowTick & 255) === 0 && this.entries.size > 64) {
-      // Sweep entries untouched for > ~1200 queries (~20s @ 60Hz)
-      const cutoff = nowTick - 1200;
+    this.simTimeSec += Math.max(0, Math.min(0.25, dt));
+    if (this.entries.size > 64 && this.simTimeSec - this.lastSweepSec > 5.0) {
+      this.lastSweepSec = this.simTimeSec;
+      const cutoff = this.simTimeSec - 20.0;
       for (const [k, v] of this.entries) {
-        if (v.lastUsedTick < cutoff) this.entries.delete(k);
+        if (v.lastUsedSec < cutoff) this.entries.delete(k);
       }
     }
     let entry = this.entries.get(id);
     if (entry) {
-      entry.lastUsedTick = nowTick;
+      entry.lastUsedSec = this.simTimeSec;
       entry.ttlSec = Math.max(0, entry.ttlSec - dt);
       entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
-      // Pop waypoints already reached
-      while (entry.waypoints.length > 0) {
-        const wp = entry.waypoints[0];
+      // Advance index cursor instead of O(n) waypoints.shift()
+      while (entry.wpIndex < entry.waypoints.length) {
+        const wp = entry.waypoints[entry.wpIndex];
         if (Math.hypot(wp.x - x, wp.z - z) < 0.34) {
-          entry.waypoints.shift();
+          entry.wpIndex++;
         } else {
           break;
         }
       }
     }
 
+    const remaining = entry ? entry.waypoints.length - entry.wpIndex : 0;
     const goalMoved = entry ? Math.hypot(goalX - entry.goalX, goalZ - entry.goalZ) : Infinity;
     const needPath =
       forceRecompute ||
       !entry ||
-      (entry.failCooldownSec <= 0 && (goalMoved > 1.35 || entry.ttlSec <= 0 || entry.waypoints.length === 0));
+      (entry.failCooldownSec <= 0 && (goalMoved > 1.35 || entry.ttlSec <= 0 || remaining <= 0));
 
     if (needPath) {
       const dist = Math.hypot(goalX - x, goalZ - z);
@@ -479,23 +554,26 @@ export class AiPathCache {
         const waypoints = findLocalPath(world, x, y, z, goalX, goalZ, options);
         entry = {
           waypoints,
+          wpIndex: 0,
           goalX,
           goalZ,
           ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
-          lastUsedTick: nowTick,
+          lastUsedSec: this.simTimeSec,
         };
         this.entries.set(id, entry);
       } else if (entry) {
         entry.waypoints = [];
+        entry.wpIndex = 0;
         entry.goalX = goalX;
         entry.goalZ = goalZ;
-        entry.lastUsedTick = nowTick;
+        entry.lastUsedSec = this.simTimeSec;
       }
     }
 
-    if (entry && entry.waypoints.length > 0) {
-      return { x: entry.waypoints[0].x, z: entry.waypoints[0].z };
+    if (entry && entry.wpIndex < entry.waypoints.length) {
+      const wp = entry.waypoints[entry.wpIndex];
+      return { x: wp.x, z: wp.z };
     }
     return { x: goalX, z: goalZ };
   }
@@ -561,7 +639,10 @@ export function resolveEntityVerticalMove(
     if (entity.vy && entity.vy !== 0) {
       const nextVy = entity.vy - 18.0 * stepDt;
       const nextY = entity.y + entity.vy * stepDt;
-      if (nextY >= targetFloorY - 0.03) {
+      if (nextY >= targetFloorY - 0.03 && entity.vy <= 0.25) {
+        entity.y = targetFloorY;
+        entity.vy = 0;
+      } else if (nextY >= targetFloorY - 0.03 && entity.y < targetFloorY - 0.12) {
         entity.y = targetFloorY;
         entity.vy = 0;
       } else {
@@ -594,6 +675,12 @@ export function resolveEntityVerticalMove(
       entity.vy = 0;
     }
     return { horizontalAllowed: true };
+  }
+  if (curVy > 0.3 && !inWater) {
+    const nextVy = curVy - 18.0 * stepDt;
+    entity.y += curVy * stepDt;
+    entity.vy = Math.max(-14, nextVy);
+    return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
   }
   entity.y = targetFloorY;
   entity.vy = 0;

@@ -19603,14 +19603,14 @@ var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports2, module2) {
     "use strict";
     module2.exports = etag;
-    var crypto = require("crypto");
+    var crypto2 = require("crypto");
     var Stats = require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash = crypto.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash = crypto2.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash + '"';
     }
@@ -22528,11 +22528,11 @@ var require_request = __commonJS({
 // node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "node_modules/cookie-signature/index.js"(exports2) {
-    var crypto = require("crypto");
+    var crypto2 = require("crypto");
     exports2.sign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto2.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports2.unsign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Signed cookie string must be provided.");
@@ -22541,7 +22541,7 @@ var require_cookie_signature = __commonJS({
       return sha1(mac) == sha1(val) ? str : false;
     };
     function sha1(str) {
-      return crypto.createHash("sha1").update(str).digest("hex");
+      return crypto2.createHash("sha1").update(str).digest("hex");
     }
   }
 });
@@ -27338,6 +27338,7 @@ __export(mpServer_exports, {
   startEmbeddedMpServer: () => startEmbeddedMpServer
 });
 module.exports = __toCommonJS(mpServer_exports);
+var import_node_crypto = __toESM(require("node:crypto"), 1);
 var import_node_http = __toESM(require("node:http"), 1);
 var import_node_os = __toESM(require("node:os"), 1);
 var import_express = __toESM(require_express2(), 1);
@@ -28767,11 +28768,11 @@ function buildMasterCatalog() {
         caliber: "Broadhead Arrow",
         magCapacity: 1,
         barrelLengthM: 0.72,
-        muzzleVelocityMs: 92,
-        bulletMassG: 28,
+        muzzleVelocityMs: 114,
+        bulletMassG: 36,
         suppressed: true,
         subsonic: true,
-        rpm: 56,
+        rpm: 62,
         adsFov: 52,
         recoilImpulseNs: 1.2,
         baseSway: 24e-4,
@@ -29350,16 +29351,133 @@ function buildMasterCatalog() {
         caliber: "Broadhead Arrow",
         magCapacity: 1,
         barrelLengthM: 0.62,
-        muzzleVelocityMs: 118,
-        bulletMassG: 30,
+        muzzleVelocityMs: 145,
+        bulletMassG: 40,
         suppressed: true,
         subsonic: true,
-        rpm: 46,
+        rpm: 52,
         adsFov: 40,
         recoilImpulseNs: 1.5,
         baseSway: 21e-4,
         spreadRad: 1e-3,
         scopeType: "scout_3x"
+      }
+    },
+    {
+      code: "wpn_pipe_shotgun",
+      name: "Copper Pipe Shotgun",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 1.9,
+      volumeL: 2.1,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 5.5,
+      acousticLossDb: 0,
+      summary: "Stapler-frame oxidized copper single-shot break pipe shotgun chambered in 12ga.",
+      firearm: {
+        action: "pump",
+        caliber: "12ga",
+        magCapacity: 1,
+        barrelLengthM: 0.28,
+        muzzleVelocityMs: 365,
+        bulletMassG: 32,
+        suppressed: false,
+        subsonic: false,
+        rpm: 54,
+        adsFov: 56,
+        recoilImpulseNs: 14.5,
+        baseSway: 52e-4,
+        pellets: 8,
+        spreadRad: 0.048,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_pipe_smg",
+      name: "Scrap Perforated SMG",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 2.65,
+      volumeL: 3.1,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 6,
+      acousticLossDb: 0,
+      summary: "Perforated-shroud riveted scrap submachine gun with taped wood foregrip and exposed mag.",
+      firearm: {
+        action: "semi",
+        caliber: "9\xD719mm",
+        magCapacity: 24,
+        barrelLengthM: 0.21,
+        muzzleVelocityMs: 358,
+        bulletMassG: 7.5,
+        suppressed: false,
+        subsonic: false,
+        rpm: 740,
+        adsFov: 52,
+        recoilImpulseNs: 4.8,
+        baseSway: 48e-4,
+        spreadRad: 0.011,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_vault_carbine",
+      name: "Site-7 Tactical Carbine",
+      category: "weapons_ammo",
+      subcategory: "Vault Armory",
+      massKg: 3.15,
+      volumeL: 4.4,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 8.6,
+      acousticLossDb: 0,
+      summary: "Rare subterranean security carbine built with match-grade barrel and low-impulse buffer.",
+      firearm: {
+        action: "semi",
+        caliber: "5.56\xD745mm",
+        magCapacity: 30,
+        barrelLengthM: 0.38,
+        muzzleVelocityMs: 915,
+        bulletMassG: 4,
+        suppressed: false,
+        subsonic: false,
+        rpm: 780,
+        adsFov: 46,
+        recoilImpulseNs: 4.1,
+        baseSway: 24e-4,
+        spreadRad: 24e-4,
+        scopeType: "red_dot"
+      }
+    },
+    {
+      code: "wpn_vault_pdw",
+      name: "Bulkhead 9mm PDW",
+      category: "weapons_ammo",
+      subcategory: "Vault Armory",
+      massKg: 2.15,
+      volumeL: 2.8,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 8.2,
+      acousticLossDb: 0,
+      summary: "Compact armored vault corridor PDW featuring rapid cyclic rate and balanced muzzle.",
+      firearm: {
+        action: "semi",
+        caliber: "9\xD719mm",
+        magCapacity: 35,
+        barrelLengthM: 0.19,
+        muzzleVelocityMs: 410,
+        bulletMassG: 8,
+        suppressed: false,
+        subsonic: false,
+        rpm: 920,
+        adsFov: 48,
+        recoilImpulseNs: 3.1,
+        baseSway: 26e-4,
+        spreadRad: 46e-4,
+        scopeType: "red_dot"
       }
     }
   ];
@@ -30247,6 +30365,71 @@ function getBlockCatalogItem(blockId) {
 function getBlockTrait(blockId) {
   return blockByBlockId.get(blockId)?.voxelBlock ?? EXTRA_BLOCK_TRAITS.get(blockId);
 }
+var SLINGSHOT_CATALOG_ITEM = {
+  id: 2001,
+  code: "wpn_slingshot",
+  name: "Frontier Pocket Slingshot",
+  category: "weapons_ammo",
+  subcategory: "Bows & Silent Hunting",
+  massKg: 0.35,
+  volumeL: 0.6,
+  durability: 100,
+  thermalInsulationClo: 0,
+  hardness: 4.5,
+  acousticLossDb: 0,
+  summary: "Forked ash-wood survival slingshot \u2014 uses ground rocks as near-silent ammo!",
+  firearm: {
+    action: "bow",
+    caliber: "Pocket Rock",
+    magCapacity: 1,
+    barrelLengthM: 0.25,
+    muzzleVelocityMs: 94,
+    bulletMassG: 44,
+    suppressed: true,
+    subsonic: true,
+    rpm: 86,
+    adsFov: 58,
+    recoilImpulseNs: 0.55,
+    baseSway: 28e-4,
+    spreadRad: 45e-4,
+    scopeType: "iron"
+  }
+};
+var SLINGSHOT_PRO_CATALOG_ITEM = {
+  id: 2002,
+  code: "wpn_slingshot_pro",
+  name: "Wrist-Brace Metal Slingshot",
+  category: "weapons_ammo",
+  subcategory: "Bows & Silent Hunting",
+  massKg: 0.48,
+  volumeL: 0.8,
+  durability: 140,
+  thermalInsulationClo: 0,
+  hardness: 6.2,
+  acousticLossDb: 0,
+  summary: "Steel-fork hunting slingshot with wrist stabilizer, high-tension yellow bands, and fiber sight.",
+  firearm: {
+    action: "bow",
+    caliber: "Pocket Rock",
+    magCapacity: 1,
+    barrelLengthM: 0.28,
+    muzzleVelocityMs: 112,
+    bulletMassG: 48,
+    suppressed: true,
+    subsonic: true,
+    rpm: 92,
+    adsFov: 52,
+    recoilImpulseNs: 0.42,
+    baseSway: 18e-4,
+    spreadRad: 28e-4,
+    scopeType: "iron"
+  }
+};
+function getCatalogItemByCode(code) {
+  if (code === "wpn_slingshot") return SLINGSHOT_CATALOG_ITEM;
+  if (code === "wpn_slingshot_pro") return SLINGSHOT_PRO_CATALOG_ITEM;
+  return itemByCode.get(code);
+}
 
 // src/sim/voxelWorld.ts
 var VOXEL_SIZE = 0.5;
@@ -30274,8 +30457,11 @@ function packedVoxelKey(vx, vy, vz) {
 function chunkKey(cx, cy, cz) {
   return `${cx},${cy},${cz}`;
 }
-function colKey(cx, cz) {
-  return `${cx},${cz}`;
+function colId(cx, cz) {
+  return (cx + CHUNK_BIAS) * 16777216 + (cz + CHUNK_BIAS);
+}
+function voxelColKey(vx, vz) {
+  return (vx + VOXEL_BIAS) * 4194304 + (vz + VOXEL_BIAS);
 }
 var DEFAULT_TEMP_K = 282;
 function packEnvField(tempK, moisture01, char01, smoke01, rad01) {
@@ -30437,6 +30623,8 @@ var HalfVoxelWorld = class {
     this.radiationSources = [];
     /** Multi-part solid AABB colliders for world props (HL-482 plane) and furniture/crates */
     this.extraColliders = [];
+    this.extraColliderCols = /* @__PURE__ */ new Map();
+    this.surfaceYCache = /* @__PURE__ */ new Map();
     this.radiationIndexMap = /* @__PURE__ */ new Map();
     this.waterFlowQueue = [];
     this.leafDecayQueue = [];
@@ -30457,6 +30645,9 @@ var HalfVoxelWorld = class {
   }
   isUnbreakableAt(_vx, vy, _vz) {
     return vy <= 1;
+  }
+  get hasColumnGenerator() {
+    return this.columnGenerator !== null;
   }
   setBlockFacing(vx, vy, vz, facing) {
     this.blockFacings.set(packedVoxelKey(vx, vy, vz), facing);
@@ -30482,18 +30673,20 @@ var HalfVoxelWorld = class {
     return sc;
   }
   isColumnGenerated(cx, cz) {
-    return this.generatedColumns.has(colKey(cx, cz));
+    return this.generatedColumns.has(colId(cx, cz));
   }
   /**
    * Ensures the 8m×8m column (cx, cz) is generated (used on-demand by terrain streaming & physics).
    */
   ensureColumn(cx, cz) {
-    const ck = colKey(cx, cz);
+    const ck = colId(cx, cz);
     if (this.generatedColumns.has(ck)) return false;
     this.generatedColumns.add(ck);
     if (this.columnGenerator) {
       this.columnGenerator(cx, cz);
       for (let cy = 0; cy < CHUNKS_Y; cy++) {
+        const sc = this.chunkMap.get(chunkId(cx, cy, cz));
+        if (!sc || sc.isHomogeneous() && sc.uniformBlockId === BLOCK_IDS.AIR) continue;
         this.markDirty(cx, cy, cz);
         this.markDirtyIfLoaded(cx - 1, cy, cz);
         this.markDirtyIfLoaded(cx + 1, cy, cz);
@@ -30508,7 +30701,7 @@ var HalfVoxelWorld = class {
    * (buildings, towns, ranches, watchtowers, crash site) and leaves orphaned furniture/NPCs behind.
    */
   pinColumn(cx, cz) {
-    this.pinnedColumns.add(colKey(cx, cz));
+    this.pinnedColumns.add(colId(cx, cz));
   }
   /**
    * Unloads unmodified, unpinned columns beyond `unloadRadiusChunks` from (centerCx, centerCz),
@@ -30520,9 +30713,8 @@ var HalfVoxelWorld = class {
     const maxDistSq = unloadRadiusChunks * unloadRadiusChunks;
     for (const ck of this.generatedColumns) {
       if (this.modifiedColumns.has(ck) || this.pinnedColumns.has(ck)) continue;
-      const comma = ck.indexOf(",");
-      const cx = parseInt(ck.slice(0, comma), 10);
-      const cz = parseInt(ck.slice(comma + 1), 10);
+      const cz = ck % 16777216 - CHUNK_BIAS;
+      const cx = Math.floor(ck / 16777216) - CHUNK_BIAS;
       const dx = cx - centerCx;
       const dz = cz - centerCz;
       if (dx * dx + dz * dz > maxDistSq) {
@@ -30540,7 +30732,7 @@ var HalfVoxelWorld = class {
     if (evictedCols.size > 0) {
       for (let i = this.campfireVoxels.length - 1; i >= 0; i--) {
         const e = this.campfireVoxels[i];
-        if (!evictedCols.has(colKey(div16(e.vx), div16(e.vz)))) continue;
+        if (!evictedCols.has(colId(div16(e.vx), div16(e.vz)))) continue;
         this.campfireIndexMap.delete(packedVoxelKey(e.vx, e.vy, e.vz));
         const lastIdx = this.campfireVoxels.length - 1;
         if (i !== lastIdx) {
@@ -30552,7 +30744,7 @@ var HalfVoxelWorld = class {
       }
       for (let i = this.radiationSources.length - 1; i >= 0; i--) {
         const e = this.radiationSources[i];
-        if (!evictedCols.has(colKey(div16(e.vx), div16(e.vz)))) continue;
+        if (!evictedCols.has(colId(div16(e.vx), div16(e.vz)))) continue;
         this.radiationIndexMap.delete(packedVoxelKey(e.vx, e.vy, e.vz));
         const lastIdx = this.radiationSources.length - 1;
         if (i !== lastIdx) {
@@ -30566,8 +30758,17 @@ var HalfVoxelWorld = class {
         const q = Math.floor(key / 256);
         const vz = q % 4194304 - VOXEL_BIAS;
         const vx = Math.floor(q / 4194304) - VOXEL_BIAS;
-        if (evictedCols.has(colKey(div16(vx), div16(vz)))) {
+        if (evictedCols.has(colId(div16(vx), div16(vz)))) {
           this.blockFacings.delete(key);
+        }
+      }
+      if (this.surfaceYCache.size > 0) {
+        for (const vck of this.surfaceYCache.keys()) {
+          const vz = vck % 4194304 - VOXEL_BIAS;
+          const vx = Math.floor(vck / 4194304) - VOXEL_BIAS;
+          if (evictedCols.has(colId(div16(vx), div16(vz)))) {
+            this.surfaceYCache.delete(vck);
+          }
         }
       }
     }
@@ -30601,9 +30802,12 @@ var HalfVoxelWorld = class {
     if (!changed) return false;
     const vKey = packedVoxelKey(vx, vy, vz);
     this.blockFacings.delete(vKey);
+    if (this.surfaceYCache.size > 0) {
+      this.surfaceYCache.delete(voxelColKey(vx, vz));
+    }
     if (this.dynamicSlabCache.size > 0) this.dynamicSlabCache.clear();
     if (markNeighbors) {
-      this.modifiedColumns.add(colKey(cx, cz));
+      this.modifiedColumns.add(colId(cx, cz));
       this.dirtyKeys.add(sc.id);
       if (lx === 0) this.markDirtyIfLoaded(cx - 1, cy, cz);
       if (lx === 15) this.markDirtyIfLoaded(cx + 1, cy, cz);
@@ -30709,7 +30913,7 @@ var HalfVoxelWorld = class {
       } else if (isWaterPermeableBlock(curB)) {
         sc.setWaterLevel(lx, ly, lz, 0);
         this.dirtyKeys.add(sc.id);
-        this.modifiedColumns.add(colKey(cx, cz));
+        this.modifiedColumns.add(colId(cx, cz));
         if (lx === 0) this.markDirtyIfLoaded(cx - 1, cy, cz);
         if (lx === 15) this.markDirtyIfLoaded(cx + 1, cy, cz);
         if (lz === 0) this.markDirtyIfLoaded(cx, cy, cz - 1);
@@ -30723,7 +30927,7 @@ var HalfVoxelWorld = class {
     }
     sc.setWaterLevel(lx, ly, lz, level);
     this.dirtyKeys.add(sc.id);
-    this.modifiedColumns.add(colKey(cx, cz));
+    this.modifiedColumns.add(colId(cx, cz));
     if (lx === 0) this.markDirtyIfLoaded(cx - 1, cy, cz);
     if (lx === 15) this.markDirtyIfLoaded(cx + 1, cy, cz);
     if (lz === 0) this.markDirtyIfLoaded(cx, cy, cz - 1);
@@ -30795,7 +30999,7 @@ var HalfVoxelWorld = class {
     }
     sc.setIntegrity(mod16(vx), mod16(vy), mod16(vz), nextHp / maxHp);
     this.dirtyKeys.add(sc.id);
-    this.modifiedColumns.add(colKey(div16(vx), div16(vz)));
+    this.modifiedColumns.add(colId(div16(vx), div16(vz)));
     return { broken: false, oldBlockId, poppedFoliage: [], collapsedLeaves: 0, triggeredExplosion: false };
   }
   /**
@@ -31057,7 +31261,9 @@ var HalfVoxelWorld = class {
           const vz = cz + dz;
           if (!this.inBounds(vx, vy, vz)) continue;
           const bId = this.getBlock(vx, vy, vz);
-          if (!getBlockTrait(bId)?.isTreeLeaf) continue;
+          const isLeaf = Boolean(getBlockTrait(bId)?.isTreeLeaf);
+          const isAttachment = bId === BLOCK_IDS.TREE_FUNGUS || bId === BLOCK_IDS.TREE_SIDE_BRANCH;
+          if (!isLeaf && !isAttachment) continue;
           if (!isConnectedToLog(vx, vy, vz)) {
             this.setBlock(vx, vy, vz, BLOCK_IDS.AIR, true);
             removed++;
@@ -31390,17 +31596,22 @@ var HalfVoxelWorld = class {
         }
       }
     }
-    if (this.extraColliders.length > 0) {
+    if (this.extraColliderCols.size > 0) {
       const pMinX = worldX - radius;
       const pMaxX = worldX + radius;
       const pMinZ = worldZ - radius;
       const pMaxZ = worldZ + radius;
       const minFootY = currentY - 3;
-      for (let i = 0; i < this.extraColliders.length; i++) {
-        const b = this.extraColliders[i];
-        if (pMaxX <= b.minX || pMinX >= b.maxX || pMaxZ <= b.minZ || pMinZ >= b.maxZ) continue;
-        if (b.maxY >= minFootY && b.maxY <= maxTopY + 0.02 && b.maxY > bestY) {
-          bestY = b.maxY;
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const col = this.extraColliderCols.get(voxelColKey(vx, vz));
+          if (!col) continue;
+          for (let i = 0; i < col.length; i++) {
+            const b = col[i];
+            if (b.maxY <= bestY || b.maxY < minFootY || b.maxY > maxTopY + 0.02) continue;
+            if (pMaxX <= b.minX || pMinX >= b.maxX || pMaxZ <= b.minZ || pMinZ >= b.maxZ) continue;
+            bestY = b.maxY;
+          }
         }
       }
     }
@@ -31415,6 +31626,46 @@ var HalfVoxelWorld = class {
   }
   setExtraColliders(boxes) {
     this.extraColliders = boxes;
+    this.extraColliderCols.clear();
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      const minVx = Math.floor(b.minX / VOXEL_SIZE);
+      const maxVx = Math.floor(b.maxX / VOXEL_SIZE);
+      const minVz = Math.floor(b.minZ / VOXEL_SIZE);
+      const maxVz = Math.floor(b.maxZ / VOXEL_SIZE);
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const key = voxelColKey(vx, vz);
+          let arr = this.extraColliderCols.get(key);
+          if (!arr) {
+            arr = [];
+            this.extraColliderCols.set(key, arr);
+          }
+          arr.push(b);
+        }
+      }
+    }
+  }
+  addExtraColliders(boxes) {
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      this.extraColliders.push(b);
+      const minVx = Math.floor(b.minX / VOXEL_SIZE);
+      const maxVx = Math.floor(b.maxX / VOXEL_SIZE);
+      const minVz = Math.floor(b.minZ / VOXEL_SIZE);
+      const maxVz = Math.floor(b.maxZ / VOXEL_SIZE);
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const key = voxelColKey(vx, vz);
+          let arr = this.extraColliderCols.get(key);
+          if (!arr) {
+            arr = [];
+            this.extraColliderCols.set(key, arr);
+          }
+          arr.push(b);
+        }
+      }
+    }
   }
   getExtraColliders() {
     return this.extraColliders;
@@ -31528,11 +31779,17 @@ var HalfVoxelWorld = class {
         }
       }
     }
-    if (this.extraColliders.length > 0) {
-      for (let i = 0; i < this.extraColliders.length; i++) {
-        const b = this.extraColliders[i];
-        if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.02) {
-          return true;
+    if (this.extraColliderCols.size > 0) {
+      for (let vz = minVz; vz <= maxVz; vz++) {
+        for (let vx = minVx; vx <= maxVx; vx++) {
+          const col = this.extraColliderCols.get(voxelColKey(vx, vz));
+          if (!col) continue;
+          for (let i = 0; i < col.length; i++) {
+            const b = col[i];
+            if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.02) {
+              return true;
+            }
+          }
         }
       }
     }
@@ -31544,9 +31801,17 @@ var HalfVoxelWorld = class {
   getGroundHeightAt(worldX, worldZ) {
     const vx = Math.floor(worldX / VOXEL_SIZE);
     const vz = Math.floor(worldZ / VOXEL_SIZE);
+    const vck = voxelColKey(vx, vz);
+    const cached = this.surfaceYCache.get(vck);
+    if (cached !== void 0) return cached;
     for (let vy = this.sizeY - 1; vy >= 0; vy--) {
       const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ);
-      if (topY >= 0) return topY;
+      if (topY >= 0) {
+        if (this.generatedColumns.has(colId(div16(vx), div16(vz)))) {
+          this.surfaceYCache.set(vck, topY);
+        }
+        return topY;
+      }
     }
     return VOXEL_SIZE;
   }
@@ -31613,7 +31878,7 @@ var HalfVoxelWorld = class {
         const blockId = this.getBlock(vx, vy, vz);
         if (blockId !== BLOCK_IDS.AIR) {
           const trait = getBlockTrait(blockId);
-          const hitMatch = trait && !trait.isLiquid && (trait.isSolid || includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap) || includeOpenDoors && (trait.isDoor || trait.isTrapdoor));
+          const hitMatch = trait && !trait.isLiquid && (trait.isSolid || includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap) || includeOpenDoors && (trait.isDoor || trait.isTrapdoor || trait.isLadder));
           if (hitMatch) {
             const distM = t * VOXEL_SIZE;
             return {
@@ -31799,11 +32064,19 @@ function createInitialCharacter(x, y, z, yaw = 0) {
     onLadder: false,
     ladderAnimPhase: 0,
     isSprinting: false,
+    isSliding: false,
+    slideTimer: 0,
+    slideDirX: 0,
+    slideDirZ: -1,
+    slideSpeed: 0,
+    slideAlpha: 0,
+    slideIntoProne: false,
     staminaExhausted: false,
     postSprintAccuracyTimer: 0,
     psilocybinTimer: 0,
     psilocybinPermanentBonus: 0,
     hempCalmTimer: 0,
+    jointTimer: 0,
     painkillerTimer: 0,
     cbdHealTimer: 0,
     activeToolId: "crowbar",
@@ -31847,8 +32120,9 @@ function createInitialCharacter(x, y, z, yaw = 0) {
   };
 }
 function applyPlayerTrauma(char, zone, damage, bleedAdd, fractureChance = 0) {
+  const effectiveDamage = (char.jointTimer ?? 0) > 0 ? Math.max(1, damage * 0.78) : damage;
   const z = char.bio.zones[zone];
-  z.hp = Math.max(0, z.hp - damage);
+  z.hp = Math.max(0, z.hp - effectiveDamage);
   z.bleeding = Math.min(1, z.bleeding + bleedAdd);
   if (fractureChance > 0 && Math.random() < fractureChance) {
     z.fractured = true;
@@ -32018,10 +32292,50 @@ var FOOD_COOK_PROFILES = {
     label: "Seared Meat",
     baseCalories: 610,
     baseHydration: 8,
-    baseHp: 18,
+    baseHp: 22,
     cookTimeSec: 14,
     rawPoisonChance: 0,
     spoilHours: 72
+  },
+  roast_elk_steak: {
+    key: "roast_elk_steak",
+    label: "Roast Elk Steak",
+    baseCalories: 740,
+    baseHydration: 10,
+    baseHp: 34,
+    cookTimeSec: 16,
+    rawPoisonChance: 0,
+    spoilHours: 96
+  },
+  bear_medallion: {
+    key: "bear_medallion",
+    label: "Glazed Bear Medallion",
+    baseCalories: 860,
+    baseHydration: 8,
+    baseHp: 42,
+    cookTimeSec: 18,
+    rawPoisonChance: 0,
+    spoilHours: 96
+  },
+  smoked_rabbit: {
+    key: "smoked_rabbit",
+    label: "Smoked Trail Rabbit",
+    baseCalories: 490,
+    baseHydration: 12,
+    baseHp: 26,
+    cookTimeSec: 13,
+    rawPoisonChance: 0,
+    spoilHours: 84
+  },
+  venison_stew: {
+    key: "venison_stew",
+    label: "Hearty Venison Stew",
+    baseCalories: 680,
+    baseHydration: 42,
+    baseHp: 38,
+    cookTimeSec: 20,
+    rawPoisonChance: 0,
+    spoilHours: 64
   }
 };
 function donenessFromProgress(progress) {
@@ -32175,1916 +32489,153 @@ function sanitizeCookingStationState(raw) {
   };
 }
 
-// src/sim/aiTrappedRegister.ts
-function toNumericId(id) {
-  if (typeof id === "number") return id;
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0) % 100003;
+// src/sim/prefabs.ts
+var containerSeq = 1;
+var propSeq = 1;
+function resetPrefabIds() {
+  containerSeq = 1;
+  propSeq = 1;
 }
-var AiTrappedRegister = class {
-  constructor() {
-    this.entries = /* @__PURE__ */ new Map();
-  }
-  get(id) {
-    return this.entries.get(id);
-  }
-  isTrapped(id) {
-    return this.entries.get(id)?.trapped === true;
-  }
-  clear(id) {
-    this.entries.delete(id);
-  }
-  resetAll() {
-    this.entries.clear();
-  }
-  /**
-   * Call once per AI tick while the entity is attempting to move.
-   * Returns `{ trapped, relax, paceAngleRad }` indicating whether it should
-   * rest calmly or pace gently along `paceAngleRad` instead of pressing into a wall.
-   */
-  update(id, x, z, attemptedMove, movedThisTick, dt, rngSeed = 0) {
-    const numId = toNumericId(id);
-    let e = this.entries.get(id);
-    if (!e) {
-      e = {
-        anchorX: x,
-        anchorZ: z,
-        stuckTimeSec: 0,
-        trapped: false,
-        relaxTimerSec: 0,
-        paceTimerSec: 0,
-        paceAngleRad: (numId * 1.618 + rngSeed) % (Math.PI * 2),
-        recheckTimerSec: 0
-      };
-      this.entries.set(id, e);
-    }
-    const netMoved = Math.hypot(x - e.anchorX, z - e.anchorZ);
-    if (e.trapped) {
-      e.recheckTimerSec -= dt;
-      if (netMoved > 1.35 || e.recheckTimerSec <= 0) {
-        e.anchorX = x;
-        e.anchorZ = z;
-        e.stuckTimeSec = 0;
-        e.trapped = false;
-        e.relaxTimerSec = 0;
-        e.recheckTimerSec = 0;
-        return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
-      }
-      if (e.relaxTimerSec > 0) {
-        e.relaxTimerSec -= dt;
-        return { trapped: true, relax: true, paceAngleRad: e.paceAngleRad };
-      }
-      e.paceTimerSec -= dt;
-      if (e.paceTimerSec <= 0 || !movedThisTick) {
-        const hash = Math.abs(Math.sin(numId * 12.9898 + (e.recheckTimerSec + e.paceAngleRad) * 78.233 + rngSeed));
-        if (movedThisTick && hash > 0.78) {
-          e.relaxTimerSec = 1.1 + (hash - 0.78) * 5;
-          e.paceTimerSec = 0.6;
-          return { trapped: true, relax: true, paceAngleRad: e.paceAngleRad };
-        }
-        e.paceAngleRad = (e.paceAngleRad + 1.2 + hash * 2.1) % (Math.PI * 2);
-        e.paceTimerSec = 1.2 + hash * 1.6;
-      }
-      return { trapped: true, relax: false, paceAngleRad: e.paceAngleRad };
-    }
-    if (!attemptedMove) {
-      e.anchorX = x;
-      e.anchorZ = z;
-      e.stuckTimeSec = Math.max(0, e.stuckTimeSec - dt * 0.8);
-      return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
-    }
-    if (netMoved > 0.42 && movedThisTick) {
-      e.anchorX = x;
-      e.anchorZ = z;
-      e.stuckTimeSec = Math.max(0, e.stuckTimeSec - dt * 1.5);
-      return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
-    }
-    e.stuckTimeSec += dt * (movedThisTick ? 0.55 : 1.15);
-    if (e.stuckTimeSec >= 1.85) {
-      e.trapped = true;
-      e.recheckTimerSec = 6;
-      e.relaxTimerSec = 1.1;
-      e.paceTimerSec = 1.6;
-      e.paceAngleRad = (e.paceAngleRad + Math.PI * 0.75) % (Math.PI * 2);
-      return { trapped: true, relax: true, paceAngleRad: e.paceAngleRad };
-    }
-    return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
-  }
-  /** Helper: counts walkable cardinal neighbors around (x, y, z) to detect boxed-in rooms/corners. */
-  static countWalkableExits(x, y, z, isWalkable, stepDist = 0.85) {
-    let open = 0;
-    if (isWalkable(x + stepDist, z)) open++;
-    if (isWalkable(x - stepDist, z)) open++;
-    if (isWalkable(x, z + stepDist)) open++;
-    if (isWalkable(x, z - stepDist)) open++;
-    return open;
-  }
-};
-var sharedNpcTrappedRegister = new AiTrappedRegister();
-var sharedRaiderTrappedRegister = new AiTrappedRegister();
-var sharedInfectedTrappedRegister = new AiTrappedRegister();
-
-// src/sim/aiPathfinding.ts
-function xzKey(vx, vz) {
-  return (vx + 1048576) * 2097152 + (vz + 1048576);
-}
-function isRoofBlockId(id) {
-  return id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === 177 || // Terracotta Ridge Cap
-  id === 178 || // Standing-Seam Tin Roof
-  id === 179;
-}
-function isBreachableWoodDoor(id) {
-  const tr = getBlockTrait(id);
-  return Boolean(tr?.isDoor && !tr.doorOpen && !tr.doorReinforced);
-}
-function sampleCellTransition(world, vx, vz, fromY, opts) {
-  const wx = (vx + 0.5) * VOXEL_SIZE;
-  const wz = (vz + 0.5) * VOXEL_SIZE;
-  const waterY = world.getWaterSurfaceY(wx, fromY + 0.3, wz, 2.2, true);
-  let surfaceY = world.getSupportFloorY(wx, fromY + 0.06, wz, Math.min(0.18, opts.radius * 0.72), opts.maxJumpM);
-  let extraCost = 0;
-  let inWater = false;
-  if (waterY > 0) {
-    const wvx = Math.floor(wx / VOXEL_SIZE);
-    const wvz = Math.floor(wz / VOXEL_SIZE);
-    const wvy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((waterY - 0.1) / VOXEL_SIZE)));
-    const wId = world.getBlock(wvx, wvy, wvz);
-    if (wId === BLOCK_IDS.NUCLEAR_SLUDGE && opts.avoidSludge) {
-      return null;
-    }
-    if (wId === BLOCK_IDS.SNOWMELT_WATER) {
-      if (!opts.allowWater) return null;
-      inWater = true;
-      const swimFloor = waterY - (opts.height < 0.7 ? 0.35 : 0.95);
-      if (swimFloor > surfaceY) surfaceY = swimFloor;
-      extraCost += 1.6;
-    }
-  }
-  const climb = surfaceY - fromY;
-  const drop = fromY - surfaceY;
-  if (climb > opts.maxJumpM + 0.02) return null;
-  if (!inWater && drop > opts.maxDropM) return null;
-  if (opts.avoidRoofs && !inWater) {
-    const fvy = Math.floor((surfaceY - 0.08) / VOXEL_SIZE);
-    const floorId = world.getBlock(vx, fvy, vz);
-    if (isRoofBlockId(floorId)) return null;
-  }
-  if (climb > opts.maxStepM) {
-    extraCost += 1.8 + climb * 1.4;
-  } else if (climb > 0.28) {
-    extraCost += 0.2;
-  }
-  if (drop > 1.2) {
-    extraCost += drop * 0.45;
-  }
-  const footVy = Math.floor((surfaceY + 0.06) / VOXEL_SIZE);
-  const footId = world.getBlock(vx, footVy, vz);
-  const footTr = getBlockTrait(footId);
-  if (footTr?.isTrap) {
-    extraCost += 3.5;
-  }
-  const checkY = surfaceY + 0.03;
-  const blocked = world.collidesBox(wx, checkY, wz, opts.radius, opts.height);
-  if (blocked) {
-    if (opts.breachWood) {
-      const midId = world.getBlock(vx, Math.floor((fromY + 0.45) / VOXEL_SIZE), vz);
-      const lowId = world.getBlock(vx, Math.floor((fromY + 0.1) / VOXEL_SIZE), vz);
-      if (isBreachableWoodDoor(midId) || isBreachableWoodDoor(lowId)) {
-        return { y: fromY, extraCost: extraCost + 8 };
-      }
-    }
-    return null;
-  }
-  return { y: surfaceY, extraCost };
-}
-function hasWalkableLine(world, ax, ay, az, bx, bz, opts) {
-  const dist = Math.hypot(bx - ax, bz - az);
-  if (dist < 0.05) return true;
-  const steps = Math.ceil(dist / 0.32);
-  let curY = ay;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const sx = ax + (bx - ax) * t;
-    const sz = az + (bz - az) * t;
-    const vx = Math.floor(sx / VOXEL_SIZE);
-    const vz = Math.floor(sz / VOXEL_SIZE);
-    const tr = sampleCellTransition(world, vx, vz, curY, {
-      ...opts,
-      maxJumpM: Math.min(opts.maxJumpM, opts.maxStepM + 0.04),
-      breachWood: false
-    });
-    if (!tr || tr.extraCost >= 3) return false;
-    curY = tr.y;
-  }
-  return true;
-}
-var CARDINAL_DIRS = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1]
-];
-var DIAGONAL_DIRS = [
-  [1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [-1, -1, Math.SQRT2]
-];
-function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
-  if (!Number.isFinite(startX) || !Number.isFinite(startY) || !Number.isFinite(startZ) || !Number.isFinite(goalX) || !Number.isFinite(goalZ)) {
-    return [];
-  }
-  const opts = {
-    radius: Math.min(0.22, options.radius),
-    height: options.height,
-    maxStepM: options.maxStepM ?? 0.54,
-    maxJumpM: options.maxJumpM ?? 1.08,
-    maxDropM: options.maxDropM ?? 3.2,
-    allowWater: options.allowWater ?? true,
-    avoidSludge: options.avoidSludge ?? true,
-    avoidRoofs: options.avoidRoofs ?? false,
-    breachWood: options.breachWood ?? false,
-    maxExpansions: options.maxExpansions ?? 140,
-    maxRadiusM: options.maxRadiusM ?? 16
-  };
-  const sVx = Math.floor(startX / VOXEL_SIZE);
-  const sVz = Math.floor(startZ / VOXEL_SIZE);
-  const gVx = Math.floor(goalX / VOXEL_SIZE);
-  const gVz = Math.floor(goalZ / VOXEL_SIZE);
-  if (sVx === gVx && sVz === gVz) return [];
-  const directDist = Math.hypot(goalX - startX, goalZ - startZ);
-  if (directDist <= 12 && hasWalkableLine(world, startX, startY, startZ, goalX, goalZ, opts)) {
-    return [{ x: goalX, y: startY, z: goalZ }];
-  }
-  const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
-  const nodes = [];
-  const bestG = /* @__PURE__ */ new Map();
-  const closed = /* @__PURE__ */ new Set();
-  const open = [];
-  const heuristic = (vx, vz) => Math.hypot(gVx - vx, gVz - vz);
-  const startKey = xzKey(sVx, sVz);
-  nodes.push({
-    vx: sVx,
-    vz: sVz,
-    y: startY,
-    g: 0,
-    f: heuristic(sVx, sVz),
-    parent: -1,
-    key: startKey
-  });
-  bestG.set(startKey, 0);
-  open.push(0);
-  let bestNodeIdx = 0;
-  let bestNodeH = heuristic(sVx, sVz);
-  let expansions = 0;
-  while (open.length > 0 && expansions < opts.maxExpansions) {
-    let minPos = 0;
-    let minF = nodes[open[0]].f;
-    for (let i2 = 1; i2 < open.length; i2++) {
-      const f = nodes[open[i2]].f;
-      if (f < minF) {
-        minF = f;
-        minPos = i2;
-      }
-    }
-    const curIdx = open[minPos];
-    open[minPos] = open[open.length - 1];
-    open.pop();
-    const cur = nodes[curIdx];
-    if (closed.has(cur.key)) continue;
-    closed.add(cur.key);
-    expansions++;
-    const curH = heuristic(cur.vx, cur.vz);
-    if (curH < bestNodeH) {
-      bestNodeH = curH;
-      bestNodeIdx = curIdx;
-    }
-    if (curH <= 1.15) {
-      bestNodeIdx = curIdx;
-      break;
-    }
-    const cardOk = [false, false, false, false];
-    for (let d = 0; d < 4; d++) {
-      const [dx, dz, stepCost] = CARDINAL_DIRS[d];
-      const nvx = cur.vx + dx;
-      const nvz = cur.vz + dz;
-      if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
-      const nk = xzKey(nvx, nvz);
-      if (closed.has(nk)) {
-        cardOk[d] = true;
-        continue;
-      }
-      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts);
-      if (!tr) continue;
-      if (tr.extraCost < 6) cardOk[d] = true;
-      const ng = cur.g + stepCost + tr.extraCost;
-      const prevG = bestG.get(nk);
-      if (prevG === void 0 || ng < prevG) {
-        bestG.set(nk, ng);
-        const h = heuristic(nvx, nvz);
-        const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk });
-        open.push(idx);
-      }
-    }
-    for (let d = 0; d < 4; d++) {
-      const [dx, dz, stepCost] = DIAGONAL_DIRS[d];
-      const needX = dx > 0 ? cardOk[0] : cardOk[1];
-      const needZ = dz > 0 ? cardOk[2] : cardOk[3];
-      if (!needX || !needZ) continue;
-      const nvx = cur.vx + dx;
-      const nvz = cur.vz + dz;
-      if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
-      const nk = xzKey(nvx, nvz);
-      if (closed.has(nk)) continue;
-      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts);
-      if (!tr) continue;
-      const ng = cur.g + stepCost + tr.extraCost;
-      const prevG = bestG.get(nk);
-      if (prevG === void 0 || ng < prevG) {
-        bestG.set(nk, ng);
-        const h = heuristic(nvx, nvz);
-        const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk });
-        open.push(idx);
-      }
-    }
-  }
-  if (bestNodeIdx === 0) return [];
-  const raw = [];
-  let trace = bestNodeIdx;
-  while (trace > 0) {
-    const n = nodes[trace];
-    raw.push({ x: (n.vx + 0.5) * VOXEL_SIZE, y: n.y, z: (n.vz + 0.5) * VOXEL_SIZE });
-    trace = n.parent;
-  }
-  raw.reverse();
-  if (raw.length <= 1) return raw;
-  const smoothed = [];
-  let curX = startX;
-  let curY = startY;
-  let curZ = startZ;
-  let i = 0;
-  while (i < raw.length) {
-    let furthest = i;
-    const maxLook = Math.min(raw.length - 1, i + 8);
-    for (let j = maxLook; j > i; j--) {
-      if (hasWalkableLine(world, curX, curY, curZ, raw[j].x, raw[j].z, opts)) {
-        furthest = j;
-        break;
-      }
-    }
-    const wp = raw[furthest];
-    smoothed.push(wp);
-    curX = wp.x;
-    curY = wp.y;
-    curZ = wp.z;
-    i = furthest + 1;
-  }
-  return smoothed;
-}
-var AiPathCache = class {
-  constructor() {
-    this.entries = /* @__PURE__ */ new Map();
-  }
-  clear(id) {
-    this.entries.delete(id);
-  }
-  resetAll() {
-    this.entries.clear();
-  }
-  /**
-   * Returns the next smooth steering waypoint toward (goalX, goalZ), automatically reusing
-   * cached A* routes until the goal shifts significantly, the entity stalls, or TTL expires.
-   */
-  getNextWaypoint(id, world, x, y, z, goalX, goalZ, dt, options, forceRecompute = false) {
-    let entry = this.entries.get(id);
-    if (entry) {
-      entry.ttlSec = Math.max(0, entry.ttlSec - dt);
-      entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
-      while (entry.waypoints.length > 0) {
-        const wp = entry.waypoints[0];
-        if (Math.hypot(wp.x - x, wp.z - z) < 0.34) {
-          entry.waypoints.shift();
-        } else {
-          break;
-        }
-      }
-    }
-    const goalMoved = entry ? Math.hypot(goalX - entry.goalX, goalZ - entry.goalZ) : Infinity;
-    const needPath = forceRecompute || !entry || entry.failCooldownSec <= 0 && (goalMoved > 1.35 || entry.ttlSec <= 0 || entry.waypoints.length === 0);
-    if (needPath) {
-      const dist = Math.hypot(goalX - x, goalZ - z);
-      if (dist > 0.65) {
-        const waypoints = findLocalPath(world, x, y, z, goalX, goalZ, options);
-        entry = {
-          waypoints,
-          goalX,
-          goalZ,
-          ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
-          failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35
-        };
-        this.entries.set(id, entry);
-      } else if (entry) {
-        entry.waypoints = [];
-        entry.goalX = goalX;
-        entry.goalZ = goalZ;
-      }
-    }
-    if (entry && entry.waypoints.length > 0) {
-      return { x: entry.waypoints[0].x, z: entry.waypoints[0].z };
-    }
-    return { x: goalX, z: goalZ };
-  }
-};
-var sharedInfectedPathCache = new AiPathCache();
-var sharedRaiderPathCache = new AiPathCache();
-var sharedNpcPathCache = new AiPathCache();
-var sharedWildlifePathCache = new AiPathCache();
-function resolveEntityVerticalMove(entity, targetFloorY, maxStepM, inWater, dt) {
-  if (!Number.isFinite(entity.y) || !Number.isFinite(targetFloorY) || !Number.isFinite(dt)) {
-    entity.vy = 0;
-    return { horizontalAllowed: false };
-  }
-  const stepDt = Math.min(0.05, Math.max(1e-3, dt));
-  const climb = targetFloorY - entity.y;
-  if (inWater) {
-    entity.y += climb * (1 - Math.exp(-7 * stepDt));
-    entity.vy = 0;
-    return { horizontalAllowed: true };
-  }
-  if (Math.abs(climb) <= 0.025 && Math.abs(entity.vy ?? 0) < 0.25) {
-    entity.y = targetFloorY;
-    entity.vy = 0;
-    return { horizontalAllowed: true };
-  }
-  const effectiveStep = Math.max(0.56, maxStepM + 0.06);
-  const maxSingleJumpM = 1.56;
-  if (climb > effectiveStep) {
-    const curVy = entity.vy ?? 0;
-    if (curVy === 0 && climb <= maxSingleJumpM) {
-      entity.vy = Math.max(5.8, Math.min(7.4, Math.sqrt(2 * 18 * (climb + 0.14))));
-    }
-    if (entity.vy && entity.vy !== 0) {
-      const nextVy = entity.vy - 18 * stepDt;
-      const nextY = entity.y + entity.vy * stepDt;
-      if (nextY >= targetFloorY - 0.02) {
-        entity.y = targetFloorY;
-        entity.vy = 0;
-      } else if (nextVy <= 0 && nextY <= entity.y) {
-        entity.y = nextY;
-        entity.vy = Math.max(-14, nextVy);
-      } else {
-        entity.y = nextY;
-        entity.vy = Math.max(-14, nextVy);
-      }
-      return { horizontalAllowed: entity.y >= targetFloorY - 0.24 };
-    }
-    return { horizontalAllowed: false };
-  }
-  if (climb > 0.025) {
-    entity.y += climb * (1 - Math.exp(-20 * stepDt));
-    if (targetFloorY - entity.y < 0.02) entity.y = targetFloorY;
-    entity.vy = 0;
-    return { horizontalAllowed: true };
-  }
-  if (entity.y > targetFloorY + 0.04) {
-    entity.vy = Math.max(-14, (entity.vy ?? 0) - 18 * stepDt);
-    entity.y = Math.max(targetFloorY, entity.y + entity.vy * stepDt);
-    if (entity.y <= targetFloorY + 0.02) {
-      entity.y = targetFloorY;
-      entity.vy = 0;
-    }
-    return { horizontalAllowed: true };
-  }
-  entity.y = targetFloorY;
-  entity.vy = 0;
-  return { horizontalAllowed: true };
-}
-
-// src/sim/infected.ts
-var ZOMBIE_OUTFITS = {
-  red_flannel: {
-    id: "red_flannel",
-    label: "Red Plaid Flannel Shirt",
-    summary: "Heavy frontier wool flannel salvaged from an infected traveler.",
-    armorTier: "flannel",
-    shirtColor: 9059636,
-    pantsColor: 3885404,
-    gearAccentColor: 7024424,
-    pattern: "flannel"
-  },
-  forest_flannel: {
-    id: "forest_flannel",
-    label: "Timberline Green Flannel",
-    summary: "Warm checkered woodsman flannel offering light scratch protection.",
-    armorTier: "flannel",
-    shirtColor: 4152898,
-    pantsColor: 4537908,
-    gearAccentColor: 3163954,
-    pattern: "flannel"
-  },
-  work_tunic: {
-    id: "work_tunic",
-    label: "Woven Frontier Work Tunic",
-    summary: "Sturdy hand-stitched utility tunic worn across frontier ranches.",
-    armorTier: "hemp_tunic",
-    shirtColor: 8155224,
-    pantsColor: 4144182,
-    gearAccentColor: 9536619,
-    pattern: "plain"
-  },
-  ranch_duster: {
-    id: "ranch_duster",
-    label: "Ridge Leather Duster",
-    summary: "Tough oiled saddle-leather coat that resists bites and cold wind.",
-    armorTier: "leather_duster",
-    shirtColor: 7030573,
-    pantsColor: 3490644,
-    gearAccentColor: 5387552,
-    pattern: "coat"
-  },
-  trapper_parka: {
-    id: "trapper_parka",
-    label: "Insulated Trapper Parka",
-    summary: "Thick alpine down coat lined with shearling for blizzard survival.",
-    armorTier: "leather_duster",
-    shirtColor: 5786943,
-    pantsColor: 3683889,
-    gearAccentColor: 10918790,
-    pattern: "coat"
-  },
-  miner_jacket: {
-    id: "miner_jacket",
-    label: "Hi-Vis Mine Work Jacket",
-    summary: "Reinforced industrial canvas jacket with reflective safety stripes.",
-    armorTier: "flannel",
-    shirtColor: 4608606,
-    pantsColor: 3422269,
-    gearAccentColor: 12094254,
-    pattern: "hivis"
-  },
-  sheriff_kevlar: {
-    id: "sheriff_kevlar",
-    label: "County Sheriff Kevlar Vest",
-    summary: "NIJ IIIA soft ballistic vest stripped from a fallen deputy.",
-    armorTier: "kevlar_vest",
-    shirtColor: 7168332,
-    pantsColor: 2895926,
-    gearAccentColor: 2830390,
-    pattern: "uniform"
-  },
-  guard_plate: {
-    id: "guard_plate",
-    label: "National Guard Plate Carrier",
-    summary: "Level IV ceramic plate carrier & camo fatigues built for rifle fire.",
-    armorTier: "plate_carrier",
-    shirtColor: 5396550,
-    pantsColor: 4540987,
-    gearAccentColor: 4146231,
-    pattern: "camo"
-  },
-  vault_hazmat: {
-    id: "vault_hazmat",
-    label: "NBC Lead-Lined Hazmat Suit",
-    summary: "Lead-lined protective suit blocking Vault Reactor radiation.",
-    armorTier: "hazmat_suit",
-    shirtColor: 5794634,
-    pantsColor: 3752500,
-    gearAccentColor: 7985240,
-    pattern: "plain"
-  }
-};
-var INFECTED_ARCHETYPES = {
-  fresh_sprinter: {
-    id: "fresh_sprinter",
-    label: "Fresh Sprinter",
-    bodyMassKg: 74,
-    baseSpeedMs: 1.38,
-    chaseSpeedMs: 4.65,
-    maxHp: 90,
-    headArmorClass: 0,
-    torsoArmorClass: 0,
-    bluntMitigation: 0.05,
-    staggerResistance: 0.15,
-    coldSensitivity: 0.35,
-    breachesWood: false,
-    gearNoiseDb: 38,
-    meleeDamage: 15,
-    bleedChance: 0.35,
-    shirtColor: 7232847,
-    pantsColor: 3884111,
-    gearAccentColor: 9402982,
-    notes: "Urgent erratic pursuit; agile over 0.5m steps; zero ballistic protection."
-  },
-  shambler: {
-    id: "shambler",
-    label: "Shambler",
-    bodyMassKg: 78,
-    baseSpeedMs: 0.96,
-    chaseSpeedMs: 2.58,
-    maxHp: 115,
-    headArmorClass: 0,
-    torsoArmorClass: 0,
-    bluntMitigation: 0.1,
-    staggerResistance: 0.3,
-    coldSensitivity: 0.25,
-    breachesWood: false,
-    gearNoiseDb: 34,
-    meleeDamage: 16,
-    bleedChance: 0.3,
-    shirtColor: 6051918,
-    pantsColor: 4012855,
-    gearAccentColor: 7564126,
-    notes: "High joint stiffness, heavy gait, relentless endurance."
-  },
-  brisk_jogger: {
-    id: "brisk_jogger",
-    label: "Brisk Walker / Jogger",
-    bodyMassKg: 76,
-    baseSpeedMs: 1.28,
-    chaseSpeedMs: 3.88,
-    maxHp: 100,
-    headArmorClass: 0,
-    torsoArmorClass: 0,
-    bluntMitigation: 0.1,
-    staggerResistance: 0.25,
-    coldSensitivity: 0.3,
-    breachesWood: false,
-    gearNoiseDb: 40,
-    meleeDamage: 16,
-    bleedChance: 0.32,
-    shirtColor: 5135434,
-    pantsColor: 4145994,
-    gearAccentColor: 8152911,
-    notes: "Steady patrol pace; breaks into lunging jog on direct line-of-sight."
-  },
-  crawler: {
-    id: "crawler",
-    label: "Crawler / Crippled",
-    bodyMassKg: 68,
-    baseSpeedMs: 0.82,
-    chaseSpeedMs: 1.98,
-    maxHp: 85,
-    headArmorClass: 0,
-    torsoArmorClass: 0,
-    bluntMitigation: 0.08,
-    staggerResistance: 0.2,
-    coldSensitivity: 0.45,
-    breachesWood: false,
-    gearNoiseDb: 26,
-    meleeDamage: 14,
-    bleedChance: 0.4,
-    shirtColor: 7037268,
-    pantsColor: 4340275,
-    gearAccentColor: 6049603,
-    notes: "Lower-limb trauma; 0.5m low silhouette hides inside tall grass & sagebrush."
-  },
-  frail_exposed: {
-    id: "frail_exposed",
-    label: "Frail / Exposed",
-    bodyMassKg: 54,
-    baseSpeedMs: 1.04,
-    chaseSpeedMs: 2.95,
-    maxHp: 65,
-    headArmorClass: 0,
-    torsoArmorClass: 0,
-    bluntMitigation: 0,
-    staggerResistance: 0.05,
-    coldSensitivity: 1,
-    breachesWood: false,
-    gearNoiseDb: 22,
-    meleeDamage: 11,
-    bleedChance: 0.25,
-    shirtColor: 8879986,
-    pantsColor: 5393476,
-    gearAccentColor: 10261124,
-    notes: "Lightweight, nearly silent steps; easily staggered and slowed sharply by freezing weather."
-  },
-  ranch_heavy: {
-    id: "ranch_heavy",
-    label: "Ranch Hand / Heavy",
-    bodyMassKg: 118,
-    baseSpeedMs: 1.08,
-    chaseSpeedMs: 2.98,
-    maxHp: 160,
-    headArmorClass: 0,
-    torsoArmorClass: 1,
-    bluntMitigation: 0.28,
-    staggerResistance: 0.78,
-    coldSensitivity: 0.15,
-    breachesWood: true,
-    gearNoiseDb: 48,
-    meleeDamage: 24,
-    bleedChance: 0.35,
-    shirtColor: 8014646,
-    pantsColor: 3819353,
-    gearAccentColor: 7031596,
-    notes: "High mass (118 kg); stagger-resistant; slowly batters down wooden doors & barricades."
-  },
-  winter_trapper: {
-    id: "winter_trapper",
-    label: "Winter-Clad / Trapper",
-    bodyMassKg: 94,
-    baseSpeedMs: 1.02,
-    chaseSpeedMs: 2.85,
-    maxHp: 135,
-    headArmorClass: 1,
-    torsoArmorClass: 1,
-    bluntMitigation: 0.45,
-    staggerResistance: 0.48,
-    coldSensitivity: 0,
-    breachesWood: false,
-    gearNoiseDb: 44,
-    meleeDamage: 18,
-    bleedChance: 0.28,
-    shirtColor: 5852479,
-    pantsColor: 3881011,
-    gearAccentColor: 10918790,
-    hasVest: "parka",
-    notes: "Heavy down parka & wool layers absorb birdshot, blunt strikes, and blizzard cold."
-  },
-  miner_industrial: {
-    id: "miner_industrial",
-    label: "Miner / Industrial",
-    bodyMassKg: 92,
-    baseSpeedMs: 1.06,
-    chaseSpeedMs: 2.92,
-    maxHp: 130,
-    headArmorClass: 2,
-    torsoArmorClass: 1,
-    bluntMitigation: 0.3,
-    staggerResistance: 0.5,
-    coldSensitivity: 0.2,
-    breachesWood: false,
-    gearNoiseDb: 58,
-    meleeDamage: 20,
-    bleedChance: 0.3,
-    shirtColor: 4542297,
-    pantsColor: 3619906,
-    gearAccentColor: 12094254,
-    hasHelmet: "hardhat",
-    hasVest: "hivis",
-    notes: "ANSI hard hat deflects weak head hits; loud steel-toe boots & weathered reflective vest."
-  },
-  county_sheriff: {
-    id: "county_sheriff",
-    label: "County Sheriff / Deputy",
-    bodyMassKg: 88,
-    baseSpeedMs: 1.16,
-    chaseSpeedMs: 3.3,
-    maxHp: 125,
-    headArmorClass: 0,
-    torsoArmorClass: 3,
-    bluntMitigation: 0.32,
-    staggerResistance: 0.45,
-    coldSensitivity: 0.2,
-    breachesWood: false,
-    gearNoiseDb: 54,
-    meleeDamage: 19,
-    bleedChance: 0.32,
-    shirtColor: 7365454,
-    pantsColor: 3093304,
-    gearAccentColor: 2830390,
-    hasVest: "kevlar",
-    notes: "Soft Kevlar NIJ IIIA vest stops handgun & buckshot torso hits; head & limbs exposed."
-  },
-  national_guard: {
-    id: "national_guard",
-    label: "National Guard / Military",
-    bodyMassKg: 102,
-    baseSpeedMs: 1.12,
-    chaseSpeedMs: 3.18,
-    maxHp: 150,
-    headArmorClass: 4,
-    torsoArmorClass: 4,
-    bluntMitigation: 0.42,
-    staggerResistance: 0.65,
-    coldSensitivity: 0.1,
-    breachesWood: true,
-    gearNoiseDb: 66,
-    meleeDamage: 22,
-    bleedChance: 0.35,
-    shirtColor: 5725001,
-    pantsColor: 4935488,
-    gearAccentColor: 4146231,
-    hasHelmet: "ballistic",
-    hasVest: "plate",
-    notes: "Level IV ceramic plates & ACH helmet stop standard rifle rounds on protected zones; loud gear rattle."
-  },
-  uranium_ghoul: {
-    id: "uranium_ghoul",
-    label: "Vault Security Ghoul",
-    bodyMassKg: 80,
-    baseSpeedMs: 1.18,
-    chaseSpeedMs: 3.68,
-    maxHp: 145,
-    headArmorClass: 0,
-    torsoArmorClass: 1,
-    bluntMitigation: 0.22,
-    staggerResistance: 0.45,
-    coldSensitivity: 0,
-    breachesWood: false,
-    gearNoiseDb: 30,
-    meleeDamage: 21,
-    bleedChance: 0.42,
-    shirtColor: 4938820,
-    pantsColor: 3488562,
-    gearAccentColor: 7985240,
-    notes: "Irradiated subterranean ghoul dwelling exclusively inside Continuity Vault Reactor Shelters."
-  }
-};
-var SURFACE_INFECTED_ARCHETYPES = Object.keys(INFECTED_ARCHETYPES).filter((id) => id !== "uranium_ghoul");
-var ALL_INFECTED_ARCHETYPES = Object.keys(
-  INFECTED_ARCHETYPES
-);
-var nextInfectedId = 1;
-var nextHordeId = 1;
-var infectedAiTick = 0;
-var lastLosRaider = /* @__PURE__ */ new Map();
-var lastLosRaiderId = /* @__PURE__ */ new Map();
-var lastLosNpc = /* @__PURE__ */ new Map();
-var lastLosNpcId = /* @__PURE__ */ new Map();
-var lastLosPlayer = /* @__PURE__ */ new Map();
-var windupTargets = /* @__PURE__ */ new Map();
-function resetInfectedAiCaches() {
-  infectedAiTick = 0;
-  lastLosRaider.clear();
-  lastLosRaiderId.clear();
-  lastLosNpc.clear();
-  lastLosNpcId.clear();
-  lastLosPlayer.clear();
-  windupTargets.clear();
-  sharedInfectedTrappedRegister.resetAll();
-  sharedInfectedPathCache.resetAll();
-}
-function clearInfectedEntityCaches(id) {
-  lastLosPlayer.delete(id);
-  lastLosRaider.delete(id);
-  lastLosRaiderId.delete(id);
-  lastLosNpc.delete(id);
-  lastLosNpcId.delete(id);
-  windupTargets.delete(id);
-  sharedInfectedTrappedRegister.clear(id);
-  sharedInfectedPathCache.clear(id);
-}
-function isNaturalGroundBlock(id) {
-  if (id === BLOCK_IDS.AIR || id === BLOCK_IDS.SNOWMELT_WATER || id === BLOCK_IDS.NUCLEAR_SLUDGE) return false;
-  if (id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CEDAR_ROOF_STAIRS || id === BLOCK_IDS.SLATE_ROOF_STAIRS || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === BLOCK_IDS.PINE_LUMBER_WALL || id === BLOCK_IDS.BARN_WOOD_WALL || id === BLOCK_IDS.TOWN_BRICK_WALL || id === BLOCK_IDS.PINE_FLOOR_PLANK || id === BLOCK_IDS.PINE_TIMBER_POST || id === BLOCK_IDS.PINE_STAIRS || id === 177 || id === 178 || id === 179 || id >= BLOCK_IDS.HOUSE_SIDING_SAGE && id <= BLOCK_IDS.HOUSE_SIDING_CHARCOAL) {
-    return false;
-  }
-  const tr = getBlockTrait(id);
-  return Boolean(tr && tr.isSolid && !tr.isLiquid && !tr.isDoor && !tr.isTreeLog && !tr.isGlass && !tr.isFoliage && !tr.isStair);
-}
-function findGroundedNpcSpot(world, baseX, baseZ, radius, height, allowEnsure = false) {
-  if (!world.columnGenerator) {
-    const gy = world.getGroundHeightAt(baseX, baseZ);
-    return { x: baseX, y: gy, z: baseZ };
-  }
-  for (let r = 0; r <= 10; r += 2) {
-    const steps = r === 0 ? 1 : 8;
-    for (let k = 0; k < steps; k++) {
-      const ang = k / steps * Math.PI * 2;
-      const tx = baseX + Math.cos(ang) * r;
-      const tz = baseZ + Math.sin(ang) * r;
-      const cx = Math.floor(tx / 8);
-      const cz = Math.floor(tz / 8);
-      if (allowEnsure) {
-        world.ensureColumn(cx, cz);
-      } else if (!world.isColumnGenerated(cx, cz)) {
-        continue;
-      }
-      const gy = world.getGroundHeightAt(tx, tz);
-      const vx = Math.floor(tx / VOXEL_SIZE);
-      const vy = Math.max(0, Math.floor((gy - 0.1) / VOXEL_SIZE));
-      const vz = Math.floor(tz / VOXEL_SIZE);
-      const floorId = world.getBlock(vx, vy, vz);
-      if (!isNaturalGroundBlock(floorId)) continue;
-      if (world.getBlock(vx, vy + 1, vz) === BLOCK_IDS.SNOWMELT_WATER) continue;
-      if (!world.collidesBox(tx, gy + 0.06, tz, Math.min(0.24, radius), height)) {
-        return { x: tx, y: gy, z: tz };
-      }
-    }
-  }
-  return null;
-}
-function pickArchetypeForCoord(vx, vz, r) {
-  if (r < 0.16) return "shambler";
-  if (r < 0.28) return "brisk_jogger";
-  if (r < 0.39) return "crawler";
-  if (r < 0.5) return "ranch_heavy";
-  if (r < 0.6) return "fresh_sprinter";
-  if (r < 0.7) return "frail_exposed";
-  if (r < 0.8) return "winter_trapper";
-  if (r < 0.88) return "miner_industrial";
-  if (r < 0.94) return "county_sheriff";
-  return "national_guard";
-}
-function pickOutfitForArchetype(arch, id) {
-  if (arch === "county_sheriff") return "sheriff_kevlar";
-  if (arch === "national_guard") return "guard_plate";
-  if (arch === "miner_industrial") return "miner_jacket";
-  if (arch === "winter_trapper") return "trapper_parka";
-  if (arch === "ranch_heavy") return id % 2 === 0 ? "ranch_duster" : "red_flannel";
-  if (arch === "uranium_ghoul") return "vault_hazmat";
-  const civilianPool = ["red_flannel", "forest_flannel", "work_tunic", "ranch_duster"];
-  return civilianPool[Math.abs(id) % civilianPool.length];
-}
-function makeInfectedEntity(arch, x, y, z, yaw, hpMult = 1, isSubterranean = false) {
-  const spec = INFECTED_ARCHETYPES[arch];
-  const scaledHp = Math.round(spec.maxHp * hpMult);
-  const id = nextInfectedId++;
+function makeContainer(kind, label, x, y, z, yaw, lootTier, searchable = true, meta) {
   return {
-    id,
-    archetype: arch,
-    outfitId: pickOutfitForArchetype(arch, id),
+    id: `cnt_${containerSeq++}_${Math.round(x)}_${Math.round(z)}`,
+    kind,
+    label,
     x,
     y,
     z,
-    vx: 0,
-    vy: 0,
-    vz: 0,
     yaw,
-    hp: scaledHp,
-    maxHp: scaledHp,
-    baseMaxHp: spec.maxHp,
-    alive: true,
-    koTimer: 0,
-    hitFlashTimer: 0,
-    staggerTimer: 0,
-    state: "idle",
-    targetX: x,
-    targetZ: z,
-    alertTimer: 0,
-    attackWindupTimer: 0,
-    attackCooldown: 0,
-    breachCooldown: 0,
-    stridePhase: Math.random() * Math.PI * 2,
-    homeX: x,
-    homeZ: z,
-    wanderTimer: 2 + Math.random() * 5,
-    groundPitch: 0,
-    steerBias: Math.random() < 0.5 ? 1 : -1,
-    steerHoldTimer: 0,
-    looted: false,
-    isSubterranean
+    searchable,
+    lootTier,
+    opened: false,
+    meta,
+    slots: null
   };
 }
-function spawnWyomingInfected(world, spawnX = 60, spawnZ = 60, seed = 430720, hpMult = 1) {
-  const list = [];
-  const targetCount = 52;
-  let s = (seed ^ 2654435769) >>> 0;
-  const rand = () => {
-    s = Math.imul(s, 1664525) + 1013904223 >>> 0;
-    return s / 4294967296;
-  };
-  for (let hIdx = 0; hIdx < 3; hIdx++) {
-    const hordeAng = rand() * Math.PI * 2 + hIdx * Math.PI * 2 / 3;
-    const hordeDist = 72 + rand() * 34;
-    const hordeCenterX = spawnX + Math.cos(hordeAng) * hordeDist;
-    const hordeCenterZ = spawnZ + Math.sin(hordeAng) * hordeDist;
-    const hordeGroupId = nextHordeId++;
-    const packSize = 4 + (hIdx === 1 ? 1 : 0);
-    for (let m = 0; m < packSize; m++) {
-      const ox = (m - 1) * 2.2 + (rand() - 0.5) * 1.4;
-      const oz = (m % 2 - 0.5) * 2.3 + (rand() - 0.5) * 1.4;
-      const arch = m === 0 ? "ranch_heavy" : m === 1 ? "shambler" : m === 2 ? "brisk_jogger" : "fresh_sprinter";
-      const spot = findGroundedNpcSpot(world, hordeCenterX + ox, hordeCenterZ + oz, 0.3, 1.68, true);
-      if (spot && (spot.x - spawnX) * (spot.x - spawnX) + (spot.z - spawnZ) * (spot.z - spawnZ) >= 4356) {
-        const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, hordeAng + 0.6, hpMult, false);
-        z.hordeId = hordeGroupId;
-        z.homeX = hordeCenterX;
-        z.homeZ = hordeCenterZ;
-        list.push(z);
-      }
-    }
-  }
-  for (let attempt = 0; attempt < 680 && list.length < targetCount; attempt++) {
-    const angle = list.length / targetCount * Math.PI * 2 + (rand() - 0.5) * 0.65;
-    const dist = 68 + rand() * 54;
-    const candX = spawnX + Math.cos(angle) * dist;
-    const candZ = spawnZ + Math.sin(angle) * dist;
-    if (list.some((other) => (other.x - candX) * (other.x - candX) + (other.z - candZ) * (other.z - candZ) < 144)) continue;
-    const arch = list.length < SURFACE_INFECTED_ARCHETYPES.length ? SURFACE_INFECTED_ARCHETYPES[list.length * 2 % SURFACE_INFECTED_ARCHETYPES.length] : pickArchetypeForCoord(Math.floor(candX / VOXEL_SIZE), Math.floor(candZ / VOXEL_SIZE), rand());
-    const height = arch === "crawler" ? 0.55 : 1.68;
-    const spot = findGroundedNpcSpot(world, candX, candZ, 0.3, height, true);
-    if (!spot) continue;
-    if ((spot.x - spawnX) * (spot.x - spawnX) + (spot.z - spawnZ) * (spot.z - spawnZ) < 4356) continue;
-    if (list.some((other) => (other.x - spot.x) * (other.x - spot.x) + (other.z - spot.z) * (other.z - spot.z) < 144)) continue;
-    const awayYaw = Math.atan2(spot.x - spawnX, spot.z - spawnZ) + (rand() - 0.5) * 1.4;
-    list.push(makeInfectedEntity(arch, spot.x, spot.y, spot.z, awayYaw, hpMult, false));
-  }
-  return list;
-}
-function maintainInfiniteInfected(infectedList, world, playerX, playerZ, targetAlive = 38, hpMult = 1) {
-  for (let i = infectedList.length - 1; i >= 0; i--) {
-    const inf = infectedList[i];
-    if (inf.isSubterranean) continue;
-    const d = Math.hypot(inf.x - playerX, inf.z - playerZ);
-    if (d > 118 || !inf.alive && inf.looted && d > 48 || !inf.alive && d > 76) {
-      clearInfectedEntityCaches(inf.id);
-      infectedList.splice(i, 1);
-    }
-  }
-  let aliveCount = 0;
-  for (const inf of infectedList) if (inf.alive && !inf.isSubterranean) aliveCount++;
-  if (aliveCount >= targetAlive) return;
-  if (targetAlive - aliveCount >= 3 && Math.random() < 0.55) {
-    const ang = Math.random() * Math.PI * 2;
-    const dist = 50 + Math.random() * 32;
-    const hcx = playerX + Math.cos(ang) * dist;
-    const hcz = playerZ + Math.sin(ang) * dist;
-    if (!infectedList.some((o) => Math.hypot(o.x - hcx, o.z - hcz) < 13)) {
-      const hordeGroupId = nextHordeId++;
-      const packSize = 3 + (Math.random() < 0.45 ? 1 : 0);
-      const hordeYaw = Math.random() * Math.PI * 2;
-      for (let m = 0; m < packSize && aliveCount < targetAlive; m++) {
-        const ox = (m - 1) * 2.2 + (Math.random() - 0.5) * 1.2;
-        const oz = (m % 2 - 0.5) * 2.2 + (Math.random() - 0.5) * 1.2;
-        const arch = pickArchetypeForCoord(Math.floor((hcx + ox) / VOXEL_SIZE), Math.floor((hcz + oz) / VOXEL_SIZE), Math.random());
-        const spot = findGroundedNpcSpot(world, hcx + ox, hcz + oz, 0.24, arch === "crawler" ? 0.55 : 1.68);
-        if (!spot) continue;
-        const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, hordeYaw, hpMult, false);
-        z.hordeId = hordeGroupId;
-        z.homeX = hcx;
-        z.homeZ = hcz;
-        infectedList.push(z);
-        aliveCount++;
-      }
-      if (aliveCount >= targetAlive) return;
-    }
-  }
-  for (let attempt = 0; attempt < 14 && aliveCount < targetAlive; attempt++) {
-    const ang = Math.random() * Math.PI * 2;
-    const dist = 38 + Math.random() * 44;
-    const cx = playerX + Math.cos(ang) * dist;
-    const cz = playerZ + Math.sin(ang) * dist;
-    if (infectedList.some((o) => Math.hypot(o.x - cx, o.z - cz) < 12)) continue;
-    const arch = pickArchetypeForCoord(Math.floor(cx / VOXEL_SIZE), Math.floor(cz / VOXEL_SIZE), Math.random());
-    const height = arch === "crawler" ? 0.55 : 1.68;
-    const spot = findGroundedNpcSpot(world, cx, cz, 0.24, height);
-    if (!spot) continue;
-    infectedList.push(makeInfectedEntity(arch, spot.x, spot.y, spot.z, Math.random() * Math.PI * 2, hpMult, false));
-    aliveCount++;
-  }
-}
-function sampleOccludedSoundDb(world, sx, sy, sz, sourceDb, lx, ly, lz, windX, windZ) {
-  const dx = lx - sx;
-  const dy = ly - sy;
-  const dz = lz - sz;
-  const dist = Math.hypot(dx, dy, dz);
-  if (dist < 0.8) return sourceDb;
-  let db = sourceDb - 20 * Math.log10(dist);
-  const windAlong = (dx * windX + dz * windZ) / dist;
-  db += Math.max(-8, Math.min(10, windAlong * 0.55));
-  const steps = Math.min(160, Math.max(2, Math.ceil(dist / 0.45)));
-  let wallLoss = 0;
-  let lastKey = -1;
-  for (let s = 1; s < steps; s++) {
-    const t = s / steps;
-    const vx = Math.floor((sx + dx * t) / VOXEL_SIZE);
-    const vy = Math.floor((sy + dy * t) / VOXEL_SIZE);
-    const vz = Math.floor((sz + dz * t) / VOXEL_SIZE);
-    const k = packedVoxelKey(vx, vy, vz);
-    if (k === lastKey) continue;
-    lastKey = k;
-    const bId = world.getBlock(vx, vy, vz);
-    if (bId === BLOCK_IDS.AIR) continue;
-    const item = getBlockCatalogItem(bId);
-    if (item && item.acousticLossDb > 0) {
-      wallLoss += item.acousticLossDb * 0.75;
-      if (wallLoss > 65) break;
-    }
-  }
-  return db - wallLoss;
-}
-function alertInfectedOnAttack(inf, attackerX, attackerZ, allInfected) {
-  if (inf.alive) {
-    inf.state = "chase";
-    inf.targetX = attackerX;
-    inf.targetZ = attackerZ;
-    inf.alertTimer = Math.max(inf.alertTimer, 20);
-    inf.yaw = Math.atan2(attackerX - inf.x, attackerZ - inf.z);
-  }
-  if (allInfected) {
-    for (const peer of allInfected) {
-      if (!peer.alive || peer.id === inf.id) continue;
-      const pdx = peer.x - inf.x;
-      const pdz = peer.z - inf.z;
-      if (pdx * pdx + pdz * pdz <= 132.25) {
-        peer.state = "chase";
-        peer.targetX = attackerX;
-        peer.targetZ = attackerZ;
-        peer.alertTimer = Math.max(peer.alertTimer, 15);
-      }
-    }
-  }
-}
-function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dirX, dirZ, attackerX, attackerZ, allInfected) {
-  const spec = INFECTED_ARCHETYPES[inf.archetype];
-  const zoneArmor = zone === "head" ? spec.headArmorClass : zone === "torso" ? spec.torsoArmorClass : 0;
-  const aggroX = attackerX ?? inf.x - dirX * 14;
-  const aggroZ = attackerZ ?? inf.z - dirZ * 14;
-  const isWeakPelletOnHelmet = zone === "head" && armorPenClass === 0 && kineticEnergyJ < 120;
-  if (zoneArmor >= 2 && armorPenClass < zoneArmor && (zone !== "head" || isWeakPelletOnHelmet)) {
-    const bluntDmg = Math.max(4, kineticEnergyJ * 8e-3 * (1 - spec.bluntMitigation));
-    inf.hp = Math.max(1, inf.hp - bluntDmg);
-    inf.hitFlashTimer = 0.08;
-    inf.staggerTimer = Math.max(inf.staggerTimer, 0.25 * (1 - spec.staggerResistance));
-    const stDur2 = zone === "head" ? 0.28 : 0.22;
-    inf.stumbleTimer = stDur2;
-    inf.stumbleMaxTimer = stDur2;
-    inf.stumbleDirX = dirX;
-    inf.stumbleDirZ = dirZ;
-    inf.stumbleZone = zone;
-    alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
-    return {
-      stoppedByArmor: true,
-      damageDealt: bluntDmg,
-      killed: false,
-      remainingEnergyJ: 0
-    };
-  }
-  const softFactor = zone === "torso" && zoneArmor === 1 && kineticEnergyJ < 650 ? 1 - spec.bluntMitigation : 1;
-  const zoneMult = zone === "head" ? 3.6 : zone === "torso" ? 1.15 : 0.72;
-  let dmg = Math.min(280, kineticEnergyJ * 0.048 * zoneMult * softFactor);
-  if (zone === "head" && (kineticEnergyJ >= 220 || armorPenClass >= 1)) {
-    dmg = Math.max(dmg, inf.maxHp);
-  }
-  inf.hp = Math.max(0, inf.hp - dmg);
-  inf.hitFlashTimer = 0.06;
-  inf.staggerTimer = Math.max(inf.staggerTimer, 0.22 * (1 - spec.staggerResistance));
-  const stDur = zone === "head" ? 0.36 : zone === "limbs" ? 0.26 : 0.3;
-  inf.stumbleTimer = stDur;
-  inf.stumbleMaxTimer = stDur;
-  inf.stumbleDirX = dirX;
-  inf.stumbleDirZ = dirZ;
-  inf.stumbleZone = zone;
-  inf.vx += dirX * (2.6 * (1 - spec.staggerResistance * 0.55));
-  inf.vz += dirZ * (2.6 * (1 - spec.staggerResistance * 0.55));
-  let killed = false;
-  if (inf.hp <= 0 && inf.alive) {
-    inf.alive = false;
-    inf.koTimer = 0.01;
-    inf.deathImpulseX = dirX;
-    inf.deathImpulseZ = dirZ;
-    inf.deathZone = zone === "head" ? "head" : zone === "limbs" ? "limb" : "torso";
-    killed = true;
-    alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
-  } else {
-    alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
-  }
-  let goreLimb;
-  const sev = inf.severedLimbs ??= {};
-  if (zone === "head" && !sev.head && (killed || dmg >= 70)) {
-    sev.head = true;
-    goreLimb = "head";
-  } else if (zone === "limbs" && dmg >= 24) {
-    const allLimbs = [
-      "leftArm",
-      "rightArm",
-      "leftLeg",
-      "rightLeg"
-    ];
-    const candidates = allLimbs.filter((k) => !sev[k]);
-    if (candidates.length > 0 && (killed || Math.random() < 0.65)) {
-      goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
-      sev[goreLimb] = true;
-    }
-  } else if (killed && dmg >= 42 && Math.random() < 0.58) {
-    const armKeys = ["leftArm", "rightArm"];
-    const candidates = armKeys.filter((k) => !sev[k]);
-    if (candidates.length > 0) {
-      goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
-      sev[goreLimb] = true;
-    }
-  }
+function makeProp(kind, x, y, z, yaw, label, meta) {
   return {
-    stoppedByArmor: false,
-    damageDealt: dmg,
-    killed,
-    remainingEnergyJ: Math.max(0, kineticEnergyJ - 950),
-    goreLimb
+    id: `prop_${propSeq++}_${Math.round(x)}_${Math.round(z)}`,
+    kind,
+    x,
+    y,
+    z,
+    yaw,
+    label,
+    meta
   };
 }
-function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt, playerVulnerable = true, damageMult = 1, raiders = [], npcs = [], extraPlayers = [], wildlife = [], playerArmorRatio = 0, detectMult = 1) {
-  infectedAiTick = infectedAiTick + 1 | 0;
-  let playerHit;
-  let raiderKilledId;
-  let wildlifeKilledId;
-  let npcKilledId;
-  let telegraphTriggered = false;
-  let eatingTriggered = false;
-  let woodBreached;
-  const woodBreachedList = [];
-  const hasLosBetween = (ax, ay, az, bx, by, bz) => {
-    const dx = bx - ax;
-    const dy = by - ay;
-    const dz = bz - az;
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 0.35) return true;
-    return !world.raycast(ax, ay, az, dx / len, dy / len, dz / len, Math.max(0.15, len - 0.25), false);
-  };
-  const applySimpleGravity = (inf, npcRadius) => {
-    const standFloor = world.getSupportFloorY(inf.x, inf.y + 0.06, inf.z, npcRadius * 0.72, 0.54);
-    const waterY = world.getWaterSurfaceY(inf.x, inf.y + 0.35, inf.z, 2.2, true);
-    const swimFloor = waterY > 0 ? waterY - (inf.archetype === "crawler" ? 0.35 : 1) : -1;
-    const targetFloor = swimFloor > standFloor ? swimFloor : standFloor;
-    resolveEntityVerticalMove(inf, targetFloor, 0.54, waterY > 0 && swimFloor >= standFloor, dt);
-  };
-  let activeWindups = 0;
-  for (const inf of infectedList) {
-    if (inf.alive && inf.state === "windup") activeWindups++;
+function clearDoorApproach(world, doorVx, floorY, doorVz, outDx, outDz, halfWidth = 2, depth = 6, groundBlock = BLOCK_IDS.PACKED_RANCH_DIRT) {
+  const perpX = outDz !== 0 ? 1 : 0;
+  const perpZ = outDx !== 0 ? 1 : 0;
+  const isPavedGround = groundBlock === BLOCK_IDS.ASPHALT_HIGHWAY || groundBlock === BLOCK_IDS.CRACKED_ASPHALT || groundBlock === BLOCK_IDS.POURED_CONCRETE;
+  for (let d = 1; d <= depth; d++) {
+    const cx = doorVx + outDx * d;
+    const cz = doorVz + outDz * d;
+    const targetGroundY = d <= 2 || isPavedGround ? floorY - 1 : Math.max(2, floorY - 1 - Math.floor((d - 2) / 2));
+    for (let w = -halfWidth; w <= halfWidth; w++) {
+      const vx = cx + perpX * w;
+      const vz = cz + perpZ * w;
+      const curFloor = world.getBlock(vx, floorY - 1, vz);
+      const isProtectedFloor = curFloor === BLOCK_IDS.PINE_FLOOR_PLANK || curFloor === BLOCK_IDS.PINE_STAIRS || curFloor === BLOCK_IDS.BRICK_STAIRS || curFloor === BLOCK_IDS.CONCRETE_STAIRS || curFloor === BLOCK_IDS.COBBLESTONE_STAIRS || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY || curFloor === BLOCK_IDS.CRACKED_ASPHALT || curFloor === BLOCK_IDS.POURED_CONCRETE || curFloor === BLOCK_IDS.CREEK_GRAVEL || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY_SLAB || curFloor === BLOCK_IDS.CRACKED_ASPHALT_SLAB || curFloor === BLOCK_IDS.POURED_CONCRETE_SLAB;
+      if (!isProtectedFloor) {
+        for (let y = Math.max(2, targetGroundY - 3); y <= targetGroundY; y++) {
+          const b = world.getBlock(vx, y, vz);
+          if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.SNOWMELT_WATER) {
+            world.setBlock(vx, y, vz, y === targetGroundY ? groundBlock : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
+          }
+        }
+        for (let y = targetGroundY + 1; y <= floorY + 3; y++) {
+          const b = world.getBlock(vx, y, vz);
+          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS) {
+            world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
+          }
+        }
+      } else {
+        for (let y = floorY; y <= floorY + 3; y++) {
+          const b = world.getBlock(vx, y, vz);
+          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED) {
+            world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
+          }
+        }
+      }
+    }
   }
-  const allCandidatePlayers = extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
-  for (const inf of infectedList) {
-    if (inf.hitFlashTimer > 0) inf.hitFlashTimer = Math.max(0, inf.hitFlashTimer - dt);
-    if (!inf.alive) {
-      if (inf.koTimer < 1) inf.koTimer = Math.min(1, inf.koTimer + dt * 2.2);
-      if (lastLosPlayer.has(inf.id) || lastLosRaiderId.has(inf.id) || lastLosNpcId.has(inf.id) || windupTargets.has(inf.id)) {
-        clearInfectedEntityCaches(inf.id);
-      }
-      continue;
-    }
-    const spec = INFECTED_ARCHETYPES[inf.archetype];
-    if (inf.staggerTimer > 0) inf.staggerTimer = Math.max(0, inf.staggerTimer - dt);
-    if (inf.stumbleTimer && inf.stumbleTimer > 0) inf.stumbleTimer = Math.max(0, inf.stumbleTimer - dt);
-    if (inf.attackCooldown > 0) inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
-    if (inf.breachCooldown > 0) inf.breachCooldown = Math.max(0, inf.breachCooldown - dt);
-    let activePlayer = player;
-    if (allCandidatePlayers.length > 1) {
-      let bestPScore2 = Infinity;
-      for (const cp of allCandidatePlayers) {
-        if (!cp.bio.alive) continue;
-        const cdx = cp.x - inf.x;
-        const cdz = cp.z - inf.z;
-        const invVis = 1 / Math.max(0.4, cp.stealthVisibility || 1);
-        const eff2 = (cdx * cdx + cdz * cdz) * invVis * invVis;
-        if (eff2 < bestPScore2) {
-          bestPScore2 = eff2;
-          activePlayer = cp;
-        }
+}
+function stampBackyardShed(world, x0, z0, floorY, callbacks, hideVaultHatch = false, groundBlock = BLOCK_IDS.PACKED_RANCH_DIRT) {
+  const x1 = x0 + 6;
+  const z1 = z0 + 6;
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      world.setBlock(x, floorY - 1, z, BLOCK_IDS.PINE_FLOOR_PLANK, false);
+      for (let y = 0; y <= 6; y++) {
+        world.setBlock(x, floorY + y, z, BLOCK_IDS.AIR, false);
       }
     }
-    const dxP = activePlayer.x - inf.x;
-    const dzP = activePlayer.z - inf.z;
-    const distP = Math.hypot(dxP, dzP);
-    const pEyeY = activePlayer.y + activePlayer.eyeHeight;
-    if (inf.state === "eat") {
-      inf.eatTimer = (inf.eatTimer ?? 0) - dt;
-      inf.vx = 0;
-      inf.vz = 0;
-      if (inf.eatTargetX !== void 0 && inf.eatTargetZ !== void 0) {
-        const eyaw = Math.atan2(inf.eatTargetX - inf.x, inf.eatTargetZ - inf.z);
-        let dyaw = eyaw - inf.yaw;
-        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
-        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-        inf.yaw += dyaw * Math.min(1, dt * 6);
-      }
-      const interruptedByPlayer = playerVulnerable && activePlayer.bio.alive && distP < 5.5;
-      if (interruptedByPlayer || (inf.eatTimer ?? 0) <= 0) {
-        inf.eatTimer = 0;
-        inf.state = interruptedByPlayer ? "chase" : "idle";
-        if (interruptedByPlayer) {
-          inf.targetX = activePlayer.x;
-          inf.targetZ = activePlayer.z;
-          inf.alertTimer = 8;
-        }
-      } else {
-        applySimpleGravity(inf, inf.archetype === "crawler" ? 0.24 : 0.21);
-        continue;
-      }
-    }
-    const npcRadius = inf.archetype === "crawler" ? 0.24 : inf.archetype === "ranch_heavy" ? 0.24 : 0.21;
-    const npcHeight = inf.archetype === "crawler" ? 0.56 : 1.72;
-    let nearestFoeRaider = null;
-    let nearestFoeDist2 = 484;
-    for (const r of raiders) {
-      if (!r.alive) continue;
-      const rdx = r.x - inf.x;
-      const rdz = r.z - inf.z;
-      const d2 = rdx * rdx + rdz * rdz;
-      if (d2 < nearestFoeDist2) {
-        nearestFoeDist2 = d2;
-        nearestFoeRaider = r;
-      }
-    }
-    const nearestFoeDist = nearestFoeRaider ? Math.sqrt(nearestFoeDist2) : Infinity;
-    let nearestNpc = null;
-    let nearestNpcDist2 = 324;
-    for (const n of npcs) {
-      if (n.alive === false) continue;
-      const ndx = n.x - inf.x;
-      const ndz = n.z - inf.z;
-      const d2 = ndx * ndx + ndz * ndz;
-      if (d2 < nearestNpcDist2) {
-        nearestNpcDist2 = d2;
-        nearestNpc = n;
-      }
-    }
-    const nearestNpcDist = nearestNpc ? Math.sqrt(nearestNpcDist2) : Infinity;
-    let nearestWildlife = null;
-    let nearestWildDist2 = 256;
-    for (const w of wildlife) {
-      if (!w.alive) continue;
-      if (w.species === "giant_spider" || w.species === "bark_scorpion" || w.species === "darkling_beetle" || w.species === "dragonfly") {
-        continue;
-      }
-      const wdx = w.x - inf.x;
-      const wdz = w.z - inf.z;
-      const d2 = wdx * wdx + wdz * wdz;
-      if (d2 < nearestWildDist2 && Math.abs(w.y - inf.y) < 4) {
-        nearestWildDist2 = d2;
-        nearestWildlife = w;
-      }
-    }
-    const nearestWildDist = nearestWildlife ? Math.sqrt(nearestWildDist2) : Infinity;
-    let perceived = false;
-    let chaseTargetKind = "player";
-    let chaseTargetId;
-    const infEyeY = inf.y + (inf.archetype === "crawler" ? 0.36 : 1.55);
-    const fwdX = Math.sin(inf.yaw);
-    const fwdZ = Math.cos(inf.yaw);
-    if (nearestFoeRaider && (!playerVulnerable || nearestFoeDist < distP * 0.9 || distP > 26)) {
-      const rdx = nearestFoeRaider.x - inf.x;
-      const rdz = nearestFoeRaider.z - inf.z;
-      const cosR = nearestFoeDist > 0.05 ? (rdx * fwdX + rdz * fwdZ) / nearestFoeDist : 1;
-      const canLookR = inf.state === "chase" || cosR >= -0.05 || nearestFoeDist < 4;
-      if (canLookR) {
-        const needCastR = (inf.id + infectedAiTick & 3) === 0 || nearestFoeDist < 8 || lastLosRaiderId.get(inf.id) !== nearestFoeRaider.id;
-        let hasLosR;
-        if (needCastR) {
-          hasLosR = hasLosBetween(inf.x, infEyeY, inf.z, nearestFoeRaider.x, nearestFoeRaider.y + 1.4, nearestFoeRaider.z);
-          lastLosRaiderId.set(inf.id, nearestFoeRaider.id);
-          lastLosRaider.set(inf.id, hasLosR);
-        } else {
-          hasLosR = lastLosRaider.get(inf.id) ?? false;
-        }
-        if (hasLosR) {
-          perceived = true;
-          chaseTargetKind = "raider";
-          chaseTargetId = nearestFoeRaider.id;
-          inf.targetX = nearestFoeRaider.x;
-          inf.targetZ = nearestFoeRaider.z;
-          inf.alertTimer = 8;
-          if (inf.state === "idle" || inf.state === "investigate") inf.state = "chase";
-        }
-      }
-    }
-    if (!perceived && nearestNpc && (!playerVulnerable || nearestNpcDist < distP * 0.85)) {
-      const ndx = nearestNpc.x - inf.x;
-      const ndz = nearestNpc.z - inf.z;
-      const cosN = nearestNpcDist > 0.05 ? (ndx * fwdX + ndz * fwdZ) / nearestNpcDist : 1;
-      const canLookN = inf.state === "chase" || cosN >= -0.05 || nearestNpcDist < 4;
-      if (canLookN) {
-        const needCastN = (inf.id + infectedAiTick & 3) === 0 || nearestNpcDist < 8 || lastLosNpcId.get(inf.id) !== nearestNpc.id;
-        let hasLosN;
-        if (needCastN) {
-          hasLosN = hasLosBetween(inf.x, infEyeY, inf.z, nearestNpc.x, nearestNpc.y + 1.4, nearestNpc.z);
-          lastLosNpcId.set(inf.id, nearestNpc.id);
-          lastLosNpc.set(inf.id, hasLosN);
-        } else {
-          hasLosN = lastLosNpc.get(inf.id) ?? false;
-        }
-        if (hasLosN) {
-          perceived = true;
-          chaseTargetKind = "npc";
-          chaseTargetId = nearestNpc.id;
-          inf.targetX = nearestNpc.x;
-          inf.targetZ = nearestNpc.z;
-          inf.alertTimer = 6.5;
-          if (inf.state === "idle" || inf.state === "investigate") inf.state = "chase";
-        }
-      }
-    }
-    if (!perceived && playerVulnerable && activePlayer.bio.alive) {
-      const cosFov = distP > 0.05 ? (dxP * fwdX + dzP * fwdZ) / distP : 1;
-      const fovMult = inf.state === "chase" ? cosFov >= -0.45 ? 1 : 0.72 : cosFov >= 0.15 ? 1 : cosFov >= -0.18 ? 0.72 : distP < 3.8 ? 1 : 0;
-      const baseVis = activePlayer.stance === "prone" ? 16 : activePlayer.stance === "crouch" ? 25 : 38;
-      const visRange = fovMult <= 0 ? 0 : Math.max(3.6, Math.min(climate.visibilityM * 0.68, baseVis * activePlayer.stealthVisibility * fovMult * Math.max(0.75, detectMult)));
-      if (visRange > 0 && distP < visRange) {
-        const needCastP = (inf.id + infectedAiTick & 3) === 0 || distP < 12 || inf.state === "chase" && (inf.id + infectedAiTick & 1) === 0 || !lastLosPlayer.has(inf.id);
-        let hasLosP;
-        if (needCastP) {
-          const dyP = pEyeY - infEyeY;
-          const dirLen = Math.sqrt(dxP * dxP + dyP * dyP + dzP * dzP) || 1;
-          const losHit = world.raycast(
-            inf.x,
-            infEyeY,
-            inf.z,
-            dxP / dirLen,
-            dyP / dirLen,
-            dzP / dirLen,
-            Math.max(0.2, distP - 0.35),
-            true
-          );
-          hasLosP = !losHit;
-          lastLosPlayer.set(inf.id, hasLosP);
-        } else {
-          hasLosP = lastLosPlayer.get(inf.id) ?? false;
-        }
-        if (hasLosP) {
-          perceived = true;
-          chaseTargetKind = "player";
-          inf.targetX = activePlayer.x;
-          inf.targetZ = activePlayer.z;
-          inf.alertTimer = 15;
-          if (inf.state === "idle" || inf.state === "investigate") {
-            inf.state = "chase";
-            for (const peer of infectedList) {
-              if (!peer.alive || peer.id === inf.id || peer.state === "eat" || peer.state === "chase") continue;
-              const sameHorde = inf.hordeId !== void 0 && peer.hordeId === inf.hordeId;
-              const alertRange = sameHorde ? 28 : 18;
-              const pdx = peer.x - inf.x;
-              const pdz = peer.z - inf.z;
-              if (pdx * pdx + pdz * pdz < alertRange * alertRange && Math.abs(peer.y - inf.y) < 5.5) {
-                peer.state = sameHorde || pdx * pdx + pdz * pdz < 121 ? "chase" : "investigate";
-                peer.targetX = activePlayer.x;
-                peer.targetZ = activePlayer.z;
-                peer.alertTimer = Math.max(peer.alertTimer, sameHorde ? 13.5 : 10);
-              }
-            }
-          }
-        }
-      }
-      if (!perceived) {
-        for (const snd of sounds) {
-          const heardDb = sampleOccludedSoundDb(
-            world,
-            snd.x,
-            snd.y,
-            snd.z,
-            snd.db,
-            inf.x,
-            inf.y + 1.4,
-            inf.z,
-            climate.windX,
-            climate.windZ
-          );
-          if (heardDb > 30) {
-            inf.targetX = snd.x;
-            inf.targetZ = snd.z;
-            inf.alertTimer = Math.max(inf.alertTimer, 8.5);
-            if (inf.state === "idle") inf.state = "investigate";
-            break;
-          }
-        }
-      }
-      if (!perceived && inf.state === "idle") {
-        const windLen = Math.hypot(climate.windX, climate.windZ);
-        for (const sc of scents) {
-          const sdx = inf.x - sc.x;
-          const sdz = inf.z - sc.z;
-          const sd = Math.hypot(sdx, sdz);
-          if (sc.intensity <= 0.15 || sd > 12) continue;
-          const downwindAlign = windLen > 0.2 && sd > 0.5 ? (sdx * climate.windX + sdz * climate.windZ) / (sd * windLen) : 0;
-          const maxScentRange = 7 + downwindAlign * 4.5;
-          if (sd < maxScentRange && hasLosBetween(inf.x, infEyeY, inf.z, sc.x, inf.y + 0.8, sc.z)) {
-            inf.targetX = sc.x;
-            inf.targetZ = sc.z;
-            inf.alertTimer = 4.5;
-            inf.state = "investigate";
-            break;
-          }
-        }
-      }
-    }
-    if (!perceived && nearestWildlife && (!playerVulnerable || distP > 14) && hasLosBetween(inf.x, infEyeY, inf.z, nearestWildlife.x, nearestWildlife.y + 0.6, nearestWildlife.z)) {
-      perceived = true;
-      chaseTargetKind = "wildlife";
-      chaseTargetId = nearestWildlife.id;
-      inf.targetX = nearestWildlife.x;
-      inf.targetZ = nearestWildlife.z;
-      inf.alertTimer = Math.max(inf.alertTimer, 4.5);
-      if (inf.state === "idle" || inf.state === "investigate") inf.state = "chase";
-    } else if (!perceived && !playerVulnerable) {
-      if (inf.state === "chase" || inf.state === "windup" || inf.state === "investigate") {
-        if (inf.state === "windup") {
-          activeWindups = Math.max(0, activeWindups - 1);
-          windupTargets.delete(inf.id);
-        }
-        inf.state = "idle";
-        inf.alertTimer = 0;
-      }
-    }
-    if (inf.alertTimer > 0) {
-      inf.alertTimer = Math.max(0, inf.alertTimer - dt);
-      if (inf.alertTimer <= 0 && inf.state !== "windup") {
-        inf.state = "idle";
-      }
-    }
-    if (inf.state === "windup") {
-      applySimpleGravity(inf, npcRadius);
-      inf.attackWindupTimer -= dt;
-      const locked = windupTargets.get(inf.id);
-      if (!locked || locked.kind === "player") {
-        const dxL = activePlayer.x - inf.x;
-        const dzL = activePlayer.z - inf.z;
-        const dL = Math.hypot(dxL, dzL);
-        if (dL > 0.72 && dL < 3) {
-          const lungeStep = (inf.archetype === "fresh_sprinter" ? 3.2 : 2.15) * dt;
-          const nx = inf.x + dxL / dL * lungeStep;
-          const nz = inf.z + dzL / dL * lungeStep;
-          if (!world.collidesBox(nx, inf.y, nz, npcRadius, inf.archetype === "crawler" ? 0.56 : 1.56)) {
-            inf.x = nx;
-            inf.z = nz;
-          }
-        }
-      }
-      const tgtKind = locked?.kind ?? chaseTargetKind;
-      const lockedRaider = tgtKind === "raider" ? raiders.find((r) => r.alive && r.id === locked?.id) ?? nearestFoeRaider : null;
-      const lockedNpc = tgtKind === "npc" ? npcs.find((n) => n.alive !== false && n.id === locked?.id) ?? nearestNpc : null;
-      const lockedWild = tgtKind === "wildlife" ? wildlife.find((w) => w.alive && w.id === locked?.id) ?? nearestWildlife : null;
-      const strikeX = lockedRaider ? lockedRaider.x : lockedNpc ? lockedNpc.x : lockedWild ? lockedWild.x : activePlayer.x;
-      const strikeZ = lockedRaider ? lockedRaider.z : lockedNpc ? lockedNpc.z : lockedWild ? lockedWild.z : activePlayer.z;
-      inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
-      if (inf.attackWindupTimer <= 0) {
-        let enteredEat = false;
-        const vReach = inf.archetype === "crawler" ? 0.95 : 1.35;
-        if (tgtKind === "raider" && lockedRaider && Math.abs(lockedRaider.y - inf.y) <= vReach && (lockedRaider.x - inf.x) ** 2 + (lockedRaider.z - inf.z) ** 2 < 4.6225 && hasLosBetween(inf.x, infEyeY, inf.z, lockedRaider.x, lockedRaider.y + 1.1, lockedRaider.z)) {
-          lockedRaider.hp = Math.max(0, lockedRaider.hp - spec.meleeDamage);
-          lockedRaider.hitFlashTimer = 0.14;
-          lockedRaider.detectionMeter = 1;
-          lockedRaider.state = "combat";
-          lockedRaider.alertTimer = 14;
-          if (lockedRaider.hp <= 0) {
-            lockedRaider.alive = false;
-            lockedRaider.koTimer = 0.01;
-            raiderKilledId = lockedRaider.id;
-            if (!playerVulnerable || distP > 6.5) {
-              inf.state = "eat";
-              inf.eatTimer = 3.5;
-              inf.eatTargetX = lockedRaider.x;
-              inf.eatTargetZ = lockedRaider.z;
-              eatingTriggered = true;
-              enteredEat = true;
-            }
-          }
-        } else if (tgtKind === "npc" && lockedNpc && lockedNpc.alive !== false && Math.abs(lockedNpc.y - inf.y) <= vReach && (lockedNpc.x - inf.x) ** 2 + (lockedNpc.z - inf.z) ** 2 < 4.2025 && hasLosBetween(inf.x, infEyeY, inf.z, lockedNpc.x, lockedNpc.y + 1.1, lockedNpc.z)) {
-          const prevHp = lockedNpc.hp ?? 120;
-          lockedNpc.hp = Math.max(0, prevHp - spec.meleeDamage);
-          lockedNpc.hitFlashTimer = 0.16;
-          if (lockedNpc.hp <= 0) {
-            lockedNpc.alive = false;
-            npcKilledId = lockedNpc.id;
-            if (!playerVulnerable || distP > 6.5) {
-              inf.state = "eat";
-              inf.eatTimer = 3.6;
-              inf.eatTargetX = lockedNpc.x;
-              inf.eatTargetZ = lockedNpc.z;
-              eatingTriggered = true;
-              enteredEat = true;
-            }
-          }
-        } else if (tgtKind === "wildlife" && lockedWild && lockedWild.alive && Math.abs(lockedWild.y - inf.y) <= vReach && (lockedWild.x - inf.x) ** 2 + (lockedWild.z - inf.z) ** 2 < 4.41 && hasLosBetween(inf.x, infEyeY, inf.z, lockedWild.x, lockedWild.y + 0.45, lockedWild.z)) {
-          lockedWild.hp = Math.max(0, lockedWild.hp - spec.meleeDamage * 1.45);
-          lockedWild.hitFlashTimer = 0.16;
-          if (lockedWild.hp <= 0) {
-            lockedWild.alive = false;
-            lockedWild.fallTimer = 0;
-            wildlifeKilledId = lockedWild.id;
-            inf.state = "eat";
-            inf.eatTimer = 3.8;
-            inf.eatTargetX = lockedWild.x;
-            inf.eatTargetZ = lockedWild.z;
-            eatingTriggered = true;
-            enteredEat = true;
-          }
-        } else if (tgtKind === "player" && playerVulnerable && distP < 1.98 && Math.abs(activePlayer.y - inf.y) <= vReach && activePlayer.bio.alive && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)) {
-          const zones = inf.archetype === "crawler" ? ["leftLeg", "rightLeg", "pelvis"] : ["thorax", "leftArm", "rightArm", "abdomen", "head"];
-          const hitZone = zones[Math.floor(Math.random() * zones.length)];
-          const armorMult = 1 - Math.max(0, Math.min(0.78, playerArmorRatio));
-          const bleedChance = spec.bleedChance * (1 - Math.max(0, Math.min(0.6, playerArmorRatio * 0.65)));
-          const bleed = Math.random() < bleedChance ? 0.38 : 0;
-          const finalDmg = Math.max(2, Math.round(spec.meleeDamage * damageMult * armorMult));
-          const fracChance = inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.16 : 0;
-          applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
-          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: spec.label, victimChar: activePlayer };
-        }
-        windupTargets.delete(inf.id);
-        if (!enteredEat) {
-          inf.state = "recover";
-        }
-        inf.attackCooldown = inf.archetype === "fresh_sprinter" || inf.archetype === "brisk_jogger" ? 0.56 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 1.04 : inf.archetype === "crawler" ? 0.72 : 0.78;
-        activeWindups = Math.max(0, activeWindups - 1);
-      }
-      continue;
-    }
-    if (inf.state === "recover") {
-      applySimpleGravity(inf, npcRadius);
-      if (inf.attackCooldown <= 0.25) {
-        inf.state = perceived || inf.alertTimer > 0 ? "chase" : "idle";
-      }
-      continue;
-    }
-    if (inf.staggerTimer > 0) {
-      const nX = inf.x + inf.vx * dt;
-      const nZ = inf.z + inf.vz * dt;
-      const floorN = world.getSupportFloorY(nX, inf.y + 0.06, nZ, npcRadius * 0.72, 0.54);
-      if (floorN - inf.y <= 0.54 && !world.collidesBox(nX, Math.max(inf.y, floorN) + 0.03, nZ, npcRadius, npcHeight)) {
-        inf.x = nX;
-        inf.z = nZ;
-      } else {
-        inf.vx *= 0.2;
-        inf.vz *= 0.2;
-      }
-      inf.vx *= Math.exp(-8 * dt);
-      inf.vz *= Math.exp(-8 * dt);
-      applySimpleGravity(inf, npcRadius);
-      continue;
-    }
-    const inRaiderReach = Boolean(
-      nearestFoeRaider && nearestFoeDist < 1.8 && Math.abs(nearestFoeRaider.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestFoeRaider.x, nearestFoeRaider.y + 1.1, nearestFoeRaider.z)
-    );
-    const inNpcReach = Boolean(
-      nearestNpc && nearestNpc.alive !== false && nearestNpcDist < 1.75 && Math.abs(nearestNpc.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestNpc.x, nearestNpc.y + 1.1, nearestNpc.z)
-    );
-    const inWildReach = Boolean(
-      nearestWildlife && nearestWildlife.alive && nearestWildDist < 1.85 && Math.abs(nearestWildlife.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestWildlife.x, nearestWildlife.y + 0.45, nearestWildlife.z)
-    );
-    const inPlayerReach = Boolean(
-      playerVulnerable && activePlayer.bio.alive && distP < 1.68 && Math.abs(activePlayer.y - inf.y) <= (inf.archetype === "crawler" ? 0.95 : 1.35) && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)
-    );
-    if (inf.state === "chase" && (inRaiderReach || inNpcReach || inWildReach || inPlayerReach) && inf.attackCooldown <= 0 && activeWindups < 5) {
-      inf.state = "windup";
-      inf.attackWindupTimer = inf.archetype === "fresh_sprinter" ? 0.21 : inf.archetype === "brisk_jogger" ? 0.25 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.42 : inf.archetype === "crawler" ? 0.28 : 0.32;
-      if (inRaiderReach && nearestFoeRaider) {
-        windupTargets.set(inf.id, { kind: "raider", id: nearestFoeRaider.id });
-      } else if (inNpcReach && nearestNpc) {
-        windupTargets.set(inf.id, { kind: "npc", id: nearestNpc.id });
-      } else if (inWildReach && nearestWildlife) {
-        windupTargets.set(inf.id, { kind: "wildlife", id: nearestWildlife.id });
-      } else {
-        windupTargets.set(inf.id, { kind: "player" });
-      }
-      activeWindups++;
-      telegraphTriggered = true;
-      continue;
-    }
-    const coldPenalty = climate.ambientTempC < 0 ? Math.max(0.42, 1 - Math.abs(climate.ambientTempC) * 0.032 * spec.coldSensitivity) : 1;
-    let desiredX = inf.targetX;
-    let desiredZ = inf.targetZ;
-    let moveSpeed = spec.baseSpeedMs * coldPenalty;
-    if (inf.state === "chase") {
-      moveSpeed = spec.chaseSpeedMs * coldPenalty;
-      if (inf.archetype === "brisk_jogger" && distP < 10) moveSpeed *= 1.15;
-      if (perceived && chaseTargetKind === "player" && distP > 2.2 && distP < 12) {
-        const slotAng = (inf.id % 5 - 2) * 0.62;
-        const baseTo = Math.atan2(inf.x - activePlayer.x, inf.z - activePlayer.z);
-        const flankR = Math.min(2, distP * 0.3);
-        desiredX = activePlayer.x + Math.sin(baseTo + slotAng) * flankR;
-        desiredZ = activePlayer.z + Math.cos(baseTo + slotAng) * flankR;
-      }
-    } else if (inf.state === "investigate") {
-      moveSpeed = spec.baseSpeedMs * 1.25 * coldPenalty;
-    } else {
-      inf.wanderTimer -= dt;
-      if (inf.wanderTimer <= 0) {
-        inf.wanderTimer = 3.5 + Math.random() * 5;
-        if (inf.hordeId !== void 0) {
-          const leader = infectedList.find((m) => m.alive && m.hordeId === inf.hordeId);
-          const anchorX = leader ? leader.x : inf.homeX;
-          const anchorZ = leader ? leader.z : inf.homeZ;
-          const ang = Math.random() * Math.PI * 2;
-          const r = 1.8 + Math.random() * 4;
-          inf.targetX = anchorX + Math.cos(ang) * r;
-          inf.targetZ = anchorZ + Math.sin(ang) * r;
-        } else {
-          const ang = Math.random() * Math.PI * 2;
-          const r = 2 + Math.random() * 5;
-          inf.targetX = inf.homeX + Math.cos(ang) * r;
-          inf.targetZ = inf.homeZ + Math.sin(ang) * r;
-        }
-      }
-      desiredX = inf.targetX;
-      desiredZ = inf.targetZ;
-      moveSpeed = spec.baseSpeedMs * 0.55 * coldPenalty;
-    }
-    const toTx = desiredX - inf.x;
-    const toTz = desiredZ - inf.z;
-    const toDist = Math.hypot(toTx, toTz);
-    let sepX = 0;
-    let sepZ = 0;
-    for (let j = 0; j < infectedList.length; j++) {
-      const other = infectedList[j];
-      if (other.id === inf.id || !other.alive) continue;
-      if (Math.abs(other.y - inf.y) > 1.75) continue;
-      const sx = inf.x - other.x;
-      const sz = inf.z - other.z;
-      const sd2 = sx * sx + sz * sz;
-      if (sd2 > 1e-4 && sd2 < 1.1) {
-        const sd = Math.sqrt(sd2);
-        const push = (1.05 - sd) / 1.05;
-        sepX += sx / sd * push * 0.7;
-        sepZ += sz / sd * push * 0.7;
-      }
-    }
-    if (toDist > 0.55) {
-      const maxStep = 0.54;
-      const maxJump = inf.archetype === "crawler" ? 0.54 : 1.08;
-      const infTrap = sharedInfectedTrappedRegister.get(inf.id);
-      const isBreachingChase = spec.breachesWood && inf.state === "chase";
-      const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !isBreachingChase);
-      const wp = isRelaxingTrapped || infTrap?.trapped && !isBreachingChase ? { x: desiredX, z: desiredZ } : sharedInfectedPathCache.getNextWaypoint(
-        inf.id,
-        world,
-        inf.x,
-        inf.y,
-        inf.z,
-        desiredX,
-        desiredZ,
-        dt,
-        {
-          radius: npcRadius,
-          height: npcHeight,
-          maxStepM: maxStep,
-          maxJumpM: maxJump,
-          maxDropM: 3.6,
-          allowWater: true,
-          avoidSludge: false,
-          breachWood: spec.breachesWood && inf.state === "chase",
-          maxExpansions: inf.state === "chase" ? 260 : 100,
-          maxRadiusM: inf.state === "chase" ? 24 : 12
-        }
-      );
-      const wpDx = wp.x - inf.x;
-      const wpDz = wp.z - inf.z;
-      const wpDist = Math.hypot(wpDx, wpDz) || 1;
-      const baseDirX = wpDx / wpDist + sepX * 0.35;
-      const baseDirZ = wpDz / wpDist + sepZ * 0.35;
-      const baseAngle = Math.atan2(baseDirX, baseDirZ);
-      const curVx = Math.floor(inf.x / VOXEL_SIZE);
-      const curVy = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
-      const curVz = Math.floor(inf.z / VOXEL_SIZE);
-      const curBlock = world.getBlock(curVx, curVy, curVz);
-      const curTr = getBlockTrait(curBlock);
-      const terrainSlow = curBlock === BLOCK_IDS.SNOWMELT_WATER ? 0.54 : curTr?.isWalkThrough && curTr?.isFoliage ? 0.78 : 1;
-      const activeBaseAngle = infTrap?.trapped && !(spec.breachesWood && inf.state === "chase") ? infTrap.paceAngleRad : baseAngle;
-      const effMoveSpeed = infTrap?.trapped && !(spec.breachesWood && inf.state === "chase") ? Math.min(moveSpeed, 0.68) : moveSpeed;
-      if (inf.steerHoldTimer > 0) inf.steerHoldTimer = Math.max(0, inf.steerHoldTimer - dt);
-      const b = inf.steerBias >= 0 ? 1 : -1;
-      const steerAngles = isRelaxingTrapped ? [] : [0, 0.45 * b, -0.45 * b, 0.95 * b, -0.95 * b, 1.45 * b, -1.45 * b];
-      let moved = false;
-      let blockedDoorInfo = null;
-      for (const offsetAng of steerAngles) {
-        const ang = activeBaseAngle + offsetAng;
-        const dirX = Math.sin(ang);
-        const dirZ = Math.cos(ang);
-        const targetSpeed = effMoveSpeed * terrainSlow;
-        const stepDist = targetSpeed * dt;
-        const stepX = inf.x + dirX * stepDist;
-        const stepZ = inf.z + dirZ * stepDist;
-        world.ensureColumn(Math.floor(stepX / (16 * VOXEL_SIZE)), Math.floor(stepZ / (16 * VOXEL_SIZE)));
-        if (Math.abs(offsetAng) <= 0.5 && !blockedDoorInfo) {
-          const probeX = inf.x + dirX * (npcRadius + 0.34);
-          const probeZ = inf.z + dirZ * (npcRadius + 0.34);
-          const nextVx = Math.floor(probeX / VOXEL_SIZE);
-          const nextVz = Math.floor(probeZ / VOXEL_SIZE);
-          const footVy = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
-          for (const checkVy of [footVy + 1, footVy]) {
-            if (world.isSolid(nextVx, checkVy, nextVz)) {
-              const checkId = world.getBlock(nextVx, checkVy, nextVz);
-              const tr = getBlockTrait(checkId);
-              const isDoorOrBarricade = Boolean(
-                tr?.isDoor && !tr.doorOpen || checkId === BLOCK_IDS.BOARDED_WINDOW || checkId === BLOCK_IDS.WHITE_PICKET_FENCE || checkId === BLOCK_IDS.SPLIT_RAIL_FENCE
-              );
-              if (tr && isDoorOrBarricade) {
-                blockedDoorInfo = {
-                  vx: nextVx,
-                  vy: checkVy,
-                  vz: nextVz,
-                  reinforced: Boolean(tr.doorReinforced),
-                  isBreachable: !tr.doorReinforced
-                };
-                break;
-              }
-            }
-          }
-        }
-        let localFloor = world.getSupportFloorY(stepX, inf.y + 0.06, stepZ, npcRadius * 0.72, maxJump);
-        const solidFloor = localFloor;
-        const waterY = world.getWaterSurfaceY(stepX, inf.y + 0.45, stepZ, 2.8, true);
-        const inWater = waterY > 0 && waterY - solidFloor > (inf.archetype === "crawler" ? 0.25 : 0.65);
-        if (inWater) {
-          const swimDepth = inf.archetype === "crawler" ? 0.28 : 0.92;
-          const swimFloor = waterY - swimDepth;
-          if (swimFloor > localFloor) localFloor = swimFloor;
-        }
-        const drop = inf.y - localFloor;
-        const climb = localFloor - inf.y;
-        if (climb <= maxJump && (drop <= 3.6 || inWater)) {
-          const destCheckY = climb > maxStep ? localFloor + 0.03 : Math.max(inf.y, localFloor) + 0.03;
-          if (!world.collidesBox(stepX, destCheckY, stepZ, npcRadius, npcHeight)) {
-            const vBlend = 1 - Math.exp(-10.5 * dt);
-            inf.vx += (dirX * targetSpeed - inf.vx) * vBlend;
-            inf.vz += (dirZ * targetSpeed - inf.vz) * vBlend;
-            const tryX = inf.x + inf.vx * dt;
-            const tryZ = inf.z + inf.vz * dt;
-            let tryFloor = world.getSupportFloorY(tryX, inf.y + 0.06, tryZ, npcRadius * 0.72, maxJump);
-            const tryWaterY = world.getWaterSurfaceY(tryX, inf.y + 0.45, tryZ, 2.8, true);
-            if (tryWaterY > 0 && tryWaterY - tryFloor > (inf.archetype === "crawler" ? 0.25 : 0.65)) {
-              const swimDepth = inf.archetype === "crawler" ? 0.28 : 0.92;
-              const trySwimFloor = tryWaterY - swimDepth;
-              if (trySwimFloor > tryFloor) tryFloor = trySwimFloor;
-            }
-            const tryDrop = inf.y - tryFloor;
-            const useTry = tryFloor - inf.y <= maxJump && (tryDrop <= 3.6 || inWater) && !world.collidesBox(tryX, tryFloor - inf.y > maxStep ? tryFloor + 0.03 : Math.max(inf.y, tryFloor) + 0.03, tryZ, npcRadius, npcHeight);
-            const activeFloor = useTry ? tryFloor : localFloor;
-            const candX = useTry ? tryX : stepX;
-            const candZ = useTry ? tryZ : stepZ;
-            inf.isSwimming = inWater;
-            const vRes = resolveEntityVerticalMove(inf, activeFloor, maxStep, inWater, dt);
-            if (vRes.horizontalAllowed) {
-              inf.x = candX;
-              inf.z = candZ;
-              if (!useTry) {
-                inf.vx = dirX * targetSpeed;
-                inf.vz = dirZ * targetSpeed;
-              }
-            }
-            if (Math.abs(offsetAng) > 0.35) {
-              inf.steerBias = offsetAng > 0 ? 1 : -1;
-              inf.steerHoldTimer = 0.65;
-            }
-            const velSpd = Math.hypot(inf.vx, inf.vz);
-            const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
-            const rawDyaw = moveAng - inf.yaw;
-            const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
-            inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
-            moved = vRes.horizontalAllowed;
-            break;
-          }
-        }
-      }
-      if (!moved) {
-        inf.vx *= Math.exp(-10 * dt);
-        inf.vz *= Math.exp(-10 * dt);
-        if (!isRelaxingTrapped) {
-          if (inf.steerHoldTimer <= 0) {
-            inf.steerBias *= -1;
-            inf.steerHoldTimer = 0.5;
-          }
-          sharedInfectedPathCache.clear(inf.id);
-        }
-        applySimpleGravity(inf, npcRadius);
-      }
-      const breachingWoodNow = Boolean(
-        blockedDoorInfo && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced && spec.breachesWood && inf.state === "chase"
-      );
-      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
-      if (inf.archetype === "crawler") {
-        const fwdX2 = inf.x + Math.sin(inf.yaw) * 0.42;
-        const fwdZ2 = inf.z + Math.cos(inf.yaw) * 0.42;
-        const bckX2 = inf.x - Math.sin(inf.yaw) * 0.42;
-        const bckZ2 = inf.z - Math.cos(inf.yaw) * 0.42;
-        const fH = world.getSupportFloorY(fwdX2, inf.y + 0.06, fwdZ2, 0.1, 0.5);
-        const bH = world.getSupportFloorY(bckX2, inf.y + 0.06, bckZ2, 0.1, 0.5);
-        const targetPitch = Math.max(-0.42, Math.min(0.42, Math.atan2(bH - fH, 0.84)));
-        inf.groundPitch += (targetPitch - inf.groundPitch) * Math.min(1, dt * 8);
-      } else {
-        inf.groundPitch = 0;
-      }
-      if (blockedDoorInfo && spec.breachesWood && inf.state === "chase" && inf.breachCooldown <= 0) {
-        if (blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
-          inf.breachCooldown = 1.65;
-          const res = world.damageBlock(blockedDoorInfo.vx, blockedDoorInfo.vy, blockedDoorInfo.vz, 34);
-          if (res.broken) {
-            const ev = { vx: blockedDoorInfo.vx, vy: blockedDoorInfo.vy, vz: blockedDoorInfo.vz };
-            woodBreached = ev;
-            woodBreachedList.push(ev);
-            sharedInfectedPathCache.clear(inf.id);
-          }
-        }
-      }
-    } else {
-      inf.vx *= Math.exp(-10 * dt);
-      inf.vz *= Math.exp(-10 * dt);
-      applySimpleGravity(inf, npcRadius);
-      if (toDist > 0.08) {
-        const targetYaw = Math.atan2(toTx, toTz);
-        const rawDyaw = targetYaw - inf.yaw;
-        const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
-      }
-      if (inf.archetype !== "crawler") inf.groundPitch = 0;
-    }
-    void chaseTargetId;
   }
-  return {
-    playerHit,
-    raiderKilledId,
-    wildlifeKilledId,
-    npcKilledId,
-    telegraphTriggered,
-    eatingTriggered,
-    woodBreached,
-    woodBreachedList
-  };
+  for (let y = 0; y <= 4; y++) {
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        const onWall = x === x0 || x === x1 || z === z0 || z === z1;
+        if (!onWall) continue;
+        const isDoor = z === z1 && (x === x0 + 3 || x === x0 + 4) && y <= 3;
+        if (isDoor) {
+          world.setBlock(x, floorY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
+          continue;
+        }
+        const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
+        world.setBlock(
+          x,
+          floorY + y,
+          z,
+          isCorner ? BLOCK_IDS.PINE_TIMBER_POST : BLOCK_IDS.WEATHERED_SHIPLAP,
+          false
+        );
+      }
+    }
+  }
+  for (let x = x0 - 1; x <= x1 + 1; x++) {
+    for (let z = z0 - 1; z <= z1 + 1; z++) {
+      if (z === z0 - 1) {
+        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_ROOF_STAIRS, false);
+        world.setBlockFacing(x, floorY + 5, z, 1);
+      } else if (z === z1 + 1) {
+        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_ROOF_STAIRS, false);
+        world.setBlockFacing(x, floorY + 5, z, 0);
+      } else if (z <= z0 + 1 || z >= z1 - 1) {
+        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_SHINGLE_ROOF, false);
+      } else {
+        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_SHINGLE_ROOF, false);
+        world.setBlock(x, floorY + 6, z, BLOCK_IDS.CEDAR_SHINGLE_ROOF, false);
+      }
+    }
+  }
+  for (let lx = x0 + 2; lx <= x0 + 5; lx++) {
+    world.setBlock(lx, floorY - 1, z1 + 1, BLOCK_IDS.PINE_FLOOR_PLANK, false);
+    world.setBlock(lx, floorY - 1, z1 + 2, BLOCK_IDS.PINE_STAIRS, false);
+    world.setBlockFacing(lx, floorY - 1, z1 + 2, 0);
+  }
+  clearDoorApproach(world, x0 + 3, floorY, z1, 0, 1, 2, 5, groundBlock);
+  const hatchVx = x0 + 2;
+  const hatchVz = z0 + 2;
+  if (hideVaultHatch) {
+    for (let dx = 0; dx <= 1; dx++) {
+      for (let dz = 0; dz <= 1; dz++) {
+        world.setBlock(hatchVx + dx, floorY - 1, hatchVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
+      }
+    }
+  }
+  callbacks.registerContainer(
+    makeContainer(
+      "crate",
+      "Shed Tool Crate",
+      (x1 - 1.35) * VOXEL_SIZE,
+      floorY * VOXEL_SIZE,
+      (z0 + 1.45) * VOXEL_SIZE,
+      0.08,
+      hideVaultHatch ? "military" : "civilian"
+    )
+  );
+  return { hatchVx, hatchVz };
 }
 
 // src/sim/gearRegistry.ts
@@ -35169,6 +33720,671 @@ var GEAR_REGISTRY = {
     storageBonus: 0,
     modifiers: { reloadSpeedMult: 1.2, lootLuckBonus: 0.08 },
     summary: "Precision jewelers lens (+20% reload speed, +8% rare salvage find chance)."
+  },
+  // ── EXTENDED IRON ASHFALL ARMOR, CLOTHING, HELMETS & PACKS (UNIQUE TEXTURES) ──
+  work_shirt: {
+    id: "work_shirt",
+    name: "Canvas Work Shirt",
+    shortTag: "WSH",
+    slot: "jacket",
+    layer: 1,
+    offset: 4e-3,
+    affectedParts: ["torso", "armL", "armR"],
+    texture: { pattern: "hemp_weave", baseHex: "#5c6b78", accentHex: "#38424a", detailHex: "#8d9aa4" },
+    tintColor: "#5c6b78",
+    armor: 0.05,
+    radProtection: 0.02,
+    cloBonus: 0.35,
+    durability: 90,
+    maxDurability: 90,
+    weight: 0.55,
+    storageBonus: 0,
+    modifiers: { coldResist: 0.05 },
+    summary: "Breathable cotton work shirt with light abrasion protection."
+  },
+  quilted_jacket: {
+    id: "quilted_jacket",
+    name: "Quilted Jacket",
+    shortTag: "QJK",
+    slot: "jacket",
+    layer: 1,
+    offset: 8e-3,
+    affectedParts: ["torso", "armL", "armR"],
+    texture: { pattern: "quilted_diamond", baseHex: "#4c5942", accentHex: "#2e3628", detailHex: "#6c7c5e" },
+    tintColor: "#4c5942",
+    armor: 0.12,
+    radProtection: 0.04,
+    cloBonus: 0.65,
+    durability: 120,
+    maxDurability: 120,
+    weight: 1.15,
+    storageBonus: 0,
+    modifiers: { coldResist: 0.18, bleedResist: 0.08 },
+    summary: "Diamond-stitched padded jacket insulating against wind and slashes."
+  },
+  insulated_parka: {
+    id: "insulated_parka",
+    name: "Insulated Alpine Parka",
+    shortTag: "PRK",
+    slot: "jacket",
+    layer: 1,
+    offset: 0.012,
+    affectedParts: ["torso", "armL", "armR"],
+    texture: { pattern: "parka_insulated", baseHex: "#7d3a2c", accentHex: "#422018", detailHex: "#d8d0be" },
+    tintColor: "#7d3a2c",
+    armor: 0.11,
+    radProtection: 0.05,
+    cloBonus: 1.05,
+    durability: 130,
+    maxDurability: 130,
+    weight: 1.5,
+    storageBonus: 0,
+    modifiers: { coldResist: 0.34, speedMult: 0.98 },
+    summary: "Heavy fur-trimmed crimson parka built for high-altitude freezes."
+  },
+  rain_poncho: {
+    id: "rain_poncho",
+    name: "Waterproof Rain Poncho",
+    shortTag: "PNC",
+    slot: "jacket",
+    layer: 1,
+    offset: 0.01,
+    affectedParts: ["torso", "armL", "armR"],
+    texture: { pattern: "rain_shell", baseHex: "#596b59", accentHex: "#333d33", detailHex: "#849e84" },
+    tintColor: "#596b59",
+    armor: 0.04,
+    radProtection: 0.08,
+    cloBonus: 0.28,
+    durability: 85,
+    maxDurability: 85,
+    weight: 0.45,
+    storageBonus: 0,
+    modifiers: { stealthMult: 0.95, infectionResist: 0.1 },
+    waterproof: true,
+    summary: "Rubberized weather shell shedding cold rain and ash."
+  },
+  ghillie_brush_wrap: {
+    id: "ghillie_brush_wrap",
+    name: "Ghillie Brush Wrap",
+    shortTag: "GHL",
+    slot: "jacket",
+    layer: 1,
+    offset: 0.014,
+    affectedParts: ["torso", "armL", "armR"],
+    texture: { pattern: "ghillie_camo", baseHex: "#4f5e3e", accentHex: "#303b25", detailHex: "#7c8755" },
+    tintColor: "#4f5e3e",
+    armor: 0.05,
+    radProtection: 0.02,
+    cloBonus: 0.38,
+    durability: 80,
+    maxDurability: 80,
+    weight: 0.95,
+    storageBonus: 0,
+    modifiers: { stealthMult: 0.72 },
+    summary: "Layered burlap & pine-brush camo dramatically lowering visibility."
+  },
+  leather_chaps: {
+    id: "leather_chaps",
+    name: "Reinforced Leather Chaps",
+    shortTag: "CHP",
+    slot: "pants",
+    layer: 1,
+    offset: 8e-3,
+    affectedParts: ["legL", "legR"],
+    texture: { pattern: "brigandine_stud", baseHex: "#6e452b", accentHex: "#3f2718", detailHex: "#b39562" },
+    tintColor: "#6e452b",
+    armor: 0.12,
+    radProtection: 0.04,
+    cloBonus: 0.42,
+    durability: 140,
+    maxDurability: 140,
+    weight: 1.4,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.18, coldResist: 0.12 },
+    summary: "Heavy saddle-leather leg guards stopping bites and brush cuts."
+  },
+  padded_rawhide_vest: {
+    id: "padded_rawhide_vest",
+    name: "Padded Rawhide Vest",
+    shortTag: "RHV",
+    slot: "vest",
+    layer: 2,
+    offset: 0.022,
+    affectedParts: ["torso"],
+    texture: { pattern: "leather_duster", baseHex: "#8d6448", accentHex: "#4f3726", detailHex: "#c49d74" },
+    tintColor: "#8d6448",
+    armor: 0.14,
+    radProtection: 0.03,
+    cloBonus: 0.35,
+    durability: 120,
+    maxDurability: 120,
+    weight: 1.8,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.12 },
+    armorClass: 1,
+    summary: "Laced rawhide vest offering Class 1 bite and slash mitigation."
+  },
+  quilted_gambeson: {
+    id: "quilted_gambeson",
+    name: "Quilted Gambeson",
+    shortTag: "GMB",
+    slot: "vest",
+    layer: 2,
+    offset: 0.024,
+    affectedParts: ["torso"],
+    texture: { pattern: "quilted_diamond", baseHex: "#635c4d", accentHex: "#38342b", detailHex: "#948b76" },
+    tintColor: "#635c4d",
+    armor: 0.18,
+    radProtection: 0.04,
+    cloBonus: 0.55,
+    durability: 145,
+    maxDurability: 145,
+    weight: 2.3,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.16, coldResist: 0.14 },
+    armorClass: 2,
+    summary: "Multi-ply stuffed linen gambeson built to absorb blunt blows."
+  },
+  scrap_tire_cuirass: {
+    id: "scrap_tire_cuirass",
+    name: "Scrap Tire Cuirass",
+    shortTag: "STC",
+    slot: "vest",
+    layer: 2,
+    offset: 0.028,
+    affectedParts: ["torso"],
+    texture: { pattern: "tire_tread", baseHex: "#33363b", accentHex: "#595f66", detailHex: "#8f6b49" },
+    tintColor: "#33363b",
+    armor: 0.22,
+    radProtection: 0.06,
+    cloBonus: 0.22,
+    durability: 165,
+    maxDurability: 165,
+    weight: 3.1,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.2, speedMult: 0.98 },
+    armorClass: 2,
+    summary: "Bolted radial-tire armor plates with rough serrated grip."
+  },
+  leather_brigandine: {
+    id: "leather_brigandine",
+    name: "Riveted Leather Brigandine",
+    shortTag: "BRG",
+    slot: "vest",
+    layer: 2,
+    offset: 0.028,
+    affectedParts: ["torso"],
+    texture: { pattern: "brigandine_stud", baseHex: "#5c3c28", accentHex: "#332015", detailHex: "#a5b0b8" },
+    tintColor: "#5c3c28",
+    armor: 0.28,
+    radProtection: 0.06,
+    cloBonus: 0.34,
+    durability: 190,
+    maxDurability: 190,
+    weight: 3.6,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.26, speedMult: 0.97 },
+    armorClass: 3,
+    summary: "Steel-studded brigandine balancing strong Class 3 defense with mobility."
+  },
+  riot_vest: {
+    id: "riot_vest",
+    name: "Riot Control Vest",
+    shortTag: "ROT",
+    slot: "vest",
+    layer: 2,
+    offset: 0.03,
+    affectedParts: ["torso"],
+    texture: { pattern: "riot_plate", baseHex: "#2c3238", accentHex: "#59636c", detailHex: "#92a2b0" },
+    tintColor: "#2c3238",
+    armor: 0.31,
+    radProtection: 0.08,
+    cloBonus: 0.25,
+    durability: 210,
+    maxDurability: 210,
+    weight: 4.1,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.28, speedMult: 0.95 },
+    armorClass: 3,
+    summary: "Ribbed polycarbonate law-enforcement torso shell with shoulder tabs."
+  },
+  boiler_plate_rig: {
+    id: "boiler_plate_rig",
+    name: "Boiler-Plate Rig",
+    shortTag: "BPR",
+    slot: "vest",
+    layer: 2,
+    offset: 0.032,
+    affectedParts: ["torso"],
+    texture: { pattern: "riveted_steel", baseHex: "#524f4c", accentHex: "#8d6447", detailHex: "#b8b2a6" },
+    tintColor: "#524f4c",
+    armor: 0.34,
+    radProtection: 0.14,
+    cloBonus: 0.18,
+    durability: 230,
+    maxDurability: 230,
+    weight: 5.2,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.32, speedMult: 0.92 },
+    armorClass: 3,
+    summary: "Salvaged furnace steel riveted over heavy harness straps."
+  },
+  ceramic_plate_carrier: {
+    id: "ceramic_plate_carrier",
+    name: "Ceramic Plate Carrier",
+    shortTag: "CPC",
+    slot: "vest",
+    layer: 2,
+    offset: 0.03,
+    affectedParts: ["torso"],
+    texture: { pattern: "ceramic_hex", baseHex: "#565c48", accentHex: "#2e3326", detailHex: "#9fa888" },
+    tintColor: "#565c48",
+    armor: 0.38,
+    radProtection: 0.08,
+    cloBonus: 0.22,
+    durability: 220,
+    maxDurability: 220,
+    weight: 4.5,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.34, speedMult: 0.95 },
+    armorClass: 4,
+    summary: "NIJ Level IV silicon-carbide chest rig in olive tactical webbing."
+  },
+  welded_steel_breastplate: {
+    id: "welded_steel_breastplate",
+    name: "Welded Steel Breastplate",
+    shortTag: "WSB",
+    slot: "vest",
+    layer: 2,
+    offset: 0.034,
+    affectedParts: ["torso"],
+    texture: { pattern: "riveted_steel", baseHex: "#464d54", accentHex: "#737d85", detailHex: "#d2dae0" },
+    tintColor: "#464d54",
+    armor: 0.41,
+    radProtection: 0.16,
+    cloBonus: 0.12,
+    durability: 260,
+    maxDurability: 260,
+    weight: 6.2,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.38, speedMult: 0.9 },
+    armorClass: 4,
+    summary: "Brushed seam-welded armor plate stopping high-velocity rifle rounds."
+  },
+  composite_patrol_armor: {
+    id: "composite_patrol_armor",
+    name: "Composite Patrol Armor",
+    shortTag: "CPA",
+    slot: "vest",
+    layer: 2,
+    offset: 0.034,
+    affectedParts: ["torso"],
+    texture: { pattern: "ceramic_hex", baseHex: "#3f474d", accentHex: "#6c757d", detailHex: "#74a8c4" },
+    tintColor: "#3f474d",
+    armor: 0.46,
+    radProtection: 0.14,
+    cloBonus: 0.24,
+    durability: 270,
+    maxDurability: 270,
+    weight: 5.4,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.42, speedMult: 0.92 },
+    armorClass: 5,
+    summary: "Slate-blue ballistic laminate patrol rig with high-tier trauma backing."
+  },
+  exclusion_hardplate_rig: {
+    id: "exclusion_hardplate_rig",
+    name: "Exclusion Hard-Plate Rig",
+    shortTag: "EHP",
+    slot: "vest",
+    layer: 2,
+    offset: 0.036,
+    affectedParts: ["torso"],
+    texture: { pattern: "exclusion_gold", baseHex: "#3b3d38", accentHex: "#b89438", detailHex: "#f0d67a" },
+    tintColor: "#3b3d38",
+    armor: 0.52,
+    radProtection: 0.32,
+    cloBonus: 0.28,
+    durability: 310,
+    maxDurability: 310,
+    weight: 6.8,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.48, infectionResist: 0.2, speedMult: 0.89 },
+    armorClass: 6,
+    summary: "Class 6 tungsten-ceramic Ashfall containment rig with gold hazard trim."
+  },
+  cloth_cap: {
+    id: "cloth_cap",
+    name: "Cloth Cap",
+    shortTag: "CAP",
+    slot: "head",
+    layer: 2,
+    offset: 0.02,
+    affectedParts: ["head"],
+    texture: { pattern: "knit_beanie", baseHex: "#5c584f", accentHex: "#38352f", detailHex: "#8d887b" },
+    tintColor: "#5c584f",
+    armor: 0.02,
+    radProtection: 0.01,
+    cloBonus: 0.14,
+    durability: 60,
+    maxDurability: 60,
+    weight: 0.18,
+    storageBonus: 0,
+    modifiers: { coldResist: 0.08 },
+    summary: "Lightweight canvas field cap shielding eyes from sun glare."
+  },
+  welding_mask: {
+    id: "welding_mask",
+    name: "Welding Mask",
+    shortTag: "WLM",
+    slot: "face",
+    layer: 2,
+    offset: 0.032,
+    affectedParts: ["head"],
+    texture: { pattern: "welding_visor", baseHex: "#383c40", accentHex: "#1f2326", detailHex: "#528099" },
+    tintColor: "#383c40",
+    armor: 0.12,
+    radProtection: 0.08,
+    cloBonus: 0.12,
+    durability: 160,
+    maxDurability: 160,
+    weight: 1.15,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.1 },
+    armorClass: 2,
+    summary: "Flip-down steel visor protecting the face from sparks and shrapnel."
+  },
+  motorcycle_helmet: {
+    id: "motorcycle_helmet",
+    name: "Motorcycle Helmet",
+    shortTag: "MCH",
+    slot: "head",
+    layer: 2,
+    offset: 0.038,
+    affectedParts: ["head"],
+    texture: { pattern: "moto_shell", baseHex: "#3b4248", accentHex: "#8d362c", detailHex: "#d9dfe6" },
+    tintColor: "#3b4248",
+    armor: 0.16,
+    radProtection: 0.06,
+    cloBonus: 0.24,
+    durability: 170,
+    maxDurability: 170,
+    weight: 1.45,
+    storageBonus: 0,
+    modifiers: { coldResist: 0.14, bleedResist: 0.12 },
+    armorClass: 2,
+    summary: "Red-striped full-shell highway helmet with tinted visor band."
+  },
+  steel_kettle_helm: {
+    id: "steel_kettle_helm",
+    name: "Steel Kettle Helm",
+    shortTag: "KTH",
+    slot: "head",
+    layer: 2,
+    offset: 0.04,
+    affectedParts: ["head"],
+    texture: { pattern: "kettle_helm", baseHex: "#596066", accentHex: "#33383d", detailHex: "#b8c2cc" },
+    tintColor: "#596066",
+    armor: 0.21,
+    radProtection: 0.06,
+    cloBonus: 0.1,
+    durability: 200,
+    maxDurability: 200,
+    weight: 1.75,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.14 },
+    armorClass: 3,
+    summary: "Wide-brimmed hammered steel pot helm deflecting overhead strikes."
+  },
+  ballistic_highcut_helmet: {
+    id: "ballistic_highcut_helmet",
+    name: "Ballistic High-Cut Helmet",
+    shortTag: "BHC",
+    slot: "head",
+    layer: 2,
+    offset: 0.042,
+    affectedParts: ["head"],
+    texture: { pattern: "ceramic_hex", baseHex: "#4f5646", accentHex: "#2c3027", detailHex: "#98a686" },
+    tintColor: "#4f5646",
+    armor: 0.25,
+    radProtection: 0.1,
+    cloBonus: 0.25,
+    durability: 220,
+    maxDurability: 220,
+    weight: 1.4,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.18, infectionResist: 0.08 },
+    armorClass: 4,
+    summary: "High-cut ranger ballistic helmet with NVG shroud mount."
+  },
+  dual_filter_respirator: {
+    id: "dual_filter_respirator",
+    name: "Dual-Filter Respirator",
+    shortTag: "RSP",
+    slot: "face",
+    layer: 2,
+    offset: 0.03,
+    affectedParts: ["head"],
+    texture: { pattern: "face_mask", baseHex: "#353a3e", accentHex: "#737d85", detailHex: "#47b8c4" },
+    tintColor: "#353a3e",
+    armor: 0.06,
+    radProtection: 0.55,
+    cloBonus: 0.2,
+    durability: 130,
+    maxDurability: 130,
+    weight: 0.75,
+    storageBonus: 0,
+    modifiers: { infectionResist: 0.55 },
+    requiresFilter: true,
+    summary: "Twin-canister sealed mask blocking ashfall dust and rad particulates."
+  },
+  tactical_gasmask: {
+    id: "tactical_gasmask",
+    name: "Tactical Field Gas Mask",
+    shortTag: "MSK",
+    slot: "face",
+    layer: 2,
+    offset: 0.034,
+    affectedParts: ["head"],
+    texture: { pattern: "face_mask", baseHex: "#232724", accentHex: "#4e5946", detailHex: "#7aa6b8" },
+    tintColor: "#232724",
+    armor: 0.09,
+    radProtection: 0.68,
+    cloBonus: 0.24,
+    durability: 165,
+    maxDurability: 165,
+    weight: 0.85,
+    storageBonus: 0,
+    modifiers: { infectionResist: 0.68, bleedResist: 0.04 },
+    requiresFilter: true,
+    summary: "Full-face rubber gas mask with tinted polycarbonate lenses (-68% rad)."
+  },
+  vault_gasmask_cbrn: {
+    id: "vault_gasmask_cbrn",
+    name: "CBRN Vault Respirator",
+    shortTag: "CBRN",
+    slot: "face",
+    layer: 2,
+    offset: 0.036,
+    affectedParts: ["head"],
+    texture: { pattern: "face_mask", baseHex: "#1d2226", accentHex: "#d49a2a", detailHex: "#5be0e8" },
+    tintColor: "#1d2226",
+    armor: 0.12,
+    radProtection: 0.88,
+    cloBonus: 0.3,
+    durability: 220,
+    maxDurability: 220,
+    weight: 0.95,
+    storageBonus: 0,
+    modifiers: { infectionResist: 0.85, bleedResist: 0.06 },
+    requiresFilter: true,
+    summary: "Sealed subterranean CBRN gas mask with dual scrubbers (-88% rad)."
+  },
+  hiking_boots: {
+    id: "hiking_boots",
+    name: "Hiking Boots",
+    shortTag: "HKB",
+    slot: "boots",
+    layer: 1,
+    offset: 8e-3,
+    affectedParts: ["legL", "legR"],
+    texture: { pattern: "work_boots", baseHex: "#6e4e35", accentHex: "#38291d", detailHex: "#b38b59" },
+    tintColor: "#6e4e35",
+    armor: 0.05,
+    radProtection: 0.04,
+    cloBonus: 0.35,
+    durability: 135,
+    maxDurability: 135,
+    weight: 1.1,
+    storageBonus: 0,
+    modifiers: { speedMult: 1.04, staminaRegenMult: 1.05 },
+    summary: "Ankle-support ridge boots built for long talus approaches."
+  },
+  steel_toe_boots: {
+    id: "steel_toe_boots",
+    name: "Steel-Toe Industrial Boots",
+    shortTag: "STB",
+    slot: "boots",
+    layer: 1,
+    offset: 0.01,
+    affectedParts: ["legL", "legR"],
+    texture: { pattern: "riveted_steel", baseHex: "#3b3835", accentHex: "#73797e", detailHex: "#c2cbd4" },
+    tintColor: "#3b3835",
+    armor: 0.1,
+    radProtection: 0.08,
+    cloBonus: 0.3,
+    durability: 190,
+    maxDurability: 190,
+    weight: 1.75,
+    storageBonus: 0,
+    modifiers: { bleedResist: 0.1, infectionResist: 0.12 },
+    summary: "Armored-toe industrial boots with loud metallic footfalls."
+  },
+  rubber_marsh_boots: {
+    id: "rubber_marsh_boots",
+    name: "Rubber Marsh Boots",
+    shortTag: "RMB",
+    slot: "boots",
+    layer: 1,
+    offset: 0.01,
+    affectedParts: ["legL", "legR"],
+    texture: { pattern: "rain_shell", baseHex: "#424d3e", accentHex: "#252b23", detailHex: "#6d8267" },
+    tintColor: "#424d3e",
+    armor: 0.05,
+    radProtection: 0.14,
+    cloBonus: 0.28,
+    durability: 145,
+    maxDurability: 145,
+    weight: 1.45,
+    storageBonus: 0,
+    modifiers: { infectionResist: 0.35, stealthMult: 0.96 },
+    waterproof: true,
+    summary: "Knee-high waterproof boots blocking bog rot and toxic puddles."
+  },
+  bandolier: {
+    id: "bandolier",
+    name: "Leather Bandolier",
+    shortTag: "BND",
+    slot: "backpack",
+    layer: 2,
+    offset: 0.02,
+    affectedParts: ["back"],
+    texture: { pattern: "leather_duster", baseHex: "#6c482e", accentHex: "#c49d4b", detailHex: "#e6c873" },
+    tintColor: "#6c482e",
+    armor: 0.03,
+    radProtection: 0,
+    cloBonus: 0.08,
+    durability: 120,
+    maxDurability: 120,
+    weight: 0.55,
+    storageBonus: 4,
+    modifiers: { reloadSpeedMult: 1.08 },
+    backpackVisualTier: "daypack",
+    summary: "Cross-chest brass-loop bandolier adding +4 slots and brisk reloads."
+  },
+  scrap_chest_rig: {
+    id: "scrap_chest_rig",
+    name: "Scrap Chest Rig",
+    shortTag: "SCR",
+    slot: "backpack",
+    layer: 2,
+    offset: 0.02,
+    affectedParts: ["back"],
+    texture: { pattern: "backpack_shell", baseHex: "#595e4c", accentHex: "#33362b", detailHex: "#8f967a" },
+    tintColor: "#595e4c",
+    armor: 0.06,
+    radProtection: 0.02,
+    cloBonus: 0.15,
+    durability: 130,
+    maxDurability: 130,
+    weight: 1.2,
+    storageBonus: 6,
+    modifiers: {},
+    backpackVisualTier: "daypack",
+    summary: "Stitched field harness adding +6 inventory slots."
+  },
+  leather_satchel: {
+    id: "leather_satchel",
+    name: "Leather Satchel",
+    shortTag: "STC",
+    slot: "backpack",
+    layer: 2,
+    offset: 0.022,
+    affectedParts: ["back"],
+    texture: { pattern: "leather_duster", baseHex: "#7d4f30", accentHex: "#4a2e1c", detailHex: "#bd9253" },
+    tintColor: "#7d4f30",
+    armor: 0.03,
+    radProtection: 0,
+    cloBonus: 0.1,
+    durability: 135,
+    maxDurability: 135,
+    weight: 0.9,
+    storageBonus: 8,
+    modifiers: {},
+    backpackVisualTier: "daypack",
+    summary: "Weatherproof courier bag adding +8 inventory slots."
+  },
+  hiking_pack: {
+    id: "hiking_pack",
+    name: "Trail Hiking Pack",
+    shortTag: "HPK",
+    slot: "backpack",
+    layer: 2,
+    offset: 0.024,
+    affectedParts: ["back"],
+    texture: { pattern: "backpack_shell", baseHex: "#4c6659", accentHex: "#2c3d35", detailHex: "#7fa893" },
+    tintColor: "#4c6659",
+    armor: 0.04,
+    radProtection: 0,
+    cloBonus: 0.15,
+    durability: 150,
+    maxDurability: 150,
+    weight: 1.7,
+    storageBonus: 12,
+    modifiers: { staminaRegenMult: 1.02 },
+    backpackVisualTier: "tactical_pack",
+    summary: "Internal-frame expedition pack adding +12 inventory slots."
+  },
+  military_frame_pack: {
+    id: "military_frame_pack",
+    name: "Military Frame Pack",
+    shortTag: "MFP",
+    slot: "backpack",
+    layer: 2,
+    offset: 0.028,
+    affectedParts: ["back"],
+    texture: { pattern: "ceramic_hex", baseHex: "#4a5242", accentHex: "#292e25", detailHex: "#8d9c7e" },
+    tintColor: "#4a5242",
+    armor: 0.08,
+    radProtection: 0.04,
+    cloBonus: 0.2,
+    durability: 200,
+    maxDurability: 200,
+    weight: 2.8,
+    storageBonus: 20,
+    modifiers: { speedMult: 0.97 },
+    backpackVisualTier: "alpine_pack",
+    summary: "External-frame ruck adding +20 slots for heavy salvage hauls."
   }
 };
 function getGearItem(id) {
@@ -35208,6 +34424,568 @@ function legacyBackpackTierToGearId(tier) {
   }
 }
 
+// src/sim/ironAshfallRegistry.ts
+var EXPANSION_BIOME_REGISTRY = {
+  scorched_timber_burn: {
+    id: "scorched_timber_burn",
+    name: "Scorched Timber Burn",
+    summary: "Charred lodgepole snags, wind-blown ash crust, rich morel flushes, and open sightlines.",
+    terrain: {
+      baseElevationM: 12,
+      reliefM: 14,
+      ridgeFactor: 0.45,
+      basinWaterChance: 0.04,
+      surfaceBlockId: "blk_ash_crust_soil",
+      subsoilBlockId: "blk_packed_clay",
+      bedrockStrataBlockId: "blk_coal_seam"
+    },
+    climate: {
+      dayTempC: 21,
+      nightTempC: 3,
+      windMult: 1.55,
+      visibilityMult: 0.78,
+      aiSightMult: 1.15,
+      gunshotEchoMult: 1.2,
+      dehydrationMult: 1.25,
+      spoilageRateMult: 1.15,
+      woodDryingMult: 1.6,
+      forageGrowthMult: 0.75,
+      weatherWeights: { clear: 0.35, fog: 0.1, windy: 0.3, rain: 0.05, snow: 0, ashfall: 0.2 }
+    },
+    hazards: {
+      baselineRadMsvH: 0.01,
+      radPocketChance: 0.04,
+      toxicPoolChance: 0,
+      bootWetnessRate: 0.05,
+      footstepVisibilityMult: 1.45,
+      thinAirStaminaMult: 1.05,
+      infectionRiskOnWet: 0.05,
+      requiresHazmatUndersuit: false
+    },
+    flora: ["charred_snag", "fireweed", "ash_morel", "dried_fern"],
+    exclusiveChains: ["charred_snag -> charcoal + pitchwood -> hot firestarter & black powder"],
+    oreWeights: { coal_seam: 0.45, deep_iron_vein: 0.3, sulfur_saltpeter_crust: 0.25 },
+    wildlifeSpawns: ["wolf_pack", "elk_lone", "ravens", "boar"],
+    infectedArchetypes: ["scorched_sprinter", "ash_shambler", "fire_crew_heavy"],
+    landmarkTags: ["lookout_burn_scar", "fallen_smokejumper_crate", "charred_cabin"]
+  },
+  alkali_salt_flats: {
+    id: "alkali_salt_flats",
+    name: "Alkali Salt Flats & Badlands",
+    summary: "Sun-baked salt crust, gypsum ledges, limestone seams, brutal day/night swings, and rusted rail spurs.",
+    terrain: {
+      baseElevationM: 4,
+      reliefM: 18,
+      ridgeFactor: 0.62,
+      basinWaterChance: 0.02,
+      surfaceBlockId: "blk_gypsum_salt",
+      subsoilBlockId: "blk_limestone_outcrop",
+      bedrockStrataBlockId: "blk_sulfur_saltpeter_crust"
+    },
+    climate: {
+      dayTempC: 32,
+      nightTempC: -2,
+      windMult: 1.35,
+      visibilityMult: 1.05,
+      aiSightMult: 1.25,
+      gunshotEchoMult: 1.3,
+      dehydrationMult: 1.65,
+      spoilageRateMult: 1.4,
+      woodDryingMult: 2,
+      forageGrowthMult: 0.35,
+      weatherWeights: { clear: 0.55, fog: 0.05, windy: 0.3, rain: 0.03, snow: 0.02, ashfall: 0.05 }
+    },
+    hazards: {
+      baselineRadMsvH: 0,
+      radPocketChance: 0.02,
+      toxicPoolChance: 0.08,
+      bootWetnessRate: 0.02,
+      footstepVisibilityMult: 1.35,
+      thinAirStaminaMult: 1,
+      infectionRiskOnWet: 0.02,
+      requiresHazmatUndersuit: false
+    },
+    flora: ["saltbush", "dry_sage", "prickly_scrub"],
+    exclusiveChains: ["rock_salt -> preserves Smoked Jerky", "limestone -> blade sharpening & tanner lime"],
+    oreWeights: { gypsum_salt: 0.42, limestone_outcrop: 0.38, sulfur_saltpeter_crust: 0.2 },
+    wildlifeSpawns: ["rabbit", "coyote", "bighorn", "vulture"],
+    infectedArchetypes: ["desiccated_runner", "raider_scout", "rail_worker"],
+    landmarkTags: ["rusted_freight_car", "abandoned_rail_spur", "salt_derrick"]
+  },
+  peat_bog_mire: {
+    id: "peat_bog_mire",
+    name: "Peat Bog & Mire Marsh",
+    summary: "Waterlogged basins, bog iron nodules, dense cattails, antiseptic sphagnum moss, and thick morning fog.",
+    terrain: {
+      baseElevationM: 1,
+      reliefM: 4,
+      ridgeFactor: 0.12,
+      basinWaterChance: 0.55,
+      surfaceBlockId: "blk_peat_mud",
+      subsoilBlockId: "blk_packed_clay",
+      bedrockStrataBlockId: "blk_bog_iron_ore"
+    },
+    climate: {
+      dayTempC: 15,
+      nightTempC: 5,
+      windMult: 0.65,
+      visibilityMult: 0.52,
+      aiSightMult: 0.62,
+      gunshotEchoMult: 0.78,
+      dehydrationMult: 0.8,
+      spoilageRateMult: 1.25,
+      woodDryingMult: 0.38,
+      forageGrowthMult: 1.5,
+      weatherWeights: { clear: 0.18, fog: 0.46, windy: 0.08, rain: 0.26, snow: 0, ashfall: 0.02 }
+    },
+    hazards: {
+      baselineRadMsvH: 0,
+      radPocketChance: 0,
+      toxicPoolChance: 0.12,
+      bootWetnessRate: 0.75,
+      footstepVisibilityMult: 0.7,
+      thinAirStaminaMult: 1.12,
+      infectionRiskOnWet: 0.28,
+      requiresHazmatUndersuit: false
+    },
+    flora: ["cattail", "sphagnum_moss", "marsh_willow", "bog_cranberry"],
+    exclusiveChains: ["bog_iron -> smeltable iron ingots", "sphagnum_moss -> antiseptic poultice & salve"],
+    oreWeights: { bog_iron_ore: 0.75, limestone_outcrop: 0.15, coal_seam: 0.1 },
+    wildlifeSpawns: ["fish", "duck_fowl", "boar", "deer"],
+    infectedArchetypes: ["mire_walker", "mud_crawler", "trapper_infected"],
+    landmarkTags: ["sunken_boardwalk", "peat_ditch_camp", "drowned_skiff"]
+  },
+  alpine_talus_ridge: {
+    id: "alpine_talus_ridge",
+    name: "High Alpine Talus & Shale Ridge",
+    summary: "Steep terraced shale ledges, rich mineral seams, stunted bristlecone pine, thin air, and sudden snow squalls.",
+    terrain: {
+      baseElevationM: 28,
+      reliefM: 26,
+      ridgeFactor: 0.9,
+      basinWaterChance: 0.03,
+      surfaceBlockId: "blk_stacked_fieldstone",
+      subsoilBlockId: "blk_deep_iron_vein",
+      bedrockStrataBlockId: "blk_lead_galena_seam"
+    },
+    climate: {
+      dayTempC: 7,
+      nightTempC: -9,
+      windMult: 1.85,
+      visibilityMult: 0.68,
+      aiSightMult: 0.95,
+      gunshotEchoMult: 1.4,
+      dehydrationMult: 1.05,
+      spoilageRateMult: 0.45,
+      woodDryingMult: 0.85,
+      forageGrowthMult: 0.4,
+      weatherWeights: { clear: 0.28, fog: 0.16, windy: 0.28, rain: 0.04, snow: 0.24, ashfall: 0 }
+    },
+    hazards: {
+      baselineRadMsvH: 0,
+      radPocketChance: 0,
+      toxicPoolChance: 0,
+      bootWetnessRate: 0.22,
+      footstepVisibilityMult: 0.95,
+      thinAirStaminaMult: 1.32,
+      infectionRiskOnWet: 0.04,
+      requiresHazmatUndersuit: false
+    },
+    flora: ["bristlecone_pine", "alpine_lichen", "mountain_yarrow"],
+    exclusiveChains: ["quartz/lead/iron seams -> optics, heavy plates & rifle projectiles"],
+    oreWeights: { deep_iron_vein: 0.35, coal_seam: 0.25, lead_galena_seam: 0.25, limestone_outcrop: 0.15 },
+    wildlifeSpawns: ["bighorn", "elk", "mountain_lion", "hawk"],
+    infectedArchetypes: ["frost_stalker", "climber_infected", "survey_crew"],
+    landmarkTags: ["relay_tower_perch", "avalanche_supply_cache", "stone_cairn_pass"]
+  },
+  ashfall_exclusion_zone: {
+    id: "ashfall_exclusion_zone",
+    name: "Ashfall Exclusion Zone",
+    summary: "Irradiated amber basin, glassed pines, highway craters, high-tier military/lab crates, and lethal rad pockets.",
+    terrain: {
+      baseElevationM: 8,
+      reliefM: 12,
+      ridgeFactor: 0.48,
+      basinWaterChance: 0.08,
+      surfaceBlockId: "blk_ash_crust_soil",
+      subsoilBlockId: "blk_cracked_concrete_rebar",
+      bedrockStrataBlockId: "blk_lead_galena_seam"
+    },
+    climate: {
+      dayTempC: 17,
+      nightTempC: 1,
+      windMult: 1.4,
+      visibilityMult: 0.56,
+      aiSightMult: 0.76,
+      gunshotEchoMult: 1.15,
+      dehydrationMult: 1.35,
+      spoilageRateMult: 0.85,
+      woodDryingMult: 1.2,
+      forageGrowthMult: 0.15,
+      weatherWeights: { clear: 0.12, fog: 0.2, windy: 0.25, rain: 0.08, snow: 0, ashfall: 0.35 }
+    },
+    hazards: {
+      baselineRadMsvH: 0.45,
+      radPocketChance: 0.65,
+      toxicPoolChance: 0.22,
+      bootWetnessRate: 0.12,
+      footstepVisibilityMult: 1.1,
+      thinAirStaminaMult: 1.15,
+      infectionRiskOnWet: 0.18,
+      requiresHazmatUndersuit: true
+    },
+    flora: ["glassed_pine", "blighted_scrub"],
+    exclusiveChains: ["hazmat_undersuit + filter_canister -> safe high-tier lab/military crate raids"],
+    oreWeights: { lead_galena_seam: 0.4, cracked_concrete_rebar: 0.35, sulfur_saltpeter_crust: 0.25 },
+    wildlifeSpawns: ["crow", "blighted_hound"],
+    infectedArchetypes: ["rad_ghoul", "containment_heavy", "lab_hazmat_infected"],
+    landmarkTags: ["cratered_highway", "decon_checkpoint", "basin_lab_bunker"]
+  },
+  flooded_quarry_flats: {
+    id: "flooded_quarry_flats",
+    name: "Flooded Quarry & Industrial Silt Flats",
+    summary: "Terraced concrete cuts, chemical runoff pools, rebar rubble, copper conduits, and armored raider squads.",
+    terrain: {
+      baseElevationM: 2,
+      reliefM: 16,
+      ridgeFactor: 0.74,
+      basinWaterChance: 0.42,
+      surfaceBlockId: "blk_cracked_concrete_rebar",
+      subsoilBlockId: "blk_packed_clay",
+      bedrockStrataBlockId: "blk_copper_wire_conduit"
+    },
+    climate: {
+      dayTempC: 19,
+      nightTempC: 6,
+      windMult: 1.1,
+      visibilityMult: 0.82,
+      aiSightMult: 1,
+      gunshotEchoMult: 1.38,
+      dehydrationMult: 1.15,
+      spoilageRateMult: 1.1,
+      woodDryingMult: 0.9,
+      forageGrowthMult: 0.25,
+      weatherWeights: { clear: 0.38, fog: 0.24, windy: 0.16, rain: 0.18, snow: 0, ashfall: 0.04 }
+    },
+    hazards: {
+      baselineRadMsvH: 0.04,
+      radPocketChance: 0.12,
+      toxicPoolChance: 0.42,
+      bootWetnessRate: 0.38,
+      footstepVisibilityMult: 1.25,
+      thinAirStaminaMult: 1,
+      infectionRiskOnWet: 0.22,
+      requiresHazmatUndersuit: false
+    },
+    flora: ["rust_reed", "crack_weed"],
+    exclusiveChains: ["cracked_concrete_rebar -> stone + rebar", "copper_conduit -> wiring & batteries"],
+    oreWeights: { cracked_concrete_rebar: 0.42, copper_wire_conduit: 0.32, deep_iron_vein: 0.16, coal_seam: 0.1 },
+    wildlifeSpawns: ["rat_pack", "crows"],
+    infectedArchetypes: ["quarry_brute", "welder_heavy", "raider_armored_squad"],
+    landmarkTags: ["crusher_pit", "sunken_excavator", "chemical_runoff_basin"]
+  }
+};
+var std = (id, name, shortTag, category, stackSize, weightKg, description, uses, sources, dismantleYield, iconSpec, extra) => ({
+  id,
+  name,
+  shortTag,
+  category,
+  stackSize,
+  weightKg,
+  description,
+  uses,
+  sources,
+  dismantleYield,
+  iconSpec,
+  ...extra
+});
+var EXPANSION_ITEM_REGISTRY = {
+  // === RAW MATERIALS & SALVAGE ===
+  item_green_stick: std("item_green_stick", "Green Stick", "STK", "raw_material", 32, 0.18, "Fresh supple branch; dries near fires into seasoned pine.", ["craft_tier0_tools", "dry_to_seasoned_wood", "craft_punji_trap"], ["forage_shrub", "harvest_tree"], [], { shape: "stick", primaryHex: "#6c5a38", secondaryHex: "#4c6638" }),
+  item_seasoned_pine: std("item_seasoned_pine", "Seasoned Pine Wood", "WOD", "raw_material", 24, 0.55, "Kiln- or hearth-dried timber burning cleanly with high strength.", ["build_tier1_walls", "craft_handles", "stove_fuel"], ["drying_rack", "harvest_pine", "dismantle_wood"], [{ itemId: "item_green_stick", min: 1, max: 1 }], { shape: "log", primaryHex: "#946c43", secondaryHex: "#5e4024" }),
+  item_pitchwood: std("item_pitchwood", "Pitchwood", "PTW", "raw_material", 16, 0.4, "Resin-soaked snag heartwood; ignites fast and burns hot and smoky.", ["firestarter", "distill_pitch_resin", "craft_torch"], ["harvest_charred_snag", "scorched_timber_burn"], [{ itemId: "item_charcoal", min: 1, max: 1 }], { shape: "log", primaryHex: "#6b4228", secondaryHex: "#c9883c" }),
+  item_hardwood_billet: std("item_hardwood_billet", "Hardwood Billet", "HWD", "raw_material", 16, 0.9, "Dense straight-grained billet ideal for heavy axe and sledge hafts.", ["craft_heavy_handles", "long_burn_fuel", "craft_spear_shaft"], ["harvest_hardwood", "shed_toolbox"], [{ itemId: "item_seasoned_pine", min: 1, max: 1 }], { shape: "log", primaryHex: "#63432f", secondaryHex: "#3d281b" }),
+  item_charcoal: std("item_charcoal", "Charcoal", "CHR", "raw_material", 32, 0.2, "Light pyrolyzed wood fuel; essential for black powder and filters.", ["craft_black_powder", "craft_filter_charcoal", "forge_fuel"], ["campfire_burn", "scorched_timber_burn"], [], { shape: "ore", primaryHex: "#2b2d30", secondaryHex: "#4f5257" }),
+  item_coal_lump: std("item_coal_lump", "Coal Lump", "COL", "raw_material", 32, 0.35, "High-BTU mineral coal powering smelting forges.", ["forge_fuel", "stove_fuel"], ["blk_coal_seam", "alpine_talus_ridge"], [], { shape: "ore", primaryHex: "#1f2226", secondaryHex: "#3d444d" }),
+  item_sharp_flint: std("item_sharp_flint", "Sharp Flint", "FLT", "raw_material", 24, 0.16, "Knapped glassy stone holding a keen primitive cutting edge.", ["craft_stone_knife", "firestarter_striker", "craft_arrows"], ["forage_riverbank", "knap_stone"], [], { shape: "stone", primaryHex: "#4a5054", secondaryHex: "#8d969c" }),
+  item_river_stone: std("item_river_stone", "River Stone", "STN", "raw_material", 32, 0.45, "Dense cobble used for masonry, cairns, and throwing.", ["build_fieldstone", "throwing_rock", "craft_hearth"], ["forage_ground", "mine_rubble"], [], { shape: "stone", primaryHex: "#7d807e", secondaryHex: "#4f5250" }),
+  item_limestone_shard: std("item_limestone_shard", "Limestone Shard", "LMS", "raw_material", 24, 0.32, "Fine carbonate stone for mortar, tanning lime, and rough honing.", ["craft_mortar", "sharpen_blades", "craft_tanners_lime"], ["blk_limestone_outcrop", "alkali_salt_flats"], [], { shape: "stone", primaryHex: "#b3ada0", secondaryHex: "#7d786c" }),
+  item_bog_iron_nugget: std("item_bog_iron_nugget", "Bog Iron Nugget", "BGI", "raw_material", 24, 0.4, "Nodular marsh iron ready for smelting in a stone forge.", ["smelt_iron_ingot"], ["blk_bog_iron_ore", "blk_deep_iron_vein"], [], { shape: "ore", primaryHex: "#7a4730", secondaryHex: "#422518" }),
+  item_iron_ingot: std("item_iron_ingot", "Iron Ingot", "IRN", "raw_material", 16, 1.2, "Forged bar stock for heavy tools, hardware, and armor plates.", ["craft_tier3_tools", "build_blast_door", "repair_steel_armor"], ["stone_smelting_forge", "dismantle_heavy_metal"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "ingot", primaryHex: "#636c73", secondaryHex: "#353b40" }),
+  item_scrap_steel: std("item_scrap_steel", "Scrap Steel", "STL", "raw_material", 24, 0.55, "Salvaged sheet and rebar steel for repairs, plates, and fasteners.", ["craft_nails", "build_riveted_plate", "repair_gear"], ["blk_cracked_concrete_rebar", "dismantle_items"], [], { shape: "ingot", primaryHex: "#596166", secondaryHex: "#8d644a" }),
+  item_lead_ingot: std("item_lead_ingot", "Lead Ingot", "LED", "raw_material", 16, 1.6, "Dense soft metal for casting bullets, batteries, and rad lining.", ["cast_bullets", "craft_battery_bank", "craft_lead_hazmat"], ["blk_lead_galena_seam", "dismantle_battery"], [], { shape: "ingot", primaryHex: "#4c515c", secondaryHex: "#7e8696" }),
+  item_copper_wire: std("item_copper_wire", "Copper Wire", "CPR", "raw_material", 24, 0.14, "Conductive insulated strand for wiring, traps, and electronics.", ["build_junction_box", "craft_suture_wire", "repair_headlamp"], ["blk_copper_wire_conduit", "dismantle_electronics"], [], { shape: "wire", primaryHex: "#b86c43", secondaryHex: "#3b3e40" }),
+  item_brass_casings: std("item_brass_casings", "Brass Casings", "BRS", "raw_material", 64, 0.02, "Recovered fired cartridge cases ready to be resized and reloaded.", ["reload_ammunition", "smelt_hardware"], ["eject_from_firearm", "gun_shop_loot"], [], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#785e29" }),
+  item_gunpowder: std("item_gunpowder", "Gunpowder / Black Powder", "GNP", "raw_material", 64, 0.02, "Propellant blend for reloading press cartridges and musket loads.", ["reload_ammunition", "load_musket"], ["chemistry_bench", "raider_cache"], [], { shape: "powder", primaryHex: "#2f3133", secondaryHex: "#5c5f63" }),
+  item_sulfur: std("item_sulfur", "Sulfur", "SLF", "raw_material", 24, 0.2, "Pale yellow brimstone crystal for black powder synthesis.", ["craft_black_powder"], ["blk_sulfur_saltpeter_crust"], [], { shape: "crystal", primaryHex: "#bfb652", secondaryHex: "#7d752e" }),
+  item_saltpeter: std("item_saltpeter", "Saltpeter", "STP", "raw_material", 24, 0.2, "Oxidizing nitrate salt required for black powder and curing meat.", ["craft_black_powder", "preserve_meat"], ["blk_sulfur_saltpeter_crust"], [], { shape: "crystal", primaryHex: "#cfc9bc", secondaryHex: "#969083" }),
+  item_rock_salt: std("item_rock_salt", "Rock Salt", "SLT", "raw_material", 32, 0.22, "Coarse alkali mineral salt; drastically extends jerky and meat life.", ["preserve_salted_meat", "electrolyte_mix", "tan_hide"], ["blk_gypsum_salt", "alkali_salt_flats"], [], { shape: "crystal", primaryHex: "#e0dcd2", secondaryHex: "#a8a397" }),
+  item_thatch_fiber: std("item_thatch_fiber", "Thatch / Plant Fiber", "THB", "raw_material", 48, 0.06, "Dried grass and cattail bast woven into rope, wattle, and bindings.", ["craft_rope_cordage", "build_wattle_daub", "tinder"], ["harvest_grass", "harvest_cattail"], [], { shape: "fiber", primaryHex: "#9e8d58", secondaryHex: "#6b5e36" }),
+  item_rope_cordage: std("item_rope_cordage", "Rope / Cordage", "ROP", "raw_material", 24, 0.14, "Twisted plant-fiber line binding tools, splints, bows, and tripwires.", ["bind_modular_tool", "craft_splint", "craft_tripwire"], ["craft_from_thatch", "dismantle_pack"], [{ itemId: "item_thatch_fiber", min: 2, max: 2 }], { shape: "rope", primaryHex: "#a68f63", secondaryHex: "#6e5b3a" }),
+  item_rawhide: std("item_rawhide", "Rawhide", "RHD", "raw_material", 16, 0.6, "Fresh skinned pelt; cures with lime into tough leather.", ["tan_into_leather", "craft_raw_bindings"], ["skin_carcass_with_knife"], [], { shape: "hide", primaryHex: "#8d6c56", secondaryHex: "#5c4333" }),
+  item_tanned_leather: std("item_tanned_leather", "Tanned Leather", "LTH", "raw_material", 16, 0.45, "Supple weatherproof leather for armor lining, straps, and sheaths.", ["craft_leather_armor", "repair_leather_rig", "craft_satchel"], ["chemistry_tan_hide", "dismantle_armor"], [{ itemId: "item_rope_cordage", min: 1, max: 1 }], { shape: "hide", primaryHex: "#6e452b", secondaryHex: "#422717" }),
+  item_animal_fat: std("item_animal_fat", "Animal Fat / Tallow", "FAT", "raw_material", 24, 0.25, "Rendered grease powering lanterns, weapon oil, salve, and soap.", ["lantern_fuel", "craft_wound_salve", "craft_gun_oil"], ["skin_carcass_with_knife"], [], { shape: "fat", primaryHex: "#d4be8e", secondaryHex: "#9e885a" }),
+  item_bone: std("item_bone", "Bone", "BON", "raw_material", 24, 0.22, "Dense carcass bone carved into shivs, needles, or boiled for broth.", ["cook_bone_broth", "craft_bone_shiv", "craft_suture_kit"], ["skin_carcass_with_knife"], [], { shape: "bone", primaryHex: "#dfd9cb", secondaryHex: "#a8a090" }),
+  item_duct_tape: std("item_duct_tape", "Duct Tape", "DTP", "raw_material", 12, 0.18, "Reinforced cloth adhesive vital for scrap bindings and attachments.", ["bind_modular_tool", "craft_improvised_suppressor", "repair_gear"], ["shed_toolbox", "car_loot"], [], { shape: "tape", primaryHex: "#7e8387", secondaryHex: "#4a4e52" }),
+  item_pitch_resin: std("item_pitch_resin", "Glue / Pitch Resin", "RSN", "raw_material", 16, 0.15, "Sticky distilled pine tar waterproofing bindings and repairs.", ["waterproof_gear", "bind_modular_tool", "repair_bow"], ["distill_pitchwood"], [], { shape: "bottle", primaryHex: "#5c3c22", secondaryHex: "#9e6c38" }),
+  item_springs: std("item_springs", "Springs", "SPR", "raw_material", 24, 0.08, "Coiled steel hardware for gunsmithing, traps, and magazines.", ["craft_firearms", "craft_extended_mag", "repair_weapon"], ["dismantle_weapon", "shed_toolbox"], [], { shape: "spring", primaryHex: "#73797e", secondaryHex: "#42474a" }),
+  item_gears: std("item_gears", "Gears", "GER", "raw_material", 24, 0.14, "Machined toothed wheels for reloading presses and machinery.", ["build_reloading_press", "repair_vehicle"], ["dismantle_appliances", "flooded_quarry_flats"], [], { shape: "gear", primaryHex: "#6c7278", secondaryHex: "#3f444a" }),
+  item_nails: std("item_nails", "Forged Nails", "NLS", "raw_material", 64, 0.02, "Iron fasteners for walls, shutters, crates, and nail-studded bats.", ["build_tier1_walls", "craft_spiked_bat", "build_doorframe_brace"], ["stone_smelting_forge", "dismantle_wood"], [], { shape: "nails", primaryHex: "#63686c", secondaryHex: "#3d4145" }),
+  item_bolts: std("item_bolts", "Steel Bolts", "BLT", "raw_material", 48, 0.04, "Threaded hex fasteners securing scrap armor and steel plates.", ["build_tier2_walls", "build_blast_door", "repair_plate"], ["stone_smelting_forge", "dismantle_metal"], [], { shape: "nails", primaryHex: "#788087", secondaryHex: "#444b52" }),
+  item_electronics_scrap: std("item_electronics_scrap", "Electronics Scrap", "ELC", "raw_material", 24, 0.18, "Salvaged boards, relays, and switches for lamps and geiger rigs.", ["craft_headlamp", "craft_geiger_counter", "build_battery_bank"], ["flooded_quarry_flats", "dismantle_optics"], [{ itemId: "item_copper_wire", min: 1, max: 1 }], { shape: "circuit", primaryHex: "#3c6e4e", secondaryHex: "#b89444" }),
+  item_ceramic_shard: std("item_ceramic_shard", "Ceramic Shard", "CER", "raw_material", 16, 0.35, "Hard fractured ballistic tile used to patch Class 4+ plate carriers.", ["craft_plate_carrier", "repair_ceramic_armor"], ["dismantle_plate_armor", "ashfall_exclusion_zone"], [], { shape: "ceramic", primaryHex: "#bdbbb5", secondaryHex: "#6c6a66" }),
+  item_kevlar_weave: std("item_kevlar_weave", "Kevlar Weave", "KVL", "raw_material", 16, 0.25, "Ballistic aramid fabric lining tactical vests and helmets.", ["craft_ballistic_armor", "repair_kevlar"], ["dismantle_vest", "military_crate"], [], { shape: "fiber", primaryHex: "#b5a256", secondaryHex: "#6b5e2e" }),
+  item_rubber_sheet: std("item_rubber_sheet", "Rubber Sheet", "RBR", "raw_material", 16, 0.3, "Flexible waterproof gasket material for marsh boots and hazmat seams.", ["craft_marsh_boots", "craft_hazmat_undersuit", "repair_respirator"], ["dismantle_tires", "flooded_quarry_flats"], [], { shape: "hide", primaryHex: "#2f3236", secondaryHex: "#565a61" }),
+  item_filter_charcoal: std("item_filter_charcoal", "Filter Charcoal", "FLT", "raw_material", 24, 0.14, "Activated porous carbon core refilling respirator filter canisters.", ["craft_filter_canister", "craft_charcoal_tabs"], ["chemistry_bench"], [], { shape: "powder", primaryHex: "#262a2e", secondaryHex: "#525b63" }),
+  item_empty_glass_bottle: std("item_empty_glass_bottle", "Empty Glass Bottle", "BTL", "raw_material", 12, 0.22, "Clear container for boiled water, alcohol, or broken-glass sills.", ["fill_water", "craft_bottle_shank", "build_glass_sill"], ["house_kitchen", "drink_bottle"], [], { shape: "bottle", primaryHex: "#92b0b5", secondaryHex: "#597075" }),
+  item_empty_tin_can: std("item_empty_tin_can", "Empty Tin Can", "CAN", "raw_material", 16, 0.12, "Multi-use steel tin: boil water, tripwire alarm, oil-can suppressor, or scrap.", ["boil_water", "craft_tripwire_alarm", "craft_oil_can_suppressor", "scrap_to_steel"], ["eat_canned_goods", "kitchen_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "can", primaryHex: "#9c9ea0", secondaryHex: "#5d6063" }),
+  item_motor_oil: std("item_motor_oil", "Motor Oil", "OIL", "raw_material", 12, 0.45, "Lubricating mineral oil for weapon maintenance and lantern blends.", ["craft_gun_cleaning_kit", "lantern_fuel"], ["car_loot", "shed_toolbox"], [], { shape: "fuel", primaryHex: "#5e4624", secondaryHex: "#b38b40" }),
+  item_fuel_canister: std("item_fuel_canister", "Fuel Canister", "FUL", "raw_material", 4, 2.2, "Sealed hydrocarbon fuel feeding stoves, lanterns, and generators.", ["lantern_fuel", "ignite_fire"], ["car_loot", "industrial_quarry"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "fuel", primaryHex: "#8d362c", secondaryHex: "#4f1e18" }),
+  // === FIELD MEDICINE & CHEM-CARE ===
+  item_dirty_rags: std("item_dirty_rags", "Dirty Rags", "RAG", "medical", 16, 0.05, "Torn cloth strips; stops light bleed but carries infection risk until boiled.", ["stop_light_bleed", "boil_into_sterile_bandage", "clean_weapon_rag"], ["tear_clothing", "zombie_loot"], [{ itemId: "item_thatch_fiber", min: 1, max: 1 }], { shape: "bandage", primaryHex: "#8f8678", secondaryHex: "#5e564a" }, { functionalEffect: { stopBleedSeverity: 1, infectionRisk: 0.25 } }),
+  item_sterile_bandage: std("item_sterile_bandage", "Sterile Bandage", "BND", "medical", 12, 0.06, "Boiled clean dressing halting moderate bleeding safely.", ["stop_bleed_safe", "heal_wound"], ["cook_boil_dirty_rags", "ambulance_med"], [{ itemId: "item_dirty_rags", min: 1, max: 1 }], { shape: "bandage", primaryHex: "#e0dcd2", secondaryHex: "#9e4038" }, { functionalEffect: { hp: 26, stopBleedSeverity: 2, infectionDelta: -0.05 } }),
+  item_sphagnum_poultice: std("item_sphagnum_poultice", "Sphagnum Poultice", "PLT", "medical", 10, 0.08, "Antiseptic peat-moss compress fighting marsh wound infection.", ["treat_infection", "stop_light_bleed"], ["harvest_peat_bog", "craft_herbal"], [{ itemId: "item_thatch_fiber", min: 1, max: 1 }], { shape: "poultice", primaryHex: "#5e7848", secondaryHex: "#3c4f2c" }, { functionalEffect: { hp: 18, stopBleedSeverity: 1, infectionDelta: -0.35 } }),
+  item_splint: std("item_splint", "Field Splint", "SPL", "medical", 6, 0.35, "Corded wooden brace stabilizing fractured legs for steady walking.", ["stabilize_fracture"], ["craft_sticks_rope", "ambulance_med"], [{ itemId: "item_green_stick", min: 1, max: 2 }], { shape: "splint", primaryHex: "#9e7a52", secondaryHex: "#c7b89c" }, { functionalEffect: { stabilizeFracture: true, hp: 5 } }),
+  item_suture_kit: std("item_suture_kit", "Suture Kit", "SUT", "medical", 6, 0.1, "Bone needle and wire/thread closing severe arterial bleeds.", ["stop_heavy_bleed", "heal_trauma"], ["craft_bone_needle_wire", "ambulance_med"], [{ itemId: "item_bone", min: 1, max: 1 }], { shape: "suture", primaryHex: "#d4d0c5", secondaryHex: "#8d332c" }, { functionalEffect: { hp: 38, stopBleedSeverity: 3, infectionDelta: -0.1 } }),
+  item_herbal_pain_tea: std("item_herbal_pain_tea", "Herbal Pain Tea", "TEA", "medical", 6, 0.3, "Warm birch-bark and yarrow infusion easing pain and chill.", ["warmth_recovery", "mild_pain_relief"], ["cook_herbal_brew"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "tea", primaryHex: "#9c6e3b", secondaryHex: "#5c3c1e" }, { functionalEffect: { hp: 10, hydration: 28, warmthC: 1.4, painReliefSec: 90, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
+  item_antiseptic_alcohol: std("item_antiseptic_alcohol", "Antiseptic Alcohol", "ALC", "medical", 6, 0.25, "Distilled spirit sanitizing deep wounds and surgical tools.", ["cure_infection", "sterilize_rag"], ["chemistry_bench", "lab_crate"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "bottle", primaryHex: "#c9e0e5", secondaryHex: "#3c7382" }, { functionalEffect: { infectionDelta: -0.65, painReliefSec: 30, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
+  item_wound_salve: std("item_wound_salve", "Wound Salve", "SLV", "medical", 8, 0.14, "Rendered fat, moss, and charcoal balm soothing burns and cuts.", ["heal_slow_regen", "reduce_infection"], ["craft_fat_moss_charcoal"], [{ itemId: "item_empty_tin_can", min: 1, max: 1, chance: 0.4 }], { shape: "salve", primaryHex: "#6b7048", secondaryHex: "#3d4226" }, { functionalEffect: { hp: 22, infectionDelta: -0.28, warmthC: 0.3 } }),
+  item_electrolyte_packet: std("item_electrolyte_packet", "Electrolyte Salt Packet", "ELX", "medical", 12, 0.04, "Balanced salt drink mix countering salt-flat dehydration quickly.", ["restore_hydration", "boost_stamina"], ["craft_salt_mix", "ambulance_med"], [], { shape: "pill", primaryHex: "#c9d4e0", secondaryHex: "#3c6e9e" }, { functionalEffect: { hydration: 35, staminaBoostSec: 45 } }),
+  item_activated_charcoal_tabs: std("item_activated_charcoal_tabs", "Activated Charcoal Tabs", "ACH", "medical", 12, 0.05, "Porous carbon tablets purging food poisoning and toxic runoff.", ["cure_food_poisoning"], ["chemistry_bench", "ambulance_med"], [], { shape: "pill", primaryHex: "#2f3236", secondaryHex: "#6c737a" }, { functionalEffect: { cureFoodPoisoning: true, infectionDelta: -0.1 } }),
+  item_potassium_iodide_tabs: std("item_potassium_iodide_tabs", "Potassium Iodide Tabs", "KI", "medical", 12, 0.05, "Thyroid radiation buffer required for extended Ashfall raids.", ["radiation_buffer"], ["lab_crate", "ambulance_med"], [], { shape: "pill", primaryHex: "#d9d5c9", secondaryHex: "#b88b32" }, { functionalEffect: { radBufferMsv: 120, radDeltaMsv: -15 } }),
+  item_combat_stim_injector: std("item_combat_stim_injector", "Combat Stim Injector", "STM", "medical", 4, 0.12, "Rare autoinjector overriding pain and fatigue before a harsh crash.", ["pain_override", "stamina_surge"], ["military_crate", "ashfall_exclusion_zone"], [], { shape: "injector", primaryHex: "#b83c32", secondaryHex: "#d4d0c5" }, { functionalEffect: { hp: 20, painReliefSec: 120, staminaBoostSec: 60, crashPenaltySec: 45 } }),
+  // === FOOD, HYDRATION & PRESERVATION ===
+  item_raw_deer_cut: std("item_raw_deer_cut", "Raw Venison Cut", "RVD", "food_water", 8, 0.45, "Fresh lean deer steak; cook or smoke soon to prevent spoilage.", ["cook_seared", "smoke_jerky", "salt_preserve"], ["skin_deer"], [], { shape: "meat", primaryHex: "#8d3a36", secondaryHex: "#d9b5a6" }, { spoilageModel: { freshHours: 16, agingHours: 12, saltExtendedMult: 4.5, tempScalePer10C: 1.5 }, functionalEffect: { calories: 140, infectionRisk: 0.35 } }),
+  item_seared_deer_cut: std("item_seared_deer_cut", "Seared Venison", "CVD", "food_water", 8, 0.4, "Hot flame-seared steak restoring strong calories and warmth.", ["eat_meal"], ["cook_raw_deer"], [], { shape: "meat", primaryHex: "#6c3e26", secondaryHex: "#9e623d" }, { spoilageModel: { freshHours: 36, agingHours: 24, saltExtendedMult: 3, tempScalePer10C: 1.35 }, functionalEffect: { hp: 16, calories: 380, warmthC: 0.8 } }),
+  item_charred_meat: std("item_charred_meat", "Charred Meat Scrap", "CMT", "food_water", 12, 0.28, "Overcooked blackened meat; low nutrition yet safe from parasites.", ["eat_emergency"], ["overcook_meat"], [], { shape: "meat", primaryHex: "#2b2522", secondaryHex: "#4f4038" }, { spoilageModel: { freshHours: 72, agingHours: 48, saltExtendedMult: 2, tempScalePer10C: 1.1 }, functionalEffect: { hp: 2, calories: 130, hydration: -8 } }),
+  item_raw_elk_cut: std("item_raw_elk_cut", "Raw Elk Haunch", "REL", "food_water", 6, 0.7, "Dense high-calorie alpine game cut.", ["cook_seared", "smoke_jerky", "salt_preserve"], ["skin_elk"], [], { shape: "meat", primaryHex: "#7d2f2b", secondaryHex: "#cca89c" }, { spoilageModel: { freshHours: 16, agingHours: 12, saltExtendedMult: 4.5, tempScalePer10C: 1.5 }, functionalEffect: { calories: 190, infectionRisk: 0.35 } }),
+  item_raw_rabbit_cut: std("item_raw_rabbit_cut", "Raw Rabbit Meat", "RRB", "food_water", 10, 0.25, "Lean small-game cut; quick cook over any camp ring.", ["cook_seared", "cook_stew"], ["skin_rabbit"], [], { shape: "meat", primaryHex: "#a65c56", secondaryHex: "#e0cbc5" }, { spoilageModel: { freshHours: 14, agingHours: 10, saltExtendedMult: 4, tempScalePer10C: 1.55 }, functionalEffect: { calories: 95, infectionRisk: 0.3 } }),
+  item_raw_boar_cut: std("item_raw_boar_cut", "Raw Boar Shoulder", "RBR", "food_water", 8, 0.55, "Fatty wild pork ideal for rendering tallow or smoking.", ["cook_seared", "smoke_jerky", "render_fat"], ["skin_boar"], [], { shape: "meat", primaryHex: "#8a3e38", secondaryHex: "#d9c5b2" }, { spoilageModel: { freshHours: 14, agingHours: 10, saltExtendedMult: 4.5, tempScalePer10C: 1.55 }, functionalEffect: { calories: 165, infectionRisk: 0.4 } }),
+  item_raw_fish_fillet: std("item_raw_fish_fillet", "Raw Fish Fillet", "RFS", "food_water", 10, 0.3, "Fresh creek/marsh catch; spoils rapidly in warm flats.", ["cook_seared", "salt_preserve"], ["fishing_marsh"], [], { shape: "meat", primaryHex: "#94a6a8", secondaryHex: "#d4b5a8" }, { spoilageModel: { freshHours: 10, agingHours: 8, saltExtendedMult: 5, tempScalePer10C: 1.7 }, functionalEffect: { calories: 105, hydration: 10, infectionRisk: 0.3 } }),
+  item_raw_fowl_cut: std("item_raw_fowl_cut", "Raw Fowl Breast", "RFW", "food_water", 10, 0.28, "Wild duck or grouse meat; pair with herbs for stew.", ["cook_seared", "cook_stew"], ["skin_fowl"], [], { shape: "meat", primaryHex: "#a86b60", secondaryHex: "#d9c0b5" }, { spoilageModel: { freshHours: 12, agingHours: 8, saltExtendedMult: 4, tempScalePer10C: 1.6 }, functionalEffect: { calories: 100, infectionRisk: 0.35 } }),
+  item_smoked_jerky: std("item_smoked_jerky", "Smoked Jerky", "JRK", "food_water", 16, 0.14, "Slow-smoked lightweight travel strips resisting weeks of travel.", ["eat_trail_food"], ["drying_smoking_rack"], [], { shape: "jerky", primaryHex: "#5e3222", secondaryHex: "#8d533b" }, { spoilageModel: { freshHours: 240, agingHours: 120, saltExtendedMult: 2, tempScalePer10C: 1.15 }, functionalEffect: { hp: 8, calories: 220, hydration: -4 } }),
+  item_salted_meat: std("item_salted_meat", "Salted Meat", "SLM", "food_water", 12, 0.35, "Alkali-cured meat lasting dramatically longer inside cold cellars.", ["eat_ration", "cook_stew"], ["salting_cask"], [], { shape: "jerky", primaryHex: "#7d4c42", secondaryHex: "#d9d2c5" }, { spoilageModel: { freshHours: 480, agingHours: 180, saltExtendedMult: 1.5, tempScalePer10C: 1.1 }, functionalEffect: { hp: 10, calories: 260, hydration: -10 } }),
+  item_bone_broth: std("item_bone_broth", "Bone Broth", "BRT", "food_water", 6, 0.35, "Simmered marrow cup boosting hydration, warmth, and recovery.", ["eat_meal", "warmth_recovery"], ["cook_bone_water"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "soup", primaryHex: "#a87d45", secondaryHex: "#e0cfa6" }, { spoilageModel: { freshHours: 28, agingHours: 18, saltExtendedMult: 2, tempScalePer10C: 1.35 }, functionalEffect: { hp: 20, calories: 160, hydration: 36, warmthC: 1.6, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
+  item_frontier_stew: std("item_frontier_stew", "Hearty Frontier Stew", "STW", "food_water", 4, 0.5, "Thick meat, root, and herb potmeal powering long winter treks.", ["eat_feast"], ["wood_fired_stove"], [{ itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "soup", primaryHex: "#78482c", secondaryHex: "#b38b4e" }, { spoilageModel: { freshHours: 32, agingHours: 20, saltExtendedMult: 2, tempScalePer10C: 1.3 }, functionalEffect: { hp: 28, calories: 480, hydration: 32, warmthC: 2.2, yieldsEmptyItemId: "item_empty_tin_can" } }),
+  item_dried_berries_roots: std("item_dried_berries_roots", "Dried Berries & Roots", "DBR", "food_water", 20, 0.12, "Lightweight dehydrated wild forage ideal for pack pockets.", ["eat_trail_food"], ["drying_smoking_rack", "forage_bog"], [], { shape: "berries", primaryHex: "#59344f", secondaryHex: "#8d6c49" }, { spoilageModel: { freshHours: 320, agingHours: 140, saltExtendedMult: 1.2, tempScalePer10C: 1.1 }, functionalEffect: { hp: 5, calories: 110, hydration: 6 } }),
+  item_boiled_water: std("item_boiled_water", "Boiled Water", "H2O", "food_water", 8, 0.4, "Purified drinking water safe from marsh microbes and parasites.", ["drink_safe", "boil_dirty_rags", "brew_tea"], ["boil_dirty_water"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "bottle", primaryHex: "#6ea3bd", secondaryHex: "#c2dfe8" }, { functionalEffect: { hydration: 46, warmthC: 0.4, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
+  item_filtered_marsh_water: std("item_filtered_marsh_water", "Filtered Marsh Water", "MW2", "food_water", 8, 0.4, "Charcoal-strained bog water; minor mineral taste yet safe.", ["drink_safe", "cook_stew"], ["filter_marsh_water"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "bottle", primaryHex: "#6b948f", secondaryHex: "#a3c9c2" }, { functionalEffect: { hydration: 38, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
+  item_cattail_flatbread: std("item_cattail_flatbread", "Cattail Flour Flatbread", "CFB", "food_water", 12, 0.18, "Dense hearth-baked marsh root cake with long travel stability.", ["eat_trail_food"], ["cook_cattail_flour"], [], { shape: "bread", primaryHex: "#a68253", secondaryHex: "#6e4e2d" }, { spoilageModel: { freshHours: 168, agingHours: 72, saltExtendedMult: 1.8, tempScalePer10C: 1.15 }, functionalEffect: { hp: 4, calories: 250, hydration: -6 } }),
+  item_canned_goods: std("item_canned_goods", "Sealed Canned Goods", "CNG", "food_water", 8, 0.48, "Pre-quarantine tin ration; yields an Empty Tin Can once opened.", ["eat_ration", "yield_empty_tin_can"], ["house_kitchen", "grocery_shelf"], [{ itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "can", primaryHex: "#8d5240", secondaryHex: "#bdbab2" }, { functionalEffect: { hp: 8, calories: 340, hydration: 22, yieldsEmptyItemId: "item_empty_tin_can" } }),
+  item_emergency_ration_brick: std("item_emergency_ration_brick", "Emergency Ration Brick", "ERB", "food_water", 8, 0.4, "High-density vacuum-packed survival block with multi-year shelf life.", ["eat_emergency"], ["crash_luggage", "military_crate"], [], { shape: "ration", primaryHex: "#8d7b52", secondaryHex: "#4f442d" }, { functionalEffect: { hp: 10, calories: 520, hydration: -8 } }),
+  // === UTILITY, TOOLS & LIGHTING ===
+  item_bow_drill: std("item_bow_drill", "Bow Drill", "BDR", "tool_utility", 1, 0.45, "Friction firestarter crafted from sticks and cordage.", ["ignite_campfire"], ["craft_tier0"], [{ itemId: "item_green_stick", min: 1, max: 2 }], { shape: "drill", primaryHex: "#8d6c49", secondaryHex: "#a68f63" }, { functionalEffect: { fuelMinutes: 2 } }),
+  item_flint_and_steel: std("item_flint_and_steel", "Campfire Kit", "CFK", "tool_utility", 1, 0.85, "Portable reusable campfire & cooking pot kit. Place one active camp at a time; aim & press [G] to take it down and reuse.", ["ignite_campfire", "ignite_stove"], ["craft_flint_steel", "campsite_loot"], [{ itemId: "item_sharp_flint", min: 1, max: 1 }], { shape: "stone", primaryHex: "#6b4d32", secondaryHex: "#e08b36" }),
+  item_stormproof_matches: std("item_stormproof_matches", "Stormproof Matches", "MTC", "tool_utility", 12, 0.04, "Wax-dipped windproof matches lighting fires even in rain squalls.", ["ignite_in_storm"], ["crash_luggage", "campsite_loot"], [], { shape: "stick", primaryHex: "#9c7852", secondaryHex: "#b83e32" }),
+  item_oil_lantern: std("item_oil_lantern", "Oil Lantern", "LNT", "tool_utility", 1, 0.75, "Warm fat- or fuel-burning lamp radiating slight heat and attracting night threats.", ["walk_light_warmth", "signal_beacon"], ["craft_tier1", "house_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }, { itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "lantern", primaryHex: "#5c5e5a", secondaryHex: "#f0b856" }, { functionalEffect: { warmthC: 0.9, fuelMinutes: 45 } }),
+  item_headlamp: std("item_headlamp", "Battery Headlamp", "HDL", "tool_utility", 1, 0.22, "Hands-free beam leaving both hands free for rifles or breaching tools.", ["hands_free_light"], ["military_crate", "quarry_loot"], [{ itemId: "item_electronics_scrap", min: 1, max: 1 }, { itemId: "item_copper_wire", min: 1, max: 1 }], { shape: "headlamp", primaryHex: "#3b4247", secondaryHex: "#e6f0c9" }),
+  item_wire_cutters: std("item_wire_cutters", "Wire Cutters", "WCT", "tool_utility", 1, 0.42, "Insulated jaws disarming tripwires and stripping copper cleanly.", ["disarm_tripwire", "harvest_copper_conduit"], ["shed_toolbox", "quarry_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "cutters", primaryHex: "#73787d", secondaryHex: "#a34a38" }),
+  item_lockpick_set: std("item_lockpick_set", "Lockpick Set", "LCK", "tool_utility", 1, 0.12, "Tension wrench & rakes bypassing padlocks quietly.", ["bypass_padlock_quiet"], ["raider_cache", "town_loot"], [{ itemId: "item_springs", min: 1, max: 1 }], { shape: "lockpick", primaryHex: "#8d969c", secondaryHex: "#3b3e42" }),
+  item_wrench: std("item_wrench", "Heavy Pipe Wrench", "WRN", "tool_utility", 1, 1.35, "Dismantles vehicle parts, scrap scaffolds, and junction boxes.", ["dismantle_vehicles", "melee_blunt"], ["shed_toolbox", "car_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "wrench", primaryHex: "#63686c", secondaryHex: "#9e3e34" }, { meleeStats: { reachM: 1.8, swingArcDeg: 75, lightDamage: 22, heavyDamage: 40, lightStamina: 11, heavyStamina: 22, woundProfile: "blunt", noiseDb: 58, maxDurability: 140, toolClass: "wrench", windowSlatThrust: false, armorBreakPct: 0.15 } }),
+  item_limestone_whetstone: std("item_limestone_whetstone", "Limestone Whetstone", "WHK", "tool_utility", 1, 0.35, "Dressed stone block restoring dull blade edges and cutting stamina cost.", ["sharpen_blades"], ["craft_from_limestone", "shed_toolbox"], [{ itemId: "item_limestone_shard", min: 1, max: 1 }], { shape: "whetstone", primaryHex: "#aba698", secondaryHex: "#6e6a60" }, { functionalEffect: { edgeRestorePct: 45 } }),
+  item_gun_cleaning_kit: std("item_gun_cleaning_kit", "Gun Cleaning Kit", "GCK", "tool_utility", 1, 0.38, "Oil, bore brush, and cloth rags restoring firearm reliability.", ["clear_jam", "restore_weapon_condition"], ["gun_shop", "craft_oil_rag"], [{ itemId: "item_dirty_rags", min: 1, max: 1 }], { shape: "oil_kit", primaryHex: "#596348", secondaryHex: "#b88e42" }, { functionalEffect: { jamClear: true, conditionRestorePct: 40 } }),
+  item_filter_canister: std("item_filter_canister", "Respirator Filter Canister", "FLC", "tool_utility", 4, 0.28, "Swappable carbon cartridge filtering Ashfall radiation dust and fumes.", ["refill_respirator"], ["chemistry_bench", "lab_crate"], [{ itemId: "item_filter_charcoal", min: 1, max: 1 }, { itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "filter", primaryHex: "#3c454a", secondaryHex: "#8d969c" }, { functionalEffect: { filterMinutes: 30 } }),
+  item_geiger_counter: std("item_geiger_counter", "Geiger Counter", "GGR", "tool_utility", 1, 0.55, "Portable dosimeter producing dynamic clicks and exact mSv/h HUD readout.", ["measure_radiation"], ["lab_crate", "ashfall_exclusion_zone"], [{ itemId: "item_electronics_scrap", min: 1, max: 2 }, { itemId: "item_copper_wire", min: 1, max: 1 }], { shape: "geiger", primaryHex: "#b8943c", secondaryHex: "#2f3236" }),
+  item_binoculars: std("item_binoculars", "Field Binoculars", "BNC", "tool_utility", 1, 0.62, "Optic glasses spotting raider patrols and safe routes from afar.", ["scout_distance"], ["watchtower", "military_crate"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "binoculars", primaryHex: "#353a3e", secondaryHex: "#6c8a96" }),
+  item_field_compass: std("item_field_compass", "Field Compass", "CMP", "tool_utility", 1, 0.14, "Liquid-damped brass bezel pinning exact bearings during whiteouts.", ["navigation_bearing"], ["crash_luggage", "watchtower"], [{ itemId: "item_brass_casings", min: 1, max: 1 }], { shape: "compass", primaryHex: "#b38b42", secondaryHex: "#2b3033" }),
+  // === LAYERED ARMOR, CLOTHING & EQUIPMENT ===
+  item_thermal_longjohns: std("item_thermal_longjohns", "Thermal Long-Johns", "THL", "armor_clothing", 1, 0.5, "Warm knit base layer fitting beneath jackets and outer armor.", ["insulation_undersuit"], ["house_dresser", "alpine_cache"], [{ itemId: "item_dirty_rags", min: 2, max: 3 }], { shape: "undersuit", primaryHex: "#6c5a4a", secondaryHex: "#42362b" }, { armorStats: { layer: "undersuit", armorClass: 0, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.05, bluntMitigation: 0.04, radProtection: 0.05, infectionResist: 0.05, cloWarmth: 1.15, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
+  item_hazmat_undersuit_std: std("item_hazmat_undersuit_std", "Standard Hazmat Undersuit", "HZU", "armor_clothing", 1, 1.4, "Sealed membrane undersuit (85% rad resistance) worn under outer vests.", ["rad_protection_layer"], ["lab_crate", "craft_rubber_seam"], [{ itemId: "item_rubber_sheet", min: 2, max: 3 }], { shape: "undersuit", primaryHex: "#b89432", secondaryHex: "#3c4247" }, { armorStats: { layer: "undersuit", armorClass: 1, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.12, bluntMitigation: 0.05, radProtection: 0.85, infectionResist: 0.7, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 4, stealthSightMult: 1.18 } }),
+  item_hazmat_undersuit_lead: std("item_hazmat_undersuit_lead", "Heavy Lead-Lined Hazmat Suit", "LZU", "armor_clothing", 1, 4.8, "Lead-foil inner containment layer blocking 96% radiation at high weight.", ["extreme_rad_protection"], ["ashfall_exclusion_zone", "vault_locker"], [{ itemId: "item_lead_ingot", min: 2, max: 2 }, { itemId: "item_rubber_sheet", min: 2, max: 2 }], { shape: "undersuit", primaryHex: "#7d6e42", secondaryHex: "#3b3e42" }, { armorStats: { layer: "undersuit", armorClass: 2, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.22, bluntMitigation: 0.16, radProtection: 0.96, infectionResist: 0.85, cloWarmth: 0.8, waterproof: true, noisePenaltyDb: 9, stealthSightMult: 1.25, staminaDrainMult: 1.18 } }),
+  item_biomesh_liner: std("item_biomesh_liner", "Bio-Mesh Liner", "BML", "armor_clothing", 1, 0.9, "Breathable anti-spore undersuit guarding against marsh infections & splashes.", ["infection_protection"], ["lab_crate", "ambulance_med"], [{ itemId: "item_rubber_sheet", min: 1, max: 2 }], { shape: "undersuit", primaryHex: "#4f736e", secondaryHex: "#2c423f" }, { armorStats: { layer: "undersuit", armorClass: 1, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.18, bluntMitigation: 0.08, radProtection: 0.3, infectionResist: 0.9, cloWarmth: 0.4, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 0.98 } }),
+  item_work_shirt: std("item_work_shirt", "Canvas Work Shirt", "WSH", "armor_clothing", 1, 0.55, "Breathable cotton shirt with modest scratch defense.", ["clothing_layer", "tear_to_rags"], ["house_dresser"], [{ itemId: "item_dirty_rags", min: 2, max: 3 }], { shape: "shirt", primaryHex: "#5c6b78", secondaryHex: "#38424a" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["thorax", "arms"], punctureResist: 0.08, bluntMitigation: 0.05, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.35, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
+  item_quilted_jacket: std("item_quilted_jacket", "Quilted Jacket", "QJK", "armor_clothing", 1, 1.1, "Insulated diamond-stitched coat balancing mobility and warmth.", ["cold_protection", "tear_to_rags"], ["house_dresser", "town_loot"], [{ itemId: "item_dirty_rags", min: 3, max: 4 }], { shape: "coat", primaryHex: "#4c5942", secondaryHex: "#2e3628" }, { armorStats: { layer: "clothing", armorClass: 1, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.16, bluntMitigation: 0.14, radProtection: 0.05, infectionResist: 0.08, cloWarmth: 0.95, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 0.95 } }),
+  item_insulated_parka: std("item_insulated_parka", "Insulated Alpine Parka", "PRK", "armor_clothing", 1, 1.9, "Down-filled expedition coat built for sub-zero ridge squalls.", ["extreme_cold_protection"], ["alpine_cache", "watchtower"], [{ itemId: "item_dirty_rags", min: 3, max: 5 }], { shape: "coat", primaryHex: "#7d3a2c", secondaryHex: "#422018" }, { armorStats: { layer: "clothing", armorClass: 1, zoneCoverage: ["head", "thorax", "abdomen", "arms"], punctureResist: 0.18, bluntMitigation: 0.18, radProtection: 0.06, infectionResist: 0.1, cloWarmth: 1.75, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 1.05 } }),
+  item_rain_poncho: std("item_rain_poncho", "Waterproof Rain Poncho", "PNC", "armor_clothing", 1, 0.35, "Sealed outer slicker keeping layered wool and vests dry in downpours.", ["waterproof_outer_layers"], ["campsite_pack", "crash_luggage"], [{ itemId: "item_rubber_sheet", min: 1, max: 1 }], { shape: "coat", primaryHex: "#596b59", secondaryHex: "#333d33" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.06, bluntMitigation: 0.02, radProtection: 0.08, infectionResist: 0.2, cloWarmth: 0.2, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 0.96 } }),
+  item_canvas_cargo_pants: std("item_canvas_cargo_pants", "Canvas Cargo Pants", "CRG", "armor_clothing", 1, 0.75, "Pocketed utility trousers with mild brush protection.", ["clothing_legs", "storage_pockets"], ["house_dresser"], [{ itemId: "item_dirty_rags", min: 2, max: 3 }], { shape: "pants", primaryHex: "#635948", secondaryHex: "#3d372c" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["legs"], punctureResist: 0.12, bluntMitigation: 0.06, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.45, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 0.98, storageSlots: 2 } }),
+  item_leather_chaps: std("item_leather_chaps", "Reinforced Leather Chaps", "CHP", "armor_clothing", 1, 1.35, "Heavy hide leg armor blunting thorns, bites, and low slashes.", ["leg_bleed_protection"], ["craft_leather", "ranch_loot"], [{ itemId: "item_tanned_leather", min: 2, max: 2 }], { shape: "pants", primaryHex: "#6e452b", secondaryHex: "#3f2718" }, { armorStats: { layer: "clothing", armorClass: 2, zoneCoverage: ["legs"], punctureResist: 0.38, bluntMitigation: 0.22, radProtection: 0.06, infectionResist: 0.2, cloWarmth: 0.55, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 0.98 } }),
+  item_ghillie_brush_wrap: std("item_ghillie_brush_wrap", "Ghillie Brush Wrap", "GHL", "armor_clothing", 1, 1.2, "Woven fiber camouflage slashing AI detection range inside forests & bogs.", ["stealth_camouflage"], ["craft_thatch_rope", "sniper_cache"], [{ itemId: "item_thatch_fiber", min: 4, max: 6 }], { shape: "coat", primaryHex: "#4f5e3e", secondaryHex: "#303b25" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["head", "thorax", "arms"], punctureResist: 0.08, bluntMitigation: 0.05, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.45, waterproof: false, noisePenaltyDb: -2, stealthSightMult: 0.55 } }),
+  item_padded_rawhide_vest: std("item_padded_rawhide_vest", "Padded Rawhide Vest", "RHV", "armor_clothing", 1, 1.8, "Class 1 cured-hide jerkin shrugging off infected scratches.", ["outer_armor_c1"], ["craft_tier1"], [{ itemId: "item_rawhide", min: 2, max: 2 }], { shape: "vest", primaryHex: "#8d6448", secondaryHex: "#4f3726" }, { armorStats: { layer: "outer_armor", armorClass: 1, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.28, bluntMitigation: 0.22, radProtection: 0.04, infectionResist: 0.12, cloWarmth: 0.5, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 0.98 } }),
+  item_quilted_gambeson: std("item_quilted_gambeson", "Quilted Gambeson", "GMB", "armor_clothing", 1, 2.2, "Layered dense padding soaking blunt blows and winter chill.", ["outer_armor_c2"], ["craft_cloth_padding"], [{ itemId: "item_dirty_rags", min: 3, max: 4 }], { shape: "vest", primaryHex: "#635c4d", secondaryHex: "#38342b" }, { armorStats: { layer: "outer_armor", armorClass: 2, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.34, bluntMitigation: 0.42, radProtection: 0.06, infectionResist: 0.15, cloWarmth: 1, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 0.96 } }),
+  item_scrap_tire_cuirass: std("item_scrap_tire_cuirass", "Scrap Tire Cuirass", "STC", "armor_clothing", 1, 3, "Vulcanized tread plates stopping claws and small-caliber fragments.", ["outer_armor_c2"], ["craft_rubber_rope"], [{ itemId: "item_rubber_sheet", min: 2, max: 2 }], { shape: "vest", primaryHex: "#33363b", secondaryHex: "#595f66" }, { armorStats: { layer: "outer_armor", armorClass: 2, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.45, bluntMitigation: 0.48, radProtection: 0.14, infectionResist: 0.35, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 1 } }),
+  item_leather_brigandine: std("item_leather_brigandine", "Riveted Leather Brigandine", "BRG", "armor_clothing", 1, 3.8, "Class 3 steel-studded leather torso rig popular with Basin raiders.", ["outer_armor_c3"], ["forge_leather_craft", "raider_cache"], [{ itemId: "item_tanned_leather", min: 2, max: 2 }, { itemId: "item_scrap_steel", min: 2, max: 2 }], { shape: "vest", primaryHex: "#5c3c28", secondaryHex: "#73797e" }, { armorStats: { layer: "outer_armor", armorClass: 3, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.62, bluntMitigation: 0.48, radProtection: 0.1, infectionResist: 0.25, cloWarmth: 0.55, waterproof: true, noisePenaltyDb: 5, stealthSightMult: 1.02 } }),
+  item_riot_vest: std("item_riot_vest", "Riot Control Vest", "ROT", "armor_clothing", 1, 4.1, "Class 3 rigid polycarbonate torso shell tuned against melee mobs.", ["outer_armor_c3"], ["checkpoint_loot", "town_police"], [{ itemId: "item_rubber_sheet", min: 1, max: 2 }, { itemId: "item_kevlar_weave", min: 1, max: 1 }], { shape: "vest", primaryHex: "#2c3238", secondaryHex: "#59636c" }, { armorStats: { layer: "outer_armor", armorClass: 3, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.68, bluntMitigation: 0.65, radProtection: 0.08, infectionResist: 0.4, cloWarmth: 0.25, waterproof: true, noisePenaltyDb: 6, stealthSightMult: 1.05 } }),
+  item_boiler_plate_rig: std("item_boiler_plate_rig", "Boiler-Plate Rig", "BPR", "armor_clothing", 1, 5.8, "Heavy riveted scrap armor turning pistol and shotgun pellets aside.", ["outer_armor_c3"], ["forge_scrap_plate"], [{ itemId: "item_scrap_steel", min: 3, max: 4 }], { shape: "vest", primaryHex: "#524f4c", secondaryHex: "#8d6447" }, { armorStats: { layer: "outer_armor", armorClass: 3, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.66, bluntMitigation: 0.54, radProtection: 0.22, infectionResist: 0.2, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 11, stealthSightMult: 1.12, staminaDrainMult: 1.12 } }),
+  item_ceramic_plate_carrier: std("item_ceramic_plate_carrier", "Ceramic Plate Carrier", "CPC", "armor_clothing", 1, 6.2, "Class 4 rifle-rated carrier stopping intermediate FMJ rounds cleanly.", ["outer_armor_c4"], ["military_crate", "craft_ceramic_kevlar"], [{ itemId: "item_ceramic_shard", min: 2, max: 2 }, { itemId: "item_kevlar_weave", min: 2, max: 2 }], { shape: "vest", primaryHex: "#565c48", secondaryHex: "#2e3326" }, { armorStats: { layer: "outer_armor", armorClass: 4, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.82, bluntMitigation: 0.62, radProtection: 0.14, infectionResist: 0.2, cloWarmth: 0.3, waterproof: false, noisePenaltyDb: 6, stealthSightMult: 1.06, staminaDrainMult: 1.12 } }),
+  item_welded_steel_breastplate: std("item_welded_steel_breastplate", "Welded Steel Breastplate", "WSB", "armor_clothing", 1, 8.4, "Heavy Class 4 forge cuirass; loud and tiring yet shrugs off bursts.", ["outer_armor_c4"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 2, max: 3 }, { itemId: "item_scrap_steel", min: 2, max: 2 }], { shape: "vest", primaryHex: "#464d54", secondaryHex: "#737d85" }, { armorStats: { layer: "outer_armor", armorClass: 4, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.84, bluntMitigation: 0.72, radProtection: 0.28, infectionResist: 0.3, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 15, stealthSightMult: 1.18, staminaDrainMult: 1.24 } }),
+  item_composite_patrol_armor: std("item_composite_patrol_armor", "Composite Patrol Armor", "CPA", "armor_clothing", 1, 7.6, "Class 5 laminate patrol carrier protecting vitals from heavy rifles.", ["outer_armor_c5"], ["military_crate", "vault_locker"], [{ itemId: "item_ceramic_shard", min: 2, max: 3 }, { itemId: "item_kevlar_weave", min: 2, max: 3 }], { shape: "vest", primaryHex: "#3f474d", secondaryHex: "#6c757d" }, { armorStats: { layer: "outer_armor", armorClass: 5, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.9, bluntMitigation: 0.74, radProtection: 0.2, infectionResist: 0.28, cloWarmth: 0.4, waterproof: true, noisePenaltyDb: 8, stealthSightMult: 1.08, staminaDrainMult: 1.18 } }),
+  item_exclusion_hardplate_rig: std("item_exclusion_hardplate_rig", "Exclusion Hard-Plate Rig", "EHP", "armor_clothing", 1, 10.2, "Rare Class 6 containment assault armor with maximum ballistic stopping power.", ["outer_armor_c6"], ["ashfall_exclusion_zone", "basin_lab_bunker"], [{ itemId: "item_ceramic_shard", min: 3, max: 4 }, { itemId: "item_iron_ingot", min: 2, max: 2 }], { shape: "vest", primaryHex: "#3b3d38", secondaryHex: "#b89438" }, { armorStats: { layer: "outer_armor", armorClass: 6, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.95, bluntMitigation: 0.84, radProtection: 0.42, infectionResist: 0.55, cloWarmth: 0.55, waterproof: true, noisePenaltyDb: 13, stealthSightMult: 1.2, staminaDrainMult: 1.28 } }),
+  item_cloth_cap: std("item_cloth_cap", "Cloth Cap", "CAP", "armor_clothing", 1, 0.14, "Simple wool brim blocking wind and light rain.", ["warmth_head"], ["house_dresser"], [{ itemId: "item_dirty_rags", min: 1, max: 1 }], { shape: "helmet", primaryHex: "#5c584f", secondaryHex: "#38352f" }, { armorStats: { layer: "helmet", armorClass: 0, zoneCoverage: ["head"], punctureResist: 0.04, bluntMitigation: 0.04, radProtection: 0.02, infectionResist: 0.02, cloWarmth: 0.22, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 0.98 } }),
+  item_hard_hat: std("item_hard_hat", "Industrial Hard Hat", "HHT", "armor_clothing", 1, 0.45, "Ribbed fiberglass shell blunting falling rubble and clubs.", ["head_blunt_protection"], ["quarry_loot", "miner_infected"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "helmet", primaryHex: "#c7a438", secondaryHex: "#595035" }, { armorStats: { layer: "helmet", armorClass: 1, zoneCoverage: ["head"], punctureResist: 0.18, bluntMitigation: 0.46, radProtection: 0.04, infectionResist: 0.08, cloWarmth: 0.1, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1.06 } }),
+  item_welding_mask: std("item_welding_mask", "Welding Mask", "WLM", "armor_clothing", 1, 0.95, "Shields face from sparks & debris; narrows peripheral vision.", ["face_spark_shield"], ["quarry_loot", "shed_toolbox"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "helmet", primaryHex: "#383c40", secondaryHex: "#1f2326" }, { armorStats: { layer: "facewear", armorClass: 2, zoneCoverage: ["head"], punctureResist: 0.35, bluntMitigation: 0.4, radProtection: 0.12, infectionResist: 0.25, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 1.04, fovNarrowDeg: 18 } }),
+  item_motorcycle_helmet: std("item_motorcycle_helmet", "Motorcycle Helmet", "MCH", "armor_clothing", 1, 1.45, "Full-face composite shell dampening head impacts strongly.", ["head_full_protection"], ["town_loot", "raider_cache"], [{ itemId: "item_rubber_sheet", min: 1, max: 1 }], { shape: "helmet", primaryHex: "#3b4248", secondaryHex: "#8d362c" }, { armorStats: { layer: "helmet", armorClass: 2, zoneCoverage: ["head"], punctureResist: 0.42, bluntMitigation: 0.58, radProtection: 0.08, infectionResist: 0.25, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 1.02, fovNarrowDeg: 10 } }),
+  item_steel_kettle_helm: std("item_steel_kettle_helm", "Steel Kettle Helm", "KTH", "armor_clothing", 1, 1.65, "Wide-brimmed forged dome turning shrapnel and overhead blows.", ["head_armor_c3"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }], { shape: "helmet", primaryHex: "#596066", secondaryHex: "#33383d" }, { armorStats: { layer: "helmet", armorClass: 3, zoneCoverage: ["head"], punctureResist: 0.65, bluntMitigation: 0.55, radProtection: 0.1, infectionResist: 0.08, cloWarmth: 0.08, waterproof: true, noisePenaltyDb: 4, stealthSightMult: 1.04 } }),
+  item_ballistic_highcut_helmet: std("item_ballistic_highcut_helmet", "Ballistic High-Cut Helmet", "BHC", "armor_clothing", 1, 1.4, "Class 4 tactical helmet with headset clearance and crisp FOV.", ["head_armor_c4"], ["military_crate", "vault_locker"], [{ itemId: "item_kevlar_weave", min: 1, max: 2 }], { shape: "helmet", primaryHex: "#4f5646", secondaryHex: "#2c3027" }, { armorStats: { layer: "helmet", armorClass: 4, zoneCoverage: ["head"], punctureResist: 0.78, bluntMitigation: 0.6, radProtection: 0.1, infectionResist: 0.12, cloWarmth: 0.25, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1 } }),
+  item_dual_filter_respirator: std("item_dual_filter_respirator", "Dual-Filter Respirator", "RSP", "armor_clothing", 1, 0.75, "Sealed gas mask consuming swappable Filter Canisters in Ashfall & toxic pools.", ["blocks_toxic_ash_rad_dust"], ["lab_crate", "ashfall_exclusion_zone"], [{ itemId: "item_rubber_sheet", min: 1, max: 2 }], { shape: "respirator", primaryHex: "#353a3e", secondaryHex: "#737d85" }, { armorStats: { layer: "facewear", armorClass: 1, zoneCoverage: ["head"], punctureResist: 0.18, bluntMitigation: 0.15, radProtection: 0.55, infectionResist: 0.9, cloWarmth: 0.2, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 1.02, fovNarrowDeg: 14, requiresFilter: true } }),
+  item_work_gloves: std("item_work_gloves", "Leather Work Gloves", "WGL", "armor_clothing", 1, 0.22, "Prevents splinters/flint cuts and speeds outdoor gathering.", ["prevent_harvest_cuts", "gather_speed_bonus"], ["house_dresser", "shed_toolbox"], [{ itemId: "item_tanned_leather", min: 1, max: 1 }], { shape: "gloves", primaryHex: "#9e7a4c", secondaryHex: "#634828" }, { armorStats: { layer: "gloves", armorClass: 0, zoneCoverage: ["arms"], punctureResist: 0.15, bluntMitigation: 0.08, radProtection: 0.02, infectionResist: 0.15, cloWarmth: 0.22, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
+  item_leather_gauntlets: std("item_leather_gauntlets", "Leather Gauntlets", "LGT", "armor_clothing", 1, 0.5, "Heavy forearm bracers deflecting slashes and wolf bites.", ["arm_bleed_protection"], ["craft_leather"], [{ itemId: "item_tanned_leather", min: 1, max: 2 }], { shape: "gloves", primaryHex: "#633e26", secondaryHex: "#382315" }, { armorStats: { layer: "gloves", armorClass: 2, zoneCoverage: ["arms"], punctureResist: 0.4, bluntMitigation: 0.28, radProtection: 0.05, infectionResist: 0.22, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1 } }),
+  item_insulated_mittens: std("item_insulated_mittens", "Insulated Mittens", "MTN", "armor_clothing", 1, 0.34, "Thick wool-lined mitts fighting frostbite on high ridges.", ["extreme_hand_warmth"], ["alpine_cache"], [{ itemId: "item_dirty_rags", min: 2, max: 2 }], { shape: "gloves", primaryHex: "#785046", secondaryHex: "#cfc9bc" }, { armorStats: { layer: "gloves", armorClass: 0, zoneCoverage: ["arms"], punctureResist: 0.06, bluntMitigation: 0.1, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.65, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
+  item_hiking_boots: std("item_hiking_boots", "Hiking Boots", "HKB", "armor_clothing", 1, 1.1, "Balanced ankle-support boots ideal for talus ridges and long roads.", ["foot_protection"], ["crash_luggage", "house_dresser"], [{ itemId: "item_tanned_leather", min: 1, max: 1 }], { shape: "boots", primaryHex: "#6e4e35", secondaryHex: "#38291d" }, { armorStats: { layer: "boots", armorClass: 1, zoneCoverage: ["legs"], punctureResist: 0.22, bluntMitigation: 0.18, radProtection: 0.04, infectionResist: 0.15, cloWarmth: 0.35, waterproof: false, noisePenaltyDb: 2, stealthSightMult: 1 } }),
+  item_steel_toe_boots: std("item_steel_toe_boots", "Steel-Toe Industrial Boots", "STB", "armor_clothing", 1, 1.75, "Hard stomp damage bonus; loud clack on concrete & metal.", ["stomp_damage_bonus", "foot_armor"], ["quarry_loot", "miner_infected"], [{ itemId: "item_rubber_sheet", min: 1, max: 1 }, { itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "boots", primaryHex: "#3b3835", secondaryHex: "#73797e" }, { armorStats: { layer: "boots", armorClass: 2, zoneCoverage: ["legs"], punctureResist: 0.38, bluntMitigation: 0.42, radProtection: 0.08, infectionResist: 0.3, cloWarmth: 0.3, waterproof: true, noisePenaltyDb: 6, stealthSightMult: 1.06, stompDamageBonus: 14 } }),
+  item_rubber_marsh_boots: std("item_rubber_marsh_boots", "Rubber Marsh Boots", "RMB", "armor_clothing", 1, 1.45, "Knee-high waterproof boots eliminating boot rot in Peat Bog & Mire.", ["waterproof_feet", "bog_infection_resist"], ["peat_bog_mire", "craft_rubber"], [{ itemId: "item_rubber_sheet", min: 2, max: 2 }], { shape: "boots", primaryHex: "#424d3e", secondaryHex: "#252b23" }, { armorStats: { layer: "boots", armorClass: 1, zoneCoverage: ["legs"], punctureResist: 0.25, bluntMitigation: 0.18, radProtection: 0.14, infectionResist: 0.85, cloWarmth: 0.28, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 0.98 } }),
+  item_bandolier: std("item_bandolier", "Leather Bandolier", "BND", "armor_clothing", 1, 0.55, "Cross-chest ammo sling adding 4 quick slots with zero stamina penalty.", ["storage_slots_4"], ["gun_shop", "raider_cache"], [{ itemId: "item_tanned_leather", min: 1, max: 1 }], { shape: "pack", primaryHex: "#6c482e", secondaryHex: "#c49d4b" }, { armorStats: { layer: "rig", armorClass: 0, zoneCoverage: ["thorax"], punctureResist: 0.06, bluntMitigation: 0.04, radProtection: 0, infectionResist: 0, cloWarmth: 0.08, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 1, storageSlots: 4 } }),
+  item_scrap_chest_rig: std("item_scrap_chest_rig", "Scrap Chest Rig", "SCR", "armor_clothing", 1, 1.2, "Stitched canvas & strap rig holding +6 slots for field scavengers.", ["storage_slots_6"], ["craft_cloth_rope"], [{ itemId: "item_dirty_rags", min: 2, max: 2 }], { shape: "pack", primaryHex: "#595e4c", secondaryHex: "#33362b" }, { armorStats: { layer: "rig", armorClass: 1, zoneCoverage: ["thorax"], punctureResist: 0.12, bluntMitigation: 0.1, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.15, waterproof: false, noisePenaltyDb: 2, stealthSightMult: 1, storageSlots: 6 } }),
+  item_leather_satchel: std("item_leather_satchel", "Leather Satchel", "STC", "armor_clothing", 1, 0.9, "Weather-resistant courier bag adding +8 inventory slots.", ["storage_slots_8"], ["craft_leather", "town_loot"], [{ itemId: "item_tanned_leather", min: 2, max: 2 }], { shape: "pack", primaryHex: "#7d4f30", secondaryHex: "#4a2e1c" }, { armorStats: { layer: "backpack", armorClass: 0, zoneCoverage: ["thorax"], punctureResist: 0.05, bluntMitigation: 0.05, radProtection: 0, infectionResist: 0, cloWarmth: 0.1, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1, storageSlots: 8 } }),
+  item_hiking_pack: std("item_hiking_pack", "Trail Hiking Pack", "HPK", "armor_clothing", 1, 1.7, "Internal-frame expedition pack adding +12 inventory slots.", ["storage_slots_12"], ["campsite_pack", "watchtower"], [{ itemId: "item_dirty_rags", min: 3, max: 3 }], { shape: "pack", primaryHex: "#4c6659", secondaryHex: "#2c3d35" }, { armorStats: { layer: "backpack", armorClass: 0, zoneCoverage: ["thorax"], punctureResist: 0.06, bluntMitigation: 0.08, radProtection: 0, infectionResist: 0, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 1.04, storageSlots: 12, staminaDrainMult: 1.06 } }),
+  item_military_frame_pack: std("item_military_frame_pack", "Military Frame Pack", "MFP", "armor_clothing", 1, 2.8, "Heavy external-frame ruck adding +20 slots at clear stamina/profile cost.", ["storage_slots_20"], ["military_crate", "vault_locker"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }, { itemId: "item_kevlar_weave", min: 1, max: 1 }], { shape: "pack", primaryHex: "#4a5242", secondaryHex: "#292e25" }, { armorStats: { layer: "backpack", armorClass: 1, zoneCoverage: ["thorax"], punctureResist: 0.14, bluntMitigation: 0.12, radProtection: 0.04, infectionResist: 0.08, cloWarmth: 0.2, waterproof: true, noisePenaltyDb: 4, stealthSightMult: 1.15, storageSlots: 20, staminaDrainMult: 1.16 } }),
+  // === MELEE WEAPONS ===
+  item_bone_shiv: std("item_bone_shiv", "Bone Shiv", "BSH", "melee_weapon", 1, 0.25, "Quick carved femur blade for close stabs and emergency skinning.", ["melee_pierce", "skin_carcass"], ["craft_bone"], [{ itemId: "item_bone", min: 1, max: 1 }], { shape: "knife", primaryHex: "#dfd9cb", secondaryHex: "#6c5238" }, { meleeStats: { reachM: 1.55, swingArcDeg: 55, lightDamage: 18, heavyDamage: 32, lightStamina: 7, heavyStamina: 15, woundProfile: "pierce", noiseDb: 30, maxDurability: 55, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1 } }),
+  item_heavy_club: std("item_heavy_club", "Heavy Club", "CLB", "melee_weapon", 1, 1.8, "Knotted hardwood bludgeon delivering bruising early stun.", ["melee_blunt", "high_stagger"], ["craft_tier0"], [{ itemId: "item_green_stick", min: 1, max: 2 }], { shape: "club", primaryHex: "#735032", secondaryHex: "#422c1b" }, { meleeStats: { reachM: 1.85, swingArcDeg: 85, lightDamage: 24, heavyDamage: 46, lightStamina: 12, heavyStamina: 26, woundProfile: "blunt", noiseDb: 48, maxDurability: 85, toolClass: "hammer", windowSlatThrust: false, crippleChance: 0.22 } }),
+  item_rebar_pipe: std("item_rebar_pipe", "Rebar Pipe", "RBP", "melee_weapon", 1, 2.2, "Deformed concrete reinforcement bar crushing armor and skulls.", ["melee_blunt", "armor_break"], ["quarry_loot", "forge_craft"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "club", primaryHex: "#6c564a", secondaryHex: "#3d3029" }, { meleeStats: { reachM: 2, swingArcDeg: 78, lightDamage: 28, heavyDamage: 52, lightStamina: 13, heavyStamina: 26, woundProfile: "blunt", noiseDb: 56, maxDurability: 180, toolClass: "crowbar", windowSlatThrust: false, armorBreakPct: 0.2 } }),
+  item_broken_bottle_shank: std("item_broken_bottle_shank", "Broken Bottle Shank", "BBS", "melee_weapon", 1, 0.28, "Jagged taped neck causing nasty bleed with fragile lifespan.", ["melee_slash_bleed"], ["craft_glass_tape"], [], { shape: "knife", primaryHex: "#92b0b5", secondaryHex: "#7e8387" }, { meleeStats: { reachM: 1.5, swingArcDeg: 60, lightDamage: 20, heavyDamage: 30, lightStamina: 6, heavyStamina: 13, woundProfile: "slash", noiseDb: 36, maxDurability: 22, toolClass: "knife", windowSlatThrust: false } }),
+  item_nail_studded_bat: std("item_nail_studded_bat", "Nail-Studded Bat", "NSB", "melee_weapon", 1, 2.1, "Hardwood bat driven with forged nails for bleed and stagger.", ["melee_blunt_pierce"], ["craft_carpentry"], [{ itemId: "item_seasoned_pine", min: 1, max: 1 }, { itemId: "item_nails", min: 2, max: 4 }], { shape: "club", primaryHex: "#946c43", secondaryHex: "#6c7278" }, { meleeStats: { reachM: 2, swingArcDeg: 90, lightDamage: 32, heavyDamage: 58, lightStamina: 13, heavyStamina: 27, woundProfile: "pierce", noiseDb: 54, maxDurability: 110, toolClass: "hammer", windowSlatThrust: false, crippleChance: 0.28 } }),
+  item_pocket_knife: std("item_pocket_knife", "Pocket Knife", "PKN", "melee_weapon", 1, 0.14, "Compact folding blade great for cordage, light carving, and skinning.", ["skin_carcass", "quiet_cut"], ["house_dresser"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "knife", primaryHex: "#9c9ea0", secondaryHex: "#6c422c" }, { meleeStats: { reachM: 1.45, swingArcDeg: 55, lightDamage: 16, heavyDamage: 28, lightStamina: 5, heavyStamina: 11, woundProfile: "slash", noiseDb: 26, maxDurability: 90, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1.15 } }),
+  item_hunting_knife: std("item_hunting_knife", "Hunting Knife", "HKN", "melee_weapon", 1, 0.34, "Drop-point steel blade optimized for clean field dressing.", ["skin_carcass_fast", "melee_slash"], ["gun_shop", "forge_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "knife", primaryHex: "#b3b8bd", secondaryHex: "#593c28" }, { meleeStats: { reachM: 1.65, swingArcDeg: 68, lightDamage: 24, heavyDamage: 42, lightStamina: 7, heavyStamina: 15, woundProfile: "slash", noiseDb: 30, maxDurability: 135, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1.45, skinningYieldBonus: 1 } }),
+  item_butcher_knife: std("item_butcher_knife", "Butcher Knife", "BKN", "melee_weapon", 1, 0.42, "Wide curved blade delivering top skinning speed and bonus meat yield.", ["skin_carcass_bonus", "melee_slash"], ["house_kitchen", "grocery_shelf"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "knife", primaryHex: "#c2c7cc", secondaryHex: "#6e4e35" }, { meleeStats: { reachM: 1.7, swingArcDeg: 78, lightDamage: 26, heavyDamage: 44, lightStamina: 8, heavyStamina: 16, woundProfile: "slash", noiseDb: 32, maxDurability: 120, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1.75, skinningYieldBonus: 2 } }),
+  item_survival_machete: std("item_survival_machete", "Survival Machete", "MCH", "melee_weapon", 1, 0.72, "Broad cleaving blade tearing brush, hemp, and unarmored rushes.", ["harvest_foliage", "melee_cleave"], ["forge_craft", "raider_cache"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "knife", primaryHex: "#7d858c", secondaryHex: "#353a3e" }, { meleeStats: { reachM: 2.05, swingArcDeg: 105, lightDamage: 32, heavyDamage: 56, lightStamina: 10, heavyStamina: 21, woundProfile: "slash", noiseDb: 42, maxDurability: 160, toolClass: "knife", windowSlatThrust: false, maxTargets: 2, skinningSpeedMult: 1.3 } }),
+  item_combat_trench_knife: std("item_combat_trench_knife", "Combat Trench Knife", "CTK", "melee_weapon", 1, 0.46, "Knuckle-guarded steel dagger punching cleanly through leather rigs.", ["melee_pierce_fast", "skin_carcass"], ["military_crate"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "knife", primaryHex: "#596066", secondaryHex: "#2f3236" }, { meleeStats: { reachM: 1.65, swingArcDeg: 62, lightDamage: 28, heavyDamage: 48, lightStamina: 7, heavyStamina: 15, woundProfile: "pierce", noiseDb: 28, maxDurability: 170, toolClass: "knife", windowSlatThrust: false, armorBreakPct: 0.15, skinningSpeedMult: 1.3 } }),
+  item_framing_hammer: std("item_framing_hammer", "Framing Hammer", "FHM", "melee_weapon", 1, 0.85, "Essential carpentry hammer for upgrading walls and driving nails.", ["upgrade_walls", "melee_blunt"], ["shed_toolbox", "craft_carpentry"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "hammer", primaryHex: "#6c7278", secondaryHex: "#9c734b" }, { meleeStats: { reachM: 1.75, swingArcDeg: 70, lightDamage: 22, heavyDamage: 40, lightStamina: 10, heavyStamina: 19, woundProfile: "blunt", noiseDb: 62, maxDurability: 160, toolClass: "hammer", windowSlatThrust: false } }),
+  item_wood_splitting_axe: std("item_wood_splitting_axe", "Wood Splitting Axe", "WSA", "melee_weapon", 1, 2.3, "Heavy wedge-head axe felling logs quickly with deep timber cleave.", ["fell_trees_fast", "breach_doors"], ["forge_craft", "ranch_loot"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }], { shape: "axe", primaryHex: "#63686c", secondaryHex: "#8d643f" }, { meleeStats: { reachM: 2.1, swingArcDeg: 88, lightDamage: 38, heavyDamage: 72, lightStamina: 16, heavyStamina: 32, woundProfile: "slash", noiseDb: 62, maxDurability: 190, toolClass: "axe", windowSlatThrust: false, armorBreakPct: 0.25 } }),
+  item_sledgehammer: std("item_sledgehammer", "Sledgehammer", "SLD", "melee_weapon", 1, 4.6, "Massive demolition maul crushing concrete, locks, and armor legs.", ["demolish_concrete", "cripple_legs", "break_armor"], ["forge_anvil_craft", "quarry_loot"], [{ itemId: "item_iron_ingot", min: 2, max: 3 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "hammer", primaryHex: "#464b52", secondaryHex: "#7d5634" }, { meleeStats: { reachM: 2.25, swingArcDeg: 95, lightDamage: 46, heavyDamage: 92, lightStamina: 22, heavyStamina: 44, woundProfile: "blunt", noiseDb: 78, maxDurability: 240, toolClass: "hammer", windowSlatThrust: false, crippleChance: 0.65, armorBreakPct: 0.45 } }),
+  item_miners_pickaxe: std("item_miners_pickaxe", "Miner's Pickaxe", "MPK", "melee_weapon", 1, 2.9, "Forged twin-point pick yielding peak ore and punching steel vests.", ["mine_ores_fast", "armor_pierce"], ["forge_anvil_craft", "alpine_cache"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }], { shape: "pickaxe", primaryHex: "#596066", secondaryHex: "#8d643f" }, { meleeStats: { reachM: 2.05, swingArcDeg: 72, lightDamage: 34, heavyDamage: 66, lightStamina: 16, heavyStamina: 30, woundProfile: "pierce", noiseDb: 72, maxDurability: 210, toolClass: "pickaxe", windowSlatThrust: false, armorBreakPct: 0.4 } }),
+  item_pitchfork: std("item_pitchfork", "Ranch Pitchfork", "PFK", "melee_weapon", 1, 2, "Long multi-tine polearm ideal for poking hordes through window slats.", ["window_slat_thrust", "crowd_control"], ["ranch_loot", "forge_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "spear", primaryHex: "#6c7278", secondaryHex: "#946e47" }, { meleeStats: { reachM: 2.85, swingArcDeg: 45, lightDamage: 26, heavyDamage: 48, lightStamina: 11, heavyStamina: 22, woundProfile: "pierce", noiseDb: 44, maxDurability: 145, toolClass: "hand", windowSlatThrust: true, maxTargets: 2, blocksLungers: true } }),
+  item_scrap_halberd: std("item_scrap_halberd", "Forged Scrap Halberd", "HLB", "melee_weapon", 1, 3.1, "Reach polearm uniting spear thrust through slats with chopping sweep.", ["window_slat_thrust", "melee_cleave"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "spear", primaryHex: "#5e646b", secondaryHex: "#5c4128" }, { meleeStats: { reachM: 3.05, swingArcDeg: 85, lightDamage: 38, heavyDamage: 74, lightStamina: 15, heavyStamina: 30, woundProfile: "slash", noiseDb: 52, maxDurability: 190, toolClass: "axe", windowSlatThrust: true, maxTargets: 2, blocksLungers: true, armorBreakPct: 0.25 } }),
+  item_boar_spear: std("item_boar_spear", "Winged Boar Spear", "BSP", "melee_weapon", 1, 2.3, "Cross-lugged spear stopping lunging infected and wolves at arm\u2019s length.", ["window_slat_thrust", "block_lungers"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "spear", primaryHex: "#8d969c", secondaryHex: "#6e4e35" }, { meleeStats: { reachM: 2.8, swingArcDeg: 38, lightDamage: 32, heavyDamage: 58, lightStamina: 11, heavyStamina: 23, woundProfile: "pierce", noiseDb: 38, maxDurability: 175, toolClass: "hand", windowSlatThrust: true, blocksLungers: true } }),
+  // === FIREARMS ===
+  item_pipe_pistol: std("item_pipe_pistol", "Scrap Pipe Pistol", "PPP", "firearm", 1, 1.35, "Crude bolt-locked tube gun; cheap to forge but prone to jams.", ["ranged_sidearm"], ["reloading_press_craft"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "pistol", primaryHex: "#5c5852", secondaryHex: "#8d6447" }, { firearmStats: { caliber: "9mm", magCapacity: 1, fireMode: "single", reloadSec: 2.3, muzzleVelocityMs: 280, loudnessDb: 132, baseJamChance: 0.14, recoilKick: 1.4, adsSway: 1.3, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_9mm_subsonic", "item_ammo_9mm_fmj", "item_ammo_9mm_hp"], supportedAttachmentIds: ["item_att_oil_can_suppressor", "item_att_foregrip_wrap"] } }),
+  item_pipe_shotgun: std("item_pipe_shotgun", "Break-Action Pipe Shotgun", "PSG", "firearm", 1, 2.4, "Single-shot slam-fire 12ga tube with devastating close bark.", ["ranged_close_breach"], ["reloading_press_craft"], [{ itemId: "item_scrap_steel", min: 2, max: 2 }], { shape: "shotgun", primaryHex: "#524f4c", secondaryHex: "#6c4d34" }, { firearmStats: { caliber: "12ga", magCapacity: 1, fireMode: "single", reloadSec: 2.6, muzzleVelocityMs: 340, loudnessDb: 148, baseJamChance: 0.12, recoilKick: 2.6, adsSway: 1.35, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_12ga_buck", "item_ammo_12ga_slug", "item_ammo_12ga_flare"], supportedAttachmentIds: ["item_att_foregrip_wrap"] } }),
+  item_black_powder_musket: std("item_black_powder_musket", "Black-Powder Musket", "MSK", "firearm", 1, 4.1, "Long smoothbore fouling gun firing cast lead balls with thunderous smoke.", ["ranged_primitive_heavy"], ["forge_reloading_craft"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "rifle", primaryHex: "#4f5457", secondaryHex: "#785032" }, { firearmStats: { caliber: "black_powder", magCapacity: 1, fireMode: "single", reloadSec: 5.5, muzzleVelocityMs: 390, loudnessDb: 154, baseJamChance: 0.1, recoilKick: 2.4, adsSway: 1.4, supportedAmmoIds: ["item_ammo_musket_ball"], supportedAttachmentIds: [], smokeCloudHeavy: true } }),
+  item_22lr_plinking_pistol: std("item_22lr_plinking_pistol", ".22 LR Plinking Pistol", "22P", "firearm", 1, 0.72, "Whisper-quiet rimfire sidearm suited for rabbits, fowl, and stealth.", ["quiet_small_game_hunter"], ["house_dresser", "gun_shop"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "pistol", primaryHex: "#3f454a", secondaryHex: "#6c4e35" }, { firearmStats: { caliber: "22lr", magCapacity: 10, fireMode: "semi", reloadSec: 1.5, muzzleVelocityMs: 320, loudnessDb: 108, baseJamChance: 0.04, recoilKick: 0.35, adsSway: 0.7, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_22lr_subsonic", "item_ammo_22lr_fmj"], supportedAttachmentIds: ["item_att_oil_can_suppressor", "item_att_machined_suppressor", "item_att_red_dot"] } }),
+  item_357_wheel_revolver: std("item_357_wheel_revolver", ".357 Wheel Revolver", "357", "firearm", 1, 1.15, "Heavy cylinder revolver that never jams; loud mountain bark.", ["reliable_sidearm"], ["gun_shop", "sheriff_corpse"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }], { shape: "revolver", primaryHex: "#7d858c", secondaryHex: "#5c3c24" }, { firearmStats: { caliber: "357mag", magCapacity: 6, fireMode: "semi", reloadSec: 3.1, muzzleVelocityMs: 420, loudnessDb: 146, baseJamChance: 0, neverJams: true, recoilKick: 1.8, adsSway: 0.9, supportedAmmoIds: ["item_ammo_357_fmj", "item_ammo_357_hp"], supportedAttachmentIds: ["item_att_foregrip_wrap"] } }),
+  item_semi_field_shotgun: std("item_semi_field_shotgun", "Semi-Auto Field Shotgun", "SFS", "firearm", 1, 3.4, "Gas-cycled 5-shell shotgun delivering fast buckshot follow-ups.", ["ranged_heavy_close"], ["gun_shop", "raider_cache"], [{ itemId: "item_scrap_steel", min: 2, max: 3 }, { itemId: "item_springs", min: 1, max: 2 }], { shape: "shotgun", primaryHex: "#353a3e", secondaryHex: "#6c4d34" }, { firearmStats: { caliber: "12ga", magCapacity: 5, fireMode: "semi", reloadSec: 2.9, muzzleVelocityMs: 400, loudnessDb: 149, baseJamChance: 0.04, recoilKick: 2.2, adsSway: 1, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_12ga_buck", "item_ammo_12ga_slug", "item_ammo_12ga_flare"], supportedAttachmentIds: ["item_att_red_dot", "item_att_weapon_light", "item_att_foregrip_wrap"] } }),
+  item_bolt_308_rifle: std("item_bolt_308_rifle", "Bolt-Action .308 Rifle", "308", "firearm", 1, 3.9, "Precision Basin rifle punching straight through Class 4 armor plates.", ["long_range_ap"], ["watchtower", "gun_shop"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "rifle", primaryHex: "#464d52", secondaryHex: "#755033" }, { firearmStats: { caliber: "308", magCapacity: 5, fireMode: "bolt", reloadSec: 2.7, muzzleVelocityMs: 840, loudnessDb: 152, baseJamChance: 0.01, recoilKick: 2.1, adsSway: 0.85, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_308_fmj", "item_ammo_308_ap"], supportedAttachmentIds: ["item_att_machined_suppressor", "item_att_scope_4x", "item_att_recoil_comp"] } }),
+  item_dmr_marksman_rifle: std("item_dmr_marksman_rifle", "DMR Marksman Rifle", "DMR", "firearm", 1, 4.4, "Semi-auto precision rifle with rapid sight recovery and high AP potential.", ["tactical_marksman"], ["military_crate", "ashfall_exclusion_zone"], [{ itemId: "item_iron_ingot", min: 2, max: 3 }, { itemId: "item_springs", min: 2, max: 2 }], { shape: "rifle", primaryHex: "#3b423c", secondaryHex: "#252925" }, { firearmStats: { caliber: "308", magCapacity: 10, fireMode: "semi", reloadSec: 2.5, muzzleVelocityMs: 820, loudnessDb: 150, baseJamChance: 0.025, recoilKick: 1.65, adsSway: 0.8, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_308_fmj", "item_ammo_308_ap"], supportedAttachmentIds: ["item_att_machined_suppressor", "item_att_scope_4x", "item_att_red_dot", "item_att_extended_mag", "item_att_weapon_light", "item_att_recoil_comp"] } }),
+  // === AMMO VARIANTS ===
+  item_ammo_22lr_subsonic: std("item_ammo_22lr_subsonic", ".22 LR Subsonic (\xD720)", "22S", "ammo_variant", 60, 4e-3, "Ultra-quiet rimfire round with tiny acoustic radius.", ["ammo_stealth"], ["reloading_press_craft"], [{ itemId: "item_lead_ingot", min: 1, max: 1, chance: 0.25 }], { shape: "ammo", primaryHex: "#b89444", secondaryHex: "#5c6166" }, { ammoStats: { caliber: "22lr", variant: "subsonic", damageMult: 0.9, velocityMult: 0.78, noiseMult: 0.42, armorPenClass: 0, bleedMult: 0.9 } }),
+  item_ammo_22lr_fmj: std("item_ammo_22lr_fmj", ".22 LR Copper-Plated (\xD720)", "22F", "ammo_variant", 60, 4e-3, "Standard hunting rimfire load.", ["ammo_hunting"], ["house_dresser", "gun_shop"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.4 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#b86c43" }, { ammoStats: { caliber: "22lr", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 0, bleedMult: 1 } }),
+  item_ammo_9mm_subsonic: std("item_ammo_9mm_subsonic", "9mm Subsonic (\xD716)", "9SB", "ammo_variant", 48, 0.012, "Heavy slow bullet staying quiet behind a suppressor.", ["ammo_stealth"], ["reloading_press_craft"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#b89444", secondaryHex: "#4f5a63" }, { ammoStats: { caliber: "9mm", variant: "subsonic", damageMult: 0.92, velocityMult: 0.76, noiseMult: 0.48, armorPenClass: 1, bleedMult: 1 } }),
+  item_ammo_9mm_fmj: std("item_ammo_9mm_fmj", "9mm FMJ (\xD716)", "9FM", "ammo_variant", 48, 0.012, "Jacketed ball ammunition balanced for reliability.", ["ammo_standard"], ["gun_shop", "raider_cache"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#a36442" }, { ammoStats: { caliber: "9mm", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 2, bleedMult: 1 } }),
+  item_ammo_9mm_hp: std("item_ammo_9mm_hp", "9mm Hollow-Point (\xD716)", "9HP", "ammo_variant", 48, 0.012, "Expanding cavity load devastating unarmored flesh and bleeds.", ["ammo_bleed"], ["reloading_press_craft", "gun_shop"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#a33c36" }, { ammoStats: { caliber: "9mm", variant: "hollow_point", damageMult: 1.32, velocityMult: 0.95, noiseMult: 1.02, armorPenClass: 1, bleedMult: 1.65 } }),
+  item_ammo_357_fmj: std("item_ammo_357_fmj", ".357 Magnum FMJ (\xD712)", "35F", "ammo_variant", 36, 0.016, "High-velocity magnum round cracking riot shells.", ["ammo_heavy_pistol"], ["gun_shop", "sheriff_corpse"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c9a652", secondaryHex: "#b3754a" }, { ammoStats: { caliber: "357mag", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 3, bleedMult: 1.1 } }),
+  item_ammo_357_hp: std("item_ammo_357_hp", ".357 Magnum HP (\xD712)", "35H", "ammo_variant", 36, 0.016, "Heavy hollow-point stopping charging wolves and brutes.", ["ammo_stop_power"], ["reloading_press_craft"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c9a652", secondaryHex: "#b83c32" }, { ammoStats: { caliber: "357mag", variant: "hollow_point", damageMult: 1.36, velocityMult: 0.94, noiseMult: 1.04, armorPenClass: 2, bleedMult: 1.7 } }),
+  item_ammo_12ga_buck: std("item_ammo_12ga_buck", "12ga Buckshot (\xD78)", "12B", "ammo_variant", 24, 0.045, "Nine-pellet spread clearing hallways and brush.", ["ammo_close_crowd"], ["gun_shop", "raider_cache"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.4 }], { shape: "ammo", primaryHex: "#9e3832", secondaryHex: "#c49d4b" }, { ammoStats: { caliber: "12ga", variant: "buckshot", damageMult: 1.15, velocityMult: 0.92, noiseMult: 1, armorPenClass: 1, bleedMult: 1.4, knockbackMult: 1.35 } }),
+  item_ammo_12ga_slug: std("item_ammo_12ga_slug", "12ga Solid Slug (\xD78)", "12S", "ammo_variant", 24, 0.048, "Heavy breaching slug smashing wooden doors and knocking back heavies.", ["ammo_door_breach"], ["reloading_press_craft", "military_crate"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.4 }], { shape: "ammo", primaryHex: "#3c5e46", secondaryHex: "#c49d4b" }, { ammoStats: { caliber: "12ga", variant: "slug", damageMult: 1.28, velocityMult: 1.08, noiseMult: 1.05, armorPenClass: 3, bleedMult: 1.15, doorBreachMult: 2.4, knockbackMult: 1.8 } }),
+  item_ammo_12ga_flare: std("item_ammo_12ga_flare", "12ga Flare Round (\xD74)", "12F", "ammo_variant", 16, 0.038, "Incendiary star igniting campfires and distracting midnight hordes.", ["ignite_fire", "distract_horde"], ["watchtower", "crash_luggage"], [], { shape: "ammo", primaryHex: "#c7682c", secondaryHex: "#e6b84c" }, { ammoStats: { caliber: "12ga", variant: "flare", damageMult: 0.45, velocityMult: 0.65, noiseMult: 0.8, armorPenClass: 0, bleedMult: 0.3, ignitesFire: true } }),
+  item_ammo_308_fmj: std("item_ammo_308_fmj", ".308 FMJ (\xD710)", "30F", "ammo_variant", 30, 0.025, "Full-power hunting and service load defeating Class 3\u20134 vests.", ["ammo_long_range"], ["gun_shop", "watchtower"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#a36442" }, { ammoStats: { caliber: "308", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 4, bleedMult: 1.15 } }),
+  item_ammo_308_ap: std("item_ammo_308_ap", ".308 Steel-Core AP (\xD710)", "30A", "ammo_variant", 30, 0.027, "Hardened penetrator piercing Class 5\u20136 containment plates.", ["ammo_armor_piercing"], ["reloading_press_craft", "ashfall_exclusion_zone"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#2f3236" }, { ammoStats: { caliber: "308", variant: "armor_piercing", damageMult: 1.08, velocityMult: 1.08, noiseMult: 1.1, armorPenClass: 6, bleedMult: 1 } }),
+  item_ammo_musket_ball: std("item_ammo_musket_ball", "Cast Lead Musket Ball (\xD78)", "MBL", "ammo_variant", 32, 0.032, "Round cast projectile loaded with black powder into smoothbore muskets.", ["ammo_primitive_heavy"], ["reloading_press_craft"], [{ itemId: "item_lead_ingot", min: 1, max: 1, chance: 0.35 }], { shape: "ammo", primaryHex: "#596066", secondaryHex: "#353a3e" }, { ammoStats: { caliber: "black_powder", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 2, bleedMult: 1.35 } }),
+  // === ATTACHMENTS ===
+  item_att_oil_can_suppressor: std("item_att_oil_can_suppressor", "Oil-Can Suppressor", "OCS", "attachment", 1, 0.36, "Improvised tin-can baffle cutting muzzle bark until worn out (~18 shots).", ["muzzle_suppress_limited"], ["craft_tin_tape"], [{ itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "suppressor", primaryHex: "#7d8287", secondaryHex: "#3f444a" }, { attachmentStats: { slot: "muzzle", noiseMult: 0.55, durabilityShots: 18 } }),
+  item_att_machined_suppressor: std("item_att_machined_suppressor", "Machined Suppressor", "MSP", "attachment", 1, 0.44, "Threaded steel baffle stack with durable acoustic suppression.", ["muzzle_suppress_durable"], ["military_crate", "ashfall_exclusion_zone"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "suppressor", primaryHex: "#2f3236", secondaryHex: "#596066" }, { attachmentStats: { slot: "muzzle", noiseMult: 0.42, durabilityShots: 180 } }),
+  item_att_red_dot: std("item_att_red_dot", "Red-Dot Optic", "RDT", "attachment", 1, 0.22, "Low-profile reflex sight accelerating target acquisition.", ["fast_ads_optic"], ["gun_shop", "military_crate"], [{ itemId: "item_electronics_scrap", min: 1, max: 1 }], { shape: "optic", primaryHex: "#2c3033", secondaryHex: "#c9382e" }, { attachmentStats: { slot: "optic", magnification: 1.25, swayMult: 0.86 } }),
+  item_att_scope_4x: std("item_att_scope_4x", "Hunting Scope (4\xD7)", "SC4", "attachment", 1, 0.52, "Magnified Basin optics for alpine and flatland precision shots.", ["magnified_optic_4x"], ["watchtower", "gun_shop"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "optic", primaryHex: "#2c3033", secondaryHex: "#6c8a96" }, { attachmentStats: { slot: "optic", magnification: 4, swayMult: 0.78 } }),
+  item_att_weapon_light: std("item_att_weapon_light", "Tape-Mount Weapon Light", "WLT", "attachment", 1, 0.26, "Battery-fed rail beam cutting night interiors and fog.", ["weapon_mounted_light"], ["craft_tape_light", "military_crate"], [{ itemId: "item_electronics_scrap", min: 1, max: 1 }], { shape: "headlamp", primaryHex: "#353a3e", secondaryHex: "#f0e6a8" }, { attachmentStats: { slot: "light", batteryDrainPerMin: 2, lightRangeM: 22 } }),
+  item_att_foregrip_wrap: std("item_att_foregrip_wrap", "Foregrip / Leather Wrap", "GRP", "attachment", 1, 0.14, "Tactile stock wrap reducing muzzle climb and wet-hand sway.", ["reduce_recoil_sway"], ["craft_leather_rope"], [{ itemId: "item_tanned_leather", min: 1, max: 1, chance: 0.5 }], { shape: "grip", primaryHex: "#6e452b", secondaryHex: "#3d2517" }, { attachmentStats: { slot: "grip", recoilMult: 0.84, swayMult: 0.88 } }),
+  item_att_extended_mag: std("item_att_extended_mag", "Extended Magazine", "EMG", "attachment", 1, 0.3, "Longer spring-fed box magazine adding extra rounds per reload.", ["increase_mag_capacity"], ["military_crate", "reloading_press_craft"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "mag", primaryHex: "#3b4045", secondaryHex: "#596066" }, { attachmentStats: { slot: "mag", magBonusRounds: 5 } }),
+  item_att_recoil_comp: std("item_att_recoil_comp", "Recoil Compensator", "RCM", "attachment", 1, 0.24, "Ported muzzle brake taming kick at slight loudness increase.", ["reduce_recoil_loud"], ["forge_reloading_craft", "gun_shop"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "suppressor", primaryHex: "#4f5459", secondaryHex: "#2b2e30" }, { attachmentStats: { slot: "muzzle", recoilMult: 0.72, noiseMult: 1.16 } })
+};
+function seededRng(seed) {
+  let s = (seed ^ 2246822507) >>> 0;
+  return () => {
+    s = s + 1831565813 >>> 0;
+    let t = Math.imul(s ^ s >>> 15, 1 | s);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var EXPANSION_LOOT_POOLS = {
+  scorched_timber_burn: [
+    { itemId: "item_charcoal", min: 1, max: 2, chance: 0.42 },
+    { itemId: "item_pitchwood", min: 1, max: 2, chance: 0.34 },
+    { itemId: "item_stormproof_matches", min: 1, max: 1, chance: 0.16 },
+    { itemId: "item_wound_salve", min: 1, max: 1, chance: 0.1 },
+    { itemId: "item_sulfur", min: 1, max: 1, chance: 0.14 }
+  ],
+  alkali_salt_flats: [
+    { itemId: "item_rock_salt", min: 1, max: 2, chance: 0.45 },
+    { itemId: "item_limestone_shard", min: 1, max: 2, chance: 0.38 },
+    { itemId: "item_saltpeter", min: 1, max: 2, chance: 0.2 },
+    { itemId: "item_electrolyte_packet", min: 1, max: 1, chance: 0.15 },
+    { itemId: "item_salted_meat", min: 1, max: 1, chance: 0.12 }
+  ],
+  peat_bog_mire: [
+    { itemId: "item_bog_iron_nugget", min: 1, max: 2, chance: 0.38 },
+    { itemId: "item_sphagnum_poultice", min: 1, max: 1, chance: 0.24 },
+    { itemId: "item_thatch_fiber", min: 1, max: 3, chance: 0.48 },
+    { itemId: "item_rubber_marsh_boots", min: 1, max: 1, chance: 0.06 },
+    { itemId: "item_cattail_flatbread", min: 1, max: 1, chance: 0.14 }
+  ],
+  alpine_talus_ridge: [
+    { itemId: "item_coal_lump", min: 1, max: 2, chance: 0.4 },
+    { itemId: "item_lead_ingot", min: 1, max: 1, chance: 0.22 },
+    { itemId: "item_thermal_longjohns", min: 1, max: 1, chance: 0.08 },
+    { itemId: "item_insulated_parka", min: 1, max: 1, chance: 0.05 },
+    { itemId: "item_bolt_308_rifle", min: 1, max: 1, chance: 0.03 },
+    { itemId: "item_att_scope_4x", min: 1, max: 1, chance: 0.04 }
+  ],
+  ashfall_exclusion_zone: [
+    { itemId: "item_potassium_iodide_tabs", min: 1, max: 1, chance: 0.24 },
+    { itemId: "item_filter_canister", min: 1, max: 1, chance: 0.2 },
+    { itemId: "item_geiger_counter", min: 1, max: 1, chance: 0.09 },
+    { itemId: "item_hazmat_undersuit_std", min: 1, max: 1, chance: 0.07 },
+    { itemId: "item_hazmat_undersuit_lead", min: 1, max: 1, chance: 0.03 },
+    { itemId: "item_combat_stim_injector", min: 1, max: 1, chance: 0.06 },
+    { itemId: "item_ammo_308_ap", min: 2, max: 5, chance: 0.18 },
+    { itemId: "item_exclusion_hardplate_rig", min: 1, max: 1, chance: 0.02 }
+  ],
+  flooded_quarry_flats: [
+    { itemId: "item_copper_wire", min: 1, max: 2, chance: 0.4 },
+    { itemId: "item_scrap_steel", min: 1, max: 2, chance: 0.44 },
+    { itemId: "item_electronics_scrap", min: 1, max: 1, chance: 0.22 },
+    { itemId: "item_wire_cutters", min: 1, max: 1, chance: 0.08 },
+    { itemId: "item_steel_toe_boots", min: 1, max: 1, chance: 0.06 },
+    { itemId: "item_fuel_canister", min: 1, max: 1, chance: 0.1 }
+  ]
+};
+function rollExpansionBiomeLoot(biomeId, seed, maxDrops = 2) {
+  const srcPool = EXPANSION_LOOT_POOLS[biomeId] ?? [];
+  const pool = [...srcPool];
+  const rng = seededRng(seed);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const out = [];
+  for (const entry of pool) {
+    if (out.length >= maxDrops) break;
+    const chance = entry.chance ?? 1;
+    if (rng() > chance) continue;
+    const count = entry.min + Math.floor(rng() * (entry.max - entry.min + 1));
+    out.push({ itemId: entry.itemId, count });
+  }
+  return out;
+}
+
+// src/sim/polishRules.ts
+var CAR_ALARM_FALL_BLOCKS = 8;
+var CAR_ALARM_FALL_HEIGHT_M = CAR_ALARM_FALL_BLOCKS * 0.5;
+function isBowOrCrossbowWeapon(weaponCode) {
+  const c = (weaponCode || "").toLowerCase();
+  return c.includes("bow") || c.includes("crossbow");
+}
+function isArrowQuiverAttachment(attachmentId) {
+  const id = (attachmentId || "").toLowerCase();
+  return id.includes("quiver");
+}
+function isUniversalOrBowAttachmentAllowed(weaponCode, attachmentId, allowedCrossbowSlots, attachmentSlot) {
+  const wLower = (weaponCode || "").toLowerCase();
+  const isBowOrXbow = isBowOrCrossbowWeapon(wLower);
+  if (isArrowQuiverAttachment(attachmentId)) {
+    return isBowOrXbow;
+  }
+  if (wLower.includes("crossbow") && attachmentSlot) {
+    if (allowedCrossbowSlots && !allowedCrossbowSlots.has(attachmentSlot)) {
+      return false;
+    }
+  }
+  if (!isBowOrXbow && (attachmentId.includes("quiver") || attachmentId.includes("bow_"))) {
+    return false;
+  }
+  return true;
+}
+
 // src/sim/attachments.ts
 var ATTACHMENT_SLOTS = [
   "optic",
@@ -35228,6 +35006,8 @@ var RIFLE_CODES = [
 var SHOTGUN_CODES = ["wpn_12ga_pump", "wpn_dbl_12ga", "wpn_trench_1897"];
 var SMG_CODES = ["wpn_mp5_smg"];
 var BOW_CODES = ["wpn_hunting_bow"];
+var CROSSBOW_CODES = ["wpn_crossbow_tactical"];
+var CROSSBOW_ALLOWED_SLOTS = /* @__PURE__ */ new Set(["optic", "stock", "underbarrel", "mag"]);
 var ATTACHMENT_REGISTRY = {
   // ── OPTICS ──
   opt_red_dot: {
@@ -35636,7 +35416,22 @@ var ATTACHMENT_REGISTRY = {
     description: "Keep broadheads at your fingertips for 32% faster arrow nocking.",
     reloadSpeedMult: 0.68,
     swayMult: 0.94,
-    compatibleWeapons: BOW_CODES
+    compatibleWeapons: [...BOW_CODES, ...CROSSBOW_CODES]
+  },
+  mag_xbow_quiver: {
+    id: "mag_xbow_quiver",
+    name: "Tactical 4-Bolt Side Quiver",
+    shortTag: "BQT",
+    slot: "mag",
+    rarity: "uncommon",
+    weightKg: 0.24,
+    colorHex: "#2f353b",
+    accentHex: "#c8d64a",
+    description: "Quick-detach composite bolt quiver mounted parallel to the rail for 40% faster reloads.",
+    reloadSpeedMult: 0.6,
+    swayMult: 0.92,
+    adsSpeedMult: 1.05,
+    compatibleWeapons: [...BOW_CODES, ...CROSSBOW_CODES]
   },
   // ── STOCKS / WRAPS ──
   stk_cheek_riser: {
@@ -35764,6 +35559,72 @@ var ATTACHMENT_REGISTRY = {
     muzzleFlashMult: 1.25,
     compatibleWeapons: "all"
   },
+  opt_bm_holo_thermal: {
+    id: "opt_bm_holo_thermal",
+    name: "Black-Market Thermal Holo",
+    shortTag: "THM",
+    slot: "optic",
+    rarity: "military",
+    weightKg: 0.38,
+    colorHex: "#1e2126",
+    accentHex: "#ff6e2a",
+    description: "Unmarked subterranean thermal-overlay holographic sight for pitch-black vault corridors.",
+    adsFovOverride: 44,
+    adsSpeedMult: 1.12,
+    swayMult: 0.84,
+    spreadMult: 0.86,
+    scopeType: "red_dot",
+    scopeVisual: "thermal_ir",
+    providesNightVision: true,
+    compatibleWeapons: "all"
+  },
+  muz_bm_titanium_can: {
+    id: "muz_bm_titanium_can",
+    name: "Black-Market Titanium Suppressor",
+    shortTag: "TI-S",
+    slot: "muzzle",
+    rarity: "military",
+    weightKg: 0.28,
+    colorHex: "#2c3138",
+    accentHex: "#7ad7f0",
+    description: "Featherweight CNC-milled titanium baffle stack delivering whisper-quiet signatures.",
+    suppressesShot: true,
+    soundDbDelta: -36,
+    muzzleFlashMult: 0.08,
+    recoilMult: 0.78,
+    velocityMult: 1.05,
+    compatibleWeapons: "all"
+  },
+  und_bm_carbon_grip: {
+    id: "und_bm_carbon_grip",
+    name: "Black-Market Carbon Angled Grip",
+    shortTag: "CBG",
+    slot: "underbarrel",
+    rarity: "military",
+    weightKg: 0.12,
+    colorHex: "#1e2226",
+    accentHex: "#d9a441",
+    description: "Skimmed composite foregrip cutting muzzle climb and speeding ADS transition.",
+    recoilMult: 0.76,
+    swayMult: 0.82,
+    adsSpeedMult: 1.18,
+    hipfireSpreadMult: 0.82,
+    compatibleWeapons: "all"
+  },
+  mag_bm_quad_drum: {
+    id: "mag_bm_quad_drum",
+    name: "Black-Market Quad-Stack Mag",
+    shortTag: "Q60",
+    slot: "mag",
+    rarity: "military",
+    weightKg: 0.42,
+    colorHex: "#23262b",
+    accentHex: "#c073e8",
+    description: "High-capacity clandestine drum assembly extending sustained firefights.",
+    magBonus: 18,
+    reloadSpeedMult: 0.94,
+    compatibleWeapons: "all"
+  },
   und_laser_grip: {
     id: "und_laser_grip",
     name: "Stubby Grip & Light Pod",
@@ -35841,8 +35702,44 @@ var ATTACHMENT_REGISTRY = {
     swayMult: 1.04,
     spreadMult: 0.82,
     scopeType: "hunting_4x",
-    scopeVisual: "nv_ranger",
+    scopeVisual: "thermal_ir",
     providesNightVision: true,
+    compatibleWeapons: "all"
+  },
+  opt_reflex_green: {
+    id: "opt_reflex_green",
+    name: "Open Green Reflex Sight",
+    shortTag: "GRN",
+    slot: "optic",
+    rarity: "uncommon",
+    weightKg: 0.16,
+    colorHex: "#2c3330",
+    accentHex: "#4eff8a",
+    description: "Low-profile emerald chevron reflex lens with wide peripheral clarity.",
+    adsFovOverride: 52,
+    adsSpeedMult: 1.18,
+    swayMult: 0.9,
+    scopeType: "red_dot",
+    scopeVisual: "reflex_green",
+    compatibleWeapons: "all"
+  },
+  opt_hunting_scope_6x: {
+    id: "opt_hunting_scope_6x",
+    name: "6\xD7 Rangefinder Hunting Scope",
+    shortTag: "6X",
+    slot: "optic",
+    rarity: "rare",
+    weightKg: 0.56,
+    colorHex: "#2a2e2a",
+    accentHex: "#d8c57c",
+    description: "Precision 6\xD7 duplex stadiametric scope tuned for timberline shots with integrated range bars.",
+    adsFovOverride: 22,
+    adsSpeedMult: 0.86,
+    swayMult: 1.02,
+    spreadMult: 0.78,
+    scopeType: "hunting_4x",
+    scopeVisual: "hunting_6x",
+    providesRangefinder: true,
     compatibleWeapons: "all"
   },
   opt_canted_irons: {
@@ -36147,8 +36044,15 @@ function getAttachmentDef(id) {
   if (!id) return null;
   return ATTACHMENT_REGISTRY[id] ?? null;
 }
-function isAttachmentCompatible(_weaponCode, attachmentId) {
-  return Boolean(getAttachmentDef(attachmentId));
+function isAttachmentCompatible(weaponCode, attachmentId) {
+  const def = getAttachmentDef(attachmentId);
+  if (!def) return false;
+  return isUniversalOrBowAttachmentAllowed(
+    weaponCode,
+    attachmentId,
+    CROSSBOW_ALLOWED_SLOTS,
+    def.slot
+  );
 }
 function sanitizeNetWeaponAttachments(raw, weaponCode) {
   const out = {};
@@ -36161,1064 +36065,6 @@ function sanitizeNetWeaponAttachments(raw, weaponCode) {
     if (weaponCode && !isAttachmentCompatible(weaponCode, val)) continue;
     if (ATTACHMENT_REGISTRY[val].slot !== slot) continue;
     out[slot] = val;
-  }
-  return out;
-}
-
-// src/sim/netProtocol.ts
-var MP_PROTOCOL_VERSION = 2;
-var MP_TICK_HZ = 20;
-var MP_MAX_MESSAGE_BYTES = 16384;
-var MP_MAX_PLAYERS_DEFAULT = 12;
-var MP_INTEREST_RADIUS_PLAYERS = 110;
-var MP_INTEREST_RADIUS_AI = 96;
-var MP_HEARTBEAT_TIMEOUT_MS = 12e3;
-var VALID_HIT_ZONES = /* @__PURE__ */ new Set([
-  "head",
-  "neck",
-  "thorax",
-  "abdomen",
-  "pelvis",
-  "leftArm",
-  "rightArm",
-  "leftLeg",
-  "rightLeg",
-  "torso"
-]);
-var SAFE_ID_REGEX = /^[a-zA-Z0-9_:.,-]{1,80}$/;
-var PLAYER_OUTFIT_COLORS = [
-  { id: "olive", label: "Ranger Olive", hex: 5202755, css: "#4f6343", accentHex: 3490861 },
-  { id: "amber", label: "Timber Amber", hex: 12089912, css: "#b87a38", accentHex: 8015136 },
-  { id: "cobalt", label: "Denim Cobalt", hex: 3956615, css: "#3c5f87", accentHex: 2506587 },
-  { id: "rust", label: "Signal Rust", hex: 10176056, css: "#9b4638", accentHex: 6761506 },
-  { id: "slate", label: "Ash Slate", hex: 5661292, css: "#56626c", accentHex: 3554885 },
-  { id: "sage", label: "Pine Sage", hex: 5405286, css: "#527a66", accentHex: 3296576 },
-  { id: "tan", label: "Ochre Tan", hex: 10389600, css: "#9e8860", accentHex: 7167038 },
-  { id: "oxblood", label: "Oxblood Red", hex: 7680568, css: "#753238", accentHex: 5053987 }
-];
-var DEFAULT_OUTFIT_HEX = PLAYER_OUTFIT_COLORS[0].hex;
-function round2(n) {
-  return Math.round(n * 100) / 100;
-}
-function round3(n) {
-  return Math.round(n * 1e3) / 1e3;
-}
-function clampFinite(val, min, max, fallback) {
-  if (typeof val !== "number" || !Number.isFinite(val)) return fallback;
-  return Math.max(min, Math.min(max, val));
-}
-var TEXT_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
-var VALID_ANIMS = /* @__PURE__ */ new Set([
-  "idle",
-  "walk",
-  "sprint",
-  "crouch",
-  "prone",
-  "swim",
-  "ladder",
-  "aim",
-  "swing",
-  "hurt",
-  "dead",
-  "sleep"
-]);
-var VALID_ADMIN_CMDS = /* @__PURE__ */ new Set([
-  "set_time",
-  "set_weather",
-  "set_godmode",
-  "set_invisible",
-  "tp_to_player",
-  "tp_player_to_me"
-]);
-var VALID_ADMIN_WEATHERS = /* @__PURE__ */ new Set([
-  "clear",
-  "dawn",
-  "noon",
-  "fog",
-  "chinook",
-  "squall",
-  "blizzard",
-  "night",
-  "full_moon"
-]);
-function hasOwnEntries(obj) {
-  for (const k in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, k)) return true;
-  }
-  return false;
-}
-function utf8ByteLength(str) {
-  if (TEXT_ENCODER) return TEXT_ENCODER.encode(str).byteLength;
-  return str.length * 3;
-}
-function sanitizePlayerName(raw, fallback = "Survivor") {
-  if (typeof raw !== "string") return fallback;
-  const cleaned = raw.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 20);
-  return cleaned.length > 0 ? cleaned : fallback;
-}
-function sanitizeOutfitHex(raw) {
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    const masked = Math.floor(raw) & 16777215;
-    if (PLAYER_OUTFIT_COLORS.some((c) => c.hex === masked)) return masked;
-  }
-  return DEFAULT_OUTFIT_HEX;
-}
-function sanitizeChatText(raw) {
-  if (typeof raw !== "string") return "";
-  return raw.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 140);
-}
-function sanitizeNetGearSignature(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
-  const src = raw;
-  const out = {};
-  const keys = [
-    "head",
-    "face",
-    "vest",
-    "jacket",
-    "undersuit",
-    "pants",
-    "boots",
-    "backpack",
-    "watch",
-    "trinket1",
-    "trinket2",
-    "trinket3",
-    "trinket4"
-  ];
-  let any = false;
-  for (const k of keys) {
-    const v = src[k];
-    if (typeof v === "string" && v.length > 0 && v.length <= 40) {
-      const clean = v.replace(/[^a-zA-Z0-9_]/g, "");
-      if (clean && GEAR_REGISTRY[clean]) {
-        out[k] = clean;
-        any = true;
-      }
-    }
-  }
-  return any ? out : void 0;
-}
-var VALID_INV_CATEGORIES = /* @__PURE__ */ new Set([
-  "weapon",
-  "melee",
-  "ammo",
-  "block",
-  "food",
-  "medical",
-  "material",
-  "equipable",
-  "quest",
-  "attachment",
-  "cookware"
-]);
-function sanitizeInventorySlotItem(raw) {
-  if (raw === null || raw === void 0) return null;
-  if (typeof raw !== "object" || Array.isArray(raw)) return null;
-  const o = raw;
-  if (typeof o.code !== "string" || typeof o.name !== "string" || typeof o.category !== "string") return null;
-  if (!VALID_INV_CATEGORIES.has(o.category)) return null;
-  const safeStr = (v, maxLen) => typeof v === "string" && v.length <= maxLen ? v.replace(/[^\x20-\x7E]/g, "") : void 0;
-  const maxStack = Math.max(1, Math.min(999, Math.floor(clampFinite(o.maxStack, 1, 999, 1))));
-  const item = {
-    id: safeStr(o.id, 48) || `net_${Math.floor(Math.random() * 1e8)}`,
-    code: safeStr(o.code, 48) || "item",
-    name: safeStr(o.name, 64) || "Item",
-    category: o.category,
-    quantity: Math.max(1, Math.min(maxStack, Math.floor(clampFinite(o.quantity, 1, maxStack, 1)))),
-    maxStack,
-    iconColor: typeof o.iconColor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(o.iconColor) ? o.iconColor : "#7c8288",
-    iconGlyph: (safeStr(o.iconGlyph, 6) || "ITM").toUpperCase(),
-    summary: safeStr(o.summary, 180) || ""
-  };
-  if (typeof o.blockId === "number" && Number.isFinite(o.blockId)) item.blockId = Math.floor(clampFinite(o.blockId, 0, 511, 0));
-  if (typeof o.wytexTileId === "number" && Number.isFinite(o.wytexTileId)) item.wytexTileId = Math.floor(clampFinite(o.wytexTileId, 0, 255, 0));
-  const wc = safeStr(o.weaponCode, 48);
-  if (wc) item.weaponCode = wc;
-  const mid = safeStr(o.meleeId, 32);
-  if (mid) item.meleeId = mid;
-  const ak = safeStr(o.ammoKey, 24);
-  if (ak) item.ammoKey = ak;
-  const ek = safeStr(o.equipKind, 24);
-  if (ek) item.equipKind = ek;
-  const ev = safeStr(o.equipValue, 32);
-  if (ev) item.equipValue = ev;
-  const gid = safeStr(o.gearId, 48);
-  if (gid) item.gearId = gid;
-  const aid = safeStr(o.attachmentId, 48);
-  if (aid) item.attachmentId = aid;
-  const cid = safeStr(o.cookwareId, 24);
-  if (cid) item.cookwareId = cid;
-  const eff = safeStr(o.effectKind, 32);
-  if (eff) item.effectKind = eff;
-  const rk = safeStr(o.resourceKey, 32);
-  if (rk) item.resourceKey = rk;
-  const eid = safeStr(o.expansionItemId, 64);
-  if (eid) item.expansionItemId = eid;
-  if (typeof o.durability === "number" && Number.isFinite(o.durability)) item.durability = clampFinite(o.durability, 0, 5e3, 100);
-  if (typeof o.maxDurability === "number" && Number.isFinite(o.maxDurability)) item.maxDurability = clampFinite(o.maxDurability, 1, 5e3, 100);
-  if (typeof o.weightKg === "number" && Number.isFinite(o.weightKg)) item.weightKg = clampFinite(o.weightKg, 0, 100, 0.2);
-  const fkey = safeStr(o.foodItemKey, 32);
-  if (fkey) item.foodItemKey = fkey;
-  const fdon = safeStr(o.foodDoneness, 16);
-  if (fdon) item.foodDoneness = fdon;
-  const ffresh = safeStr(o.foodFreshness, 16);
-  if (ffresh) item.foodFreshness = ffresh;
-  if (typeof o.foodProgress === "number" && Number.isFinite(o.foodProgress)) item.foodProgress = clampFinite(o.foodProgress, 0, 1.5, 0);
-  if (typeof o.foodTempC === "number" && Number.isFinite(o.foodTempC)) item.foodTempC = clampFinite(o.foodTempC, -30, 260, 22);
-  if (typeof o.foodPurified === "boolean") item.foodPurified = o.foodPurified;
-  if (typeof o.foodSalted === "boolean") item.foodSalted = o.foodSalted;
-  if (typeof o.foodFatAdded === "boolean") item.foodFatAdded = o.foodFatAdded;
-  if (typeof o.foodSmoked === "boolean") item.foodSmoked = o.foodSmoked;
-  if (typeof o.foodAgeHours === "number" && Number.isFinite(o.foodAgeHours)) item.foodAgeHours = clampFinite(o.foodAgeHours, 0, 9999, 0);
-  return item;
-}
-function computeSleepConsensus(players) {
-  let total = 0;
-  let sleeping = 0;
-  for (let i = 0; i < players.length; i++) {
-    const p = players[i];
-    if (!p.alive) continue;
-    total++;
-    if (p.sleeping) sleeping++;
-  }
-  return {
-    sleeping,
-    total,
-    fastForwarding: total > 0 && sleeping === total
-  };
-}
-var ContainerLockManager = class {
-  constructor() {
-    this.locks = /* @__PURE__ */ new Map();
-  }
-  tryLock(containerId, playerId) {
-    if (!containerId || !playerId) return false;
-    const holder = this.locks.get(containerId);
-    if (holder && holder !== playerId) return false;
-    this.locks.set(containerId, playerId);
-    return true;
-  }
-  isLockedBy(containerId, playerId) {
-    return this.locks.get(containerId) === playerId;
-  }
-  getHolder(containerId) {
-    return this.locks.get(containerId) ?? null;
-  }
-  release(containerId, playerId) {
-    if (this.locks.get(containerId) !== playerId) return false;
-    this.locks.delete(containerId);
-    return true;
-  }
-  releaseAllForPlayer(playerId) {
-    const released = [];
-    for (const [cid, holder] of this.locks.entries()) {
-      if (holder === playerId) {
-        this.locks.delete(cid);
-        released.push(cid);
-      }
-    }
-    return released;
-  }
-  clear() {
-    this.locks.clear();
-  }
-  entries() {
-    const out = [];
-    for (const [containerId, byPlayerId] of this.locks.entries()) {
-      out.push({ containerId, byPlayerId });
-    }
-    return out;
-  }
-};
-function validateClientMessage(raw) {
-  if (typeof raw !== "string" || raw.length === 0 || utf8ByteLength(raw) > MP_MAX_MESSAGE_BYTES) {
-    return null;
-  }
-  let obj;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    obj = parsed;
-  } catch {
-    return null;
-  }
-  const type = obj.type;
-  if (typeof type !== "string") return null;
-  switch (type) {
-    case "hello":
-      return {
-        type: "hello",
-        protocolVersion: clampFinite(obj.protocolVersion, 0, 999, 0),
-        name: sanitizePlayerName(obj.name),
-        outfitHex: sanitizeOutfitHex(obj.outfitHex),
-        playMode: obj.playMode === "creative" ? "creative" : "survival",
-        gear: sanitizeNetGearSignature(obj.gear),
-        passwordProof: typeof obj.passwordProof === "string" && /^[0-9a-fA-F]{32,128}$/.test(obj.passwordProof) ? obj.passwordProof.toLowerCase() : void 0
-      };
-    case "ping":
-      return {
-        type: "ping",
-        clientTimeMs: clampFinite(obj.clientTimeMs, 0, Number.MAX_SAFE_INTEGER, 0)
-      };
-    case "input": {
-      const stanceRaw = obj.stance;
-      const stance = stanceRaw === "crouch" ? "crouch" : stanceRaw === "prone" ? "prone" : "stand";
-      const animRaw = obj.anim;
-      const anim = typeof animRaw === "string" && VALID_ANIMS.has(animRaw) ? animRaw : "idle";
-      const heldItem = typeof obj.heldItem === "string" ? obj.heldItem.replace(/[^a-zA-Z0-9_:]/g, "").slice(0, 40) : "empty_hand";
-      return {
-        type: "input",
-        seq: Math.floor(clampFinite(obj.seq, 0, 1e9, 0)),
-        x: clampFinite(obj.x, -5e4, 5e4, 0),
-        y: clampFinite(obj.y, -20, 128, 24),
-        z: clampFinite(obj.z, -5e4, 5e4, 0),
-        vx: clampFinite(obj.vx, -60, 60, 0),
-        vy: clampFinite(obj.vy, -80, 80, 0),
-        vz: clampFinite(obj.vz, -60, 60, 0),
-        yaw: clampFinite(obj.yaw, -Math.PI * 100, Math.PI * 100, 0),
-        pitch: clampFinite(obj.pitch, -Math.PI * 0.55, Math.PI * 0.55, 0),
-        stance,
-        anim,
-        heldItem: heldItem || "empty_hand",
-        attachments: sanitizeNetWeaponAttachments(obj.attachments, heldItem.startsWith("wpn_") ? heldItem : void 0),
-        lightOn: Boolean(obj.lightOn),
-        hp: clampFinite(obj.hp, 0, 100, 100),
-        alive: Boolean(obj.alive),
-        gear: sanitizeNetGearSignature(obj.gear)
-      };
-    }
-    case "voxel_edit": {
-      const vy = Math.floor(clampFinite(obj.vy, 0, 127, 0));
-      return {
-        type: "voxel_edit",
-        vx: Math.floor(clampFinite(obj.vx, -1e5, 1e5, 0)),
-        vy,
-        vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
-        blockId: Math.floor(clampFinite(obj.blockId, 0, 511, 0))
-      };
-    }
-    case "block_facing":
-      return {
-        type: "block_facing",
-        vx: Math.floor(clampFinite(obj.vx, -1e5, 1e5, 0)),
-        vy: Math.floor(clampFinite(obj.vy, 0, 127, 0)),
-        vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
-        yaw: clampFinite(obj.yaw, -Math.PI * 4, Math.PI * 4, 0)
-      };
-    case "door_toggle":
-      return {
-        type: "door_toggle",
-        vx: Math.floor(clampFinite(obj.vx, -1e5, 1e5, 0)),
-        vy: Math.floor(clampFinite(obj.vy, 0, 127, 0)),
-        vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
-        open: Boolean(obj.open)
-      };
-    case "container_open":
-      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId)) return null;
-      return { type: "container_open", containerId: obj.containerId };
-    case "container_close":
-      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId)) return null;
-      return { type: "container_close", containerId: obj.containerId };
-    case "container_transfer":
-      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId) || typeof obj.requestId !== "string" || !SAFE_ID_REGEX.test(obj.requestId)) {
-        return null;
-      }
-      if (obj.nextSlot !== null && obj.nextSlot !== void 0) {
-        const sanitized = sanitizeInventorySlotItem(obj.nextSlot);
-        if (!sanitized) return null;
-        return {
-          type: "container_transfer",
-          containerId: obj.containerId,
-          slotIndex: Math.floor(clampFinite(obj.slotIndex, 0, 63, 0)),
-          nextSlot: sanitized,
-          requestId: obj.requestId
-        };
-      }
-      return {
-        type: "container_transfer",
-        containerId: obj.containerId,
-        slotIndex: Math.floor(clampFinite(obj.slotIndex, 0, 63, 0)),
-        nextSlot: null,
-        requestId: obj.requestId
-      };
-    case "container_sync":
-      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId) || !Array.isArray(obj.slots)) {
-        return null;
-      }
-      return {
-        type: "container_sync",
-        containerId: obj.containerId,
-        slots: obj.slots.slice(0, 64).map((s) => sanitizeInventorySlotItem(s))
-      };
-    case "cooking_sync": {
-      const station = sanitizeCookingStationState(obj.station);
-      if (!station) return null;
-      return { type: "cooking_sync", station };
-    }
-    case "loot_pickup":
-      if (typeof obj.lootId !== "string" || !SAFE_ID_REGEX.test(obj.lootId)) return null;
-      return { type: "loot_pickup", lootId: obj.lootId };
-    case "world_drop": {
-      const d = obj.drop;
-      if (!d || typeof d !== "object" || Array.isArray(d)) return null;
-      if (typeof d.lootId !== "string" || !SAFE_ID_REGEX.test(d.lootId)) return null;
-      const wc = typeof d.weaponCode === "string" ? d.weaponCode.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 40) : void 0;
-      return {
-        type: "world_drop",
-        drop: {
-          lootId: d.lootId,
-          kind: typeof d.kind === "string" ? d.kind.replace(/[^a-z_]/g, "").slice(0, 20) || "scrap" : "scrap",
-          x: clampFinite(d.x, -5e4, 5e4, 0),
-          y: clampFinite(d.y, -20, 128, 24),
-          z: clampFinite(d.z, -5e4, 5e4, 0),
-          yaw: clampFinite(d.yaw, -Math.PI * 4, Math.PI * 4, 0),
-          label: typeof d.label === "string" ? d.label.replace(/[^\x20-\x7E]/g, "").slice(0, 64) : "Item",
-          weaponCode: wc,
-          attachmentId: typeof d.attachmentId === "string" ? d.attachmentId.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 40) : void 0,
-          attachments: sanitizeNetWeaponAttachments(d.attachments, wc),
-          cookwareId: typeof d.cookwareId === "string" ? d.cookwareId.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 24) : void 0,
-          expansionItemId: typeof d.expansionItemId === "string" ? d.expansionItemId.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 64) : void 0,
-          ammoAmount: typeof d.ammoAmount === "number" ? Math.floor(clampFinite(d.ammoAmount, 1, 200, 1)) : void 0
-        }
-      };
-    }
-    case "projectile_fire": {
-      const p = obj.proj;
-      if (!p || typeof p !== "object" || Array.isArray(p)) return null;
-      const dx = clampFinite(p.dx, -2, 2, 0);
-      const dy = clampFinite(p.dy, -2, 2, 0);
-      const dz = clampFinite(p.dz, -2, 2, 1);
-      const dLen = Math.hypot(dx, dy, dz) || 1;
-      const weaponCode = typeof p.weaponCode === "string" ? p.weaponCode.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 40) : "wpn_9mm_pistol";
-      return {
-        type: "projectile_fire",
-        proj: {
-          ownerId: "",
-          x: clampFinite(p.x, -5e4, 5e4, 0),
-          y: clampFinite(p.y, -20, 128, 24),
-          z: clampFinite(p.z, -5e4, 5e4, 0),
-          dx: dx / dLen,
-          dy: dy / dLen,
-          dz: dz / dLen,
-          weaponCode,
-          suppressed: Boolean(p.suppressed),
-          speedMs: typeof p.speedMs === "number" ? clampFinite(p.speedMs, 40, 1200, 450) : void 0,
-          attachments: sanitizeNetWeaponAttachments(p.attachments, weaponCode)
-        }
-      };
-    }
-    case "player_hit": {
-      if (typeof obj.targetId !== "string" || !SAFE_ID_REGEX.test(obj.targetId)) return null;
-      const zRaw = typeof obj.zone === "string" ? obj.zone : "thorax";
-      return {
-        type: "player_hit",
-        targetId: obj.targetId,
-        damage: clampFinite(obj.damage, 0, 100, 0),
-        zone: VALID_HIT_ZONES.has(zRaw) ? zRaw : "thorax"
-      };
-    }
-    case "ai_damage":
-      if (obj.kind !== "infected" && obj.kind !== "raider" && obj.kind !== "wildlife") return null;
-      return {
-        type: "ai_damage",
-        kind: obj.kind,
-        id: Math.floor(clampFinite(obj.id, 0, 1e9, 0)),
-        damage: clampFinite(obj.damage, 0, 350, 0)
-      };
-    case "explosion":
-      return {
-        type: "explosion",
-        x: clampFinite(obj.x, -5e4, 5e4, 0),
-        y: clampFinite(obj.y, -20, 128, 24),
-        z: clampFinite(obj.z, -5e4, 5e4, 0),
-        radiusM: clampFinite(obj.radiusM, 1, 10, 4)
-      };
-    case "sleep_set":
-      return { type: "sleep_set", sleeping: Boolean(obj.sleeping) };
-    case "respawn":
-      return { type: "respawn" };
-    case "chat": {
-      const text = sanitizeChatText(obj.text);
-      if (!text) return null;
-      return { type: "chat", text };
-    }
-    case "admin_cmd": {
-      if (typeof obj.cmd !== "string" || !VALID_ADMIN_CMDS.has(obj.cmd)) return null;
-      const targetId = typeof obj.targetId === "string" && SAFE_ID_REGEX.test(obj.targetId) ? obj.targetId : void 0;
-      return {
-        type: "admin_cmd",
-        cmd: obj.cmd,
-        hours: typeof obj.hours === "number" && Number.isFinite(obj.hours) ? (obj.hours % 24 + 24) % 24 : void 0,
-        weather: typeof obj.weather === "string" && VALID_ADMIN_WEATHERS.has(obj.weather) ? obj.weather : void 0,
-        targetId,
-        enabled: typeof obj.enabled === "boolean" ? obj.enabled : void 0
-      };
-    }
-    default:
-      return null;
-  }
-}
-function quantizePlayerState(p) {
-  return {
-    id: p.id,
-    name: p.name,
-    outfitHex: p.outfitHex,
-    x: round2(p.x),
-    y: round2(p.y),
-    z: round2(p.z),
-    vx: round2(p.vx),
-    vy: round2(p.vy),
-    vz: round2(p.vz),
-    yaw: round3(p.yaw),
-    pitch: round3(p.pitch),
-    stance: p.stance,
-    anim: p.anim,
-    heldItem: p.heldItem,
-    ...p.attachments && hasOwnEntries(p.attachments) ? { attachments: p.attachments } : {},
-    ...p.lightOn ? { lightOn: true } : {},
-    hp: Math.round(p.hp),
-    alive: p.alive,
-    sleeping: p.sleeping,
-    playMode: p.playMode,
-    ...p.gear ? { gear: p.gear } : {},
-    lastSeq: p.lastSeq,
-    pingMs: Math.round(p.pingMs),
-    ...p.godMode ? { godMode: true } : {},
-    ...p.invisible ? { invisible: true } : {}
-  };
-}
-
-// src/sim/ironAshfallRegistry.ts
-var EXPANSION_BIOME_REGISTRY = {
-  scorched_timber_burn: {
-    id: "scorched_timber_burn",
-    name: "Scorched Timber Burn",
-    summary: "Charred lodgepole snags, wind-blown ash crust, rich morel flushes, and open sightlines.",
-    terrain: {
-      baseElevationM: 12,
-      reliefM: 14,
-      ridgeFactor: 0.45,
-      basinWaterChance: 0.04,
-      surfaceBlockId: "blk_ash_crust_soil",
-      subsoilBlockId: "blk_packed_clay",
-      bedrockStrataBlockId: "blk_coal_seam"
-    },
-    climate: {
-      dayTempC: 21,
-      nightTempC: 3,
-      windMult: 1.55,
-      visibilityMult: 0.78,
-      aiSightMult: 1.15,
-      gunshotEchoMult: 1.2,
-      dehydrationMult: 1.25,
-      spoilageRateMult: 1.15,
-      woodDryingMult: 1.6,
-      forageGrowthMult: 0.75,
-      weatherWeights: { clear: 0.35, fog: 0.1, windy: 0.3, rain: 0.05, snow: 0, ashfall: 0.2 }
-    },
-    hazards: {
-      baselineRadMsvH: 0.01,
-      radPocketChance: 0.04,
-      toxicPoolChance: 0,
-      bootWetnessRate: 0.05,
-      footstepVisibilityMult: 1.45,
-      thinAirStaminaMult: 1.05,
-      infectionRiskOnWet: 0.05,
-      requiresHazmatUndersuit: false
-    },
-    flora: ["charred_snag", "fireweed", "ash_morel", "dried_fern"],
-    exclusiveChains: ["charred_snag -> charcoal + pitchwood -> hot firestarter & black powder"],
-    oreWeights: { coal_seam: 0.45, deep_iron_vein: 0.3, sulfur_saltpeter_crust: 0.25 },
-    wildlifeSpawns: ["wolf_pack", "elk_lone", "ravens", "boar"],
-    infectedArchetypes: ["scorched_sprinter", "ash_shambler", "fire_crew_heavy"],
-    landmarkTags: ["lookout_burn_scar", "fallen_smokejumper_crate", "charred_cabin"]
-  },
-  alkali_salt_flats: {
-    id: "alkali_salt_flats",
-    name: "Alkali Salt Flats & Badlands",
-    summary: "Sun-baked salt crust, gypsum ledges, limestone seams, brutal day/night swings, and rusted rail spurs.",
-    terrain: {
-      baseElevationM: 4,
-      reliefM: 18,
-      ridgeFactor: 0.62,
-      basinWaterChance: 0.02,
-      surfaceBlockId: "blk_gypsum_salt",
-      subsoilBlockId: "blk_limestone_outcrop",
-      bedrockStrataBlockId: "blk_sulfur_saltpeter_crust"
-    },
-    climate: {
-      dayTempC: 32,
-      nightTempC: -2,
-      windMult: 1.35,
-      visibilityMult: 1.05,
-      aiSightMult: 1.25,
-      gunshotEchoMult: 1.3,
-      dehydrationMult: 1.65,
-      spoilageRateMult: 1.4,
-      woodDryingMult: 2,
-      forageGrowthMult: 0.35,
-      weatherWeights: { clear: 0.55, fog: 0.05, windy: 0.3, rain: 0.03, snow: 0.02, ashfall: 0.05 }
-    },
-    hazards: {
-      baselineRadMsvH: 0,
-      radPocketChance: 0.02,
-      toxicPoolChance: 0.08,
-      bootWetnessRate: 0.02,
-      footstepVisibilityMult: 1.35,
-      thinAirStaminaMult: 1,
-      infectionRiskOnWet: 0.02,
-      requiresHazmatUndersuit: false
-    },
-    flora: ["saltbush", "dry_sage", "prickly_scrub"],
-    exclusiveChains: ["rock_salt -> preserves Smoked Jerky", "limestone -> blade sharpening & tanner lime"],
-    oreWeights: { gypsum_salt: 0.42, limestone_outcrop: 0.38, sulfur_saltpeter_crust: 0.2 },
-    wildlifeSpawns: ["rabbit", "coyote", "bighorn", "vulture"],
-    infectedArchetypes: ["desiccated_runner", "raider_scout", "rail_worker"],
-    landmarkTags: ["rusted_freight_car", "abandoned_rail_spur", "salt_derrick"]
-  },
-  peat_bog_mire: {
-    id: "peat_bog_mire",
-    name: "Peat Bog & Mire Marsh",
-    summary: "Waterlogged basins, bog iron nodules, dense cattails, antiseptic sphagnum moss, and thick morning fog.",
-    terrain: {
-      baseElevationM: 1,
-      reliefM: 4,
-      ridgeFactor: 0.12,
-      basinWaterChance: 0.55,
-      surfaceBlockId: "blk_peat_mud",
-      subsoilBlockId: "blk_packed_clay",
-      bedrockStrataBlockId: "blk_bog_iron_ore"
-    },
-    climate: {
-      dayTempC: 15,
-      nightTempC: 5,
-      windMult: 0.65,
-      visibilityMult: 0.52,
-      aiSightMult: 0.62,
-      gunshotEchoMult: 0.78,
-      dehydrationMult: 0.8,
-      spoilageRateMult: 1.25,
-      woodDryingMult: 0.38,
-      forageGrowthMult: 1.5,
-      weatherWeights: { clear: 0.18, fog: 0.46, windy: 0.08, rain: 0.26, snow: 0, ashfall: 0.02 }
-    },
-    hazards: {
-      baselineRadMsvH: 0,
-      radPocketChance: 0,
-      toxicPoolChance: 0.12,
-      bootWetnessRate: 0.75,
-      footstepVisibilityMult: 0.7,
-      thinAirStaminaMult: 1.12,
-      infectionRiskOnWet: 0.28,
-      requiresHazmatUndersuit: false
-    },
-    flora: ["cattail", "sphagnum_moss", "marsh_willow", "bog_cranberry"],
-    exclusiveChains: ["bog_iron -> smeltable iron ingots", "sphagnum_moss -> antiseptic poultice & salve"],
-    oreWeights: { bog_iron_ore: 0.75, limestone_outcrop: 0.15, coal_seam: 0.1 },
-    wildlifeSpawns: ["fish", "duck_fowl", "boar", "deer"],
-    infectedArchetypes: ["mire_walker", "mud_crawler", "trapper_infected"],
-    landmarkTags: ["sunken_boardwalk", "peat_ditch_camp", "drowned_skiff"]
-  },
-  alpine_talus_ridge: {
-    id: "alpine_talus_ridge",
-    name: "High Alpine Talus & Shale Ridge",
-    summary: "Steep terraced shale ledges, rich mineral seams, stunted bristlecone pine, thin air, and sudden snow squalls.",
-    terrain: {
-      baseElevationM: 28,
-      reliefM: 26,
-      ridgeFactor: 0.9,
-      basinWaterChance: 0.03,
-      surfaceBlockId: "blk_stacked_fieldstone",
-      subsoilBlockId: "blk_deep_iron_vein",
-      bedrockStrataBlockId: "blk_lead_galena_seam"
-    },
-    climate: {
-      dayTempC: 7,
-      nightTempC: -9,
-      windMult: 1.85,
-      visibilityMult: 0.68,
-      aiSightMult: 0.95,
-      gunshotEchoMult: 1.4,
-      dehydrationMult: 1.05,
-      spoilageRateMult: 0.45,
-      woodDryingMult: 0.85,
-      forageGrowthMult: 0.4,
-      weatherWeights: { clear: 0.28, fog: 0.16, windy: 0.28, rain: 0.04, snow: 0.24, ashfall: 0 }
-    },
-    hazards: {
-      baselineRadMsvH: 0,
-      radPocketChance: 0,
-      toxicPoolChance: 0,
-      bootWetnessRate: 0.22,
-      footstepVisibilityMult: 0.95,
-      thinAirStaminaMult: 1.32,
-      infectionRiskOnWet: 0.04,
-      requiresHazmatUndersuit: false
-    },
-    flora: ["bristlecone_pine", "alpine_lichen", "mountain_yarrow"],
-    exclusiveChains: ["quartz/lead/iron seams -> optics, heavy plates & rifle projectiles"],
-    oreWeights: { deep_iron_vein: 0.35, coal_seam: 0.25, lead_galena_seam: 0.25, limestone_outcrop: 0.15 },
-    wildlifeSpawns: ["bighorn", "elk", "mountain_lion", "hawk"],
-    infectedArchetypes: ["frost_stalker", "climber_infected", "survey_crew"],
-    landmarkTags: ["relay_tower_perch", "avalanche_supply_cache", "stone_cairn_pass"]
-  },
-  ashfall_exclusion_zone: {
-    id: "ashfall_exclusion_zone",
-    name: "Ashfall Exclusion Zone",
-    summary: "Irradiated amber basin, glassed pines, highway craters, high-tier military/lab crates, and lethal rad pockets.",
-    terrain: {
-      baseElevationM: 8,
-      reliefM: 12,
-      ridgeFactor: 0.48,
-      basinWaterChance: 0.08,
-      surfaceBlockId: "blk_ash_crust_soil",
-      subsoilBlockId: "blk_cracked_concrete_rebar",
-      bedrockStrataBlockId: "blk_lead_galena_seam"
-    },
-    climate: {
-      dayTempC: 17,
-      nightTempC: 1,
-      windMult: 1.4,
-      visibilityMult: 0.56,
-      aiSightMult: 0.76,
-      gunshotEchoMult: 1.15,
-      dehydrationMult: 1.35,
-      spoilageRateMult: 0.85,
-      woodDryingMult: 1.2,
-      forageGrowthMult: 0.15,
-      weatherWeights: { clear: 0.12, fog: 0.2, windy: 0.25, rain: 0.08, snow: 0, ashfall: 0.35 }
-    },
-    hazards: {
-      baselineRadMsvH: 0.45,
-      radPocketChance: 0.65,
-      toxicPoolChance: 0.22,
-      bootWetnessRate: 0.12,
-      footstepVisibilityMult: 1.1,
-      thinAirStaminaMult: 1.15,
-      infectionRiskOnWet: 0.18,
-      requiresHazmatUndersuit: true
-    },
-    flora: ["glassed_pine", "blighted_scrub"],
-    exclusiveChains: ["hazmat_undersuit + filter_canister -> safe high-tier lab/military crate raids"],
-    oreWeights: { lead_galena_seam: 0.4, cracked_concrete_rebar: 0.35, sulfur_saltpeter_crust: 0.25 },
-    wildlifeSpawns: ["crow", "blighted_hound"],
-    infectedArchetypes: ["rad_ghoul", "containment_heavy", "lab_hazmat_infected"],
-    landmarkTags: ["cratered_highway", "decon_checkpoint", "basin_lab_bunker"]
-  },
-  flooded_quarry_flats: {
-    id: "flooded_quarry_flats",
-    name: "Flooded Quarry & Industrial Silt Flats",
-    summary: "Terraced concrete cuts, chemical runoff pools, rebar rubble, copper conduits, and armored raider squads.",
-    terrain: {
-      baseElevationM: 2,
-      reliefM: 16,
-      ridgeFactor: 0.74,
-      basinWaterChance: 0.42,
-      surfaceBlockId: "blk_cracked_concrete_rebar",
-      subsoilBlockId: "blk_packed_clay",
-      bedrockStrataBlockId: "blk_copper_wire_conduit"
-    },
-    climate: {
-      dayTempC: 19,
-      nightTempC: 6,
-      windMult: 1.1,
-      visibilityMult: 0.82,
-      aiSightMult: 1,
-      gunshotEchoMult: 1.38,
-      dehydrationMult: 1.15,
-      spoilageRateMult: 1.1,
-      woodDryingMult: 0.9,
-      forageGrowthMult: 0.25,
-      weatherWeights: { clear: 0.38, fog: 0.24, windy: 0.16, rain: 0.18, snow: 0, ashfall: 0.04 }
-    },
-    hazards: {
-      baselineRadMsvH: 0.04,
-      radPocketChance: 0.12,
-      toxicPoolChance: 0.42,
-      bootWetnessRate: 0.38,
-      footstepVisibilityMult: 1.25,
-      thinAirStaminaMult: 1,
-      infectionRiskOnWet: 0.22,
-      requiresHazmatUndersuit: false
-    },
-    flora: ["rust_reed", "crack_weed"],
-    exclusiveChains: ["cracked_concrete_rebar -> stone + rebar", "copper_conduit -> wiring & batteries"],
-    oreWeights: { cracked_concrete_rebar: 0.42, copper_wire_conduit: 0.32, deep_iron_vein: 0.16, coal_seam: 0.1 },
-    wildlifeSpawns: ["rat_pack", "crows"],
-    infectedArchetypes: ["quarry_brute", "welder_heavy", "raider_armored_squad"],
-    landmarkTags: ["crusher_pit", "sunken_excavator", "chemical_runoff_basin"]
-  }
-};
-var std = (id, name, shortTag, category, stackSize, weightKg, description, uses, sources, dismantleYield, iconSpec, extra) => ({
-  id,
-  name,
-  shortTag,
-  category,
-  stackSize,
-  weightKg,
-  description,
-  uses,
-  sources,
-  dismantleYield,
-  iconSpec,
-  ...extra
-});
-var EXPANSION_ITEM_REGISTRY = {
-  // === RAW MATERIALS & SALVAGE ===
-  item_green_stick: std("item_green_stick", "Green Stick", "STK", "raw_material", 32, 0.18, "Fresh supple branch; dries near fires into seasoned pine.", ["craft_tier0_tools", "dry_to_seasoned_wood", "craft_punji_trap"], ["forage_shrub", "harvest_tree"], [], { shape: "stick", primaryHex: "#6c5a38", secondaryHex: "#4c6638" }),
-  item_seasoned_pine: std("item_seasoned_pine", "Seasoned Pine Wood", "WOD", "raw_material", 24, 0.55, "Kiln- or hearth-dried timber burning cleanly with high strength.", ["build_tier1_walls", "craft_handles", "stove_fuel"], ["drying_rack", "harvest_pine", "dismantle_wood"], [{ itemId: "item_green_stick", min: 1, max: 1 }], { shape: "log", primaryHex: "#946c43", secondaryHex: "#5e4024" }),
-  item_pitchwood: std("item_pitchwood", "Pitchwood", "PTW", "raw_material", 16, 0.4, "Resin-soaked snag heartwood; ignites fast and burns hot and smoky.", ["firestarter", "distill_pitch_resin", "craft_torch"], ["harvest_charred_snag", "scorched_timber_burn"], [{ itemId: "item_charcoal", min: 1, max: 1 }], { shape: "log", primaryHex: "#6b4228", secondaryHex: "#c9883c" }),
-  item_hardwood_billet: std("item_hardwood_billet", "Hardwood Billet", "HWD", "raw_material", 16, 0.9, "Dense straight-grained billet ideal for heavy axe and sledge hafts.", ["craft_heavy_handles", "long_burn_fuel", "craft_spear_shaft"], ["harvest_hardwood", "shed_toolbox"], [{ itemId: "item_seasoned_pine", min: 1, max: 1 }], { shape: "log", primaryHex: "#63432f", secondaryHex: "#3d281b" }),
-  item_charcoal: std("item_charcoal", "Charcoal", "CHR", "raw_material", 32, 0.2, "Light pyrolyzed wood fuel; essential for black powder and filters.", ["craft_black_powder", "craft_filter_charcoal", "forge_fuel"], ["campfire_burn", "scorched_timber_burn"], [], { shape: "ore", primaryHex: "#2b2d30", secondaryHex: "#4f5257" }),
-  item_coal_lump: std("item_coal_lump", "Coal Lump", "COL", "raw_material", 32, 0.35, "High-BTU mineral coal powering smelting forges.", ["forge_fuel", "stove_fuel"], ["blk_coal_seam", "alpine_talus_ridge"], [], { shape: "ore", primaryHex: "#1f2226", secondaryHex: "#3d444d" }),
-  item_sharp_flint: std("item_sharp_flint", "Sharp Flint", "FLT", "raw_material", 24, 0.16, "Knapped glassy stone holding a keen primitive cutting edge.", ["craft_stone_knife", "firestarter_striker", "craft_arrows"], ["forage_riverbank", "knap_stone"], [], { shape: "stone", primaryHex: "#4a5054", secondaryHex: "#8d969c" }),
-  item_river_stone: std("item_river_stone", "River Stone", "STN", "raw_material", 32, 0.45, "Dense cobble used for masonry, cairns, and throwing.", ["build_fieldstone", "throwing_rock", "craft_hearth"], ["forage_ground", "mine_rubble"], [], { shape: "stone", primaryHex: "#7d807e", secondaryHex: "#4f5250" }),
-  item_limestone_shard: std("item_limestone_shard", "Limestone Shard", "LMS", "raw_material", 24, 0.32, "Fine carbonate stone for mortar, tanning lime, and rough honing.", ["craft_mortar", "sharpen_blades", "craft_tanners_lime"], ["blk_limestone_outcrop", "alkali_salt_flats"], [], { shape: "stone", primaryHex: "#b3ada0", secondaryHex: "#7d786c" }),
-  item_bog_iron_nugget: std("item_bog_iron_nugget", "Bog Iron Nugget", "BGI", "raw_material", 24, 0.4, "Nodular marsh iron ready for smelting in a stone forge.", ["smelt_iron_ingot"], ["blk_bog_iron_ore", "blk_deep_iron_vein"], [], { shape: "ore", primaryHex: "#7a4730", secondaryHex: "#422518" }),
-  item_iron_ingot: std("item_iron_ingot", "Iron Ingot", "IRN", "raw_material", 16, 1.2, "Forged bar stock for heavy tools, hardware, and armor plates.", ["craft_tier3_tools", "build_blast_door", "repair_steel_armor"], ["stone_smelting_forge", "dismantle_heavy_metal"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "ingot", primaryHex: "#636c73", secondaryHex: "#353b40" }),
-  item_scrap_steel: std("item_scrap_steel", "Scrap Steel", "STL", "raw_material", 24, 0.55, "Salvaged sheet and rebar steel for repairs, plates, and fasteners.", ["craft_nails", "build_riveted_plate", "repair_gear"], ["blk_cracked_concrete_rebar", "dismantle_items"], [], { shape: "ingot", primaryHex: "#596166", secondaryHex: "#8d644a" }),
-  item_lead_ingot: std("item_lead_ingot", "Lead Ingot", "LED", "raw_material", 16, 1.6, "Dense soft metal for casting bullets, batteries, and rad lining.", ["cast_bullets", "craft_battery_bank", "craft_lead_hazmat"], ["blk_lead_galena_seam", "dismantle_battery"], [], { shape: "ingot", primaryHex: "#4c515c", secondaryHex: "#7e8696" }),
-  item_copper_wire: std("item_copper_wire", "Copper Wire", "CPR", "raw_material", 24, 0.14, "Conductive insulated strand for wiring, traps, and electronics.", ["build_junction_box", "craft_suture_wire", "repair_headlamp"], ["blk_copper_wire_conduit", "dismantle_electronics"], [], { shape: "wire", primaryHex: "#b86c43", secondaryHex: "#3b3e40" }),
-  item_brass_casings: std("item_brass_casings", "Brass Casings", "BRS", "raw_material", 64, 0.02, "Recovered fired cartridge cases ready to be resized and reloaded.", ["reload_ammunition", "smelt_hardware"], ["eject_from_firearm", "gun_shop_loot"], [], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#785e29" }),
-  item_gunpowder: std("item_gunpowder", "Gunpowder / Black Powder", "GNP", "raw_material", 64, 0.02, "Propellant blend for reloading press cartridges and musket loads.", ["reload_ammunition", "load_musket"], ["chemistry_bench", "raider_cache"], [], { shape: "powder", primaryHex: "#2f3133", secondaryHex: "#5c5f63" }),
-  item_sulfur: std("item_sulfur", "Sulfur", "SLF", "raw_material", 24, 0.2, "Pale yellow brimstone crystal for black powder synthesis.", ["craft_black_powder"], ["blk_sulfur_saltpeter_crust"], [], { shape: "crystal", primaryHex: "#bfb652", secondaryHex: "#7d752e" }),
-  item_saltpeter: std("item_saltpeter", "Saltpeter", "STP", "raw_material", 24, 0.2, "Oxidizing nitrate salt required for black powder and curing meat.", ["craft_black_powder", "preserve_meat"], ["blk_sulfur_saltpeter_crust"], [], { shape: "crystal", primaryHex: "#cfc9bc", secondaryHex: "#969083" }),
-  item_rock_salt: std("item_rock_salt", "Rock Salt", "SLT", "raw_material", 32, 0.22, "Coarse alkali mineral salt; drastically extends jerky and meat life.", ["preserve_salted_meat", "electrolyte_mix", "tan_hide"], ["blk_gypsum_salt", "alkali_salt_flats"], [], { shape: "crystal", primaryHex: "#e0dcd2", secondaryHex: "#a8a397" }),
-  item_thatch_fiber: std("item_thatch_fiber", "Thatch / Plant Fiber", "THB", "raw_material", 48, 0.06, "Dried grass and cattail bast woven into rope, wattle, and bindings.", ["craft_rope_cordage", "build_wattle_daub", "tinder"], ["harvest_grass", "harvest_cattail"], [], { shape: "fiber", primaryHex: "#9e8d58", secondaryHex: "#6b5e36" }),
-  item_rope_cordage: std("item_rope_cordage", "Rope / Cordage", "ROP", "raw_material", 24, 0.14, "Twisted plant-fiber line binding tools, splints, bows, and tripwires.", ["bind_modular_tool", "craft_splint", "craft_tripwire"], ["craft_from_thatch", "dismantle_pack"], [{ itemId: "item_thatch_fiber", min: 2, max: 2 }], { shape: "rope", primaryHex: "#a68f63", secondaryHex: "#6e5b3a" }),
-  item_rawhide: std("item_rawhide", "Rawhide", "RHD", "raw_material", 16, 0.6, "Fresh skinned pelt; cures with lime into tough leather.", ["tan_into_leather", "craft_raw_bindings"], ["skin_carcass_with_knife"], [], { shape: "hide", primaryHex: "#8d6c56", secondaryHex: "#5c4333" }),
-  item_tanned_leather: std("item_tanned_leather", "Tanned Leather", "LTH", "raw_material", 16, 0.45, "Supple weatherproof leather for armor lining, straps, and sheaths.", ["craft_leather_armor", "repair_leather_rig", "craft_satchel"], ["chemistry_tan_hide", "dismantle_armor"], [{ itemId: "item_rope_cordage", min: 1, max: 1 }], { shape: "hide", primaryHex: "#6e452b", secondaryHex: "#422717" }),
-  item_animal_fat: std("item_animal_fat", "Animal Fat / Tallow", "FAT", "raw_material", 24, 0.25, "Rendered grease powering lanterns, weapon oil, salve, and soap.", ["lantern_fuel", "craft_wound_salve", "craft_gun_oil"], ["skin_carcass_with_knife"], [], { shape: "fat", primaryHex: "#d4be8e", secondaryHex: "#9e885a" }),
-  item_bone: std("item_bone", "Bone", "BON", "raw_material", 24, 0.22, "Dense carcass bone carved into shivs, needles, or boiled for broth.", ["cook_bone_broth", "craft_bone_shiv", "craft_suture_kit"], ["skin_carcass_with_knife"], [], { shape: "bone", primaryHex: "#dfd9cb", secondaryHex: "#a8a090" }),
-  item_duct_tape: std("item_duct_tape", "Duct Tape", "DTP", "raw_material", 12, 0.18, "Reinforced cloth adhesive vital for scrap bindings and attachments.", ["bind_modular_tool", "craft_improvised_suppressor", "repair_gear"], ["shed_toolbox", "car_loot"], [], { shape: "tape", primaryHex: "#7e8387", secondaryHex: "#4a4e52" }),
-  item_pitch_resin: std("item_pitch_resin", "Glue / Pitch Resin", "RSN", "raw_material", 16, 0.15, "Sticky distilled pine tar waterproofing bindings and repairs.", ["waterproof_gear", "bind_modular_tool", "repair_bow"], ["distill_pitchwood"], [], { shape: "bottle", primaryHex: "#5c3c22", secondaryHex: "#9e6c38" }),
-  item_springs: std("item_springs", "Springs", "SPR", "raw_material", 24, 0.08, "Coiled steel hardware for gunsmithing, traps, and magazines.", ["craft_firearms", "craft_extended_mag", "repair_weapon"], ["dismantle_weapon", "shed_toolbox"], [], { shape: "spring", primaryHex: "#73797e", secondaryHex: "#42474a" }),
-  item_gears: std("item_gears", "Gears", "GER", "raw_material", 24, 0.14, "Machined toothed wheels for reloading presses and machinery.", ["build_reloading_press", "repair_vehicle"], ["dismantle_appliances", "flooded_quarry_flats"], [], { shape: "gear", primaryHex: "#6c7278", secondaryHex: "#3f444a" }),
-  item_nails: std("item_nails", "Forged Nails", "NLS", "raw_material", 64, 0.02, "Iron fasteners for walls, shutters, crates, and nail-studded bats.", ["build_tier1_walls", "craft_spiked_bat", "build_doorframe_brace"], ["stone_smelting_forge", "dismantle_wood"], [], { shape: "nails", primaryHex: "#63686c", secondaryHex: "#3d4145" }),
-  item_bolts: std("item_bolts", "Steel Bolts", "BLT", "raw_material", 48, 0.04, "Threaded hex fasteners securing scrap armor and steel plates.", ["build_tier2_walls", "build_blast_door", "repair_plate"], ["stone_smelting_forge", "dismantle_metal"], [], { shape: "nails", primaryHex: "#788087", secondaryHex: "#444b52" }),
-  item_electronics_scrap: std("item_electronics_scrap", "Electronics Scrap", "ELC", "raw_material", 24, 0.18, "Salvaged boards, relays, and switches for lamps and geiger rigs.", ["craft_headlamp", "craft_geiger_counter", "build_battery_bank"], ["flooded_quarry_flats", "dismantle_optics"], [{ itemId: "item_copper_wire", min: 1, max: 1 }], { shape: "circuit", primaryHex: "#3c6e4e", secondaryHex: "#b89444" }),
-  item_ceramic_shard: std("item_ceramic_shard", "Ceramic Shard", "CER", "raw_material", 16, 0.35, "Hard fractured ballistic tile used to patch Class 4+ plate carriers.", ["craft_plate_carrier", "repair_ceramic_armor"], ["dismantle_plate_armor", "ashfall_exclusion_zone"], [], { shape: "ceramic", primaryHex: "#bdbbb5", secondaryHex: "#6c6a66" }),
-  item_kevlar_weave: std("item_kevlar_weave", "Kevlar Weave", "KVL", "raw_material", 16, 0.25, "Ballistic aramid fabric lining tactical vests and helmets.", ["craft_ballistic_armor", "repair_kevlar"], ["dismantle_vest", "military_crate"], [], { shape: "fiber", primaryHex: "#b5a256", secondaryHex: "#6b5e2e" }),
-  item_rubber_sheet: std("item_rubber_sheet", "Rubber Sheet", "RBR", "raw_material", 16, 0.3, "Flexible waterproof gasket material for marsh boots and hazmat seams.", ["craft_marsh_boots", "craft_hazmat_undersuit", "repair_respirator"], ["dismantle_tires", "flooded_quarry_flats"], [], { shape: "hide", primaryHex: "#2f3236", secondaryHex: "#565a61" }),
-  item_filter_charcoal: std("item_filter_charcoal", "Filter Charcoal", "FLT", "raw_material", 24, 0.14, "Activated porous carbon core refilling respirator filter canisters.", ["craft_filter_canister", "craft_charcoal_tabs"], ["chemistry_bench"], [], { shape: "powder", primaryHex: "#262a2e", secondaryHex: "#525b63" }),
-  item_empty_glass_bottle: std("item_empty_glass_bottle", "Empty Glass Bottle", "BTL", "raw_material", 12, 0.22, "Clear container for boiled water, alcohol, or broken-glass sills.", ["fill_water", "craft_bottle_shank", "build_glass_sill"], ["house_kitchen", "drink_bottle"], [], { shape: "bottle", primaryHex: "#92b0b5", secondaryHex: "#597075" }),
-  item_empty_tin_can: std("item_empty_tin_can", "Empty Tin Can", "CAN", "raw_material", 16, 0.12, "Multi-use steel tin: boil water, tripwire alarm, oil-can suppressor, or scrap.", ["boil_water", "craft_tripwire_alarm", "craft_oil_can_suppressor", "scrap_to_steel"], ["eat_canned_goods", "kitchen_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "can", primaryHex: "#9c9ea0", secondaryHex: "#5d6063" }),
-  item_motor_oil: std("item_motor_oil", "Motor Oil", "OIL", "raw_material", 12, 0.45, "Lubricating mineral oil for weapon maintenance and lantern blends.", ["craft_gun_cleaning_kit", "lantern_fuel"], ["car_loot", "shed_toolbox"], [], { shape: "fuel", primaryHex: "#5e4624", secondaryHex: "#b38b40" }),
-  item_fuel_canister: std("item_fuel_canister", "Fuel Canister", "FUL", "raw_material", 4, 2.2, "Sealed hydrocarbon fuel feeding stoves, lanterns, and generators.", ["lantern_fuel", "ignite_fire"], ["car_loot", "industrial_quarry"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "fuel", primaryHex: "#8d362c", secondaryHex: "#4f1e18" }),
-  // === FIELD MEDICINE & CHEM-CARE ===
-  item_dirty_rags: std("item_dirty_rags", "Dirty Rags", "RAG", "medical", 16, 0.05, "Torn cloth strips; stops light bleed but carries infection risk until boiled.", ["stop_light_bleed", "boil_into_sterile_bandage", "clean_weapon_rag"], ["tear_clothing", "zombie_loot"], [{ itemId: "item_thatch_fiber", min: 1, max: 1 }], { shape: "bandage", primaryHex: "#8f8678", secondaryHex: "#5e564a" }, { functionalEffect: { stopBleedSeverity: 1, infectionRisk: 0.25 } }),
-  item_sterile_bandage: std("item_sterile_bandage", "Sterile Bandage", "BND", "medical", 12, 0.06, "Boiled clean dressing halting moderate bleeding safely.", ["stop_bleed_safe", "heal_wound"], ["cook_boil_dirty_rags", "ambulance_med"], [{ itemId: "item_dirty_rags", min: 1, max: 1 }], { shape: "bandage", primaryHex: "#e0dcd2", secondaryHex: "#9e4038" }, { functionalEffect: { hp: 26, stopBleedSeverity: 2, infectionDelta: -0.05 } }),
-  item_sphagnum_poultice: std("item_sphagnum_poultice", "Sphagnum Poultice", "PLT", "medical", 10, 0.08, "Antiseptic peat-moss compress fighting marsh wound infection.", ["treat_infection", "stop_light_bleed"], ["harvest_peat_bog", "craft_herbal"], [{ itemId: "item_thatch_fiber", min: 1, max: 1 }], { shape: "poultice", primaryHex: "#5e7848", secondaryHex: "#3c4f2c" }, { functionalEffect: { hp: 18, stopBleedSeverity: 1, infectionDelta: -0.35 } }),
-  item_splint: std("item_splint", "Field Splint", "SPL", "medical", 6, 0.35, "Corded wooden brace stabilizing fractured legs for steady walking.", ["stabilize_fracture"], ["craft_sticks_rope", "ambulance_med"], [{ itemId: "item_green_stick", min: 1, max: 2 }], { shape: "splint", primaryHex: "#9e7a52", secondaryHex: "#c7b89c" }, { functionalEffect: { stabilizeFracture: true, hp: 5 } }),
-  item_suture_kit: std("item_suture_kit", "Suture Kit", "SUT", "medical", 6, 0.1, "Bone needle and wire/thread closing severe arterial bleeds.", ["stop_heavy_bleed", "heal_trauma"], ["craft_bone_needle_wire", "ambulance_med"], [{ itemId: "item_bone", min: 1, max: 1 }], { shape: "suture", primaryHex: "#d4d0c5", secondaryHex: "#8d332c" }, { functionalEffect: { hp: 38, stopBleedSeverity: 3, infectionDelta: -0.1 } }),
-  item_herbal_pain_tea: std("item_herbal_pain_tea", "Herbal Pain Tea", "TEA", "medical", 6, 0.3, "Warm birch-bark and yarrow infusion easing pain and chill.", ["warmth_recovery", "mild_pain_relief"], ["cook_herbal_brew"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "tea", primaryHex: "#9c6e3b", secondaryHex: "#5c3c1e" }, { functionalEffect: { hp: 10, hydration: 28, warmthC: 1.4, painReliefSec: 90, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
-  item_antiseptic_alcohol: std("item_antiseptic_alcohol", "Antiseptic Alcohol", "ALC", "medical", 6, 0.25, "Distilled spirit sanitizing deep wounds and surgical tools.", ["cure_infection", "sterilize_rag"], ["chemistry_bench", "lab_crate"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "bottle", primaryHex: "#c9e0e5", secondaryHex: "#3c7382" }, { functionalEffect: { infectionDelta: -0.65, painReliefSec: 30, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
-  item_wound_salve: std("item_wound_salve", "Wound Salve", "SLV", "medical", 8, 0.14, "Rendered fat, moss, and charcoal balm soothing burns and cuts.", ["heal_slow_regen", "reduce_infection"], ["craft_fat_moss_charcoal"], [{ itemId: "item_empty_tin_can", min: 1, max: 1, chance: 0.4 }], { shape: "salve", primaryHex: "#6b7048", secondaryHex: "#3d4226" }, { functionalEffect: { hp: 22, infectionDelta: -0.28, warmthC: 0.3 } }),
-  item_electrolyte_packet: std("item_electrolyte_packet", "Electrolyte Salt Packet", "ELX", "medical", 12, 0.04, "Balanced salt drink mix countering salt-flat dehydration quickly.", ["restore_hydration", "boost_stamina"], ["craft_salt_mix", "ambulance_med"], [], { shape: "pill", primaryHex: "#c9d4e0", secondaryHex: "#3c6e9e" }, { functionalEffect: { hydration: 35, staminaBoostSec: 45 } }),
-  item_activated_charcoal_tabs: std("item_activated_charcoal_tabs", "Activated Charcoal Tabs", "ACH", "medical", 12, 0.05, "Porous carbon tablets purging food poisoning and toxic runoff.", ["cure_food_poisoning"], ["chemistry_bench", "ambulance_med"], [], { shape: "pill", primaryHex: "#2f3236", secondaryHex: "#6c737a" }, { functionalEffect: { cureFoodPoisoning: true, infectionDelta: -0.1 } }),
-  item_potassium_iodide_tabs: std("item_potassium_iodide_tabs", "Potassium Iodide Tabs", "KI", "medical", 12, 0.05, "Thyroid radiation buffer required for extended Ashfall raids.", ["radiation_buffer"], ["lab_crate", "ambulance_med"], [], { shape: "pill", primaryHex: "#d9d5c9", secondaryHex: "#b88b32" }, { functionalEffect: { radBufferMsv: 120, radDeltaMsv: -15 } }),
-  item_combat_stim_injector: std("item_combat_stim_injector", "Combat Stim Injector", "STM", "medical", 4, 0.12, "Rare autoinjector overriding pain and fatigue before a harsh crash.", ["pain_override", "stamina_surge"], ["military_crate", "ashfall_exclusion_zone"], [], { shape: "injector", primaryHex: "#b83c32", secondaryHex: "#d4d0c5" }, { functionalEffect: { hp: 20, painReliefSec: 120, staminaBoostSec: 60, crashPenaltySec: 45 } }),
-  // === FOOD, HYDRATION & PRESERVATION ===
-  item_raw_deer_cut: std("item_raw_deer_cut", "Raw Venison Cut", "RVD", "food_water", 8, 0.45, "Fresh lean deer steak; cook or smoke soon to prevent spoilage.", ["cook_seared", "smoke_jerky", "salt_preserve"], ["skin_deer"], [], { shape: "meat", primaryHex: "#8d3a36", secondaryHex: "#d9b5a6" }, { spoilageModel: { freshHours: 16, agingHours: 12, saltExtendedMult: 4.5, tempScalePer10C: 1.5 }, functionalEffect: { calories: 140, infectionRisk: 0.35 } }),
-  item_seared_deer_cut: std("item_seared_deer_cut", "Seared Venison", "CVD", "food_water", 8, 0.4, "Hot flame-seared steak restoring strong calories and warmth.", ["eat_meal"], ["cook_raw_deer"], [], { shape: "meat", primaryHex: "#6c3e26", secondaryHex: "#9e623d" }, { spoilageModel: { freshHours: 36, agingHours: 24, saltExtendedMult: 3, tempScalePer10C: 1.35 }, functionalEffect: { hp: 16, calories: 380, warmthC: 0.8 } }),
-  item_charred_meat: std("item_charred_meat", "Charred Meat Scrap", "CMT", "food_water", 12, 0.28, "Overcooked blackened meat; low nutrition yet safe from parasites.", ["eat_emergency"], ["overcook_meat"], [], { shape: "meat", primaryHex: "#2b2522", secondaryHex: "#4f4038" }, { spoilageModel: { freshHours: 72, agingHours: 48, saltExtendedMult: 2, tempScalePer10C: 1.1 }, functionalEffect: { hp: 2, calories: 130, hydration: -8 } }),
-  item_raw_elk_cut: std("item_raw_elk_cut", "Raw Elk Haunch", "REL", "food_water", 6, 0.7, "Dense high-calorie alpine game cut.", ["cook_seared", "smoke_jerky", "salt_preserve"], ["skin_elk"], [], { shape: "meat", primaryHex: "#7d2f2b", secondaryHex: "#cca89c" }, { spoilageModel: { freshHours: 16, agingHours: 12, saltExtendedMult: 4.5, tempScalePer10C: 1.5 }, functionalEffect: { calories: 190, infectionRisk: 0.35 } }),
-  item_raw_rabbit_cut: std("item_raw_rabbit_cut", "Raw Rabbit Meat", "RRB", "food_water", 10, 0.25, "Lean small-game cut; quick cook over any camp ring.", ["cook_seared", "cook_stew"], ["skin_rabbit"], [], { shape: "meat", primaryHex: "#a65c56", secondaryHex: "#e0cbc5" }, { spoilageModel: { freshHours: 14, agingHours: 10, saltExtendedMult: 4, tempScalePer10C: 1.55 }, functionalEffect: { calories: 95, infectionRisk: 0.3 } }),
-  item_raw_boar_cut: std("item_raw_boar_cut", "Raw Boar Shoulder", "RBR", "food_water", 8, 0.55, "Fatty wild pork ideal for rendering tallow or smoking.", ["cook_seared", "smoke_jerky", "render_fat"], ["skin_boar"], [], { shape: "meat", primaryHex: "#8a3e38", secondaryHex: "#d9c5b2" }, { spoilageModel: { freshHours: 14, agingHours: 10, saltExtendedMult: 4.5, tempScalePer10C: 1.55 }, functionalEffect: { calories: 165, infectionRisk: 0.4 } }),
-  item_raw_fish_fillet: std("item_raw_fish_fillet", "Raw Fish Fillet", "RFS", "food_water", 10, 0.3, "Fresh creek/marsh catch; spoils rapidly in warm flats.", ["cook_seared", "salt_preserve"], ["fishing_marsh"], [], { shape: "meat", primaryHex: "#94a6a8", secondaryHex: "#d4b5a8" }, { spoilageModel: { freshHours: 10, agingHours: 8, saltExtendedMult: 5, tempScalePer10C: 1.7 }, functionalEffect: { calories: 105, hydration: 10, infectionRisk: 0.3 } }),
-  item_raw_fowl_cut: std("item_raw_fowl_cut", "Raw Fowl Breast", "RFW", "food_water", 10, 0.28, "Wild duck or grouse meat; pair with herbs for stew.", ["cook_seared", "cook_stew"], ["skin_fowl"], [], { shape: "meat", primaryHex: "#a86b60", secondaryHex: "#d9c0b5" }, { spoilageModel: { freshHours: 12, agingHours: 8, saltExtendedMult: 4, tempScalePer10C: 1.6 }, functionalEffect: { calories: 100, infectionRisk: 0.35 } }),
-  item_smoked_jerky: std("item_smoked_jerky", "Smoked Jerky", "JRK", "food_water", 16, 0.14, "Slow-smoked lightweight travel strips resisting weeks of travel.", ["eat_trail_food"], ["drying_smoking_rack"], [], { shape: "jerky", primaryHex: "#5e3222", secondaryHex: "#8d533b" }, { spoilageModel: { freshHours: 240, agingHours: 120, saltExtendedMult: 2, tempScalePer10C: 1.15 }, functionalEffect: { hp: 8, calories: 220, hydration: -4 } }),
-  item_salted_meat: std("item_salted_meat", "Salted Meat", "SLM", "food_water", 12, 0.35, "Alkali-cured meat lasting dramatically longer inside cold cellars.", ["eat_ration", "cook_stew"], ["salting_cask"], [], { shape: "jerky", primaryHex: "#7d4c42", secondaryHex: "#d9d2c5" }, { spoilageModel: { freshHours: 480, agingHours: 180, saltExtendedMult: 1.5, tempScalePer10C: 1.1 }, functionalEffect: { hp: 10, calories: 260, hydration: -10 } }),
-  item_bone_broth: std("item_bone_broth", "Bone Broth", "BRT", "food_water", 6, 0.35, "Simmered marrow cup boosting hydration, warmth, and recovery.", ["eat_meal", "warmth_recovery"], ["cook_bone_water"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "soup", primaryHex: "#a87d45", secondaryHex: "#e0cfa6" }, { spoilageModel: { freshHours: 28, agingHours: 18, saltExtendedMult: 2, tempScalePer10C: 1.35 }, functionalEffect: { hp: 20, calories: 160, hydration: 36, warmthC: 1.6, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
-  item_frontier_stew: std("item_frontier_stew", "Hearty Frontier Stew", "STW", "food_water", 4, 0.5, "Thick meat, root, and herb potmeal powering long winter treks.", ["eat_feast"], ["wood_fired_stove"], [{ itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "soup", primaryHex: "#78482c", secondaryHex: "#b38b4e" }, { spoilageModel: { freshHours: 32, agingHours: 20, saltExtendedMult: 2, tempScalePer10C: 1.3 }, functionalEffect: { hp: 28, calories: 480, hydration: 32, warmthC: 2.2, yieldsEmptyItemId: "item_empty_tin_can" } }),
-  item_dried_berries_roots: std("item_dried_berries_roots", "Dried Berries & Roots", "DBR", "food_water", 20, 0.12, "Lightweight dehydrated wild forage ideal for pack pockets.", ["eat_trail_food"], ["drying_smoking_rack", "forage_bog"], [], { shape: "berries", primaryHex: "#59344f", secondaryHex: "#8d6c49" }, { spoilageModel: { freshHours: 320, agingHours: 140, saltExtendedMult: 1.2, tempScalePer10C: 1.1 }, functionalEffect: { hp: 5, calories: 110, hydration: 6 } }),
-  item_boiled_water: std("item_boiled_water", "Boiled Water", "H2O", "food_water", 8, 0.4, "Purified drinking water safe from marsh microbes and parasites.", ["drink_safe", "boil_dirty_rags", "brew_tea"], ["boil_dirty_water"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "bottle", primaryHex: "#6ea3bd", secondaryHex: "#c2dfe8" }, { functionalEffect: { hydration: 46, warmthC: 0.4, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
-  item_filtered_marsh_water: std("item_filtered_marsh_water", "Filtered Marsh Water", "MW2", "food_water", 8, 0.4, "Charcoal-strained bog water; minor mineral taste yet safe.", ["drink_safe", "cook_stew"], ["filter_marsh_water"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "bottle", primaryHex: "#6b948f", secondaryHex: "#a3c9c2" }, { functionalEffect: { hydration: 38, yieldsEmptyItemId: "item_empty_glass_bottle" } }),
-  item_cattail_flatbread: std("item_cattail_flatbread", "Cattail Flour Flatbread", "CFB", "food_water", 12, 0.18, "Dense hearth-baked marsh root cake with long travel stability.", ["eat_trail_food"], ["cook_cattail_flour"], [], { shape: "bread", primaryHex: "#a68253", secondaryHex: "#6e4e2d" }, { spoilageModel: { freshHours: 168, agingHours: 72, saltExtendedMult: 1.8, tempScalePer10C: 1.15 }, functionalEffect: { hp: 4, calories: 250, hydration: -6 } }),
-  item_canned_goods: std("item_canned_goods", "Sealed Canned Goods", "CNG", "food_water", 8, 0.48, "Pre-quarantine tin ration; yields an Empty Tin Can once opened.", ["eat_ration", "yield_empty_tin_can"], ["house_kitchen", "grocery_shelf"], [{ itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "can", primaryHex: "#8d5240", secondaryHex: "#bdbab2" }, { functionalEffect: { hp: 8, calories: 340, hydration: 22, yieldsEmptyItemId: "item_empty_tin_can" } }),
-  item_emergency_ration_brick: std("item_emergency_ration_brick", "Emergency Ration Brick", "ERB", "food_water", 8, 0.4, "High-density vacuum-packed survival block with multi-year shelf life.", ["eat_emergency"], ["crash_luggage", "military_crate"], [], { shape: "ration", primaryHex: "#8d7b52", secondaryHex: "#4f442d" }, { functionalEffect: { hp: 10, calories: 520, hydration: -8 } }),
-  // === UTILITY, TOOLS & LIGHTING ===
-  item_bow_drill: std("item_bow_drill", "Bow Drill", "BDR", "tool_utility", 1, 0.45, "Friction firestarter crafted from sticks and cordage.", ["ignite_campfire"], ["craft_tier0"], [{ itemId: "item_green_stick", min: 1, max: 2 }], { shape: "drill", primaryHex: "#8d6c49", secondaryHex: "#a68f63" }, { functionalEffect: { fuelMinutes: 2 } }),
-  item_flint_and_steel: std("item_flint_and_steel", "Flint & Steel", "FNS", "tool_utility", 1, 0.16, "Reliable spark striker lasting dozens of wet-weather ignitions.", ["ignite_campfire", "ignite_stove"], ["craft_flint_steel", "campsite_loot"], [{ itemId: "item_sharp_flint", min: 1, max: 1 }], { shape: "stone", primaryHex: "#4a5054", secondaryHex: "#d48d3b" }),
-  item_stormproof_matches: std("item_stormproof_matches", "Stormproof Matches", "MTC", "tool_utility", 12, 0.04, "Wax-dipped windproof matches lighting fires even in rain squalls.", ["ignite_in_storm"], ["crash_luggage", "campsite_loot"], [], { shape: "stick", primaryHex: "#9c7852", secondaryHex: "#b83e32" }),
-  item_oil_lantern: std("item_oil_lantern", "Oil Lantern", "LNT", "tool_utility", 1, 0.75, "Warm fat- or fuel-burning lamp radiating slight heat and attracting night threats.", ["walk_light_warmth", "signal_beacon"], ["craft_tier1", "house_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }, { itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "lantern", primaryHex: "#5c5e5a", secondaryHex: "#f0b856" }, { functionalEffect: { warmthC: 0.9, fuelMinutes: 45 } }),
-  item_headlamp: std("item_headlamp", "Battery Headlamp", "HDL", "tool_utility", 1, 0.22, "Hands-free beam leaving both hands free for rifles or breaching tools.", ["hands_free_light"], ["military_crate", "quarry_loot"], [{ itemId: "item_electronics_scrap", min: 1, max: 1 }, { itemId: "item_copper_wire", min: 1, max: 1 }], { shape: "headlamp", primaryHex: "#3b4247", secondaryHex: "#e6f0c9" }),
-  item_wire_cutters: std("item_wire_cutters", "Wire Cutters", "WCT", "tool_utility", 1, 0.42, "Insulated jaws disarming tripwires and stripping copper cleanly.", ["disarm_tripwire", "harvest_copper_conduit"], ["shed_toolbox", "quarry_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "cutters", primaryHex: "#73787d", secondaryHex: "#a34a38" }),
-  item_lockpick_set: std("item_lockpick_set", "Lockpick Set", "LCK", "tool_utility", 1, 0.12, "Tension wrench & rakes bypassing padlocks quietly.", ["bypass_padlock_quiet"], ["raider_cache", "town_loot"], [{ itemId: "item_springs", min: 1, max: 1 }], { shape: "lockpick", primaryHex: "#8d969c", secondaryHex: "#3b3e42" }),
-  item_wrench: std("item_wrench", "Heavy Pipe Wrench", "WRN", "tool_utility", 1, 1.35, "Dismantles vehicle parts, scrap scaffolds, and junction boxes.", ["dismantle_vehicles", "melee_blunt"], ["shed_toolbox", "car_loot"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "wrench", primaryHex: "#63686c", secondaryHex: "#9e3e34" }, { meleeStats: { reachM: 1.8, swingArcDeg: 75, lightDamage: 22, heavyDamage: 40, lightStamina: 11, heavyStamina: 22, woundProfile: "blunt", noiseDb: 58, maxDurability: 140, toolClass: "wrench", windowSlatThrust: false, armorBreakPct: 0.15 } }),
-  item_limestone_whetstone: std("item_limestone_whetstone", "Limestone Whetstone", "WHK", "tool_utility", 1, 0.35, "Dressed stone block restoring dull blade edges and cutting stamina cost.", ["sharpen_blades"], ["craft_from_limestone", "shed_toolbox"], [{ itemId: "item_limestone_shard", min: 1, max: 1 }], { shape: "whetstone", primaryHex: "#aba698", secondaryHex: "#6e6a60" }, { functionalEffect: { edgeRestorePct: 45 } }),
-  item_gun_cleaning_kit: std("item_gun_cleaning_kit", "Gun Cleaning Kit", "GCK", "tool_utility", 1, 0.38, "Oil, bore brush, and cloth rags restoring firearm reliability.", ["clear_jam", "restore_weapon_condition"], ["gun_shop", "craft_oil_rag"], [{ itemId: "item_dirty_rags", min: 1, max: 1 }], { shape: "oil_kit", primaryHex: "#596348", secondaryHex: "#b88e42" }, { functionalEffect: { jamClear: true, conditionRestorePct: 40 } }),
-  item_filter_canister: std("item_filter_canister", "Respirator Filter Canister", "FLC", "tool_utility", 4, 0.28, "Swappable carbon cartridge filtering Ashfall radiation dust and fumes.", ["refill_respirator"], ["chemistry_bench", "lab_crate"], [{ itemId: "item_filter_charcoal", min: 1, max: 1 }, { itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "filter", primaryHex: "#3c454a", secondaryHex: "#8d969c" }, { functionalEffect: { filterMinutes: 30 } }),
-  item_geiger_counter: std("item_geiger_counter", "Geiger Counter", "GGR", "tool_utility", 1, 0.55, "Portable dosimeter producing dynamic clicks and exact mSv/h HUD readout.", ["measure_radiation"], ["lab_crate", "ashfall_exclusion_zone"], [{ itemId: "item_electronics_scrap", min: 1, max: 2 }, { itemId: "item_copper_wire", min: 1, max: 1 }], { shape: "geiger", primaryHex: "#b8943c", secondaryHex: "#2f3236" }),
-  item_binoculars: std("item_binoculars", "Field Binoculars", "BNC", "tool_utility", 1, 0.62, "Optic glasses spotting raider patrols and safe routes from afar.", ["scout_distance"], ["watchtower", "military_crate"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "binoculars", primaryHex: "#353a3e", secondaryHex: "#6c8a96" }),
-  item_field_compass: std("item_field_compass", "Field Compass", "CMP", "tool_utility", 1, 0.14, "Liquid-damped brass bezel pinning exact bearings during whiteouts.", ["navigation_bearing"], ["crash_luggage", "watchtower"], [{ itemId: "item_brass_casings", min: 1, max: 1 }], { shape: "compass", primaryHex: "#b38b42", secondaryHex: "#2b3033" }),
-  // === LAYERED ARMOR, CLOTHING & EQUIPMENT ===
-  item_thermal_longjohns: std("item_thermal_longjohns", "Thermal Long-Johns", "THL", "armor_clothing", 1, 0.5, "Warm knit base layer fitting beneath jackets and outer armor.", ["insulation_undersuit"], ["house_dresser", "alpine_cache"], [{ itemId: "item_dirty_rags", min: 2, max: 3 }], { shape: "undersuit", primaryHex: "#6c5a4a", secondaryHex: "#42362b" }, { armorStats: { layer: "undersuit", armorClass: 0, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.05, bluntMitigation: 0.04, radProtection: 0.05, infectionResist: 0.05, cloWarmth: 1.15, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
-  item_hazmat_undersuit_std: std("item_hazmat_undersuit_std", "Standard Hazmat Undersuit", "HZU", "armor_clothing", 1, 1.4, "Sealed membrane undersuit (85% rad resistance) worn under outer vests.", ["rad_protection_layer"], ["lab_crate", "craft_rubber_seam"], [{ itemId: "item_rubber_sheet", min: 2, max: 3 }], { shape: "undersuit", primaryHex: "#b89432", secondaryHex: "#3c4247" }, { armorStats: { layer: "undersuit", armorClass: 1, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.12, bluntMitigation: 0.05, radProtection: 0.85, infectionResist: 0.7, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 4, stealthSightMult: 1.18 } }),
-  item_hazmat_undersuit_lead: std("item_hazmat_undersuit_lead", "Heavy Lead-Lined Hazmat Suit", "LZU", "armor_clothing", 1, 4.8, "Lead-foil inner containment layer blocking 96% radiation at high weight.", ["extreme_rad_protection"], ["ashfall_exclusion_zone", "vault_locker"], [{ itemId: "item_lead_ingot", min: 2, max: 2 }, { itemId: "item_rubber_sheet", min: 2, max: 2 }], { shape: "undersuit", primaryHex: "#7d6e42", secondaryHex: "#3b3e42" }, { armorStats: { layer: "undersuit", armorClass: 2, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.22, bluntMitigation: 0.16, radProtection: 0.96, infectionResist: 0.85, cloWarmth: 0.8, waterproof: true, noisePenaltyDb: 9, stealthSightMult: 1.25, staminaDrainMult: 1.18 } }),
-  item_biomesh_liner: std("item_biomesh_liner", "Bio-Mesh Liner", "BML", "armor_clothing", 1, 0.9, "Breathable anti-spore undersuit guarding against marsh infections & splashes.", ["infection_protection"], ["lab_crate", "ambulance_med"], [{ itemId: "item_rubber_sheet", min: 1, max: 2 }], { shape: "undersuit", primaryHex: "#4f736e", secondaryHex: "#2c423f" }, { armorStats: { layer: "undersuit", armorClass: 1, zoneCoverage: ["thorax", "abdomen", "arms", "legs"], punctureResist: 0.18, bluntMitigation: 0.08, radProtection: 0.3, infectionResist: 0.9, cloWarmth: 0.4, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 0.98 } }),
-  item_work_shirt: std("item_work_shirt", "Canvas Work Shirt", "WSH", "armor_clothing", 1, 0.55, "Breathable cotton shirt with modest scratch defense.", ["clothing_layer", "tear_to_rags"], ["house_dresser"], [{ itemId: "item_dirty_rags", min: 2, max: 3 }], { shape: "shirt", primaryHex: "#5c6b78", secondaryHex: "#38424a" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["thorax", "arms"], punctureResist: 0.08, bluntMitigation: 0.05, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.35, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
-  item_quilted_jacket: std("item_quilted_jacket", "Quilted Jacket", "QJK", "armor_clothing", 1, 1.1, "Insulated diamond-stitched coat balancing mobility and warmth.", ["cold_protection", "tear_to_rags"], ["house_dresser", "town_loot"], [{ itemId: "item_dirty_rags", min: 3, max: 4 }], { shape: "coat", primaryHex: "#4c5942", secondaryHex: "#2e3628" }, { armorStats: { layer: "clothing", armorClass: 1, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.16, bluntMitigation: 0.14, radProtection: 0.05, infectionResist: 0.08, cloWarmth: 0.95, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 0.95 } }),
-  item_insulated_parka: std("item_insulated_parka", "Insulated Alpine Parka", "PRK", "armor_clothing", 1, 1.9, "Down-filled expedition coat built for sub-zero ridge squalls.", ["extreme_cold_protection"], ["alpine_cache", "watchtower"], [{ itemId: "item_dirty_rags", min: 3, max: 5 }], { shape: "coat", primaryHex: "#7d3a2c", secondaryHex: "#422018" }, { armorStats: { layer: "clothing", armorClass: 1, zoneCoverage: ["head", "thorax", "abdomen", "arms"], punctureResist: 0.18, bluntMitigation: 0.18, radProtection: 0.06, infectionResist: 0.1, cloWarmth: 1.75, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 1.05 } }),
-  item_rain_poncho: std("item_rain_poncho", "Waterproof Rain Poncho", "PNC", "armor_clothing", 1, 0.35, "Sealed outer slicker keeping layered wool and vests dry in downpours.", ["waterproof_outer_layers"], ["campsite_pack", "crash_luggage"], [{ itemId: "item_rubber_sheet", min: 1, max: 1 }], { shape: "coat", primaryHex: "#596b59", secondaryHex: "#333d33" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.06, bluntMitigation: 0.02, radProtection: 0.08, infectionResist: 0.2, cloWarmth: 0.2, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 0.96 } }),
-  item_canvas_cargo_pants: std("item_canvas_cargo_pants", "Canvas Cargo Pants", "CRG", "armor_clothing", 1, 0.75, "Pocketed utility trousers with mild brush protection.", ["clothing_legs", "storage_pockets"], ["house_dresser"], [{ itemId: "item_dirty_rags", min: 2, max: 3 }], { shape: "pants", primaryHex: "#635948", secondaryHex: "#3d372c" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["legs"], punctureResist: 0.12, bluntMitigation: 0.06, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.45, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 0.98, storageSlots: 2 } }),
-  item_leather_chaps: std("item_leather_chaps", "Reinforced Leather Chaps", "CHP", "armor_clothing", 1, 1.35, "Heavy hide leg armor blunting thorns, bites, and low slashes.", ["leg_bleed_protection"], ["craft_leather", "ranch_loot"], [{ itemId: "item_tanned_leather", min: 2, max: 2 }], { shape: "pants", primaryHex: "#6e452b", secondaryHex: "#3f2718" }, { armorStats: { layer: "clothing", armorClass: 2, zoneCoverage: ["legs"], punctureResist: 0.38, bluntMitigation: 0.22, radProtection: 0.06, infectionResist: 0.2, cloWarmth: 0.55, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 0.98 } }),
-  item_ghillie_brush_wrap: std("item_ghillie_brush_wrap", "Ghillie Brush Wrap", "GHL", "armor_clothing", 1, 1.2, "Woven fiber camouflage slashing AI detection range inside forests & bogs.", ["stealth_camouflage"], ["craft_thatch_rope", "sniper_cache"], [{ itemId: "item_thatch_fiber", min: 4, max: 6 }], { shape: "coat", primaryHex: "#4f5e3e", secondaryHex: "#303b25" }, { armorStats: { layer: "clothing", armorClass: 0, zoneCoverage: ["head", "thorax", "arms"], punctureResist: 0.08, bluntMitigation: 0.05, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.45, waterproof: false, noisePenaltyDb: -2, stealthSightMult: 0.55 } }),
-  item_padded_rawhide_vest: std("item_padded_rawhide_vest", "Padded Rawhide Vest", "RHV", "armor_clothing", 1, 1.8, "Class 1 cured-hide jerkin shrugging off infected scratches.", ["outer_armor_c1"], ["craft_tier1"], [{ itemId: "item_rawhide", min: 2, max: 2 }], { shape: "vest", primaryHex: "#8d6448", secondaryHex: "#4f3726" }, { armorStats: { layer: "outer_armor", armorClass: 1, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.28, bluntMitigation: 0.22, radProtection: 0.04, infectionResist: 0.12, cloWarmth: 0.5, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 0.98 } }),
-  item_quilted_gambeson: std("item_quilted_gambeson", "Quilted Gambeson", "GMB", "armor_clothing", 1, 2.2, "Layered dense padding soaking blunt blows and winter chill.", ["outer_armor_c2"], ["craft_cloth_padding"], [{ itemId: "item_dirty_rags", min: 3, max: 4 }], { shape: "vest", primaryHex: "#635c4d", secondaryHex: "#38342b" }, { armorStats: { layer: "outer_armor", armorClass: 2, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.34, bluntMitigation: 0.42, radProtection: 0.06, infectionResist: 0.15, cloWarmth: 1, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 0.96 } }),
-  item_scrap_tire_cuirass: std("item_scrap_tire_cuirass", "Scrap Tire Cuirass", "STC", "armor_clothing", 1, 3, "Vulcanized tread plates stopping claws and small-caliber fragments.", ["outer_armor_c2"], ["craft_rubber_rope"], [{ itemId: "item_rubber_sheet", min: 2, max: 2 }], { shape: "vest", primaryHex: "#33363b", secondaryHex: "#595f66" }, { armorStats: { layer: "outer_armor", armorClass: 2, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.45, bluntMitigation: 0.48, radProtection: 0.14, infectionResist: 0.35, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 1 } }),
-  item_leather_brigandine: std("item_leather_brigandine", "Riveted Leather Brigandine", "BRG", "armor_clothing", 1, 3.8, "Class 3 steel-studded leather torso rig popular with Basin raiders.", ["outer_armor_c3"], ["forge_leather_craft", "raider_cache"], [{ itemId: "item_tanned_leather", min: 2, max: 2 }, { itemId: "item_scrap_steel", min: 2, max: 2 }], { shape: "vest", primaryHex: "#5c3c28", secondaryHex: "#73797e" }, { armorStats: { layer: "outer_armor", armorClass: 3, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.62, bluntMitigation: 0.48, radProtection: 0.1, infectionResist: 0.25, cloWarmth: 0.55, waterproof: true, noisePenaltyDb: 5, stealthSightMult: 1.02 } }),
-  item_riot_vest: std("item_riot_vest", "Riot Control Vest", "ROT", "armor_clothing", 1, 4.1, "Class 3 rigid polycarbonate torso shell tuned against melee mobs.", ["outer_armor_c3"], ["checkpoint_loot", "town_police"], [{ itemId: "item_rubber_sheet", min: 1, max: 2 }, { itemId: "item_kevlar_weave", min: 1, max: 1 }], { shape: "vest", primaryHex: "#2c3238", secondaryHex: "#59636c" }, { armorStats: { layer: "outer_armor", armorClass: 3, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.68, bluntMitigation: 0.65, radProtection: 0.08, infectionResist: 0.4, cloWarmth: 0.25, waterproof: true, noisePenaltyDb: 6, stealthSightMult: 1.05 } }),
-  item_boiler_plate_rig: std("item_boiler_plate_rig", "Boiler-Plate Rig", "BPR", "armor_clothing", 1, 5.8, "Heavy riveted scrap armor turning pistol and shotgun pellets aside.", ["outer_armor_c3"], ["forge_scrap_plate"], [{ itemId: "item_scrap_steel", min: 3, max: 4 }], { shape: "vest", primaryHex: "#524f4c", secondaryHex: "#8d6447" }, { armorStats: { layer: "outer_armor", armorClass: 3, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.66, bluntMitigation: 0.54, radProtection: 0.22, infectionResist: 0.2, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 11, stealthSightMult: 1.12, staminaDrainMult: 1.12 } }),
-  item_ceramic_plate_carrier: std("item_ceramic_plate_carrier", "Ceramic Plate Carrier", "CPC", "armor_clothing", 1, 6.2, "Class 4 rifle-rated carrier stopping intermediate FMJ rounds cleanly.", ["outer_armor_c4"], ["military_crate", "craft_ceramic_kevlar"], [{ itemId: "item_ceramic_shard", min: 2, max: 2 }, { itemId: "item_kevlar_weave", min: 2, max: 2 }], { shape: "vest", primaryHex: "#565c48", secondaryHex: "#2e3326" }, { armorStats: { layer: "outer_armor", armorClass: 4, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.82, bluntMitigation: 0.62, radProtection: 0.14, infectionResist: 0.2, cloWarmth: 0.3, waterproof: false, noisePenaltyDb: 6, stealthSightMult: 1.06, staminaDrainMult: 1.12 } }),
-  item_welded_steel_breastplate: std("item_welded_steel_breastplate", "Welded Steel Breastplate", "WSB", "armor_clothing", 1, 8.4, "Heavy Class 4 forge cuirass; loud and tiring yet shrugs off bursts.", ["outer_armor_c4"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 2, max: 3 }, { itemId: "item_scrap_steel", min: 2, max: 2 }], { shape: "vest", primaryHex: "#464d54", secondaryHex: "#737d85" }, { armorStats: { layer: "outer_armor", armorClass: 4, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.84, bluntMitigation: 0.72, radProtection: 0.28, infectionResist: 0.3, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 15, stealthSightMult: 1.18, staminaDrainMult: 1.24 } }),
-  item_composite_patrol_armor: std("item_composite_patrol_armor", "Composite Patrol Armor", "CPA", "armor_clothing", 1, 7.6, "Class 5 laminate patrol carrier protecting vitals from heavy rifles.", ["outer_armor_c5"], ["military_crate", "vault_locker"], [{ itemId: "item_ceramic_shard", min: 2, max: 3 }, { itemId: "item_kevlar_weave", min: 2, max: 3 }], { shape: "vest", primaryHex: "#3f474d", secondaryHex: "#6c757d" }, { armorStats: { layer: "outer_armor", armorClass: 5, zoneCoverage: ["thorax", "abdomen"], punctureResist: 0.9, bluntMitigation: 0.74, radProtection: 0.2, infectionResist: 0.28, cloWarmth: 0.4, waterproof: true, noisePenaltyDb: 8, stealthSightMult: 1.08, staminaDrainMult: 1.18 } }),
-  item_exclusion_hardplate_rig: std("item_exclusion_hardplate_rig", "Exclusion Hard-Plate Rig", "EHP", "armor_clothing", 1, 10.2, "Rare Class 6 containment assault armor with maximum ballistic stopping power.", ["outer_armor_c6"], ["ashfall_exclusion_zone", "basin_lab_bunker"], [{ itemId: "item_ceramic_shard", min: 3, max: 4 }, { itemId: "item_iron_ingot", min: 2, max: 2 }], { shape: "vest", primaryHex: "#3b3d38", secondaryHex: "#b89438" }, { armorStats: { layer: "outer_armor", armorClass: 6, zoneCoverage: ["thorax", "abdomen", "arms"], punctureResist: 0.95, bluntMitigation: 0.84, radProtection: 0.42, infectionResist: 0.55, cloWarmth: 0.55, waterproof: true, noisePenaltyDb: 13, stealthSightMult: 1.2, staminaDrainMult: 1.28 } }),
-  item_cloth_cap: std("item_cloth_cap", "Cloth Cap", "CAP", "armor_clothing", 1, 0.14, "Simple wool brim blocking wind and light rain.", ["warmth_head"], ["house_dresser"], [{ itemId: "item_dirty_rags", min: 1, max: 1 }], { shape: "helmet", primaryHex: "#5c584f", secondaryHex: "#38352f" }, { armorStats: { layer: "helmet", armorClass: 0, zoneCoverage: ["head"], punctureResist: 0.04, bluntMitigation: 0.04, radProtection: 0.02, infectionResist: 0.02, cloWarmth: 0.22, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 0.98 } }),
-  item_hard_hat: std("item_hard_hat", "Industrial Hard Hat", "HHT", "armor_clothing", 1, 0.45, "Ribbed fiberglass shell blunting falling rubble and clubs.", ["head_blunt_protection"], ["quarry_loot", "miner_infected"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "helmet", primaryHex: "#c7a438", secondaryHex: "#595035" }, { armorStats: { layer: "helmet", armorClass: 1, zoneCoverage: ["head"], punctureResist: 0.18, bluntMitigation: 0.46, radProtection: 0.04, infectionResist: 0.08, cloWarmth: 0.1, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1.06 } }),
-  item_welding_mask: std("item_welding_mask", "Welding Mask", "WLM", "armor_clothing", 1, 0.95, "Shields face from sparks & debris; narrows peripheral vision.", ["face_spark_shield"], ["quarry_loot", "shed_toolbox"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "helmet", primaryHex: "#383c40", secondaryHex: "#1f2326" }, { armorStats: { layer: "facewear", armorClass: 2, zoneCoverage: ["head"], punctureResist: 0.35, bluntMitigation: 0.4, radProtection: 0.12, infectionResist: 0.25, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 1.04, fovNarrowDeg: 18 } }),
-  item_motorcycle_helmet: std("item_motorcycle_helmet", "Motorcycle Helmet", "MCH", "armor_clothing", 1, 1.45, "Full-face composite shell dampening head impacts strongly.", ["head_full_protection"], ["town_loot", "raider_cache"], [{ itemId: "item_rubber_sheet", min: 1, max: 1 }], { shape: "helmet", primaryHex: "#3b4248", secondaryHex: "#8d362c" }, { armorStats: { layer: "helmet", armorClass: 2, zoneCoverage: ["head"], punctureResist: 0.42, bluntMitigation: 0.58, radProtection: 0.08, infectionResist: 0.25, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 1.02, fovNarrowDeg: 10 } }),
-  item_steel_kettle_helm: std("item_steel_kettle_helm", "Steel Kettle Helm", "KTH", "armor_clothing", 1, 1.65, "Wide-brimmed forged dome turning shrapnel and overhead blows.", ["head_armor_c3"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }], { shape: "helmet", primaryHex: "#596066", secondaryHex: "#33383d" }, { armorStats: { layer: "helmet", armorClass: 3, zoneCoverage: ["head"], punctureResist: 0.65, bluntMitigation: 0.55, radProtection: 0.1, infectionResist: 0.08, cloWarmth: 0.08, waterproof: true, noisePenaltyDb: 4, stealthSightMult: 1.04 } }),
-  item_ballistic_highcut_helmet: std("item_ballistic_highcut_helmet", "Ballistic High-Cut Helmet", "BHC", "armor_clothing", 1, 1.4, "Class 4 tactical helmet with headset clearance and crisp FOV.", ["head_armor_c4"], ["military_crate", "vault_locker"], [{ itemId: "item_kevlar_weave", min: 1, max: 2 }], { shape: "helmet", primaryHex: "#4f5646", secondaryHex: "#2c3027" }, { armorStats: { layer: "helmet", armorClass: 4, zoneCoverage: ["head"], punctureResist: 0.78, bluntMitigation: 0.6, radProtection: 0.1, infectionResist: 0.12, cloWarmth: 0.25, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1 } }),
-  item_dual_filter_respirator: std("item_dual_filter_respirator", "Dual-Filter Respirator", "RSP", "armor_clothing", 1, 0.75, "Sealed gas mask consuming swappable Filter Canisters in Ashfall & toxic pools.", ["blocks_toxic_ash_rad_dust"], ["lab_crate", "ashfall_exclusion_zone"], [{ itemId: "item_rubber_sheet", min: 1, max: 2 }], { shape: "respirator", primaryHex: "#353a3e", secondaryHex: "#737d85" }, { armorStats: { layer: "facewear", armorClass: 1, zoneCoverage: ["head"], punctureResist: 0.18, bluntMitigation: 0.15, radProtection: 0.55, infectionResist: 0.9, cloWarmth: 0.2, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 1.02, fovNarrowDeg: 14, requiresFilter: true } }),
-  item_work_gloves: std("item_work_gloves", "Leather Work Gloves", "WGL", "armor_clothing", 1, 0.22, "Prevents splinters/flint cuts and speeds outdoor gathering.", ["prevent_harvest_cuts", "gather_speed_bonus"], ["house_dresser", "shed_toolbox"], [{ itemId: "item_tanned_leather", min: 1, max: 1 }], { shape: "gloves", primaryHex: "#9e7a4c", secondaryHex: "#634828" }, { armorStats: { layer: "gloves", armorClass: 0, zoneCoverage: ["arms"], punctureResist: 0.15, bluntMitigation: 0.08, radProtection: 0.02, infectionResist: 0.15, cloWarmth: 0.22, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
-  item_leather_gauntlets: std("item_leather_gauntlets", "Leather Gauntlets", "LGT", "armor_clothing", 1, 0.5, "Heavy forearm bracers deflecting slashes and wolf bites.", ["arm_bleed_protection"], ["craft_leather"], [{ itemId: "item_tanned_leather", min: 1, max: 2 }], { shape: "gloves", primaryHex: "#633e26", secondaryHex: "#382315" }, { armorStats: { layer: "gloves", armorClass: 2, zoneCoverage: ["arms"], punctureResist: 0.4, bluntMitigation: 0.28, radProtection: 0.05, infectionResist: 0.22, cloWarmth: 0.35, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1 } }),
-  item_insulated_mittens: std("item_insulated_mittens", "Insulated Mittens", "MTN", "armor_clothing", 1, 0.34, "Thick wool-lined mitts fighting frostbite on high ridges.", ["extreme_hand_warmth"], ["alpine_cache"], [{ itemId: "item_dirty_rags", min: 2, max: 2 }], { shape: "gloves", primaryHex: "#785046", secondaryHex: "#cfc9bc" }, { armorStats: { layer: "gloves", armorClass: 0, zoneCoverage: ["arms"], punctureResist: 0.06, bluntMitigation: 0.1, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.65, waterproof: false, noisePenaltyDb: 0, stealthSightMult: 1 } }),
-  item_hiking_boots: std("item_hiking_boots", "Hiking Boots", "HKB", "armor_clothing", 1, 1.1, "Balanced ankle-support boots ideal for talus ridges and long roads.", ["foot_protection"], ["crash_luggage", "house_dresser"], [{ itemId: "item_tanned_leather", min: 1, max: 1 }], { shape: "boots", primaryHex: "#6e4e35", secondaryHex: "#38291d" }, { armorStats: { layer: "boots", armorClass: 1, zoneCoverage: ["legs"], punctureResist: 0.22, bluntMitigation: 0.18, radProtection: 0.04, infectionResist: 0.15, cloWarmth: 0.35, waterproof: false, noisePenaltyDb: 2, stealthSightMult: 1 } }),
-  item_steel_toe_boots: std("item_steel_toe_boots", "Steel-Toe Industrial Boots", "STB", "armor_clothing", 1, 1.75, "Hard stomp damage bonus; loud clack on concrete & metal.", ["stomp_damage_bonus", "foot_armor"], ["quarry_loot", "miner_infected"], [{ itemId: "item_rubber_sheet", min: 1, max: 1 }, { itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "boots", primaryHex: "#3b3835", secondaryHex: "#73797e" }, { armorStats: { layer: "boots", armorClass: 2, zoneCoverage: ["legs"], punctureResist: 0.38, bluntMitigation: 0.42, radProtection: 0.08, infectionResist: 0.3, cloWarmth: 0.3, waterproof: true, noisePenaltyDb: 6, stealthSightMult: 1.06, stompDamageBonus: 14 } }),
-  item_rubber_marsh_boots: std("item_rubber_marsh_boots", "Rubber Marsh Boots", "RMB", "armor_clothing", 1, 1.45, "Knee-high waterproof boots eliminating boot rot in Peat Bog & Mire.", ["waterproof_feet", "bog_infection_resist"], ["peat_bog_mire", "craft_rubber"], [{ itemId: "item_rubber_sheet", min: 2, max: 2 }], { shape: "boots", primaryHex: "#424d3e", secondaryHex: "#252b23" }, { armorStats: { layer: "boots", armorClass: 1, zoneCoverage: ["legs"], punctureResist: 0.25, bluntMitigation: 0.18, radProtection: 0.14, infectionResist: 0.85, cloWarmth: 0.28, waterproof: true, noisePenaltyDb: 3, stealthSightMult: 0.98 } }),
-  item_bandolier: std("item_bandolier", "Leather Bandolier", "BND", "armor_clothing", 1, 0.55, "Cross-chest ammo sling adding 4 quick slots with zero stamina penalty.", ["storage_slots_4"], ["gun_shop", "raider_cache"], [{ itemId: "item_tanned_leather", min: 1, max: 1 }], { shape: "pack", primaryHex: "#6c482e", secondaryHex: "#c49d4b" }, { armorStats: { layer: "rig", armorClass: 0, zoneCoverage: ["thorax"], punctureResist: 0.06, bluntMitigation: 0.04, radProtection: 0, infectionResist: 0, cloWarmth: 0.08, waterproof: false, noisePenaltyDb: 1, stealthSightMult: 1, storageSlots: 4 } }),
-  item_scrap_chest_rig: std("item_scrap_chest_rig", "Scrap Chest Rig", "SCR", "armor_clothing", 1, 1.2, "Stitched canvas & strap rig holding +6 slots for field scavengers.", ["storage_slots_6"], ["craft_cloth_rope"], [{ itemId: "item_dirty_rags", min: 2, max: 2 }], { shape: "pack", primaryHex: "#595e4c", secondaryHex: "#33362b" }, { armorStats: { layer: "rig", armorClass: 1, zoneCoverage: ["thorax"], punctureResist: 0.12, bluntMitigation: 0.1, radProtection: 0.02, infectionResist: 0.05, cloWarmth: 0.15, waterproof: false, noisePenaltyDb: 2, stealthSightMult: 1, storageSlots: 6 } }),
-  item_leather_satchel: std("item_leather_satchel", "Leather Satchel", "STC", "armor_clothing", 1, 0.9, "Weather-resistant courier bag adding +8 inventory slots.", ["storage_slots_8"], ["craft_leather", "town_loot"], [{ itemId: "item_tanned_leather", min: 2, max: 2 }], { shape: "pack", primaryHex: "#7d4f30", secondaryHex: "#4a2e1c" }, { armorStats: { layer: "backpack", armorClass: 0, zoneCoverage: ["thorax"], punctureResist: 0.05, bluntMitigation: 0.05, radProtection: 0, infectionResist: 0, cloWarmth: 0.1, waterproof: true, noisePenaltyDb: 1, stealthSightMult: 1, storageSlots: 8 } }),
-  item_hiking_pack: std("item_hiking_pack", "Trail Hiking Pack", "HPK", "armor_clothing", 1, 1.7, "Internal-frame expedition pack adding +12 inventory slots.", ["storage_slots_12"], ["campsite_pack", "watchtower"], [{ itemId: "item_dirty_rags", min: 3, max: 3 }], { shape: "pack", primaryHex: "#4c6659", secondaryHex: "#2c3d35" }, { armorStats: { layer: "backpack", armorClass: 0, zoneCoverage: ["thorax"], punctureResist: 0.06, bluntMitigation: 0.08, radProtection: 0, infectionResist: 0, cloWarmth: 0.15, waterproof: true, noisePenaltyDb: 2, stealthSightMult: 1.04, storageSlots: 12, staminaDrainMult: 1.06 } }),
-  item_military_frame_pack: std("item_military_frame_pack", "Military Frame Pack", "MFP", "armor_clothing", 1, 2.8, "Heavy external-frame ruck adding +20 slots at clear stamina/profile cost.", ["storage_slots_20"], ["military_crate", "vault_locker"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }, { itemId: "item_kevlar_weave", min: 1, max: 1 }], { shape: "pack", primaryHex: "#4a5242", secondaryHex: "#292e25" }, { armorStats: { layer: "backpack", armorClass: 1, zoneCoverage: ["thorax"], punctureResist: 0.14, bluntMitigation: 0.12, radProtection: 0.04, infectionResist: 0.08, cloWarmth: 0.2, waterproof: true, noisePenaltyDb: 4, stealthSightMult: 1.15, storageSlots: 20, staminaDrainMult: 1.16 } }),
-  // === MELEE WEAPONS ===
-  item_bone_shiv: std("item_bone_shiv", "Bone Shiv", "BSH", "melee_weapon", 1, 0.25, "Quick carved femur blade for close stabs and emergency skinning.", ["melee_pierce", "skin_carcass"], ["craft_bone"], [{ itemId: "item_bone", min: 1, max: 1 }], { shape: "knife", primaryHex: "#dfd9cb", secondaryHex: "#6c5238" }, { meleeStats: { reachM: 1.55, swingArcDeg: 55, lightDamage: 18, heavyDamage: 32, lightStamina: 7, heavyStamina: 15, woundProfile: "pierce", noiseDb: 30, maxDurability: 55, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1 } }),
-  item_heavy_club: std("item_heavy_club", "Heavy Club", "CLB", "melee_weapon", 1, 1.8, "Knotted hardwood bludgeon delivering bruising early stun.", ["melee_blunt", "high_stagger"], ["craft_tier0"], [{ itemId: "item_green_stick", min: 1, max: 2 }], { shape: "club", primaryHex: "#735032", secondaryHex: "#422c1b" }, { meleeStats: { reachM: 1.85, swingArcDeg: 85, lightDamage: 24, heavyDamage: 46, lightStamina: 12, heavyStamina: 26, woundProfile: "blunt", noiseDb: 48, maxDurability: 85, toolClass: "hammer", windowSlatThrust: false, crippleChance: 0.22 } }),
-  item_rebar_pipe: std("item_rebar_pipe", "Rebar Pipe", "RBP", "melee_weapon", 1, 2.2, "Deformed concrete reinforcement bar crushing armor and skulls.", ["melee_blunt", "armor_break"], ["quarry_loot", "forge_craft"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }], { shape: "club", primaryHex: "#6c564a", secondaryHex: "#3d3029" }, { meleeStats: { reachM: 2, swingArcDeg: 78, lightDamage: 28, heavyDamage: 52, lightStamina: 13, heavyStamina: 26, woundProfile: "blunt", noiseDb: 56, maxDurability: 180, toolClass: "crowbar", windowSlatThrust: false, armorBreakPct: 0.2 } }),
-  item_broken_bottle_shank: std("item_broken_bottle_shank", "Broken Bottle Shank", "BBS", "melee_weapon", 1, 0.28, "Jagged taped neck causing nasty bleed with fragile lifespan.", ["melee_slash_bleed"], ["craft_glass_tape"], [], { shape: "knife", primaryHex: "#92b0b5", secondaryHex: "#7e8387" }, { meleeStats: { reachM: 1.5, swingArcDeg: 60, lightDamage: 20, heavyDamage: 30, lightStamina: 6, heavyStamina: 13, woundProfile: "slash", noiseDb: 36, maxDurability: 22, toolClass: "knife", windowSlatThrust: false } }),
-  item_nail_studded_bat: std("item_nail_studded_bat", "Nail-Studded Bat", "NSB", "melee_weapon", 1, 2.1, "Hardwood bat driven with forged nails for bleed and stagger.", ["melee_blunt_pierce"], ["craft_carpentry"], [{ itemId: "item_seasoned_pine", min: 1, max: 1 }, { itemId: "item_nails", min: 2, max: 4 }], { shape: "club", primaryHex: "#946c43", secondaryHex: "#6c7278" }, { meleeStats: { reachM: 2, swingArcDeg: 90, lightDamage: 32, heavyDamage: 58, lightStamina: 13, heavyStamina: 27, woundProfile: "pierce", noiseDb: 54, maxDurability: 110, toolClass: "hammer", windowSlatThrust: false, crippleChance: 0.28 } }),
-  item_pocket_knife: std("item_pocket_knife", "Pocket Knife", "PKN", "melee_weapon", 1, 0.14, "Compact folding blade great for cordage, light carving, and skinning.", ["skin_carcass", "quiet_cut"], ["house_dresser"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "knife", primaryHex: "#9c9ea0", secondaryHex: "#6c422c" }, { meleeStats: { reachM: 1.45, swingArcDeg: 55, lightDamage: 16, heavyDamage: 28, lightStamina: 5, heavyStamina: 11, woundProfile: "slash", noiseDb: 26, maxDurability: 90, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1.15 } }),
-  item_hunting_knife: std("item_hunting_knife", "Hunting Knife", "HKN", "melee_weapon", 1, 0.34, "Drop-point steel blade optimized for clean field dressing.", ["skin_carcass_fast", "melee_slash"], ["gun_shop", "forge_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "knife", primaryHex: "#b3b8bd", secondaryHex: "#593c28" }, { meleeStats: { reachM: 1.65, swingArcDeg: 68, lightDamage: 24, heavyDamage: 42, lightStamina: 7, heavyStamina: 15, woundProfile: "slash", noiseDb: 30, maxDurability: 135, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1.45, skinningYieldBonus: 1 } }),
-  item_butcher_knife: std("item_butcher_knife", "Butcher Knife", "BKN", "melee_weapon", 1, 0.42, "Wide curved blade delivering top skinning speed and bonus meat yield.", ["skin_carcass_bonus", "melee_slash"], ["house_kitchen", "grocery_shelf"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "knife", primaryHex: "#c2c7cc", secondaryHex: "#6e4e35" }, { meleeStats: { reachM: 1.7, swingArcDeg: 78, lightDamage: 26, heavyDamage: 44, lightStamina: 8, heavyStamina: 16, woundProfile: "slash", noiseDb: 32, maxDurability: 120, toolClass: "knife", windowSlatThrust: false, skinningSpeedMult: 1.75, skinningYieldBonus: 2 } }),
-  item_survival_machete: std("item_survival_machete", "Survival Machete", "MCH", "melee_weapon", 1, 0.72, "Broad cleaving blade tearing brush, hemp, and unarmored rushes.", ["harvest_foliage", "melee_cleave"], ["forge_craft", "raider_cache"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "knife", primaryHex: "#7d858c", secondaryHex: "#353a3e" }, { meleeStats: { reachM: 2.05, swingArcDeg: 105, lightDamage: 32, heavyDamage: 56, lightStamina: 10, heavyStamina: 21, woundProfile: "slash", noiseDb: 42, maxDurability: 160, toolClass: "knife", windowSlatThrust: false, maxTargets: 2, skinningSpeedMult: 1.3 } }),
-  item_combat_trench_knife: std("item_combat_trench_knife", "Combat Trench Knife", "CTK", "melee_weapon", 1, 0.46, "Knuckle-guarded steel dagger punching cleanly through leather rigs.", ["melee_pierce_fast", "skin_carcass"], ["military_crate"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "knife", primaryHex: "#596066", secondaryHex: "#2f3236" }, { meleeStats: { reachM: 1.65, swingArcDeg: 62, lightDamage: 28, heavyDamage: 48, lightStamina: 7, heavyStamina: 15, woundProfile: "pierce", noiseDb: 28, maxDurability: 170, toolClass: "knife", windowSlatThrust: false, armorBreakPct: 0.15, skinningSpeedMult: 1.3 } }),
-  item_framing_hammer: std("item_framing_hammer", "Framing Hammer", "FHM", "melee_weapon", 1, 0.85, "Essential carpentry hammer for upgrading walls and driving nails.", ["upgrade_walls", "melee_blunt"], ["shed_toolbox", "craft_carpentry"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "hammer", primaryHex: "#6c7278", secondaryHex: "#9c734b" }, { meleeStats: { reachM: 1.75, swingArcDeg: 70, lightDamage: 22, heavyDamage: 40, lightStamina: 10, heavyStamina: 19, woundProfile: "blunt", noiseDb: 62, maxDurability: 160, toolClass: "hammer", windowSlatThrust: false } }),
-  item_wood_splitting_axe: std("item_wood_splitting_axe", "Wood Splitting Axe", "WSA", "melee_weapon", 1, 2.3, "Heavy wedge-head axe felling logs quickly with deep timber cleave.", ["fell_trees_fast", "breach_doors"], ["forge_craft", "ranch_loot"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }], { shape: "axe", primaryHex: "#63686c", secondaryHex: "#8d643f" }, { meleeStats: { reachM: 2.1, swingArcDeg: 88, lightDamage: 38, heavyDamage: 72, lightStamina: 16, heavyStamina: 32, woundProfile: "slash", noiseDb: 62, maxDurability: 190, toolClass: "axe", windowSlatThrust: false, armorBreakPct: 0.25 } }),
-  item_sledgehammer: std("item_sledgehammer", "Sledgehammer", "SLD", "melee_weapon", 1, 4.6, "Massive demolition maul crushing concrete, locks, and armor legs.", ["demolish_concrete", "cripple_legs", "break_armor"], ["forge_anvil_craft", "quarry_loot"], [{ itemId: "item_iron_ingot", min: 2, max: 3 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "hammer", primaryHex: "#464b52", secondaryHex: "#7d5634" }, { meleeStats: { reachM: 2.25, swingArcDeg: 95, lightDamage: 46, heavyDamage: 92, lightStamina: 22, heavyStamina: 44, woundProfile: "blunt", noiseDb: 78, maxDurability: 240, toolClass: "hammer", windowSlatThrust: false, crippleChance: 0.65, armorBreakPct: 0.45 } }),
-  item_miners_pickaxe: std("item_miners_pickaxe", "Miner's Pickaxe", "MPK", "melee_weapon", 1, 2.9, "Forged twin-point pick yielding peak ore and punching steel vests.", ["mine_ores_fast", "armor_pierce"], ["forge_anvil_craft", "alpine_cache"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }], { shape: "pickaxe", primaryHex: "#596066", secondaryHex: "#8d643f" }, { meleeStats: { reachM: 2.05, swingArcDeg: 72, lightDamage: 34, heavyDamage: 66, lightStamina: 16, heavyStamina: 30, woundProfile: "pierce", noiseDb: 72, maxDurability: 210, toolClass: "pickaxe", windowSlatThrust: false, armorBreakPct: 0.4 } }),
-  item_pitchfork: std("item_pitchfork", "Ranch Pitchfork", "PFK", "melee_weapon", 1, 2, "Long multi-tine polearm ideal for poking hordes through window slats.", ["window_slat_thrust", "crowd_control"], ["ranch_loot", "forge_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "spear", primaryHex: "#6c7278", secondaryHex: "#946e47" }, { meleeStats: { reachM: 2.85, swingArcDeg: 45, lightDamage: 26, heavyDamage: 48, lightStamina: 11, heavyStamina: 22, woundProfile: "pierce", noiseDb: 44, maxDurability: 145, toolClass: "hand", windowSlatThrust: true, maxTargets: 2, blocksLungers: true } }),
-  item_scrap_halberd: std("item_scrap_halberd", "Forged Scrap Halberd", "HLB", "melee_weapon", 1, 3.1, "Reach polearm uniting spear thrust through slats with chopping sweep.", ["window_slat_thrust", "melee_cleave"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "spear", primaryHex: "#5e646b", secondaryHex: "#5c4128" }, { meleeStats: { reachM: 3.05, swingArcDeg: 85, lightDamage: 38, heavyDamage: 74, lightStamina: 15, heavyStamina: 30, woundProfile: "slash", noiseDb: 52, maxDurability: 190, toolClass: "axe", windowSlatThrust: true, maxTargets: 2, blocksLungers: true, armorBreakPct: 0.25 } }),
-  item_boar_spear: std("item_boar_spear", "Winged Boar Spear", "BSP", "melee_weapon", 1, 2.3, "Cross-lugged spear stopping lunging infected and wolves at arm\u2019s length.", ["window_slat_thrust", "block_lungers"], ["forge_anvil_craft"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "spear", primaryHex: "#8d969c", secondaryHex: "#6e4e35" }, { meleeStats: { reachM: 2.8, swingArcDeg: 38, lightDamage: 32, heavyDamage: 58, lightStamina: 11, heavyStamina: 23, woundProfile: "pierce", noiseDb: 38, maxDurability: 175, toolClass: "hand", windowSlatThrust: true, blocksLungers: true } }),
-  // === FIREARMS ===
-  item_pipe_pistol: std("item_pipe_pistol", "Scrap Pipe Pistol", "PPP", "firearm", 1, 1.35, "Crude bolt-locked tube gun; cheap to forge but prone to jams.", ["ranged_sidearm"], ["reloading_press_craft"], [{ itemId: "item_scrap_steel", min: 1, max: 2 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "pistol", primaryHex: "#5c5852", secondaryHex: "#8d6447" }, { firearmStats: { caliber: "9mm", magCapacity: 1, fireMode: "single", reloadSec: 2.3, muzzleVelocityMs: 280, loudnessDb: 132, baseJamChance: 0.14, recoilKick: 1.4, adsSway: 1.3, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_9mm_subsonic", "item_ammo_9mm_fmj", "item_ammo_9mm_hp"], supportedAttachmentIds: ["item_att_oil_can_suppressor", "item_att_foregrip_wrap"] } }),
-  item_pipe_shotgun: std("item_pipe_shotgun", "Break-Action Pipe Shotgun", "PSG", "firearm", 1, 2.4, "Single-shot slam-fire 12ga tube with devastating close bark.", ["ranged_close_breach"], ["reloading_press_craft"], [{ itemId: "item_scrap_steel", min: 2, max: 2 }], { shape: "shotgun", primaryHex: "#524f4c", secondaryHex: "#6c4d34" }, { firearmStats: { caliber: "12ga", magCapacity: 1, fireMode: "single", reloadSec: 2.6, muzzleVelocityMs: 340, loudnessDb: 148, baseJamChance: 0.12, recoilKick: 2.6, adsSway: 1.35, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_12ga_buck", "item_ammo_12ga_slug", "item_ammo_12ga_flare"], supportedAttachmentIds: ["item_att_foregrip_wrap"] } }),
-  item_black_powder_musket: std("item_black_powder_musket", "Black-Powder Musket", "MSK", "firearm", 1, 4.1, "Long smoothbore fouling gun firing cast lead balls with thunderous smoke.", ["ranged_primitive_heavy"], ["forge_reloading_craft"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }, { itemId: "item_hardwood_billet", min: 1, max: 1 }], { shape: "rifle", primaryHex: "#4f5457", secondaryHex: "#785032" }, { firearmStats: { caliber: "black_powder", magCapacity: 1, fireMode: "single", reloadSec: 5.5, muzzleVelocityMs: 390, loudnessDb: 154, baseJamChance: 0.1, recoilKick: 2.4, adsSway: 1.4, supportedAmmoIds: ["item_ammo_musket_ball"], supportedAttachmentIds: [], smokeCloudHeavy: true } }),
-  item_22lr_plinking_pistol: std("item_22lr_plinking_pistol", ".22 LR Plinking Pistol", "22P", "firearm", 1, 0.72, "Whisper-quiet rimfire sidearm suited for rabbits, fowl, and stealth.", ["quiet_small_game_hunter"], ["house_dresser", "gun_shop"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "pistol", primaryHex: "#3f454a", secondaryHex: "#6c4e35" }, { firearmStats: { caliber: "22lr", magCapacity: 10, fireMode: "semi", reloadSec: 1.5, muzzleVelocityMs: 320, loudnessDb: 108, baseJamChance: 0.04, recoilKick: 0.35, adsSway: 0.7, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_22lr_subsonic", "item_ammo_22lr_fmj"], supportedAttachmentIds: ["item_att_oil_can_suppressor", "item_att_machined_suppressor", "item_att_red_dot"] } }),
-  item_357_wheel_revolver: std("item_357_wheel_revolver", ".357 Wheel Revolver", "357", "firearm", 1, 1.15, "Heavy cylinder revolver that never jams; loud mountain bark.", ["reliable_sidearm"], ["gun_shop", "sheriff_corpse"], [{ itemId: "item_iron_ingot", min: 1, max: 2 }], { shape: "revolver", primaryHex: "#7d858c", secondaryHex: "#5c3c24" }, { firearmStats: { caliber: "357mag", magCapacity: 6, fireMode: "semi", reloadSec: 3.1, muzzleVelocityMs: 420, loudnessDb: 146, baseJamChance: 0, neverJams: true, recoilKick: 1.8, adsSway: 0.9, supportedAmmoIds: ["item_ammo_357_fmj", "item_ammo_357_hp"], supportedAttachmentIds: ["item_att_foregrip_wrap"] } }),
-  item_semi_field_shotgun: std("item_semi_field_shotgun", "Semi-Auto Field Shotgun", "SFS", "firearm", 1, 3.4, "Gas-cycled 5-shell shotgun delivering fast buckshot follow-ups.", ["ranged_heavy_close"], ["gun_shop", "raider_cache"], [{ itemId: "item_scrap_steel", min: 2, max: 3 }, { itemId: "item_springs", min: 1, max: 2 }], { shape: "shotgun", primaryHex: "#353a3e", secondaryHex: "#6c4d34" }, { firearmStats: { caliber: "12ga", magCapacity: 5, fireMode: "semi", reloadSec: 2.9, muzzleVelocityMs: 400, loudnessDb: 149, baseJamChance: 0.04, recoilKick: 2.2, adsSway: 1, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_12ga_buck", "item_ammo_12ga_slug", "item_ammo_12ga_flare"], supportedAttachmentIds: ["item_att_red_dot", "item_att_weapon_light", "item_att_foregrip_wrap"] } }),
-  item_bolt_308_rifle: std("item_bolt_308_rifle", "Bolt-Action .308 Rifle", "308", "firearm", 1, 3.9, "Precision Basin rifle punching straight through Class 4 armor plates.", ["long_range_ap"], ["watchtower", "gun_shop"], [{ itemId: "item_iron_ingot", min: 2, max: 2 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "rifle", primaryHex: "#464d52", secondaryHex: "#755033" }, { firearmStats: { caliber: "308", magCapacity: 5, fireMode: "bolt", reloadSec: 2.7, muzzleVelocityMs: 840, loudnessDb: 152, baseJamChance: 0.01, recoilKick: 2.1, adsSway: 0.85, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_308_fmj", "item_ammo_308_ap"], supportedAttachmentIds: ["item_att_machined_suppressor", "item_att_scope_4x", "item_att_recoil_comp"] } }),
-  item_dmr_marksman_rifle: std("item_dmr_marksman_rifle", "DMR Marksman Rifle", "DMR", "firearm", 1, 4.4, "Semi-auto precision rifle with rapid sight recovery and high AP potential.", ["tactical_marksman"], ["military_crate", "ashfall_exclusion_zone"], [{ itemId: "item_iron_ingot", min: 2, max: 3 }, { itemId: "item_springs", min: 2, max: 2 }], { shape: "rifle", primaryHex: "#3b423c", secondaryHex: "#252925" }, { firearmStats: { caliber: "308", magCapacity: 10, fireMode: "semi", reloadSec: 2.5, muzzleVelocityMs: 820, loudnessDb: 150, baseJamChance: 0.025, recoilKick: 1.65, adsSway: 0.8, ejectsBrassItemId: "item_brass_casings", supportedAmmoIds: ["item_ammo_308_fmj", "item_ammo_308_ap"], supportedAttachmentIds: ["item_att_machined_suppressor", "item_att_scope_4x", "item_att_red_dot", "item_att_extended_mag", "item_att_weapon_light", "item_att_recoil_comp"] } }),
-  // === AMMO VARIANTS ===
-  item_ammo_22lr_subsonic: std("item_ammo_22lr_subsonic", ".22 LR Subsonic (\xD720)", "22S", "ammo_variant", 60, 4e-3, "Ultra-quiet rimfire round with tiny acoustic radius.", ["ammo_stealth"], ["reloading_press_craft"], [{ itemId: "item_lead_ingot", min: 1, max: 1, chance: 0.25 }], { shape: "ammo", primaryHex: "#b89444", secondaryHex: "#5c6166" }, { ammoStats: { caliber: "22lr", variant: "subsonic", damageMult: 0.9, velocityMult: 0.78, noiseMult: 0.42, armorPenClass: 0, bleedMult: 0.9 } }),
-  item_ammo_22lr_fmj: std("item_ammo_22lr_fmj", ".22 LR Copper-Plated (\xD720)", "22F", "ammo_variant", 60, 4e-3, "Standard hunting rimfire load.", ["ammo_hunting"], ["house_dresser", "gun_shop"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.4 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#b86c43" }, { ammoStats: { caliber: "22lr", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 0, bleedMult: 1 } }),
-  item_ammo_9mm_subsonic: std("item_ammo_9mm_subsonic", "9mm Subsonic (\xD716)", "9SB", "ammo_variant", 48, 0.012, "Heavy slow bullet staying quiet behind a suppressor.", ["ammo_stealth"], ["reloading_press_craft"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#b89444", secondaryHex: "#4f5a63" }, { ammoStats: { caliber: "9mm", variant: "subsonic", damageMult: 0.92, velocityMult: 0.76, noiseMult: 0.48, armorPenClass: 1, bleedMult: 1 } }),
-  item_ammo_9mm_fmj: std("item_ammo_9mm_fmj", "9mm FMJ (\xD716)", "9FM", "ammo_variant", 48, 0.012, "Jacketed ball ammunition balanced for reliability.", ["ammo_standard"], ["gun_shop", "raider_cache"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#a36442" }, { ammoStats: { caliber: "9mm", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 2, bleedMult: 1 } }),
-  item_ammo_9mm_hp: std("item_ammo_9mm_hp", "9mm Hollow-Point (\xD716)", "9HP", "ammo_variant", 48, 0.012, "Expanding cavity load devastating unarmored flesh and bleeds.", ["ammo_bleed"], ["reloading_press_craft", "gun_shop"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#a33c36" }, { ammoStats: { caliber: "9mm", variant: "hollow_point", damageMult: 1.32, velocityMult: 0.95, noiseMult: 1.02, armorPenClass: 1, bleedMult: 1.65 } }),
-  item_ammo_357_fmj: std("item_ammo_357_fmj", ".357 Magnum FMJ (\xD712)", "35F", "ammo_variant", 36, 0.016, "High-velocity magnum round cracking riot shells.", ["ammo_heavy_pistol"], ["gun_shop", "sheriff_corpse"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c9a652", secondaryHex: "#b3754a" }, { ammoStats: { caliber: "357mag", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 3, bleedMult: 1.1 } }),
-  item_ammo_357_hp: std("item_ammo_357_hp", ".357 Magnum HP (\xD712)", "35H", "ammo_variant", 36, 0.016, "Heavy hollow-point stopping charging wolves and brutes.", ["ammo_stop_power"], ["reloading_press_craft"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c9a652", secondaryHex: "#b83c32" }, { ammoStats: { caliber: "357mag", variant: "hollow_point", damageMult: 1.36, velocityMult: 0.94, noiseMult: 1.04, armorPenClass: 2, bleedMult: 1.7 } }),
-  item_ammo_12ga_buck: std("item_ammo_12ga_buck", "12ga Buckshot (\xD78)", "12B", "ammo_variant", 24, 0.045, "Nine-pellet spread clearing hallways and brush.", ["ammo_close_crowd"], ["gun_shop", "raider_cache"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.4 }], { shape: "ammo", primaryHex: "#9e3832", secondaryHex: "#c49d4b" }, { ammoStats: { caliber: "12ga", variant: "buckshot", damageMult: 1.15, velocityMult: 0.92, noiseMult: 1, armorPenClass: 1, bleedMult: 1.4, knockbackMult: 1.35 } }),
-  item_ammo_12ga_slug: std("item_ammo_12ga_slug", "12ga Solid Slug (\xD78)", "12S", "ammo_variant", 24, 0.048, "Heavy breaching slug smashing wooden doors and knocking back heavies.", ["ammo_door_breach"], ["reloading_press_craft", "military_crate"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.4 }], { shape: "ammo", primaryHex: "#3c5e46", secondaryHex: "#c49d4b" }, { ammoStats: { caliber: "12ga", variant: "slug", damageMult: 1.28, velocityMult: 1.08, noiseMult: 1.05, armorPenClass: 3, bleedMult: 1.15, doorBreachMult: 2.4, knockbackMult: 1.8 } }),
-  item_ammo_12ga_flare: std("item_ammo_12ga_flare", "12ga Flare Round (\xD74)", "12F", "ammo_variant", 16, 0.038, "Incendiary star igniting campfires and distracting midnight hordes.", ["ignite_fire", "distract_horde"], ["watchtower", "crash_luggage"], [], { shape: "ammo", primaryHex: "#c7682c", secondaryHex: "#e6b84c" }, { ammoStats: { caliber: "12ga", variant: "flare", damageMult: 0.45, velocityMult: 0.65, noiseMult: 0.8, armorPenClass: 0, bleedMult: 0.3, ignitesFire: true } }),
-  item_ammo_308_fmj: std("item_ammo_308_fmj", ".308 FMJ (\xD710)", "30F", "ammo_variant", 30, 0.025, "Full-power hunting and service load defeating Class 3\u20134 vests.", ["ammo_long_range"], ["gun_shop", "watchtower"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#a36442" }, { ammoStats: { caliber: "308", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 4, bleedMult: 1.15 } }),
-  item_ammo_308_ap: std("item_ammo_308_ap", ".308 Steel-Core AP (\xD710)", "30A", "ammo_variant", 30, 0.027, "Hardened penetrator piercing Class 5\u20136 containment plates.", ["ammo_armor_piercing"], ["reloading_press_craft", "ashfall_exclusion_zone"], [{ itemId: "item_brass_casings", min: 1, max: 1, chance: 0.5 }], { shape: "ammo", primaryHex: "#c49d4b", secondaryHex: "#2f3236" }, { ammoStats: { caliber: "308", variant: "armor_piercing", damageMult: 1.08, velocityMult: 1.08, noiseMult: 1.1, armorPenClass: 6, bleedMult: 1 } }),
-  item_ammo_musket_ball: std("item_ammo_musket_ball", "Cast Lead Musket Ball (\xD78)", "MBL", "ammo_variant", 32, 0.032, "Round cast projectile loaded with black powder into smoothbore muskets.", ["ammo_primitive_heavy"], ["reloading_press_craft"], [{ itemId: "item_lead_ingot", min: 1, max: 1, chance: 0.35 }], { shape: "ammo", primaryHex: "#596066", secondaryHex: "#353a3e" }, { ammoStats: { caliber: "black_powder", variant: "fmj_lead", damageMult: 1, velocityMult: 1, noiseMult: 1, armorPenClass: 2, bleedMult: 1.35 } }),
-  // === ATTACHMENTS ===
-  item_att_oil_can_suppressor: std("item_att_oil_can_suppressor", "Oil-Can Suppressor", "OCS", "attachment", 1, 0.36, "Improvised tin-can baffle cutting muzzle bark until worn out (~18 shots).", ["muzzle_suppress_limited"], ["craft_tin_tape"], [{ itemId: "item_empty_tin_can", min: 1, max: 1 }], { shape: "suppressor", primaryHex: "#7d8287", secondaryHex: "#3f444a" }, { attachmentStats: { slot: "muzzle", noiseMult: 0.55, durabilityShots: 18 } }),
-  item_att_machined_suppressor: std("item_att_machined_suppressor", "Machined Suppressor", "MSP", "attachment", 1, 0.44, "Threaded steel baffle stack with durable acoustic suppression.", ["muzzle_suppress_durable"], ["military_crate", "ashfall_exclusion_zone"], [{ itemId: "item_iron_ingot", min: 1, max: 1 }], { shape: "suppressor", primaryHex: "#2f3236", secondaryHex: "#596066" }, { attachmentStats: { slot: "muzzle", noiseMult: 0.42, durabilityShots: 180 } }),
-  item_att_red_dot: std("item_att_red_dot", "Red-Dot Optic", "RDT", "attachment", 1, 0.22, "Low-profile reflex sight accelerating target acquisition.", ["fast_ads_optic"], ["gun_shop", "military_crate"], [{ itemId: "item_electronics_scrap", min: 1, max: 1 }], { shape: "optic", primaryHex: "#2c3033", secondaryHex: "#c9382e" }, { attachmentStats: { slot: "optic", magnification: 1.25, swayMult: 0.86 } }),
-  item_att_scope_4x: std("item_att_scope_4x", "Hunting Scope (4\xD7)", "SC4", "attachment", 1, 0.52, "Magnified Basin optics for alpine and flatland precision shots.", ["magnified_optic_4x"], ["watchtower", "gun_shop"], [{ itemId: "item_empty_glass_bottle", min: 1, max: 1 }], { shape: "optic", primaryHex: "#2c3033", secondaryHex: "#6c8a96" }, { attachmentStats: { slot: "optic", magnification: 4, swayMult: 0.78 } }),
-  item_att_weapon_light: std("item_att_weapon_light", "Tape-Mount Weapon Light", "WLT", "attachment", 1, 0.26, "Battery-fed rail beam cutting night interiors and fog.", ["weapon_mounted_light"], ["craft_tape_light", "military_crate"], [{ itemId: "item_electronics_scrap", min: 1, max: 1 }], { shape: "headlamp", primaryHex: "#353a3e", secondaryHex: "#f0e6a8" }, { attachmentStats: { slot: "light", batteryDrainPerMin: 2, lightRangeM: 22 } }),
-  item_att_foregrip_wrap: std("item_att_foregrip_wrap", "Foregrip / Leather Wrap", "GRP", "attachment", 1, 0.14, "Tactile stock wrap reducing muzzle climb and wet-hand sway.", ["reduce_recoil_sway"], ["craft_leather_rope"], [{ itemId: "item_tanned_leather", min: 1, max: 1, chance: 0.5 }], { shape: "grip", primaryHex: "#6e452b", secondaryHex: "#3d2517" }, { attachmentStats: { slot: "grip", recoilMult: 0.84, swayMult: 0.88 } }),
-  item_att_extended_mag: std("item_att_extended_mag", "Extended Magazine", "EMG", "attachment", 1, 0.3, "Longer spring-fed box magazine adding extra rounds per reload.", ["increase_mag_capacity"], ["military_crate", "reloading_press_craft"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }, { itemId: "item_springs", min: 1, max: 1 }], { shape: "mag", primaryHex: "#3b4045", secondaryHex: "#596066" }, { attachmentStats: { slot: "mag", magBonusRounds: 5 } }),
-  item_att_recoil_comp: std("item_att_recoil_comp", "Recoil Compensator", "RCM", "attachment", 1, 0.24, "Ported muzzle brake taming kick at slight loudness increase.", ["reduce_recoil_loud"], ["forge_reloading_craft", "gun_shop"], [{ itemId: "item_scrap_steel", min: 1, max: 1 }], { shape: "suppressor", primaryHex: "#4f5459", secondaryHex: "#2b2e30" }, { attachmentStats: { slot: "muzzle", recoilMult: 0.72, noiseMult: 1.16 } })
-};
-function seededRng(seed) {
-  let s = (seed ^ 2246822507) >>> 0;
-  return () => {
-    s = s + 1831565813 >>> 0;
-    let t = Math.imul(s ^ s >>> 15, 1 | s);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-var EXPANSION_LOOT_POOLS = {
-  scorched_timber_burn: [
-    { itemId: "item_charcoal", min: 1, max: 2, chance: 0.42 },
-    { itemId: "item_pitchwood", min: 1, max: 2, chance: 0.34 },
-    { itemId: "item_stormproof_matches", min: 1, max: 1, chance: 0.16 },
-    { itemId: "item_wound_salve", min: 1, max: 1, chance: 0.1 },
-    { itemId: "item_sulfur", min: 1, max: 1, chance: 0.14 }
-  ],
-  alkali_salt_flats: [
-    { itemId: "item_rock_salt", min: 1, max: 2, chance: 0.45 },
-    { itemId: "item_limestone_shard", min: 1, max: 2, chance: 0.38 },
-    { itemId: "item_saltpeter", min: 1, max: 2, chance: 0.2 },
-    { itemId: "item_electrolyte_packet", min: 1, max: 1, chance: 0.15 },
-    { itemId: "item_salted_meat", min: 1, max: 1, chance: 0.12 }
-  ],
-  peat_bog_mire: [
-    { itemId: "item_bog_iron_nugget", min: 1, max: 2, chance: 0.38 },
-    { itemId: "item_sphagnum_poultice", min: 1, max: 1, chance: 0.24 },
-    { itemId: "item_thatch_fiber", min: 1, max: 3, chance: 0.48 },
-    { itemId: "item_rubber_marsh_boots", min: 1, max: 1, chance: 0.06 },
-    { itemId: "item_cattail_flatbread", min: 1, max: 1, chance: 0.14 }
-  ],
-  alpine_talus_ridge: [
-    { itemId: "item_coal_lump", min: 1, max: 2, chance: 0.4 },
-    { itemId: "item_lead_ingot", min: 1, max: 1, chance: 0.22 },
-    { itemId: "item_thermal_longjohns", min: 1, max: 1, chance: 0.08 },
-    { itemId: "item_insulated_parka", min: 1, max: 1, chance: 0.05 },
-    { itemId: "item_bolt_308_rifle", min: 1, max: 1, chance: 0.03 },
-    { itemId: "item_att_scope_4x", min: 1, max: 1, chance: 0.04 }
-  ],
-  ashfall_exclusion_zone: [
-    { itemId: "item_potassium_iodide_tabs", min: 1, max: 1, chance: 0.24 },
-    { itemId: "item_filter_canister", min: 1, max: 1, chance: 0.2 },
-    { itemId: "item_geiger_counter", min: 1, max: 1, chance: 0.09 },
-    { itemId: "item_hazmat_undersuit_std", min: 1, max: 1, chance: 0.07 },
-    { itemId: "item_hazmat_undersuit_lead", min: 1, max: 1, chance: 0.03 },
-    { itemId: "item_combat_stim_injector", min: 1, max: 1, chance: 0.06 },
-    { itemId: "item_ammo_308_ap", min: 2, max: 5, chance: 0.18 },
-    { itemId: "item_exclusion_hardplate_rig", min: 1, max: 1, chance: 0.02 }
-  ],
-  flooded_quarry_flats: [
-    { itemId: "item_copper_wire", min: 1, max: 2, chance: 0.4 },
-    { itemId: "item_scrap_steel", min: 1, max: 2, chance: 0.44 },
-    { itemId: "item_electronics_scrap", min: 1, max: 1, chance: 0.22 },
-    { itemId: "item_wire_cutters", min: 1, max: 1, chance: 0.08 },
-    { itemId: "item_steel_toe_boots", min: 1, max: 1, chance: 0.06 },
-    { itemId: "item_fuel_canister", min: 1, max: 1, chance: 0.1 }
-  ]
-};
-function rollExpansionBiomeLoot(biomeId, seed, maxDrops = 2) {
-  const srcPool = EXPANSION_LOOT_POOLS[biomeId] ?? [];
-  const pool = [...srcPool];
-  const rng = seededRng(seed);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
-  }
-  const out = [];
-  for (const entry of pool) {
-    if (out.length >= maxDrops) break;
-    const chance = entry.chance ?? 1;
-    if (rng() > chance) continue;
-    const count = entry.min + Math.floor(rng() * (entry.max - entry.min + 1));
-    out.push({ itemId: entry.itemId, count });
   }
   return out;
 }
@@ -37310,6 +36156,18 @@ function makeMeleeInventoryItem(meleeId) {
       glyph: "SPR",
       color: "#9c7448",
       summary: "Fire-hardened thrusting spear with extended reach against infected."
+    },
+    copper_pipe_club: {
+      name: "Flanged Copper Pipe Club",
+      glyph: "CPC",
+      color: "#b87344",
+      summary: "Heavy salvaged copper plumbing pipe capped with brass fittings."
+    },
+    copper_blade: {
+      name: "Hammered Copper Blade",
+      glyph: "CBL",
+      color: "#c47b47",
+      summary: "Hand-forged makeshift copper knife blade lashed to a leather grip."
     }
   };
   const d = defs[meleeId];
@@ -37447,6 +36305,38 @@ function makeMedicalInventoryItem(effectKind, quantity = 1) {
       glyph: "JKY",
       summary: "Smoked backcountry meat (+640 kcal, +24 HP, +0.7\xB0C warmth)."
     },
+    roast_elk_steak: {
+      name: "Roast Elk Steak",
+      category: "food",
+      maxStack: 6,
+      color: "#964234",
+      glyph: "ELK",
+      summary: "Thick campfire-seared elk steak (+740 kcal, +34 HP, +1.0\xB0C warmth)."
+    },
+    bear_medallion: {
+      name: "Glazed Bear Medallion",
+      category: "food",
+      maxStack: 6,
+      color: "#8f442c",
+      glyph: "BRM",
+      summary: "Rich fat-glazed bear cut (+860 kcal, +42 HP, +1.2\xB0C warmth)."
+    },
+    smoked_rabbit: {
+      name: "Smoked Trail Rabbit",
+      category: "food",
+      maxStack: 8,
+      color: "#a66240",
+      glyph: "RBT",
+      summary: "Crisp wood-smoked rabbit (+490 kcal, +26 HP, +12% hydration)."
+    },
+    venison_stew: {
+      name: "Hearty Venison Stew",
+      category: "food",
+      maxStack: 4,
+      color: "#8a4224",
+      glyph: "STW",
+      summary: "Simmered pot stew (+680 kcal, +42% hydration, +38 HP, +1.6\xB0C warmth)."
+    },
     water_bottle: {
       name: "Snowmelt Canteen",
       category: "food",
@@ -37550,6 +36440,38 @@ function makeMedicalInventoryItem(effectKind, quantity = 1) {
       color: "#7f9aa8",
       glyph: "BTL",
       summary: "Reusable bottle \u2014 refill at creeks or ponds and boil to purify."
+    },
+    apple_red: {
+      name: "Crisp Red Apple",
+      category: "food",
+      maxStack: 10,
+      color: "#b83c36",
+      glyph: "APR",
+      summary: "Fresh orchard apple (+180 kcal, +14% hydration, +6 HP)."
+    },
+    apple_green: {
+      name: "Tart Green Apple",
+      category: "food",
+      maxStack: 10,
+      color: "#73a84a",
+      glyph: "APG",
+      summary: "Crisp Granny Smith apple (+165 kcal, +18% hydration, +5 HP)."
+    },
+    apple_gold: {
+      name: "Golden Honey Apple",
+      category: "food",
+      maxStack: 10,
+      color: "#d9b44a",
+      glyph: "APY",
+      summary: "Sweet wild-grafted apple (+220 kcal, +16% hydration, +12 HP)."
+    },
+    apple_spoiled: {
+      name: "Spoiled Rotten Apple",
+      category: "material",
+      maxStack: 10,
+      color: "#5a4636",
+      glyph: "ROT",
+      summary: "Soft brown and bruised \u2014 cannot be eaten. Useful as compost or bait."
     }
   };
   const d = table[effectKind];
@@ -37694,7 +36616,7 @@ function makeFoodInventoryItem(itemKey, quantity = 1, opts) {
   const doneness = opts?.doneness ?? (itemKey === "cooked_meat" ? "cooked" : itemKey === "ration_can" || itemKey === "huckleberries" ? "cooked" : "raw");
   const freshness = opts?.freshness ?? "fresh";
   const progress = opts?.progress ?? (doneness === "cooked" ? 0.78 : doneness === "crispy" ? 1.05 : doneness === "burnt" ? 1.35 : 0);
-  const effectKind = itemKey === "murky_water" ? opts?.purified ? "water_bottle" : "murky_water" : itemKey === "raw_venison" ? doneness === "raw" || doneness === "warm" ? "raw_venison" : "cooked_meat" : itemKey === "raw_poultry" ? doneness === "raw" || doneness === "warm" ? "raw_poultry" : "cooked_meat" : itemKey === "huckleberries" ? "huckleberries" : itemKey === "cooked_meat" ? "cooked_meat" : "ration";
+  const effectKind = itemKey === "murky_water" ? opts?.purified ? "water_bottle" : "murky_water" : itemKey === "raw_venison" ? doneness === "raw" || doneness === "warm" ? "raw_venison" : "cooked_meat" : itemKey === "raw_poultry" ? doneness === "raw" || doneness === "warm" ? "raw_poultry" : "cooked_meat" : itemKey === "huckleberries" ? "huckleberries" : itemKey === "cooked_meat" ? "cooked_meat" : itemKey === "roast_elk_steak" ? "roast_elk_steak" : itemKey === "bear_medallion" ? "bear_medallion" : itemKey === "smoked_rabbit" ? "smoked_rabbit" : itemKey === "venison_stew" ? "venison_stew" : "ration";
   const colorMap = {
     raw: "#b84b4b",
     warm: "#c9814a",
@@ -37711,7 +36633,11 @@ function makeFoodInventoryItem(itemKey, quantity = 1, opts) {
     ration_can: "CAN",
     huckleberries: "BRY",
     raw_mushrooms: "MSH",
-    cooked_meat: "CKM"
+    cooked_meat: "CKM",
+    roast_elk_steak: "ELK",
+    bear_medallion: "BRM",
+    smoked_rabbit: "RBT",
+    venison_stew: "STW"
   };
   return {
     id: makeSlotItemUid("food"),
@@ -38121,6 +37047,21 @@ function generateCorpseLootGrid(kind, entityId, archetype, outfitId, lootDifficu
     addItemToGrid(grid, makeMaterialInventoryItem("bone", "Wolf Bone", 1, "#d6cdb8", "BON"));
     return grid;
   }
+  if (kind === "coyote") {
+    addItemToGrid(grid, makeMaterialInventoryItem("coyotePelt", "Coyote Pelt", 1, "#9e825f", "CPL"));
+    addItemToGrid(grid, makeMaterialInventoryItem("hide", "Scrap Hide", 1, "#8c6947", "HDE"));
+    addItemToGrid(grid, makeFoodInventoryItem("raw_venison", 1, { freshness: "fresh" }));
+    if (roll(0.65)) addItemToGrid(grid, makeMaterialInventoryItem("bone", "Coyote Bone", 1, "#d6cdb8", "BON"));
+    return grid;
+  }
+  if (kind === "black_bear") {
+    addItemToGrid(grid, makeMaterialInventoryItem("bearPelt", "Black Bear Pelt", 1, "#2d2825", "BPL"));
+    addItemToGrid(grid, makeMaterialInventoryItem("bearClaw", "Black Bear Claws", qty(2), "#d6cdb8", "CLW"));
+    addItemToGrid(grid, makeFoodInventoryItem("raw_venison", qty(3), { freshness: "fresh" }));
+    addItemToGrid(grid, makeMaterialInventoryItem("fat", "Rich Bear Fat", qty(2), "#e3cea0", "FAT"));
+    addItemToGrid(grid, makeMaterialInventoryItem("hide", "Heavy Bear Hide", 2, "#5c4734", "HDE"));
+    return grid;
+  }
   if (kind === "spider") {
     addItemToGrid(grid, makeMaterialInventoryItem("cloth", "Spun Spider Silk", 1 + (rng() < 0.5 ? 1 : 0), "#c8c4b8", "SLK"));
     if (rng() < 0.4) addItemToGrid(grid, makeMedicalInventoryItem("painkillers", 1));
@@ -38220,1121 +37161,6 @@ function rollExpansionLootForContainer(biomeId, seed, maxItems = 3) {
   return out;
 }
 
-// src/sim/raiders.ts
-var RAIDER_ROLE_CONFIG = {
-  smg: { label: "SMG Flanker", weaponCode: "wpn_mp5_smg", hpMult: 0.92, burst: 3 },
-  shotgunner: { label: "Shotgun Breacher", weaponCode: "wpn_trench_1897", hpMult: 1.05, burst: 1 },
-  pistol: { label: "Pistol Lookout", weaponCode: "wpn_9mm_pistol", hpMult: 0.82, burst: 2 },
-  lever: { label: "Rifle Scout", weaponCode: "wpn_3030_lever", hpMult: 0.9, burst: 1 },
-  bat: { label: "Bat Bruiser", weaponCode: "melee_bat", hpMult: 0.85, burst: 1, isMelee: true },
-  machete: { label: "Machete Stalker", weaponCode: "melee_machete", hpMult: 0.8, burst: 1, isMelee: true },
-  pipe: { label: "Pipe Scrapper", weaponCode: "melee_pipe", hpMult: 0.82, burst: 1, isMelee: true },
-  axe: { label: "Axe Raider", weaponCode: "melee_axe", hpMult: 0.9, burst: 1, isMelee: true }
-};
-var RANGED_ROLES = ["pistol", "smg", "shotgunner", "lever"];
-var MELEE_ROLES = ["bat", "machete", "pipe", "axe"];
-var RAIDER_NAMES = [
-  "Red-Rock",
-  "Highway",
-  "Silo",
-  "Canyon",
-  "Basin",
-  "Rust"
-];
-var nextRaiderId = 1;
-var raiderAiTick = 0;
-var raiderLastLosPlayer = /* @__PURE__ */ new Map();
-var raiderLastLosInfId = /* @__PURE__ */ new Map();
-var raiderLastLosInfVisible = /* @__PURE__ */ new Map();
-function resetRaiderAiCaches() {
-  raiderAiTick = 0;
-  raiderLastLosPlayer.clear();
-  raiderLastLosInfId.clear();
-  raiderLastLosInfVisible.clear();
-  sharedRaiderTrappedRegister.resetAll();
-  sharedRaiderPathCache.resetAll();
-}
-function spawnRaiderSquadAt(world, cx, cz, count, hpMult = 1, objective, playerHasGuns = true) {
-  const squad = [];
-  const meleeChance = playerHasGuns ? 0.34 : 0.78;
-  for (let i = 0; i < count; i++) {
-    const ang = i / Math.max(1, count) * Math.PI * 2 + Math.random() * 0.4;
-    const rx = cx + Math.cos(ang) * (2.2 + i * 1.4);
-    const rz = cz + Math.sin(ang) * (2.2 + i * 1.4);
-    world.ensureColumn(Math.floor(rx / 8), Math.floor(rz / 8));
-    const safeSpawn = findSafeTerrainSpawnY(world, rx, rz, 0.22, 1.72);
-    const id = nextRaiderId++;
-    const pickMelee = (id * 37 + i * 13) % 100 / 100 < meleeChance;
-    const role = pickMelee ? MELEE_ROLES[(id + i) % MELEE_ROLES.length] : RANGED_ROLES[(id + i) % RANGED_ROLES.length];
-    const rcfg = RAIDER_ROLE_CONFIG[role];
-    const scaledHp = Math.round(88 * hpMult * rcfg.hpMult);
-    squad.push({
-      id,
-      name: `${RAIDER_NAMES[id % RAIDER_NAMES.length]} ${rcfg.label}`,
-      role,
-      x: safeSpawn.x,
-      y: safeSpawn.y,
-      z: safeSpawn.z,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      yaw: ang,
-      hp: scaledHp,
-      maxHp: scaledHp,
-      alive: true,
-      koTimer: 0,
-      hitFlashTimer: 0,
-      state: objective ? "investigate" : "patrol",
-      detectionMeter: objective ? 0.4 : 0,
-      alertTimer: objective ? 45 : 0,
-      homeX: objective ? objective.x : cx,
-      homeZ: objective ? objective.z : cz,
-      targetX: objective ? objective.x : safeSpawn.x,
-      targetZ: objective ? objective.z : safeSpawn.z,
-      patrolTimer: 2 + id % 4,
-      fireCooldown: role === "smg" ? 0.65 : role === "shotgunner" ? 1.15 : 0.8,
-      burstLeft: rcfg.burst,
-      strafeDir: id % 2 === 0 ? 1 : -1,
-      stridePhase: 0,
-      inCover: false,
-      coverTimer: 0,
-      muzzleFlashTimer: 0,
-      weaponCode: rcfg.weaponCode,
-      lootGrid: generateCorpseLootGrid("raider", id),
-      looted: false,
-      stumbleTimer: 0,
-      stumbleDirX: 0,
-      stumbleDirZ: 0,
-      stumbleZone: "none",
-      chatterCooldown: 2 + id % 5 * 1.4,
-      eventObjective: objective
-    });
-  }
-  return squad;
-}
-function spawnRaidersAtCamps(world, camps, hpMult = 1, playerHasGuns = true) {
-  const list = [];
-  for (let c = 0; c < camps.length; c++) {
-    const camp = camps[c];
-    const squad = spawnRaiderSquadAt(world, camp.x, camp.z, camp.count, hpMult, void 0, playerHasGuns);
-    list.push(...squad);
-  }
-  return list;
-}
-var RAIDER_LINES_PATROL = [
-  "Stay sharp out by the fence line.",
-  "Thought I heard gravel shifting west.",
-  "Quiet out here today... too quiet.",
-  "Check the barrels before dusk hits.",
-  "Keep the lantern low."
-];
-var RAIDER_LINES_SUSPICIOUS = [
-  "Hold up... somebody move over there?",
-  "Wait\u2014I saw motion by the brush!",
-  "Hey! Who is creeping on the ridge?"
-];
-var RAIDER_LINES_COMBAT = [
-  "Contact! Pin them down!",
-  "Open up! Don\u2019t let them flank!",
-  "Over there\u2014lights out!",
-  "Reloading\u2014cover the line!"
-];
-function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armorDamageReduction = 0, infected = [], npcs = [], damageMult = 1, detectMult = 1, extraPlayers = []) {
-  raiderAiTick = raiderAiTick + 1 | 0;
-  let maxDetectionMeter = 0;
-  const shots = [];
-  const detectionArcs = [];
-  const speechEvents = [];
-  const pEyeY = player.y + player.eyeHeight;
-  const allCandidatePlayers = extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
-  for (const r of raiders) {
-    if (r.hitFlashTimer > 0) r.hitFlashTimer = Math.max(0, r.hitFlashTimer - dt);
-    if (r.muzzleFlashTimer > 0) r.muzzleFlashTimer = Math.max(0, r.muzzleFlashTimer - dt);
-    if (r.stumbleTimer > 0) {
-      r.stumbleTimer = Math.max(0, r.stumbleTimer - dt);
-      if (r.stumbleTimer <= 0) r.stumbleZone = "none";
-    }
-    if (r.chatterCooldown > 0) r.chatterCooldown = Math.max(0, r.chatterCooldown - dt);
-    if (!r.alive) {
-      if (r.koTimer < 1) r.koTimer = Math.min(1, r.koTimer + dt * 2.1);
-      if (raiderLastLosPlayer.has(r.id)) {
-        raiderLastLosPlayer.delete(r.id);
-        raiderLastLosInfId.delete(r.id);
-        raiderLastLosInfVisible.delete(r.id);
-      }
-      continue;
-    }
-    if (r.fireCooldown > 0) r.fireCooldown = Math.max(0, r.fireCooldown - dt);
-    if (r.coverTimer > 0) {
-      r.coverTimer = Math.max(0, r.coverTimer - dt);
-      if (r.coverTimer <= 0) r.inCover = false;
-    }
-    let activePlayer = player;
-    if (allCandidatePlayers.length > 1) {
-      let bestPScore2 = Infinity;
-      for (const cp of allCandidatePlayers) {
-        if (!cp.bio.alive) continue;
-        const cdx = cp.x - r.x;
-        const cdz = cp.z - r.z;
-        const invVis = 1 / Math.max(0.4, cp.stealthVisibility || 1);
-        const eff2 = (cdx * cdx + cdz * cdz) * invVis * invVis;
-        if (eff2 < bestPScore2) {
-          bestPScore2 = eff2;
-          activePlayer = cp;
-        }
-      }
-    }
-    const dxP = activePlayer.x - r.x;
-    const dzP = activePlayer.z - r.z;
-    const distP2 = dxP * dxP + dzP * dzP;
-    const distP = Math.sqrt(distP2);
-    const dyP = activePlayer.y + activePlayer.eyeHeight - (r.y + 1.52);
-    let hasClearLosPlayer = false;
-    if (playerVulnerable && activePlayer.bio.alive && distP2 <= 484) {
-      const fwdX = Math.sin(r.yaw);
-      const fwdZ = Math.cos(r.yaw);
-      const cosFov = distP > 0.05 ? (dxP * fwdX + dzP * fwdZ) / distP : 1;
-      const proxRadius = activePlayer.stance === "prone" ? 2 : activePlayer.stance === "crouch" ? 2.8 : 4;
-      const inFov = cosFov >= 0.48 || distP < proxRadius || r.state === "combat" && cosFov >= -0.2;
-      if (inFov) {
-        const shouldCastPlayerLos = r.state === "combat" || distP <= 6 || (r.id + raiderAiTick & 1) === 0 || !raiderLastLosPlayer.has(r.id);
-        if (shouldCastPlayerLos) {
-          const len = Math.sqrt(dxP * dxP + dyP * dyP + dzP * dzP) || 1;
-          const losHit = world.raycast(
-            r.x,
-            r.y + 1.52,
-            r.z,
-            dxP / len,
-            dyP / len,
-            dzP / len,
-            Math.max(0.2, distP - 0.35),
-            true
-          );
-          hasClearLosPlayer = !losHit;
-          raiderLastLosPlayer.set(r.id, hasClearLosPlayer);
-        } else {
-          hasClearLosPlayer = raiderLastLosPlayer.get(r.id) ?? false;
-        }
-      } else {
-        raiderLastLosPlayer.set(r.id, false);
-      }
-      if (hasClearLosPlayer) {
-        const distFactor = Math.max(0.15, 1 - distP / 22);
-        const proxBoost = distP < proxRadius ? 2.4 : 1;
-        const fillRate = (0.44 + distFactor * 0.92) * activePlayer.stealthVisibility * proxBoost * detectMult;
-        r.detectionMeter = Math.min(1, r.detectionMeter + fillRate * dt);
-        if (r.detectionMeter >= 1) {
-          r.state = "combat";
-          r.targetX = activePlayer.x;
-          r.targetZ = activePlayer.z;
-          r.alertTimer = 14;
-          for (const mate of raiders) {
-            if (!mate.alive || mate.id === r.id) continue;
-            const mdx = mate.x - r.x;
-            const mdz = mate.z - r.z;
-            if (mdx * mdx + mdz * mdz < 256) {
-              mate.detectionMeter = Math.max(mate.detectionMeter, 0.55);
-              mate.targetX = activePlayer.x;
-              mate.targetZ = activePlayer.z;
-              mate.alertTimer = Math.max(mate.alertTimer, 10);
-              if (mate.state === "patrol" || mate.state === "suspicious") mate.state = "investigate";
-            }
-          }
-        } else if (r.detectionMeter >= 0.3 && r.state === "patrol") {
-          r.state = "suspicious";
-          r.targetX = activePlayer.x;
-          r.targetZ = activePlayer.z;
-        }
-      } else {
-        r.detectionMeter = Math.max(0, r.detectionMeter - 0.32 * dt);
-      }
-    } else if (!playerVulnerable) {
-      r.detectionMeter = 0;
-      raiderLastLosPlayer.set(r.id, false);
-    } else {
-      r.detectionMeter = Math.max(0, r.detectionMeter - 0.36 * dt);
-      raiderLastLosPlayer.set(r.id, false);
-    }
-    const angleToRaider = Math.atan2(-(r.x - player.x), -(r.z - player.z));
-    let relRad = angleToRaider - player.yaw;
-    while (relRad > Math.PI) relRad -= Math.PI * 2;
-    while (relRad < -Math.PI) relRad += Math.PI * 2;
-    const bearingDeg = relRad * 180 / Math.PI;
-    if (playerVulnerable && distP < 28 && r.detectionMeter > 0.08) {
-      detectionArcs.push({
-        id: `raider_${r.id}`,
-        bearingDeg,
-        amount: r.detectionMeter,
-        state: r.state === "combat" || r.detectionMeter >= 0.92 ? "alert" : "suspicious",
-        distanceM: Math.round(distP)
-      });
-    }
-    if (distP < 26 && r.chatterCooldown <= 0) {
-      const bank = r.state === "combat" ? RAIDER_LINES_COMBAT : r.state === "suspicious" || r.state === "investigate" ? RAIDER_LINES_SUSPICIOUS : RAIDER_LINES_PATROL;
-      const line = bank[Math.floor((r.id * 7 + Math.random() * bank.length) % bank.length)];
-      speechEvents.push({
-        raiderId: r.id,
-        speaker: r.name,
-        text: line,
-        x: r.x,
-        y: r.y + 1.65,
-        z: r.z,
-        distanceM: distP,
-        bearingDeg
-      });
-      r.chatterCooldown = r.state === "combat" ? 4.8 + Math.random() * 3.2 : 8.5 + Math.random() * 6.5;
-    }
-    if (distP < 28 && r.detectionMeter > maxDetectionMeter) {
-      maxDetectionMeter = r.detectionMeter;
-    }
-    if (r.alertTimer > 0) {
-      r.alertTimer = Math.max(0, r.alertTimer - dt);
-      if (r.alertTimer <= 0 && !hasClearLosPlayer) {
-        r.state = "patrol";
-        r.inCover = false;
-      }
-    }
-    let nearestInf = null;
-    let nearestInfDist2 = 576;
-    for (const inf of infected) {
-      if (!inf.alive) continue;
-      const idx = inf.x - r.x;
-      const idz = inf.z - r.z;
-      const d2 = idx * idx + idz * idz;
-      if (d2 <= nearestInfDist2) {
-        nearestInfDist2 = d2;
-        nearestInf = inf;
-      }
-    }
-    let nearestInfDist = Infinity;
-    if (nearestInf) {
-      const candDist = Math.sqrt(nearestInfDist2);
-      const cachedInfId = raiderLastLosInfId.get(r.id);
-      const shouldCastInfLos = cachedInfId !== nearestInf.id || candDist < 9.5 || (r.id + raiderAiTick & 3) === 0;
-      let infVisible;
-      if (shouldCastInfLos) {
-        const eyeY = r.y + 1.48;
-        const tx2 = nearestInf.x - r.x;
-        const ty = nearestInf.y + (nearestInf.archetype === "crawler" ? 0.35 : 1.2) - eyeY;
-        const tz2 = nearestInf.z - r.z;
-        const len = Math.sqrt(tx2 * tx2 + ty * ty + tz2 * tz2) || 1;
-        const blk = world.raycast(r.x, eyeY, r.z, tx2 / len, ty / len, tz2 / len, Math.max(0.2, candDist - 0.35), true);
-        infVisible = !blk;
-        raiderLastLosInfId.set(r.id, nearestInf.id);
-        raiderLastLosInfVisible.set(r.id, infVisible);
-      } else {
-        infVisible = raiderLastLosInfVisible.get(r.id) ?? false;
-      }
-      if (infVisible) {
-        nearestInfDist = candDist;
-      } else {
-        nearestInf = null;
-      }
-    } else {
-      raiderLastLosInfId.delete(r.id);
-      raiderLastLosInfVisible.delete(r.id);
-    }
-    let nearestNpc = null;
-    let nearestNpcDist2 = 576;
-    for (const npc of npcs) {
-      if (npc.alive === false) continue;
-      const ndx = npc.x - r.x;
-      const ndz = npc.z - r.z;
-      const d2 = ndx * ndx + ndz * ndz;
-      if (d2 <= nearestNpcDist2) {
-        const d = Math.sqrt(d2);
-        const eyeY0 = r.y + 1.45;
-        const dyN = npc.y + 1.25 - eyeY0;
-        const lenN = Math.hypot(ndx, dyN, ndz) || 1;
-        if (!world.raycast(r.x, eyeY0, r.z, ndx / lenN, dyN / lenN, ndz / lenN, Math.max(0.2, d - 0.3), false)) {
-          nearestNpcDist2 = d2;
-          nearestNpc = npc;
-        }
-      }
-    }
-    const nearestNpcDist = nearestNpc ? Math.sqrt(nearestNpcDist2) : Infinity;
-    let aimTargetKind = "none";
-    let aimX = r.targetX;
-    let aimY = r.y + 1.25;
-    let aimZ = r.targetZ;
-    let aimDist = 999;
-    if (nearestInf && (nearestInfDist < 9.5 || !hasClearLosPlayer || r.state !== "combat")) {
-      aimTargetKind = "infected";
-      aimX = nearestInf.x;
-      aimY = nearestInf.y + (nearestInf.archetype === "crawler" ? 0.35 : 1.18);
-      aimZ = nearestInf.z;
-      aimDist = nearestInfDist;
-      r.state = "combat";
-      r.alertTimer = Math.max(r.alertTimer, 10);
-    } else if (r.state === "combat" && hasClearLosPlayer && playerVulnerable && activePlayer.bio.alive) {
-      aimTargetKind = "player";
-      aimX = activePlayer.x;
-      aimY = activePlayer.y + (activePlayer.stance === "prone" ? 0.35 : activePlayer.stance === "crouch" ? 0.92 : 1.22);
-      aimZ = activePlayer.z;
-      aimDist = distP;
-    } else if (nearestNpc && nearestNpcDist < 22) {
-      aimTargetKind = "npc";
-      aimX = nearestNpc.x;
-      aimY = nearestNpc.y + 1.25;
-      aimZ = nearestNpc.z;
-      aimDist = nearestNpcDist;
-      r.state = "combat";
-      r.alertTimer = Math.max(r.alertTimer, 10);
-    }
-    if (aimTargetKind !== "none") {
-      const targetYaw = Math.atan2(aimX - r.x, aimZ - r.z);
-      let dy = targetYaw - r.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      r.yaw += dy * Math.min(1, dt * 4.6);
-      const eyeY = r.y + 1.45;
-      const tdx = aimX - r.x;
-      const tdy = aimY - eyeY;
-      const tdz = aimZ - r.z;
-      const tLen = Math.hypot(tdx, tdy, tdz) || 1;
-      const targetPitch = Math.asin(Math.max(-0.85, Math.min(0.85, tdy / tLen)));
-      r.pitch = (r.pitch ?? 0) + (targetPitch - (r.pitch ?? 0)) * Math.min(1, dt * 6);
-      const wCode = r.weaponCode || "wpn_akm_762";
-      const isMeleeRaider = wCode.startsWith("melee_") || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
-      if (r.meleeSwingTimer && r.meleeSwingTimer > 0) {
-        r.meleeSwingTimer = Math.max(0, r.meleeSwingTimer - dt);
-      }
-      if (isMeleeRaider) {
-        r.inCover = false;
-        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85 && Math.abs(aimY - eyeY) <= 1.65) {
-          r.meleeSwingTimer = 0.34;
-          r.fireCooldown = 1.05 + Math.random() * 0.35;
-          const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
-          if (aimTargetKind === "player") {
-            const zone = Math.random() < 0.35 ? "leftArm" : "thorax";
-            applyPlayerTrauma(activePlayer, zone, mDmg, 0.22, 0);
-            shots.push({
-              fromX: r.x,
-              fromY: eyeY,
-              fromZ: r.z,
-              toX: aimX,
-              toY: aimY,
-              toZ: aimZ,
-              hitPlayer: true,
-              victimChar: activePlayer,
-              damage: mDmg,
-              zone,
-              raiderName: r.name,
-              isMelee: true
-            });
-          } else if (aimTargetKind === "infected" && nearestInf) {
-            const zRes = applyInfectedBallisticHit(nearestInf, "torso", 650, 1, tdx / tLen, tdz / tLen, r.x, r.z, infected);
-            shots.push({
-              fromX: r.x,
-              fromY: eyeY,
-              fromZ: r.z,
-              toX: aimX,
-              toY: aimY,
-              toZ: aimZ,
-              hitPlayer: false,
-              hitInfectedId: nearestInf.id,
-              killedInfectedId: zRes.killed ? nearestInf.id : void 0,
-              damage: Math.round(zRes.damageDealt),
-              raiderName: r.name,
-              isMelee: true
-            });
-          } else if (aimTargetKind === "npc" && nearestNpc) {
-            const mutableNpc = nearestNpc;
-            if (typeof mutableNpc.hp === "number" && mutableNpc.alive !== false) {
-              mutableNpc.hp = Math.max(0, mutableNpc.hp - mDmg);
-              mutableNpc.hitFlashTimer = 0.14;
-              const killed = mutableNpc.hp <= 0;
-              if (killed) mutableNpc.alive = false;
-              shots.push({
-                fromX: r.x,
-                fromY: eyeY,
-                fromZ: r.z,
-                toX: aimX,
-                toY: aimY,
-                toZ: aimZ,
-                hitPlayer: false,
-                hitNpcId: nearestNpc.id,
-                killedNpcId: killed ? nearestNpc.id : void 0,
-                damage: mDmg,
-                raiderName: r.name,
-                isMelee: true
-              });
-            }
-          }
-        }
-      } else {
-        const isShotgun = wCode.includes("12ga") || wCode.includes("trench");
-        const isSmg = wCode.includes("mp5");
-        const isLever = wCode.includes("3030") || wCode.includes("3006");
-        const isPistol = wCode.includes("9mm") || wCode.includes("357");
-        const wBurstMax = isShotgun ? 1 : isSmg ? 3 : isLever ? 1 : isPistol ? 2 : 2;
-        const wShotDelay = isSmg ? 0.15 : isPistol ? 0.28 : 0.22;
-        const wBaseDmg = isShotgun ? 5 : isLever ? 15 : isSmg ? 7 : isPistol ? 8 : 10;
-        const wSpread = isShotgun ? 0.17 : isSmg ? 0.115 : isLever ? 0.068 : 0.095;
-        const wPenClass = isLever ? 2 : wCode.includes("akm") || wCode.includes("ar15") ? 2 : isShotgun ? 1 : 1;
-        const wPellets = isShotgun ? 4 : 1;
-        const wEnergyJ = isLever ? 1850 : isShotgun ? 520 : isSmg ? 480 : 1200;
-        if ((r.reloadTimer ?? 0) > 0) {
-          r.reloadTimer = Math.max(0, (r.reloadTimer ?? 0) - dt);
-          if (r.reloadTimer === 0) r.roundsFired = 0;
-        } else if (!r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < (isShotgun ? 14 : 24) && Math.abs(dy) < 0.38) {
-          if (r.burstLeft <= 0 && (r.aimDelayTimer ?? 0) <= 0) {
-            r.aimDelayTimer = isLever ? 0.42 : 0.28;
-          } else if ((r.aimDelayTimer ?? 0) > 0) {
-            r.aimDelayTimer = Math.max(0, (r.aimDelayTimer ?? 0) - dt);
-            if ((r.aimDelayTimer ?? 0) > 0) {
-            }
-          }
-          if ((r.aimDelayTimer ?? 0) <= 0) {
-            r.muzzleFlashTimer = 0.08;
-            if (r.burstLeft <= 0) r.burstLeft = wBurstMax;
-            r.burstLeft -= 1;
-            r.roundsFired = (r.roundsFired ?? 0) + 1;
-            const magLimit = isShotgun ? 4 : isLever ? 5 : 12;
-            if (r.roundsFired >= magLimit) {
-              r.reloadTimer = isShotgun ? 2.6 : 2.1;
-              r.inCover = true;
-              r.coverTimer = r.reloadTimer;
-              r.fireCooldown = r.reloadTimer;
-            } else if (r.burstLeft === 0) {
-              r.inCover = true;
-              r.coverTimer = (isLever ? 1.1 : 1.45) + Math.random() * 0.8;
-              r.fireCooldown = r.coverTimer;
-            } else {
-              r.fireCooldown = wShotDelay + Math.random() * 0.08;
-            }
-            const stanceSpread = aimTargetKind === "player" ? activePlayer.stance === "prone" ? 1.5 : activePlayer.stance === "crouch" ? 1.25 : 1 : 1;
-            for (let pel = 0; pel < wPellets; pel++) {
-              const spreadAngle = (wSpread + aimDist / 28 * 0.05) * stanceSpread;
-              const yawErr = (Math.random() - 0.5) * 2 * spreadAngle;
-              const pitchErr = (Math.random() - 0.5) * 1.4 * spreadAngle;
-              const baseAng = r.yaw + yawErr;
-              const flatCos = Math.cos(Math.asin(Math.max(-0.9, Math.min(0.9, tdy / tLen))) + pitchErr);
-              const rayX = Math.sin(baseAng) * flatCos;
-              const rayY = Math.max(-0.85, Math.min(0.85, tdy / tLen + pitchErr));
-              const rayZ = Math.cos(baseAng) * flatCos;
-              const rNorm = Math.hypot(rayX, rayY, rayZ) || 1;
-              const dirX = rayX / rNorm;
-              const dirY = rayY / rNorm;
-              const dirZ = rayZ / rNorm;
-              const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, false);
-              const maxFlight = voxStop ? voxStop.distanceM : aimDist + 4;
-              let endX = r.x + dirX * maxFlight;
-              let endY = eyeY + dirY * maxFlight;
-              let endZ = r.z + dirZ * maxFlight;
-              let hitPlayer = false;
-              let dmg = 0;
-              let hitZone;
-              let hitInfectedId;
-              let killedInfectedId;
-              let hitNpcId;
-              let killedNpcId;
-              if (aimTargetKind === "player" && maxFlight >= aimDist - 0.25) {
-                const cx = r.x + dirX * aimDist;
-                const cy = eyeY + dirY * aimDist;
-                const cz = r.z + dirZ * aimDist;
-                const horizErr = Math.hypot(cx - activePlayer.x, cz - activePlayer.z);
-                const capRadius = activePlayer.stance === "prone" ? 0.34 : 0.32;
-                if (horizErr <= capRadius && cy >= activePlayer.y && cy <= activePlayer.y + activePlayer.eyeHeight + 0.22) {
-                  hitPlayer = true;
-                  endX = cx;
-                  endY = cy;
-                  endZ = cz;
-                  const zones = cy >= activePlayer.y + activePlayer.eyeHeight - 0.14 ? ["head", "thorax"] : ["thorax", "abdomen", "leftArm", "rightArm", "leftLeg", "rightLeg"];
-                  hitZone = zones[Math.floor(Math.random() * zones.length)];
-                  const zoneScale = hitZone === "head" ? 1.5 : hitZone === "thorax" ? 1 : 0.72;
-                  dmg = Math.max(2, Math.round(wBaseDmg * zoneScale * damageMult * (1 - Math.min(0.68, armorDamageReduction))));
-                  applyPlayerTrauma(activePlayer, hitZone, dmg, isShotgun ? 0.14 : 0.22, 0);
-                }
-              } else if (aimTargetKind === "infected" && nearestInf && nearestInf.alive && maxFlight >= nearestInfDist - 0.25) {
-                const cx = r.x + dirX * nearestInfDist;
-                const cy = eyeY + dirY * nearestInfDist;
-                const cz = r.z + dirZ * nearestInfDist;
-                const infH = nearestInf.archetype === "crawler" ? 0.65 : 1.8;
-                const headY = nearestInf.archetype === "crawler" ? 0.42 : 1.35;
-                if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
-                  const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? "head" : "torso", wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected);
-                  hitInfectedId = nearestInf.id;
-                  dmg = Math.round(zRes.damageDealt);
-                  if (zRes.killed) killedInfectedId = nearestInf.id;
-                  endX = cx;
-                  endY = cy;
-                  endZ = cz;
-                }
-              } else if (aimTargetKind === "npc" && nearestNpc && maxFlight >= nearestNpcDist - 0.25) {
-                const cx = r.x + dirX * nearestNpcDist;
-                const cy = eyeY + dirY * nearestNpcDist;
-                const cz = r.z + dirZ * nearestNpcDist;
-                if (Math.hypot(cx - nearestNpc.x, cz - nearestNpc.z) <= 0.42 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
-                  const mutableNpc = nearestNpc;
-                  if (typeof mutableNpc.hp === "number" && mutableNpc.alive !== false) {
-                    dmg = Math.round(wBaseDmg * damageMult);
-                    mutableNpc.hp = Math.max(0, mutableNpc.hp - dmg);
-                    mutableNpc.hitFlashTimer = 0.14;
-                    hitNpcId = nearestNpc.id;
-                    if (mutableNpc.hp <= 0) {
-                      mutableNpc.alive = false;
-                      killedNpcId = nearestNpc.id;
-                    }
-                  }
-                  endX = cx;
-                  endY = cy;
-                  endZ = cz;
-                }
-              }
-              shots.push({
-                fromX: r.x,
-                fromY: eyeY,
-                fromZ: r.z,
-                toX: endX,
-                toY: endY,
-                toZ: endZ,
-                hitPlayer,
-                victimChar: hitPlayer ? activePlayer : void 0,
-                hitInfectedId,
-                killedInfectedId,
-                hitNpcId,
-                killedNpcId,
-                damage: dmg,
-                zone: hitZone,
-                raiderName: r.name
-              });
-            }
-          }
-        }
-      }
-    }
-    const isMeleeRaiderMove = (r.weaponCode || "").startsWith("melee_") || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
-    let moveSpeed = 1.2;
-    if (r.stumbleTimer > 0) {
-      moveSpeed = 0;
-    } else if (!isMeleeRaiderMove && nearestInf && nearestInfDist < 8) {
-      const awayYaw = Math.atan2(r.x - nearestInf.x, r.z - nearestInf.z);
-      r.targetX = r.x + Math.sin(awayYaw) * 5;
-      r.targetZ = r.z + Math.cos(awayYaw) * 5;
-      r.inCover = false;
-      moveSpeed = 2.45;
-    } else if (r.state === "patrol") {
-      r.patrolTimer -= dt;
-      if (r.patrolTimer <= 0) {
-        r.patrolTimer = 3.5 + Math.random() * 4.5;
-        const ang = Math.random() * Math.PI * 2;
-        const rad = 2.5 + Math.random() * 6.5;
-        r.targetX = r.homeX + Math.cos(ang) * rad;
-        r.targetZ = r.homeZ + Math.sin(ang) * rad;
-      }
-      moveSpeed = 1.15;
-    } else if (r.state === "suspicious") {
-      moveSpeed = 0.4;
-      const lookYaw = Math.atan2(r.targetX - r.x, r.targetZ - r.z);
-      const rawDy = lookYaw - r.yaw;
-      const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
-      r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 4.5);
-    } else if (r.state === "investigate") {
-      moveSpeed = 2.1;
-    } else if (r.state === "combat") {
-      if (isMeleeRaiderMove && aimTargetKind !== "none") {
-        r.targetX = aimX;
-        r.targetZ = aimZ;
-        moveSpeed = aimDist > 1.7 ? 2.85 : 0.6;
-      } else if (r.inCover) {
-        moveSpeed = 0.35;
-      } else if (aimTargetKind !== "none" && aimDist < 20 && aimDist > 7.5) {
-        const perpX = Math.cos(r.yaw) * r.strafeDir;
-        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
-        r.targetX = r.x + perpX * 3.2;
-        r.targetZ = r.z + perpZ * 3.2;
-        if (Math.random() < dt * 0.45) r.strafeDir *= -1;
-        moveSpeed = 1.75;
-      } else if (aimTargetKind !== "none" && aimDist <= 7.5) {
-        const backAng = Math.atan2(r.x - aimX, r.z - aimZ);
-        r.targetX = r.x + Math.sin(backAng) * 4;
-        r.targetZ = r.z + Math.cos(backAng) * 4;
-        moveSpeed = 1.95;
-      } else {
-        moveSpeed = 2.35;
-      }
-    }
-    if (!playerVulnerable && aimTargetKind === "none" && r.state !== "patrol") {
-      r.state = "patrol";
-      r.inCover = false;
-      r.alertTimer = 0;
-    }
-    let sepX = 0;
-    let sepZ = 0;
-    for (let j = 0; j < raiders.length; j++) {
-      const other = raiders[j];
-      if (other.id === r.id || !other.alive || Math.abs(other.y - r.y) > 1.7) continue;
-      const sx = r.x - other.x;
-      const sz = r.z - other.z;
-      const sd2 = sx * sx + sz * sz;
-      if (sd2 > 1e-4 && sd2 < 1) {
-        const sd = Math.sqrt(sd2);
-        const push = 1 - sd;
-        sepX += sx / sd * push * 0.55;
-        sepZ += sz / sd * push * 0.55;
-      }
-    }
-    const raiderRadius = 0.21;
-    const tx = r.targetX - r.x;
-    const tz = r.targetZ - r.z;
-    const tDist = Math.hypot(tx, tz);
-    const applyRaiderIdleGravity = () => {
-      const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
-      const waterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
-      const inW = waterY > 0 && waterY - floorY > 0.62;
-      r.isSwimming = inW;
-      resolveEntityVerticalMove(r, inW ? Math.max(floorY, waterY - 0.94) : floorY, 0.54, inW, dt);
-    };
-    if (tDist > 0.65 && moveSpeed > 0.45) {
-      const trapState = sharedRaiderTrappedRegister.get(r.id);
-      if (trapState?.trapped && trapState.relaxTimerSec > 0) {
-        sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
-        r.vx = 0;
-        r.vz = 0;
-        applyRaiderIdleGravity();
-        continue;
-      }
-      const effSpeed = trapState?.trapped ? Math.min(moveSpeed, 0.78) : moveSpeed;
-      const wp = trapState?.trapped ? { x: r.targetX, z: r.targetZ } : sharedRaiderPathCache.getNextWaypoint(r.id, world, r.x, r.y, r.z, r.targetX, r.targetZ, dt, {
-        radius: raiderRadius,
-        height: 1.72,
-        maxStepM: 0.54,
-        maxJumpM: 1.08,
-        maxDropM: 3.6,
-        allowWater: true,
-        avoidSludge: true,
-        maxExpansions: r.state === "combat" ? 140 : 90,
-        maxRadiusM: 15
-      });
-      const wpDx = wp.x - r.x;
-      const wpDz = wp.z - r.z;
-      const wpLen = Math.hypot(wpDx, wpDz) || 1;
-      const baseAng = trapState?.trapped ? trapState.paceAngleRad : Math.atan2(wpDx / wpLen + sepX * 0.3, wpDz / wpLen + sepZ * 0.3);
-      const steerAngles = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
-      let moved = false;
-      for (const off of steerAngles) {
-        const ang = baseAng + off;
-        const nx = r.x + Math.sin(ang) * effSpeed * dt;
-        const nz = r.z + Math.cos(ang) * effSpeed * dt;
-        world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
-        let floorY = world.getSupportFloorY(nx, r.y + 0.06, nz, raiderRadius * 0.75, 1.08);
-        const solidFloor = floorY;
-        const waterY = world.getWaterSurfaceY(nx, r.y + 0.45, nz, 2.8, true);
-        const inWater = waterY > 0 && waterY - solidFloor > 0.62;
-        if (inWater) {
-          const swimFloor = waterY - 0.94;
-          if (swimFloor > floorY) floorY = swimFloor;
-        }
-        const climb = floorY - r.y;
-        const drop = r.y - floorY;
-        const destCheckY = climb > 0.54 ? floorY + 0.03 : Math.max(r.y, floorY) + 0.03;
-        if (climb <= 1.08 && (drop <= 3.6 || inWater) && !world.collidesBox(nx, destCheckY, nz, raiderRadius, 1.72)) {
-          const waterSpd = inWater ? effSpeed * 0.64 : effSpeed;
-          const vRes = resolveEntityVerticalMove(r, floorY, 0.54, inWater, dt);
-          r.isSwimming = inWater;
-          if (vRes.horizontalAllowed) {
-            r.x = r.x + Math.sin(ang) * waterSpd * dt;
-            r.z = r.z + Math.cos(ang) * waterSpd * dt;
-            r.vx = Math.sin(ang) * waterSpd;
-            r.vz = Math.cos(ang) * waterSpd;
-          } else {
-            r.vx = 0;
-            r.vz = 0;
-          }
-          if (r.state !== "combat") {
-            const rawDy = ang - r.yaw;
-            const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
-            r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 6.5);
-          }
-          r.stridePhase += (vRes.horizontalAllowed ? waterSpd : waterSpd * 0.3) * dt * (inWater ? 3.4 : 2.4);
-          moved = true;
-          break;
-        }
-      }
-      const trRes = sharedRaiderTrappedRegister.update(r.id, r.x, r.z, true, moved, dt, 2.7);
-      if (!moved || trRes.trapped && trRes.relax) {
-        r.vx = 0;
-        r.vz = 0;
-        r.strafeDir *= -1;
-        sharedRaiderPathCache.clear(r.id);
-        if (!trRes.trapped && r.state === "patrol") r.patrolTimer = 0.2;
-        applyRaiderIdleGravity();
-      }
-    } else {
-      sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
-      r.vx = 0;
-      r.vz = 0;
-      applyRaiderIdleGravity();
-    }
-  }
-  return { maxDetectionMeter, shots, detectionArcs, speechEvents };
-}
-
-// src/sim/structuralPhysics.ts
-var GRAVITY = 9.81;
-var DIRS = [
-  [1, 0, 0],
-  [-1, 0, 0],
-  [0, 1, 0],
-  [0, -1, 0],
-  [0, 0, 1],
-  [0, 0, -1]
-];
-var nextBodyId = 1;
-function key3(x, y, z) {
-  return `${x},${y},${z}`;
-}
-function isAnchorBlock(world, vx, vy, vz) {
-  if (vy <= 1) return true;
-  const id = world.getBlock(vx, vy, vz);
-  if (id === BLOCK_IDS.AIR) return false;
-  const trait = getBlockTrait(id);
-  return Boolean(trait?.isBedrockAnchor);
-}
-var _visitedGlobal = /* @__PURE__ */ new Set();
-var _islandSet = /* @__PURE__ */ new Set();
-var _keyToIdx = /* @__PURE__ */ new Map();
-var _startCandidates = [];
-var _islandNodes = [];
-var _queue = [];
-var _anchoredNodes = [];
-var _relaxQueue = [];
-var _detachedIndices = [];
-var _supportBuf = new Float32Array(768);
-var _loadBuf = new Float32Array(768);
-function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
-  _visitedGlobal.clear();
-  const visitedGlobal = _visitedGlobal;
-  const detachedBodies = [];
-  let fracturedVoxels = 0;
-  _startCandidates.length = 0;
-  const startCandidates = _startCandidates;
-  for (const s of dirtySeeds) {
-    for (const [dx, dy, dz] of DIRS) {
-      const nx = s.vx + dx;
-      const ny = s.vy + dy;
-      const nz = s.vz + dz;
-      if (!world.inBounds(nx, ny, nz)) continue;
-      const bId = world.getBlock(nx, ny, nz);
-      if (bId === BLOCK_IDS.AIR) continue;
-      const tr = getBlockTrait(bId);
-      if (!tr || !tr.isSolid || tr.isBedrockAnchor || tr.isFoliage) continue;
-      startCandidates.push([nx, ny, nz]);
-    }
-  }
-  for (const [sx, sy, sz] of startCandidates) {
-    const sk = key3(sx, sy, sz);
-    if (visitedGlobal.has(sk)) continue;
-    _islandNodes.length = 0;
-    const islandNodes = _islandNodes;
-    _islandSet.clear();
-    const islandSet = _islandSet;
-    _queue.length = 0;
-    const queue = _queue;
-    queue.push([sx, sy, sz]);
-    islandSet.add(sk);
-    visitedGlobal.add(sk);
-    _anchoredNodes.length = 0;
-    const anchoredNodes = _anchoredNodes;
-    let qHead = 0;
-    let capped = false;
-    while (qHead < queue.length) {
-      if (islandNodes.length >= maxIslandNodes) {
-        capped = true;
-        break;
-      }
-      const [x, y, z] = queue[qHead++];
-      const blockId = world.getBlock(x, y, z);
-      const nodeIdx = islandNodes.length;
-      islandNodes.push({ vx: x, vy: y, vz: z, blockId });
-      if (isAnchorBlock(world, x, y - 1, z)) {
-        anchoredNodes.push(nodeIdx);
-      }
-      for (const [dx, dy, dz] of DIRS) {
-        const nx = x + dx;
-        const ny = y + dy;
-        const nz = z + dz;
-        if (!world.inBounds(nx, ny, nz)) continue;
-        const nk = key3(nx, ny, nz);
-        if (islandSet.has(nk)) continue;
-        const nb = world.getBlock(nx, ny, nz);
-        if (nb === BLOCK_IDS.AIR) continue;
-        const tr = getBlockTrait(nb);
-        if (!tr || !tr.isSolid || tr.isFoliage) continue;
-        if (tr.isBedrockAnchor) {
-          if (dy === -1) anchoredNodes.push(nodeIdx);
-          continue;
-        }
-        islandSet.add(nk);
-        visitedGlobal.add(nk);
-        queue.push([nx, ny, nz]);
-      }
-    }
-    if (capped || islandNodes.length === 0) continue;
-    _keyToIdx.clear();
-    const keyToIdx = _keyToIdx;
-    for (let i = 0; i < islandNodes.length; i++) {
-      const n = islandNodes[i];
-      keyToIdx.set(key3(n.vx, n.vy, n.vz), i);
-    }
-    if (_supportBuf.length < islandNodes.length) {
-      _supportBuf = new Float32Array(islandNodes.length * 2);
-      _loadBuf = new Float32Array(islandNodes.length * 2);
-    }
-    const support = _supportBuf.subarray(0, islandNodes.length);
-    support.fill(0);
-    _relaxQueue.length = 0;
-    const relaxQueue = _relaxQueue;
-    for (const aIdx of anchoredNodes) {
-      if (support[aIdx] < 1) {
-        support[aIdx] = 1;
-        relaxQueue.push(aIdx);
-      }
-    }
-    let rHead = 0;
-    while (rHead < relaxQueue.length) {
-      const curIdx = relaxQueue[rHead++];
-      const curNode = islandNodes[curIdx];
-      const curSup = support[curIdx];
-      if (curSup <= 0.08) continue;
-      const curTrait = getBlockTrait(curNode.blockId);
-      const latDecay = curTrait ? 0.14 + (1 - curTrait.tensileTransferRatio) * 0.24 : 0.25;
-      for (const [dx, dy, dz] of DIRS) {
-        const nIdx = keyToIdx.get(key3(curNode.vx + dx, curNode.vy + dy, curNode.vz + dz));
-        if (nIdx === void 0) continue;
-        const nextSup = dy === 1 ? curSup - 0.015 : dy === -1 ? curSup - 0.18 : curSup - latDecay;
-        if (nextSup > support[nIdx] + 5e-3) {
-          support[nIdx] = nextSup;
-          relaxQueue.push(nIdx);
-        }
-      }
-    }
-    const sortedTopDown = islandNodes.map((n, i) => ({ i, y: n.vy })).sort((a, b) => b.y - a.y);
-    const loadN = _loadBuf.subarray(0, islandNodes.length);
-    loadN.fill(0);
-    for (const { i } of sortedTopDown) {
-      const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
-      const selfWeightN = (tr ? tr.densityKgM3 : 500) * 0.125 * GRAVITY;
-      loadN[i] += selfWeightN;
-      const belowIdx = keyToIdx.get(key3(n.vx, n.vy - 1, n.vz));
-      if (belowIdx !== void 0) {
-        loadN[belowIdx] += loadN[i];
-      }
-    }
-    _detachedIndices.length = 0;
-    const detachedIndices = _detachedIndices;
-    for (let i = 0; i < islandNodes.length; i++) {
-      const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
-      const areaM2 = VOXEL_SIZE * VOXEL_SIZE;
-      const stressKpa = loadN[i] / areaM2 / 1e3;
-      const crushed = tr ? stressKpa > tr.compressiveLimitKpa : false;
-      if (support[i] < 0.09 || crushed) {
-        detachedIndices.push(i);
-      }
-    }
-    if (detachedIndices.length === 0) continue;
-    let totalMass = 0;
-    let sumX = 0;
-    let sumY = 0;
-    let sumZ = 0;
-    for (const i of detachedIndices) {
-      const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
-      const m = (tr ? tr.densityKgM3 : 500) * 0.125;
-      totalMass += m;
-      sumX += (n.vx + 0.5) * VOXEL_SIZE * m;
-      sumY += (n.vy + 0.5) * VOXEL_SIZE * m;
-      sumZ += (n.vz + 0.5) * VOXEL_SIZE * m;
-    }
-    const cx = sumX / Math.max(1, totalMass);
-    const cy = sumY / Math.max(1, totalMass);
-    const cz = sumZ / Math.max(1, totalMass);
-    const cells = [];
-    for (const i of detachedIndices) {
-      const n = islandNodes[i];
-      world.setBlock(n.vx, n.vy, n.vz, BLOCK_IDS.AIR, true);
-      cells.push({
-        rx: (n.vx + 0.5) * VOXEL_SIZE - cx,
-        ry: (n.vy + 0.5) * VOXEL_SIZE - cy,
-        rz: (n.vz + 0.5) * VOXEL_SIZE - cz,
-        blockId: n.blockId
-      });
-      fracturedVoxels++;
-    }
-    detachedBodies.push({
-      id: nextBodyId++,
-      cx,
-      cy,
-      cz,
-      vx: (Math.random() - 0.5) * 0.7,
-      vy: -0.25,
-      vz: (Math.random() - 0.5) * 0.7,
-      rotX: 0,
-      rotY: 0,
-      rotZ: 0,
-      angVx: (Math.random() - 0.5) * 1.4,
-      angVy: (Math.random() - 0.5) * 0.6,
-      angVz: (Math.random() - 0.5) * 1.4,
-      totalMassKg: totalMass,
-      cells,
-      age: 0,
-      impacted: false
-    });
-  }
-  return { detachedBodies, fracturedVoxels };
-}
-
-// src/sim/prefabs.ts
-var containerSeq = 1;
-var propSeq = 1;
-function resetPrefabIds() {
-  containerSeq = 1;
-  propSeq = 1;
-}
-function makeContainer(kind, label, x, y, z, yaw, lootTier, searchable = true) {
-  return {
-    id: `cnt_${containerSeq++}_${Math.round(x)}_${Math.round(z)}`,
-    kind,
-    label,
-    x,
-    y,
-    z,
-    yaw,
-    searchable,
-    lootTier,
-    opened: false,
-    slots: null
-  };
-}
-function makeProp(kind, x, y, z, yaw, label, meta) {
-  return {
-    id: `prop_${propSeq++}_${Math.round(x)}_${Math.round(z)}`,
-    kind,
-    x,
-    y,
-    z,
-    yaw,
-    label,
-    meta
-  };
-}
-function clearDoorApproach(world, doorVx, floorY, doorVz, outDx, outDz, halfWidth = 2, depth = 6, groundBlock = BLOCK_IDS.PACKED_RANCH_DIRT) {
-  const perpX = outDz !== 0 ? 1 : 0;
-  const perpZ = outDx !== 0 ? 1 : 0;
-  const isPavedGround = groundBlock === BLOCK_IDS.ASPHALT_HIGHWAY || groundBlock === BLOCK_IDS.CRACKED_ASPHALT || groundBlock === BLOCK_IDS.POURED_CONCRETE;
-  for (let d = 1; d <= depth; d++) {
-    const cx = doorVx + outDx * d;
-    const cz = doorVz + outDz * d;
-    const targetGroundY = d <= 2 || isPavedGround ? floorY - 1 : Math.max(2, floorY - 1 - Math.floor((d - 2) / 2));
-    for (let w = -halfWidth; w <= halfWidth; w++) {
-      const vx = cx + perpX * w;
-      const vz = cz + perpZ * w;
-      const curFloor = world.getBlock(vx, floorY - 1, vz);
-      const isProtectedFloor = curFloor === BLOCK_IDS.PINE_FLOOR_PLANK || curFloor === BLOCK_IDS.PINE_STAIRS || curFloor === BLOCK_IDS.BRICK_STAIRS || curFloor === BLOCK_IDS.CONCRETE_STAIRS || curFloor === BLOCK_IDS.COBBLESTONE_STAIRS || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY || curFloor === BLOCK_IDS.CRACKED_ASPHALT || curFloor === BLOCK_IDS.POURED_CONCRETE || curFloor === BLOCK_IDS.CREEK_GRAVEL || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY_SLAB || curFloor === BLOCK_IDS.CRACKED_ASPHALT_SLAB || curFloor === BLOCK_IDS.POURED_CONCRETE_SLAB;
-      if (!isProtectedFloor) {
-        for (let y = Math.max(2, targetGroundY - 3); y <= targetGroundY; y++) {
-          const b = world.getBlock(vx, y, vz);
-          if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.SNOWMELT_WATER) {
-            world.setBlock(vx, y, vz, y === targetGroundY ? groundBlock : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
-          }
-        }
-        for (let y = targetGroundY + 1; y <= floorY + 3; y++) {
-          const b = world.getBlock(vx, y, vz);
-          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS) {
-            world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
-          }
-        }
-      } else {
-        for (let y = floorY; y <= floorY + 3; y++) {
-          const b = world.getBlock(vx, y, vz);
-          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED) {
-            world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
-          }
-        }
-      }
-    }
-  }
-}
-function stampBackyardShed(world, x0, z0, floorY, callbacks, hideVaultHatch = false, groundBlock = BLOCK_IDS.PACKED_RANCH_DIRT) {
-  const x1 = x0 + 6;
-  const z1 = z0 + 6;
-  for (let x = x0; x <= x1; x++) {
-    for (let z = z0; z <= z1; z++) {
-      world.setBlock(x, floorY - 1, z, BLOCK_IDS.PINE_FLOOR_PLANK, false);
-      for (let y = 0; y <= 6; y++) {
-        world.setBlock(x, floorY + y, z, BLOCK_IDS.AIR, false);
-      }
-    }
-  }
-  for (let y = 0; y <= 4; y++) {
-    for (let x = x0; x <= x1; x++) {
-      for (let z = z0; z <= z1; z++) {
-        const onWall = x === x0 || x === x1 || z === z0 || z === z1;
-        if (!onWall) continue;
-        const isDoor = z === z1 && (x === x0 + 3 || x === x0 + 4) && y <= 3;
-        if (isDoor) {
-          world.setBlock(x, floorY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
-          continue;
-        }
-        const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
-        world.setBlock(
-          x,
-          floorY + y,
-          z,
-          isCorner ? BLOCK_IDS.PINE_TIMBER_POST : BLOCK_IDS.WEATHERED_SHIPLAP,
-          false
-        );
-      }
-    }
-  }
-  for (let x = x0 - 1; x <= x1 + 1; x++) {
-    for (let z = z0 - 1; z <= z1 + 1; z++) {
-      if (z === z0 - 1) {
-        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_ROOF_STAIRS, false);
-        world.setBlockFacing(x, floorY + 5, z, 1);
-      } else if (z === z1 + 1) {
-        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_ROOF_STAIRS, false);
-        world.setBlockFacing(x, floorY + 5, z, 0);
-      } else if (z <= z0 + 1 || z >= z1 - 1) {
-        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_SHINGLE_ROOF, false);
-      } else {
-        world.setBlock(x, floorY + 5, z, BLOCK_IDS.CEDAR_SHINGLE_ROOF, false);
-        world.setBlock(x, floorY + 6, z, BLOCK_IDS.CEDAR_SHINGLE_ROOF, false);
-      }
-    }
-  }
-  for (let lx = x0 + 2; lx <= x0 + 5; lx++) {
-    world.setBlock(lx, floorY - 1, z1 + 1, BLOCK_IDS.PINE_FLOOR_PLANK, false);
-    world.setBlock(lx, floorY - 1, z1 + 2, BLOCK_IDS.PINE_STAIRS, false);
-    world.setBlockFacing(lx, floorY - 1, z1 + 2, 0);
-  }
-  clearDoorApproach(world, x0 + 3, floorY, z1, 0, 1, 2, 5, groundBlock);
-  const hatchVx = x0 + 2;
-  const hatchVz = z0 + 2;
-  if (hideVaultHatch) {
-    for (let dx = 0; dx <= 1; dx++) {
-      for (let dz = 0; dz <= 1; dz++) {
-        world.setBlock(hatchVx + dx, floorY - 1, hatchVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
-      }
-    }
-  }
-  callbacks.registerContainer(
-    makeContainer(
-      "crate",
-      "Shed Tool Crate",
-      (x1 - 1.35) * VOXEL_SIZE,
-      floorY * VOXEL_SIZE,
-      (z0 + 1.45) * VOXEL_SIZE,
-      0.08,
-      hideVaultHatch ? "military" : "civilian"
-    )
-  );
-  return { hatchVx, hatchVz };
-}
-
 // src/sim/americanBuildings.ts
 function getRegionalTheme(biome) {
   switch (biome) {
@@ -39343,10 +37169,13 @@ function getRegionalTheme(biome) {
       return {
         id: "colorado_alpine",
         wallPrimary: [
-          BLOCK_IDS.LODGEPOLE_LOG,
+          BLOCK_IDS.PINE_LUMBER_WALL,
           BLOCK_IDS.WEATHERED_SHIPLAP,
           BLOCK_IDS.HOUSE_SIDING_SLATE,
-          BLOCK_IDS.HOUSE_SIDING_CHARCOAL
+          BLOCK_IDS.HOUSE_SIDING_CHARCOAL,
+          BLOCK_IDS.HOUSE_SIDING_SAGE,
+          BLOCK_IDS.HOUSE_SIDING_CREAM,
+          BLOCK_IDS.COBBLESTONE_WALL
         ],
         wallSecondary: BLOCK_IDS.COBBLESTONE_WALL,
         foundation: BLOCK_IDS.WIND_RIVER_GRANITE,
@@ -39822,56 +37651,51 @@ function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchety
       world.setBlock(fx, floorY, z1 + 4, theme.fence, false);
     }
   }
-  world.setBlock(x0 + 1, fY, z0 + 1, BLOCK_IDS.BOOKSHELF_CABINET, false);
   const furnPick = Math.floor(detHash(x0, z0, hSeed + 19) * 3);
   ctx.registerContainer(
     makeContainer(
       furnPick === 0 ? "bed" : "bedroll",
       furnPick === 0 ? "Residential Bed" : "Camped Floor Bedroll",
-      (x1 - 2) * VOXEL_SIZE,
+      (x1 - 2.2) * VOXEL_SIZE,
       fY * VOXEL_SIZE,
-      (z0 + 2.2) * VOXEL_SIZE,
+      (z0 + 2.4) * VOXEL_SIZE,
       0,
       "civilian",
       false
     )
   );
-  ctx.registerContainer(
-    makeContainer("dresser", "Bedroom Dresser", (x1 - 1.2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 1.6) * VOXEL_SIZE, -Math.PI * 0.5, "civilian")
-  );
+  if (furnPick !== 2) {
+    ctx.registerContainer(
+      makeContainer("dresser", "Bedroom Dresser", (x1 - 1.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 1.8) * VOXEL_SIZE, -Math.PI * 0.5, "civilian")
+    );
+  }
   ctx.registerContainer(
     makeContainer(furnPick === 2 ? "footlocker" : "crate", "Home Supply Box", (x0 + 2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 2.6) * VOXEL_SIZE, 0.2, furnPick === 1 ? "grocery" : "civilian")
   );
   ctx.registerContainer(
-    makeContainer("couch", "Living Room Sofa", (x0 + 3.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 5.2) * VOXEL_SIZE, 0, "civilian", false)
-  );
-  ctx.registerContainer(
-    makeContainer("coffee_table", "Coffee Table", (x0 + 3.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 6.8) * VOXEL_SIZE, 0, "civilian", false)
+    makeContainer("couch", "Living Room Sofa", (x0 + 3.2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 5.8) * VOXEL_SIZE, 0, "civilian", false)
   );
   const lHash = (salt) => detHash(x0 + salt * 7, z0 + salt * 13, hSeed);
-  if (lHash(1) > 0.25) {
-    ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (x0 + 3.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE + 0.42, z: (z0 + 6.8) * VOXEL_SIZE, yaw: lHash(2) * Math.PI, label: "Canned Trail Ration" }));
+  if (lHash(1) > 0.32) {
+    ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (x0 + 2.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.2) * VOXEL_SIZE, yaw: lHash(2) * Math.PI, label: "Canned Trail Ration" }));
   }
-  if (lHash(3) > 0.35) {
-    ctx.registerLoot(createWorldLootItem({ kind: "drink", x: (x0 + 2.8) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 6.2) * VOXEL_SIZE, yaw: lHash(4) * Math.PI, label: "Purified Water Bottle" }));
+  if (lHash(3) > 0.44) {
+    ctx.registerLoot(createWorldLootItem({ kind: "drink", x: (x0 + 3.4) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2) * VOXEL_SIZE, yaw: lHash(4) * Math.PI, label: "Purified Water Bottle" }));
   }
-  if (lHash(5) > 0.42) {
-    ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (x1 - 2.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 3.8) * VOXEL_SIZE, yaw: lHash(6) * Math.PI, label: "Field Gauze Bandage" }));
+  if (lHash(5) > 0.52) {
+    ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (x1 - 2.8) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 4.4) * VOXEL_SIZE, yaw: lHash(6) * Math.PI, label: "Field Gauze Bandage" }));
   }
-  if (lHash(7) > 0.48) {
-    ctx.registerLoot(createWorldLootItem({ kind: "ammo", x: (x1 - 2.8) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.6) * VOXEL_SIZE, yaw: lHash(8) * Math.PI, label: "9mm Ammo Box (+12)", ammoKey: "pistol9mm", ammoAmount: 12 }));
+  if (lHash(7) > 0.6) {
+    ctx.registerLoot(createWorldLootItem({ kind: "ammo", x: (x1 - 3) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.8) * VOXEL_SIZE, yaw: lHash(8) * Math.PI, label: "9mm Ammo Box (+12)", ammoKey: "pistol9mm", ammoAmount: 12 }));
   }
-  if (lHash(9) > 0.52) {
-    ctx.registerLoot(createWorldLootItem({ kind: "light", x: (x0 + 4.4) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 4.4) * VOXEL_SIZE, yaw: lHash(10) * Math.PI, label: "D-Cell Flashlight" }));
+  if (lHash(11) > 0.62) {
+    ctx.registerLoot(createWorldLootItem({ kind: "cookware", cookwareId: lHash(12) > 0.5 ? "frying_pan" : "cooking_pot", x: (x0 + 2.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 4) * VOXEL_SIZE, yaw: lHash(13) * Math.PI, label: lHash(12) > 0.5 ? "Cast-Iron Frying Pan" : "Enamel Cooking Pot" }));
   }
-  if (lHash(11) > 0.55) {
-    ctx.registerLoot(createWorldLootItem({ kind: "cookware", cookwareId: lHash(12) > 0.5 ? "frying_pan" : "cooking_pot", x: (x0 + 2.4) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.2) * VOXEL_SIZE, yaw: lHash(13) * Math.PI, label: lHash(12) > 0.5 ? "Cast-Iron Frying Pan" : "Enamel Cooking Pot" }));
-  }
-  if (lHash(14) > 0.68) {
-    ctx.registerLoot(createWorldLootItem({ kind: "melee", meleeId: lHash(15) > 0.5 ? "crowbar" : "hatchet", x: (x1 - 3.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 1.8) * VOXEL_SIZE, yaw: lHash(16) * Math.PI, label: lHash(15) > 0.5 ? "Forged Pry Crowbar" : "Camp Hatchet" }));
-  }
-  if (lHash(17) > 0.72) {
-    ctx.registerLoot(createWorldLootItem({ kind: "material", x: (x0 + 5.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z0 + 2.2) * VOXEL_SIZE, yaw: lHash(18) * Math.PI, label: "Salvaged Scrap Steel", expansionItemId: "item_scrap_steel", expansionQty: 2 }));
+  if (lHash(14) > 0.64) {
+    const pick = lHash(15);
+    const meleeId = pick > 0.62 ? "stone_knife" : pick > 0.32 ? "crowbar" : "hatchet";
+    const label = pick > 0.62 ? "Hunting Skinning Knife" : pick > 0.32 ? "Forged Pry Crowbar" : "Camp Hatchet";
+    ctx.registerLoot(createWorldLootItem({ kind: "melee", meleeId, x: (x1 - 3.6) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 1.9) * VOXEL_SIZE, yaw: lHash(16) * Math.PI, label }));
   }
   return { x1, z1, archetype };
 }
@@ -40229,6 +38053,47 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
     ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (x0 + 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: midZ * VOXEL_SIZE, yaw: 0.2, label: "Gauze Bandage" }));
     ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1) * VOXEL_SIZE, yaw: -0.4, label: "Emergency Ration Pack" }));
   }
+  const signMetaMap = {
+    gun_tackle: "GUNS",
+    clinic_pharmacy: "MED",
+    hardware_store: "GEAR",
+    general_store: "GEN",
+    diner: "DINER",
+    gas_station: "FUEL",
+    sheriff_pd: "PD",
+    fire_station: "FIRE"
+  };
+  const signText = signMetaMap[kind];
+  if (signText) {
+    ctx.registerProp(
+      makeProp(
+        "street_sign",
+        (doorX + 0.5) * VOXEL_SIZE,
+        (y0 + 5.15) * VOXEL_SIZE,
+        (doorZ + outDir * 0.58) * VOXEL_SIZE,
+        doorFaceSouth ? 0 : Math.PI,
+        signText,
+        `SHOP_${signText}`
+      )
+    );
+  }
+  if (bHash(7) > 0.58) {
+    const isBag = bHash(8) > 0.5;
+    const bagVar = isBag ? ["woodland_camo", "od_green", "black_tac", "crimson_gym", "desert_tan"][Math.floor(bHash(9) * 5) % 5] : ["woodland_camo", "flannel_red", "coyote_tac", "navy_hike", "orange_rescue"][Math.floor(bHash(9) * 5) % 5];
+    ctx.registerContainer(
+      makeContainer(
+        isBag ? "duffle_bag" : "backpack_loot",
+        isBag ? "Abandoned Duffle Bag" : "Stashed Daypack",
+        (x0 + 1.4) * VOXEL_SIZE,
+        y0 * VOXEL_SIZE,
+        (doorZ + outDir * 1.6) * VOXEL_SIZE,
+        bHash(10) * 3.14,
+        "civilian",
+        true,
+        bagVar
+      )
+    );
+  }
   clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.ASPHALT_HIGHWAY);
 }
 function stampProceduralTown(ctx, cx, cz, title, biome, townY) {
@@ -40338,6 +38203,259 @@ function stampProceduralTown(ctx, cx, cz, title, biome, townY) {
   });
 }
 
+// src/sim/worldPolish.ts
+function hash32(n) {
+  let x = n | 0;
+  x = Math.imul(x ^ x >>> 16, 73244475);
+  x = Math.imul(x ^ x >>> 16, 73244475);
+  x = x ^ x >>> 16;
+  return x >>> 0;
+}
+function seededRng2(seed) {
+  let state = seed | 0 || 1337;
+  return () => {
+    state = state + 1831565813 | 0;
+    let t = Math.imul(state ^ state >>> 15, 1 | state);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function computePreyFleeTarget(animalX, animalZ, threatX, threatZ, animalId, simTimeSec, distanceM = 28) {
+  let dx = animalX - threatX;
+  let dz = animalZ - threatZ;
+  const len = Math.hypot(dx, dz) || 1;
+  dx /= len;
+  dz /= len;
+  const baseAng = Math.atan2(dz, dx);
+  const juke = Math.sin(simTimeSec * 2.1 + animalId * 1.9) * 0.42;
+  const ang = baseAng + juke;
+  return {
+    x: animalX + Math.cos(ang) * distanceM,
+    z: animalZ + Math.sin(ang) * distanceM
+  };
+}
+function isRaiderNeutralBySeed(raiderIdOrSeed) {
+  return hash32(raiderIdOrSeed * 2654435761 + 17) % 10 === 0;
+}
+function generateVaultDungeonLayout(cx, cz, surfY, entranceStyle) {
+  const seed = hash32(cx * 73856093 ^ cz * 19349663 ^ (entranceStyle === "hidden_shed" ? 20903 : 11165));
+  const rng = seededRng2(seed);
+  const depthVoxels = 14 + Math.floor(rng() * 6);
+  const floorY = Math.max(4, surfY - depthVoxels);
+  const upperFloorY = Math.min(surfY - 5, floorY + 7);
+  const ceilY = floorY + 6;
+  const stairLen = Math.max(10, surfY - floorY);
+  const hubCx = cx;
+  const hubCz = cz + stairLen + 4;
+  const rooms = [];
+  const corridors = [];
+  const ghoulSpawnsVx = [];
+  const hubRoom = {
+    id: 0,
+    kind: "security",
+    x0: hubCx - 5,
+    x1: hubCx + 5,
+    z0: hubCz - 4,
+    z1: hubCz + 4,
+    floorY,
+    ceilY,
+    centerX: hubCx,
+    centerZ: hubCz,
+    doorX: hubCx,
+    doorZ: hubCz - 4,
+    doorAxis: "z",
+    hasSludge: false,
+    spawnGhoul: true
+  };
+  rooms.push(hubRoom);
+  ghoulSpawnsVx.push({ vx: hubCx - 1, vy: floorY, vz: hubCz + 1 });
+  const pool = ["armory", "medbay", "reactor", "storage", "barracks", "lab"];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const chosen = ["reactor", "armory", ...pool.filter((k) => k !== "reactor" && k !== "armory").slice(0, 2 + Math.floor(rng() * 2))];
+  const branchDirs = [
+    { dx: -1, dz: 0, axis: "x" },
+    { dx: 1, dz: 0, axis: "x" },
+    { dx: 0, dz: 1, axis: "z" },
+    { dx: rng() < 0.5 ? -1 : 1, dz: 1, axis: "x" }
+  ];
+  let roomId = 1;
+  for (let i = 0; i < chosen.length && i < branchDirs.length; i++) {
+    const kind = chosen[i];
+    const dir = branchDirs[i];
+    const hw = 4 + Math.floor(rng() * 2);
+    const hd = 4 + Math.floor(rng() * 2);
+    const corrLen = 4 + Math.floor(rng() * 3);
+    let rx = hubCx;
+    let rz = hubCz;
+    let doorX = hubCx;
+    let doorZ = hubCz;
+    let rFloorY = floorY;
+    if (i === 0) {
+      doorX = hubRoom.x0 - 1;
+      doorZ = hubCz;
+      corridors.push({ x0: hubRoom.x0 - corrLen, x1: hubRoom.x0 - 1, z0: hubCz - 1, z1: hubCz + 1, floorY, ceilY: floorY + 4 });
+      rx = hubRoom.x0 - corrLen - hw - 1;
+      rz = hubCz + (Math.floor(rng() * 3) - 1);
+    } else if (i === 1) {
+      doorX = hubRoom.x1 + 1;
+      doorZ = hubCz;
+      corridors.push({ x0: hubRoom.x1 + 1, x1: hubRoom.x1 + corrLen, z0: hubCz - 1, z1: hubCz + 1, floorY, ceilY: floorY + 4 });
+      rx = hubRoom.x1 + corrLen + hw + 1;
+      rz = hubCz + (Math.floor(rng() * 3) - 1);
+    } else if (i === 2) {
+      doorX = hubCx;
+      doorZ = hubRoom.z1 + 1;
+      corridors.push({ x0: hubCx - 1, x1: hubCx + 1, z0: hubRoom.z1 + 1, z1: hubRoom.z1 + corrLen, floorY, ceilY: floorY + 4 });
+      rx = hubCx + (Math.floor(rng() * 3) - 1);
+      rz = hubRoom.z1 + corrLen + hd + 1;
+    } else {
+      const anchor = rooms[3];
+      const side = dir.dx >= 0 ? 1 : -1;
+      if (side > 0) {
+        doorX = anchor.x1 + 1;
+        doorZ = anchor.centerZ;
+        corridors.push({ x0: anchor.x1 + 1, x1: anchor.x1 + corrLen, z0: anchor.centerZ - 1, z1: anchor.centerZ + 1, floorY: rFloorY, ceilY: rFloorY + 4 });
+        rx = anchor.x1 + corrLen + hw + 1;
+      } else {
+        doorX = anchor.x0 - 1;
+        doorZ = anchor.centerZ;
+        corridors.push({ x0: anchor.x0 - corrLen, x1: anchor.x0 - 1, z0: anchor.centerZ - 1, z1: anchor.centerZ + 1, floorY: rFloorY, ceilY: rFloorY + 4 });
+        rx = anchor.x0 - corrLen - hw - 1;
+      }
+      rz = anchor.centerZ;
+    }
+    const hasSludge = kind === "reactor" || kind === "lab" && rng() < 0.5;
+    const spawnGhoul = kind === "reactor" || kind === "lab" || kind === "storage" || rng() < 0.65;
+    rooms.push({
+      id: roomId++,
+      kind,
+      x0: rx - hw,
+      x1: rx + hw,
+      z0: rz - hd,
+      z1: rz + hd,
+      floorY: rFloorY,
+      ceilY: rFloorY + 6,
+      centerX: rx,
+      centerZ: rz,
+      doorX,
+      doorZ,
+      doorAxis: dir.axis,
+      hasSludge,
+      spawnGhoul
+    });
+    if (spawnGhoul) {
+      ghoulSpawnsVx.push({ vx: rx + (i % 2 === 0 ? 1 : -1), vy: rFloorY, vz: rz });
+      if (kind === "reactor") {
+        ghoulSpawnsVx.push({ vx: rx - 2, vy: rFloorY, vz: rz + 1 });
+      }
+    }
+  }
+  return {
+    seed,
+    entranceStyle,
+    stairStartX: cx,
+    stairStartZ: cz,
+    stairTopY: surfY,
+    floorY,
+    upperFloorY,
+    rooms,
+    corridors,
+    ghoulSpawnsVx
+  };
+}
+function generateProceduralCampLayout(cx, cz, kind) {
+  const seed = hash32(cx * 19349663 ^ cz * 83492791 ^ (kind === "raider" ? 27145 : 47975));
+  const rng = seededRng2(seed);
+  const tentCount = kind === "raider" ? 2 + Math.floor(rng() * 2) : 1 + Math.floor(rng() * 2);
+  const survivorStyles = ["aframe_olive", "aframe_tan", "pup_dome", "leanto_tarp", "aframe_torn"];
+  const raiderStyles = ["aframe_torn", "leanto_tarp", "aframe_tan", "aframe_torn"];
+  const tents = [];
+  const baseAng = rng() * Math.PI * 2;
+  for (let i = 0; i < tentCount; i++) {
+    const ang = baseAng + i / tentCount * Math.PI * 1.45 + (rng() - 0.5) * 0.45;
+    const dist = 2.8 + rng() * 2.1;
+    const stylePool = kind === "raider" ? raiderStyles : survivorStyles;
+    tents.push({
+      dxM: Math.cos(ang) * dist,
+      dzM: Math.sin(ang) * dist,
+      yawOffset: (rng() - 0.5) * 0.25,
+      style: stylePool[Math.floor(rng() * stylePool.length)]
+    });
+  }
+  const crates = [];
+  const crateCount = kind === "raider" ? 2 + Math.floor(rng() * 2) : 2;
+  for (let i = 0; i < crateCount; i++) {
+    let placed = false;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const ang = baseAng + Math.PI * 0.7 + i * 1.15 + attempt * 0.48 + (rng() - 0.5) * 0.35;
+      const dist = 2 + rng() * 1.6;
+      const cdx = Math.cos(ang) * dist;
+      const cdz = Math.sin(ang) * dist;
+      const tooCloseToTent = tents.some((t) => Math.hypot(t.dxM - cdx, t.dzM - cdz) < 2.9);
+      const tooCloseToCrate = crates.some((c) => Math.hypot(c.dxM - cdx, c.dzM - cdz) < 1.35);
+      if (tooCloseToTent || tooCloseToCrate) continue;
+      crates.push({
+        dxM: cdx,
+        dzM: cdz,
+        yaw: rng() * Math.PI * 2,
+        containerKind: kind === "raider" ? i % 2 === 0 ? "crate" : "footlocker" : i === 0 ? "footlocker" : "luggage"
+      });
+      placed = true;
+      break;
+    }
+    if (!placed) {
+      const safeAng = baseAng + Math.PI + i * 0.65;
+      crates.push({
+        dxM: Math.cos(safeAng) * 2.1,
+        dzM: Math.sin(safeAng) * 2.1,
+        yaw: rng() * Math.PI * 2,
+        containerKind: kind === "raider" ? "crate" : "luggage"
+      });
+    }
+  }
+  const headStakes = [];
+  const barbedWire = [];
+  if (kind === "raider") {
+    const stakeCount = 3 + Math.floor(rng() * 3);
+    for (let i = 0; i < stakeCount; i++) {
+      const ang = baseAng + i / stakeCount * Math.PI * 2 + (rng() - 0.5) * 0.4;
+      const dist = 4.2 + rng() * 1.8;
+      headStakes.push({
+        dxM: Math.cos(ang) * dist,
+        dzM: Math.sin(ang) * dist,
+        yaw: ang + Math.PI + (rng() - 0.5) * 0.35,
+        variant: Math.floor(rng() * 5)
+      });
+    }
+    const wireCount = 4 + Math.floor(rng() * 4);
+    for (let i = 0; i < wireCount; i++) {
+      const ang = baseAng + i / wireCount * Math.PI * 2 + 0.25;
+      const dist = 5.4 + rng() * 1.1;
+      barbedWire.push({
+        dxM: Math.cos(ang) * dist,
+        dzM: Math.sin(ang) * dist,
+        yaw: ang + Math.PI * 0.5
+      });
+    }
+  }
+  const survivorCount = kind === "survivor" ? rng() < 0.38 ? 2 + Math.floor(rng() * 2) : 1 : 2 + Math.floor(rng() * 2);
+  return {
+    seed,
+    kind,
+    tents,
+    crates,
+    headStakes,
+    barbedWire,
+    survivorCount,
+    hasLeader: survivorCount >= 2
+  };
+}
+
 // src/sim/structures.ts
 function stampPlaneCrashSite(ctx, cx, cz) {
   const { world } = ctx;
@@ -40374,7 +38492,6 @@ function stampPlaneCrashSite(ctx, cx, cz) {
     }
     world.setBlock(cx + tx + 1, baseY, cz + tz + (tz < 0 ? 1 : -1), BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   }
-  world.setBlock(cx - 7, baseY, cz + 8, BLOCK_IDS.CAMPFIRE_HEARTH, false);
   world.setBlock(cx - 5, baseY, cz + 5, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   world.setBlock(cx + 4, baseY, cz - 6, BLOCK_IDS.GROUND_ROCK_NODE, false);
   world.setBlock(cx - 7, baseY, cz - 4, BLOCK_IDS.RUBBLE_DEBRIS, false);
@@ -40412,16 +38529,21 @@ function stampPlaneCrashSite(ctx, cx, cz) {
     )
   );
   const luggageOffsets = [
-    [-2.8, 3.8, "Cracked Hard-Shell Suitcase"],
-    [2.4, 4, "Pilot Flight Duffel Bag"],
-    [-4.2, -1.6, "Torn Canvas Travel Bag"]
+    [-2.8, 3.8, "Cracked Hard-Shell Suitcase", "burgundy", "luggage"],
+    [2.4, 4, "Rolling Carry-On Case", "navy", "luggage"],
+    [-4.2, -1.6, "Scuffed Leather Valise", "tan", "luggage"],
+    [1.2, -3.9, "Charcoal Business Trunk", "charcoal", "luggage"],
+    [-0.9, 4.6, "Teal Airline Suitcase", "teal", "luggage"],
+    [4.1, -1.4, "Olive Expedition Case", "olive", "luggage"],
+    [-5, 2.6, "Pilot Flight Duffle Bag", "od_green", "duffle_bag"],
+    [3.8, 2.2, "Torn Canvas Duffle Bag", "crimson_gym", "duffle_bag"]
   ];
   for (let i = 0; i < luggageOffsets.length; i++) {
-    const [dx, dz, label] = luggageOffsets[i];
+    const [dx, dz, label, variant, kind] = luggageOffsets[i];
     const lx = planeX + dx;
     const lz = planeZ + dz;
     const ly = baseY * VOXEL_SIZE;
-    ctx.registerContainer(makeContainer("luggage", label, lx, ly, lz, i * 1.15, "crash"));
+    ctx.registerContainer(makeContainer(kind, label, lx, ly, lz, i * 1.15, "crash", true, variant));
   }
   const crashPickups = [
     { dx: -3.2, dz: 4.5, kind: "bandage", label: "Emergency Gauze Roll" },
@@ -40537,50 +38659,173 @@ function stampCampsite(ctx, cx, cz, title) {
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const existingSurface = world.getBlock(cx, baseY - 2, cz);
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : existingSurface !== BLOCK_IDS.AIR && existingSurface !== BLOCK_IDS.SNOWMELT_WATER ? existingSurface : BLOCK_IDS.HIGH_PLAINS_LOAM;
-  ctx.levelPad(cx - 7, cz - 7, cx + 7, cz + 7, baseY, 12, naturalGround);
+  const plan = generateProceduralCampLayout(cx, cz, "survivor");
+  ctx.levelPad(cx - 8, cz - 8, cx + 8, cz + 8, baseY, 12, naturalGround);
   world.setBlock(cx, baseY, cz, BLOCK_IDS.CAMPFIRE_HEARTH, false);
-  world.setBlock(cx - 2, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 1, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx + 1, baseY, cz + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx + 2, baseY, cz + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx + 3, baseY, cz + 1, BLOCK_IDS.TORCH_POST, false);
+  const fireWx = cx * VOXEL_SIZE;
+  const fireWz = cz * VOXEL_SIZE;
+  const seatOff = plan.seed % 2 === 0 ? 2 : -2;
+  world.setBlock(cx + seatOff, baseY, cz - 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx - seatOff, baseY, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx + 3, baseY, cz + plan.seed % 3 - 1, BLOCK_IDS.TORCH_POST, false);
   world.setBlock(cx - 3, baseY, cz + 3, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   world.setBlock(cx + 4, baseY, cz - 2, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx + 4, baseY, cz + 4, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx - 4, baseY, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 4, baseY + 1, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
-  const tentX = (cx - 4.2) * VOXEL_SIZE;
-  const tentY = baseY * VOXEL_SIZE;
-  const tentZ = (cz - 3.6) * VOXEL_SIZE;
-  const tentYaw = Math.atan2(cx * VOXEL_SIZE - tentX, cz * VOXEL_SIZE - tentZ);
-  ctx.registerProp(makeProp("canvas_tent", tentX, tentY, tentZ, tentYaw, "Canvas Survival Tent"));
-  ctx.registerContainer(
-    makeContainer("bedroll", "Canvas Survival Bedroll", tentX, tentY + 0.04, tentZ, tentYaw, "civilian", false)
-  );
-  ctx.registerContainer(
-    makeContainer("footlocker", "Camp Supply Footlocker", (cx + 2.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.4) * VOXEL_SIZE, 0.9, "civilian")
-  );
-  ctx.registerContainer(
-    makeContainer("luggage", "Abandoned Hiker Pack", (cx - 2.2) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 2.2) * VOXEL_SIZE, -0.4, "crash")
-  );
-  ctx.registerLoot(
-    createWorldLootItem({
-      kind: "gun",
-      x: (cx + 1.5) * VOXEL_SIZE,
-      y: baseY * VOXEL_SIZE,
-      z: (cz + 2.4) * VOXEL_SIZE,
-      yaw: 0.3,
-      label: FIREARM_DISPLAY_LABELS.wpn_22lr_trail,
-      weaponCode: "wpn_22lr_trail"
-    })
-  );
+  world.setBlock(cx - 4, baseY, cz + 1, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+  if (plan.seed % 3 !== 0) {
+    world.setBlock(cx - 4, baseY + 1, cz + 1, BLOCK_IDS.PINE_LUMBER_WALL, false);
+  }
+  for (let i = 0; i < plan.tents.length; i++) {
+    const t = plan.tents[i];
+    const tx = fireWx + t.dxM;
+    const tz = fireWz + t.dzM;
+    const ty = baseY * VOXEL_SIZE;
+    const tyaw = Math.atan2(fireWx - tx, fireWz - tz) + t.yawOffset;
+    const tentProp = makeProp("canvas_tent", tx, ty, tz, tyaw, "Canvas Survival Tent");
+    tentProp.meta = t.style;
+    ctx.registerProp(tentProp);
+    const itemKinds = ["ration", "bandage", "ammo", "water", "medkit"];
+    const kPick = itemKinds[(plan.seed + i * 2) % itemKinds.length];
+    ctx.registerLoot(
+      createWorldLootItem({
+        kind: kPick === "water" ? "ration" : kPick,
+        x: tx + (i === 0 ? 0.25 : -0.2),
+        y: ty + 0.04,
+        z: tz + 0.15,
+        yaw: tyaw + 0.4,
+        label: kPick === "bandage" ? "Field Gauze Roll" : kPick === "medkit" ? "Trail First Aid Kit" : kPick === "ammo" ? "Loose Cartridges" : "Trail Ration Pack"
+      })
+    );
+    if (i === 0 && plan.seed % 3 === 0) {
+      ctx.registerLoot(
+        createWorldLootItem({
+          kind: "bandage",
+          x: tx - 0.32,
+          y: ty + 0.04,
+          z: tz - 0.25,
+          yaw: tyaw - 0.5,
+          label: "Sterile Bandage"
+        })
+      );
+    }
+  }
+  for (let i = 0; i < plan.crates.length; i++) {
+    const cr = plan.crates[i];
+    ctx.registerContainer(
+      makeContainer(
+        cr.containerKind,
+        cr.containerKind === "footlocker" ? "Camp Supply Footlocker" : "Abandoned Hiker Pack",
+        fireWx + cr.dxM,
+        baseY * VOXEL_SIZE,
+        fireWz + cr.dzM,
+        cr.yaw,
+        cr.containerKind === "footlocker" ? "civilian" : "crash"
+      )
+    );
+  }
+  if (plan.seed % 2 === 0) {
+    ctx.registerLoot(
+      createWorldLootItem({
+        kind: "gun",
+        x: fireWx + 0.85,
+        y: baseY * VOXEL_SIZE,
+        z: fireWz + 1.2,
+        yaw: plan.seed % 10 * 0.3,
+        label: FIREARM_DISPLAY_LABELS.wpn_22lr_trail,
+        weaponCode: "wpn_22lr_trail"
+      })
+    );
+  }
   ctx.registerPoi({
     name: title,
-    x: cx * VOXEL_SIZE,
+    x: fireWx,
     y: baseY * VOXEL_SIZE,
-    z: cz * VOXEL_SIZE,
+    z: fireWz,
     role: "Backcountry Tent & Campfire",
     kind: "campsite"
+  });
+}
+function stampRaiderCamp(ctx, cx, cz, title) {
+  const { world } = ctx;
+  const baseY = ctx.sampleHeight(cx, cz) + 1;
+  const plan = generateProceduralCampLayout(cx, cz, "raider");
+  const fireWx = cx * VOXEL_SIZE;
+  const fireWz = cz * VOXEL_SIZE;
+  ctx.levelPad(cx - 10, cz - 10, cx + 10, cz + 10, baseY, 12, BLOCK_IDS.PACKED_RANCH_DIRT);
+  for (let dx = -5; dx <= 5; dx++) {
+    for (let dz = -5; dz <= 5; dz++) {
+      if (dx * dx + dz * dz <= 24 && Math.abs((dx * 17 + dz * 31 + plan.seed) % 5) === 0) {
+        world.setBlock(cx + dx, baseY - 1, cz + dz, BLOCK_IDS.RUBBLE_DEBRIS, false);
+      }
+    }
+  }
+  world.setBlock(cx, baseY, cz, BLOCK_IDS.CAMPFIRE_HEARTH, false);
+  world.setBlock(cx + 2, baseY, cz + 2, BLOCK_IDS.TORCH_POST, false);
+  world.setBlock(cx - 3, baseY, cz - 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  world.setBlock(cx + 4, baseY, cz - 3, BLOCK_IDS.RUBBLE_DEBRIS, false);
+  world.setBlock(cx - 4, baseY, cz + 3, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  for (let ri = 0; ri < plan.tents.length; ri++) {
+    const t = plan.tents[ri];
+    const tx = fireWx + t.dxM;
+    const tz = fireWz + t.dzM;
+    const tyaw = Math.atan2(fireWx - tx, fireWz - tz) + t.yawOffset;
+    const tentProp = makeProp("canvas_tent", tx, baseY * VOXEL_SIZE, tz, tyaw, "Torn Raider Tent");
+    tentProp.meta = t.style;
+    ctx.registerProp(tentProp);
+    ctx.registerLoot(
+      createWorldLootItem({
+        kind: ri % 2 === 0 ? "ammo" : "ration",
+        x: tx,
+        y: baseY * VOXEL_SIZE + 0.04,
+        z: tz,
+        yaw: tyaw,
+        label: ri % 2 === 0 ? "Salvaged Ammo Box" : "Canned Ration"
+      })
+    );
+  }
+  for (let i = 0; i < plan.headStakes.length; i++) {
+    const st = plan.headStakes[i];
+    const p = makeProp("head_on_stake", fireWx + st.dxM, baseY * VOXEL_SIZE, fireWz + st.dzM, st.yaw, "Impaled Survivor Head");
+    p.meta = String(st.variant);
+    ctx.registerProp(p);
+  }
+  for (const bw of plan.barbedWire) {
+    ctx.registerProp(
+      makeProp("barbed_wire", fireWx + bw.dxM, baseY * VOXEL_SIZE, fireWz + bw.dzM, bw.yaw, "Barbed Wire")
+    );
+  }
+  const bodySpecs = [
+    { kind: "corpse_survivor", dx: -2.4, dz: 1.9, yaw: 0.85 + plan.seed % 5 * 0.2, label: "Fallen Survivor" },
+    { kind: "skeleton", dx: 2.8, dz: -2.1, yaw: -1.1 + plan.seed % 3 * 0.4, label: "Bleached Skeleton" },
+    { kind: "corpse_worker", dx: 1.9, dz: 3.1, yaw: 2.15 - plan.seed % 4 * 0.25, label: "Fallen Worker" }
+  ];
+  for (let i = 0; i < bodySpecs.length; i++) {
+    const b = bodySpecs[i];
+    if (i === 2 && Math.abs(plan.seed) % 2 === 1) continue;
+    ctx.registerProp(
+      makeProp(b.kind, fireWx + b.dx, baseY * VOXEL_SIZE, fireWz + b.dz, b.yaw, b.label)
+    );
+  }
+  for (const cr of plan.crates) {
+    ctx.registerContainer(
+      makeContainer(
+        cr.containerKind,
+        "Raider Scrap Stash",
+        fireWx + cr.dxM,
+        baseY * VOXEL_SIZE,
+        fireWz + cr.dzM,
+        cr.yaw,
+        "civilian"
+      )
+    );
+  }
+  ctx.registerRaiderCamp(fireWx, baseY * VOXEL_SIZE, fireWz, title);
+  ctx.registerPoi({
+    name: title,
+    x: fireWx,
+    y: baseY * VOXEL_SIZE,
+    z: fireWz,
+    role: "Hostile Raider Camp",
+    kind: "raider_camp"
   });
 }
 function stampGrainSilo(ctx, cx, cz, title) {
@@ -40734,8 +38979,8 @@ function stampTrailerPark(ctx, cx, cz, title) {
     );
   }
   world.setBlock(cx - 12, baseY, cz + 7, BLOCK_IDS.CAMPFIRE_HEARTH, false);
-  world.setBlock(cx - 14, baseY, cz + 7, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 14, baseY, cz + 8, BLOCK_IDS.LODGEPOLE_LOG, false);
+  world.setBlock(cx - 14, baseY, cz + 7, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx - 14, baseY, cz + 8, BLOCK_IDS.PINE_TIMBER_POST, false);
   world.setBlock(cx - 1, baseY, cz - 9, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
   world.setBlock(cx - 1, baseY, cz - 10, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
   world.setBlock(cx + 18, baseY, cz - 9, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
@@ -40815,27 +39060,21 @@ function stampSuburbNeighborhood(ctx, cx, cz, title) {
 }
 function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
   const { world } = ctx;
-  const surfY = Math.max(15, ctx.sampleHeight(cx, cz) + 1);
-  const bunkerFloorY = Math.max(3, surfY - 10);
-  const bunkerCeilY = bunkerFloorY + 6;
-  let hatchVx = cx;
-  let hatchVz = cz;
+  const surfY = Math.max(22, ctx.sampleHeight(cx, cz) + 1);
+  const layout = generateVaultDungeonLayout(cx, cz, surfY, entranceStyle);
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
+  let entryVx = cx;
+  let entryVz = cz;
   if (entranceStyle === "hidden_shed") {
     ctx.levelPad(cx - 5, cz - 5, cx + 6, cz + 6, surfY, 12, naturalGround);
     const res = stampBackyardShed(world, cx - 3, cz - 3, surfY, ctx, true, naturalGround);
-    hatchVx = res.hatchVx;
-    hatchVz = res.hatchVz;
+    entryVx = res.hatchVx;
+    entryVz = res.hatchVz;
   } else {
     ctx.levelPad(cx - 5, cz - 5, cx + 5, cz + 5, surfY, 10, naturalGround);
     for (let dx = -2; dx <= 3; dx++) {
       for (let dz = -2; dz <= 3; dz++) {
         world.setBlock(cx + dx, surfY - 1, cz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
-      }
-    }
-    for (let dx = 0; dx <= 1; dx++) {
-      for (let dz = 0; dz <= 1; dz++) {
-        world.setBlock(cx + dx, surfY - 1, cz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
       }
     }
     world.setBlock(cx - 2, surfY, cz - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
@@ -40845,153 +39084,291 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
     world.setBlock(cx + 3, surfY, cz + 2, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
     world.setBlock(cx - 2, surfY, cz + 2, BLOCK_IDS.TORCH_POST, false);
   }
-  const bx0 = hatchVx - 8;
-  const bx1 = hatchVx + 9;
-  const bz0 = hatchVz - 5;
-  const bz1 = hatchVz + 11;
-  const vaultCeilY = bunkerFloorY + 7;
-  for (let y = bunkerFloorY - 1; y <= vaultCeilY + 1; y++) {
-    for (let x = bx0 - 1; x <= bx1 + 1; x++) {
-      for (let z = bz0 - 1; z <= bz1 + 1; z++) {
-        const isShell = y === bunkerFloorY - 1 || y === vaultCeilY + 1 || x === bx0 - 1 || x === bx1 + 1 || z === bz0 - 1 || z === bz1 + 1;
-        if (isShell) {
-          world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
+  for (let dx = 0; dx <= 1; dx++) {
+    for (let dz = 0; dz <= 1; dz++) {
+      world.setBlock(entryVx + dx, surfY - 1, entryVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
+    }
+  }
+  const shaftFloorY = Math.max(layout.floorY, surfY - 7);
+  for (let y = shaftFloorY; y <= surfY - 2; y++) {
+    for (let dx = -1; dx <= 2; dx++) {
+      for (let dz = -1; dz <= 2; dz++) {
+        const insideShaft = dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1;
+        world.setBlock(
+          entryVx + dx,
+          y,
+          entryVz + dz,
+          insideShaft ? BLOCK_IDS.AIR : BLOCK_IDS.VAULT_STEEL_WALL,
+          false
+        );
+      }
+    }
+    world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+    world.setBlockFacing(entryVx, y, entryVz, 0);
+  }
+  for (let y = shaftFloorY - 1; y <= Math.min(surfY - 2, shaftFloorY + 5); y++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -1; dz <= 2; dz++) {
+        const isFloor = y === shaftFloorY - 1;
+        const isCeil = y === Math.min(surfY - 2, shaftFloorY + 5);
+        const inShaftHole = dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1;
+        const isWall = dx === -2 || dx === 2 || dz === -1;
+        if (isCeil && inShaftHole) {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.AIR, false);
+        } else if (isFloor || isCeil) {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        } else if (isWall) {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        } else if (y === shaftFloorY && dx === 0 && dz === 0) {
+          world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+          world.setBlockFacing(entryVx, y, entryVz, 0);
         } else {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.AIR, false);
+        }
+      }
+    }
+  }
+  world.setBlock(entryVx + 1, Math.min(surfY - 3, shaftFloorY + 4), entryVz + 1, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  for (let y = shaftFloorY; y < surfY - 1; y++) {
+    world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+    world.setBlockFacing(entryVx, y, entryVz, 0);
+  }
+  const stairs = Math.max(0, shaftFloorY - layout.floorY);
+  const stairOriginZ = entryVz + 2;
+  for (let s = 0; s <= stairs; s++) {
+    const sy = Math.max(layout.floorY, shaftFloorY - s);
+    const sz = stairOriginZ + s;
+    const ceilY = Math.min(surfY - 2, sy + 5);
+    for (let dx = -2; dx <= 2; dx++) {
+      if (dx === -2 || dx === 2) {
+        for (let dy = -1; dy <= ceilY - sy; dy++) {
+          world.setBlock(entryVx + dx, sy + dy, sz, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        }
+      } else {
+        for (let dy = 0; dy < ceilY - sy; dy++) {
+          world.setBlock(entryVx + dx, sy + dy, sz, BLOCK_IDS.AIR, false);
+        }
+        world.setBlock(entryVx + dx, ceilY, sz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        if (s < stairs) {
+          world.setBlock(entryVx + dx, sy - 1, sz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
+          world.setBlockFacing(entryVx + dx, sy - 1, sz, 0);
+        } else {
+          world.setBlock(entryVx + dx, sy - 1, sz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        }
+      }
+    }
+    if (s % 4 === 2 && ceilY - 1 > sy) {
+      world.setBlock(entryVx, ceilY - 1, sz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    }
+  }
+  for (const rm of layout.rooms) {
+    for (let y = rm.floorY - 1; y <= rm.ceilY + 1; y++) {
+      for (let x = rm.x0 - 1; x <= rm.x1 + 1; x++) {
+        for (let z = rm.z0 - 1; z <= rm.z1 + 1; z++) {
+          const isShell = y === rm.floorY - 1 || y === rm.ceilY + 1 || x === rm.x0 - 1 || x === rm.x1 + 1 || z === rm.z0 - 1 || z === rm.z1 + 1;
+          if (!isShell) {
+            world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
+            continue;
+          }
+          if (rm.hasSludge && y === rm.floorY - 1 && Math.abs(x - rm.centerX) <= 1 && Math.abs(z - rm.centerZ) <= 1) {
+            world.setBlock(x, y, z, BLOCK_IDS.NUCLEAR_SLUDGE, false);
+          } else if (y === rm.floorY - 1) {
+            const isStrip = x === rm.centerX || z === rm.centerZ;
+            world.setBlock(
+              x,
+              y,
+              z,
+              isStrip ? BLOCK_IDS.REINFORCED_CONCRETE : (x + z) % 2 === 0 ? BLOCK_IDS.VAULT_STEEL_WALL : BLOCK_IDS.POURED_CONCRETE,
+              false
+            );
+          } else if (y === rm.ceilY + 1) {
+            world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+          } else {
+            const isRib = y === rm.floorY + 1 || y === rm.floorY + 4;
+            world.setBlock(x, y, z, isRib ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.VAULT_STEEL_WALL, false);
+          }
+        }
+      }
+    }
+  }
+  for (const corr of layout.corridors) {
+    const alongX = corr.x1 - corr.x0 >= corr.z1 - corr.z0;
+    const padX0 = alongX ? corr.x0 - 2 : corr.x0;
+    const padX1 = alongX ? corr.x1 + 2 : corr.x1;
+    const padZ0 = alongX ? corr.z0 : corr.z0 - 2;
+    const padZ1 = alongX ? corr.z1 : corr.z1 + 2;
+    for (let y = corr.floorY - 1; y <= corr.ceilY + 1; y++) {
+      for (let x = corr.x0 - 1; x <= corr.x1 + 1; x++) {
+        for (let z = corr.z0 - 1; z <= corr.z1 + 1; z++) {
+          const inside = x >= corr.x0 && x <= corr.x1 && z >= corr.z0 && z <= corr.z1 && y >= corr.floorY && y <= corr.ceilY;
+          if (!inside) {
+            if (y === corr.floorY - 1) {
+              world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            } else if (y >= corr.floorY && y <= corr.ceilY && world.getBlock(x, y, z) !== BLOCK_IDS.AIR) {
+              world.setBlock(x, y, z, BLOCK_IDS.VAULT_STEEL_WALL, false);
+            } else if (y === corr.ceilY + 1) {
+              world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            }
+          }
+        }
+      }
+    }
+    for (let y = corr.floorY; y <= Math.max(corr.ceilY, corr.floorY + 3); y++) {
+      for (let x = padX0; x <= padX1; x++) {
+        for (let z = padZ0; z <= padZ1; z++) {
           world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
         }
       }
     }
+    for (let x = padX0; x <= padX1; x++) {
+      for (let z = padZ0; z <= padZ1; z++) {
+        world.setBlock(x, corr.floorY - 1, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+      }
+    }
+    const midX = Math.round((corr.x0 + corr.x1) * 0.5);
+    const midZ = Math.round((corr.z0 + corr.z1) * 0.5);
+    world.setBlock(midX, corr.ceilY, midZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
   }
-  for (let y = bunkerFloorY; y < surfY - 1; y++) {
-    for (let dx = -1; dx <= 2; dx++) {
-      for (let dz = -1; dz <= 2; dz++) {
-        const insideShaft = dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1;
-        if (insideShaft) {
-          if (dz === 0 && dx === 0) {
-            world.setBlock(hatchVx + dx, y, hatchVz + dz, BLOCK_IDS.METAL_LADDER, false);
-            world.setBlockFacing(hatchVx + dx, y, hatchVz + dz, 0);
-          } else {
-            world.setBlock(hatchVx + dx, y, hatchVz + dz, BLOCK_IDS.AIR, false);
-          }
-        } else if (y > vaultCeilY) {
-          world.setBlock(hatchVx + dx, y, hatchVz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+  const hub = layout.rooms[0];
+  if (hub) {
+    const stairEndZ = stairOriginZ + stairs;
+    const minEntryZ = Math.min(stairEndZ - 2, hub.z0 - 2);
+    const maxEntryZ = hub.z0 + 2;
+    for (let y = hub.floorY; y <= hub.floorY + 4; y++) {
+      for (let x = entryVx - 1; x <= entryVx + 1; x++) {
+        for (let z = minEntryZ; z <= maxEntryZ; z++) {
+          world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
         }
       }
     }
-  }
-  for (let dx = 0; dx <= 1; dx++) {
-    for (let dz = 0; dz <= 1; dz++) {
-      world.setBlock(hatchVx + dx, surfY - 1, hatchVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
-    }
-  }
-  for (let y = bunkerFloorY; y <= vaultCeilY; y++) {
-    world.setBlock(hatchVx, y, hatchVz - 1, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(hatchVx + 1, y, hatchVz - 1, BLOCK_IDS.REINFORCED_CONCRETE, false);
-  }
-  for (let y = bunkerFloorY; y < surfY - 1; y++) {
-    world.setBlock(hatchVx, y, hatchVz, BLOCK_IDS.METAL_LADDER, false);
-    world.setBlockFacing(hatchVx, y, hatchVz, 0);
-  }
-  for (let y = bunkerFloorY; y <= vaultCeilY; y++) {
-    for (let x = bx0; x <= bx1; x++) {
-      if (x >= hatchVx - 1 && x <= hatchVx + 1 && y <= bunkerFloorY + 3) {
-        world.setBlock(x, y, hatchVz + 3, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
-      } else {
-        world.setBlock(x, y, hatchVz + 3, BLOCK_IDS.VAULT_STEEL_WALL, false);
+    for (let x = entryVx - 1; x <= entryVx + 1; x++) {
+      for (let z = minEntryZ; z <= maxEntryZ; z++) {
+        world.setBlock(x, hub.floorY - 1, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
       }
     }
-  }
-  for (let z = bz0 + 1; z <= bz1 - 2; z++) {
-    for (let x = hatchVx - 2; x <= hatchVx + 2; x++) {
-      world.setBlock(x, bunkerFloorY - 1, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    const doorZ = hub.z0 - 1;
+    for (let y = hub.floorY; y <= hub.floorY + 3; y++) {
+      for (let x = entryVx - 1; x <= entryVx + 1; x++) {
+        world.setBlock(x, y, doorZ, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
+        world.setBlockFacing(x, y, doorZ, 0);
+      }
+    }
+    for (let x = entryVx - 2; x <= entryVx + 2; x++) {
+      world.setBlock(x, hub.floorY + 4, doorZ, BLOCK_IDS.REINFORCED_CONCRETE, false);
     }
   }
-  world.setBlock(hatchVx - 4, vaultCeilY, hatchVz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx + 4, vaultCeilY, hatchVz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx - 5, vaultCeilY, hatchVz + 6, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx, vaultCeilY, hatchVz + 6, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx + 5, vaultCeilY, hatchVz + 6, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx - 4, vaultCeilY, bz1 - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  world.setBlock(hatchVx + 4, vaultCeilY, bz1 - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  for (let y = bunkerFloorY; y <= vaultCeilY; y++) {
-    world.setBlock(bx0, y, bz0, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(bx1, y, bz0, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(bx0, y, bz1, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    world.setBlock(bx1, y, bz1, BLOCK_IDS.REINFORCED_CONCRETE, false);
+  const isClearOfDoors = (rm, x, z) => {
+    const ddx = Math.abs(x - rm.doorX);
+    const ddz = Math.abs(z - rm.doorZ);
+    if (ddx <= 2 && ddz <= 2) return false;
+    for (const corr of layout.corridors) {
+      if (x >= corr.x0 - 2 && x <= corr.x1 + 2 && z >= corr.z0 - 2 && z <= corr.z1 + 2) return false;
+    }
+    return true;
+  };
+  const placePropSafe = (rm, vx, vz, kind, label, yaw, pool, lootable = true) => {
+    if (!isClearOfDoors(rm, vx, vz)) return;
+    ctx.registerContainer(
+      makeContainer(kind, label, (vx + 0.5) * VOXEL_SIZE, rm.floorY * VOXEL_SIZE, (vz + 0.5) * VOXEL_SIZE, yaw, pool, lootable)
+    );
+  };
+  for (let rIdx = 0; rIdx < layout.rooms.length; rIdx++) {
+    const rm = layout.rooms[rIdx];
+    const isFinalWing = rIdx === layout.rooms.length - 1;
+    world.setBlock(rm.centerX, rm.ceilY, rm.centerZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(rm.x0 + 1, rm.ceilY, rm.z0 + 1, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(rm.x1 - 1, rm.ceilY, rm.z1 - 1, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    if (rIdx > 0 && (rm.kind === "armory" || rm.kind === "reactor" || isFinalWing)) {
+      const dxMin = rm.doorAxis === "z" ? rm.doorX - 1 : rm.doorX;
+      const dxMax = rm.doorAxis === "z" ? rm.doorX + 1 : rm.doorX;
+      const dzMin = rm.doorAxis === "x" ? rm.doorZ - 1 : rm.doorZ;
+      const dzMax = rm.doorAxis === "x" ? rm.doorZ + 1 : rm.doorZ;
+      const doorFace = rm.doorAxis === "x" ? 1 : 0;
+      for (let y = rm.floorY; y <= rm.floorY + 3; y++) {
+        for (let x = dxMin; x <= dxMax; x++) {
+          for (let z = dzMin; z <= dzMax; z++) {
+            world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
+            world.setBlockFacing(x, y, z, doorFace);
+          }
+        }
+      }
+    }
+    const wy = rm.floorY * VOXEL_SIZE;
+    const wx = (rm.centerX + 0.5) * VOXEL_SIZE;
+    const wz = (rm.centerZ + 0.5) * VOXEL_SIZE;
+    if (rm.kind === "reactor") {
+      world.setBlock(rm.centerX, rm.floorY, rm.centerZ, BLOCK_IDS.ROLL_FRONT_URANIUM_ORE, false);
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z0 + 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
+      if (isClearOfDoors(rm, rm.x1 - 1, rm.z1 - 1)) world.setBlock(rm.x1 - 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.URANIUM_WASTE_DRUM, false);
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, "rad_barrel", "Reactor Coolant Barrel", 0, "nuclear");
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "vault_locker", "Reactor Hazmat Locker", -Math.PI * 0.5, "vault");
+    } else if (rm.kind === "armory") {
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z1 - 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z1 - 1, BLOCK_IDS.RELOADING_BENCH, false);
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z0 + 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.SMITHING_FORGE, false);
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, "vault_locker", "Black-Market Vault Locker", Math.PI, "vault");
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "gun_case", "Vault Experimental Weapons Case", -Math.PI * 0.5, "vault");
+      placePropSafe(rm, rm.centerX, rm.z1 - 1, "footlocker", "SWAT Tactical Footlocker", Math.PI, "military");
+      ctx.registerLoot(
+        createWorldLootItem({
+          kind: "gun",
+          x: wx - 0.5,
+          y: wy + 0.05,
+          z: wz,
+          yaw: 0.25,
+          label: FIREARM_DISPLAY_LABELS.wpn_vault_pdw,
+          weaponCode: "wpn_vault_pdw"
+        })
+      );
+    } else if (rm.kind === "medbay") {
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "ambulance_med", "Vault Triage Med Cabinet", -Math.PI * 0.5, "medical");
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, "vault_locker", "Quarantine Mask Locker", Math.PI, "vault");
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, "bed", "Clinic Recovery Cot", Math.PI * 0.5, "civilian", false);
+    } else if (rm.kind === "barracks") {
+      placePropSafe(rm, rm.x0 + 1, rm.z0 + 1, "bed", "Vault Crew Bunk", Math.PI * 0.5, "civilian", false);
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, "bed", "Security Officer Bunk", Math.PI * 0.5, "civilian", false);
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, "footlocker", "Crew Footlocker", 0, "military");
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "vault_locker", "SWAT Gear Locker", -Math.PI * 0.5, "vault");
+    } else if (rm.kind === "lab") {
+      if (isClearOfDoors(rm, rm.x0 + 1, rm.z0 + 1)) world.setBlock(rm.x0 + 1, rm.floorY, rm.z0 + 1, BLOCK_IDS.SMITHING_FORGE, false);
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "vault_locker", "Bio-Lab Containment Locker", -Math.PI * 0.5, "nuclear");
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, "crate", "Black-Market Optic Case", Math.PI, "vault");
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, "rad_barrel", "Coolant Isotope Drum", 0, "nuclear");
+    } else if (rm.kind === "storage") {
+      placePropSafe(rm, rm.x0 + 1, rm.z0 + 1, "crate", "Vault Supply Crate", 0, "vault");
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, "crate", "Salvage Hardware Crate", 0, "military");
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "grocery_shelf", "Vault Ration Shelf", 0, "grocery");
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, "footlocker", "Sealed Vault Footlocker", Math.PI, "vault");
+    } else {
+      placePropSafe(rm, rm.x0 + 1, rm.z0 + 1, "crate", "Security Checkpoint Crate", 0, "military");
+      placePropSafe(rm, rm.x1 - 1, rm.z0 + 1, "footlocker", "Guard Duty Locker", 0, "vault");
+      placePropSafe(rm, rm.x0 + 1, rm.z1 - 1, "ambulance_med", "Entry Decontam Med Kit", Math.PI * 0.5, "medical");
+      placePropSafe(rm, rm.x1 - 1, rm.z1 - 1, "vault_locker", "Intake Locker", Math.PI, "vault");
+    }
+    if (isFinalWing) {
+      placePropSafe(rm, rm.centerX - 1, rm.z1 - 1, "gun_case", "Prototype Vault Armory Case", Math.PI, "vault");
+      placePropSafe(rm, rm.centerX + 1, rm.z1 - 1, "vault_locker", "Sealed Vault Director Safe", Math.PI, "vault");
+      ctx.registerLoot(
+        createWorldLootItem({
+          kind: "gun",
+          x: wx,
+          y: wy + 0.05,
+          z: wz + 0.4,
+          yaw: Math.PI * 0.15,
+          label: FIREARM_DISPLAY_LABELS.wpn_vault_carbine,
+          weaponCode: "wpn_vault_carbine"
+        })
+      );
+    }
   }
-  world.setBlock(bx0 + 1, bunkerFloorY, bz1 - 2, BLOCK_IDS.RELOADING_BENCH, false);
-  world.setBlockFacing(bx0 + 1, bunkerFloorY, bz1 - 2, 1);
-  world.setBlock(bx1 - 1, bunkerFloorY, bz1 - 2, BLOCK_IDS.SMITHING_FORGE, false);
-  world.setBlockFacing(bx1 - 1, bunkerFloorY, bz1 - 2, 3);
-  world.setBlock(bx1 - 2, bunkerFloorY, bz0 + 1, BLOCK_IDS.CARPENTRY_BENCH, false);
-  world.setBlockFacing(bx1 - 2, bunkerFloorY, bz0 + 1, 2);
-  ctx.registerContainer(
-    makeContainer("grocery_shelf", "Vault Ration Shelf", (bx0 + 2.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz0 + 1.2) * VOXEL_SIZE, 0, "grocery")
-  );
-  ctx.registerContainer(
-    makeContainer("ambulance_med", "Vault Triage Med Cabinet", (bx1 - 1.2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 1) * VOXEL_SIZE, -Math.PI * 0.5, "medical")
-  );
-  ctx.registerContainer(
-    makeContainer("couch", "Crew Lounge Sofa", (bx0 + 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz - 0.5) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
-  );
-  ctx.registerContainer(
-    makeContainer("coffee_table", "Steel Utility Table", (bx0 + 3.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz - 0.5) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
-  );
-  ctx.registerContainer(
-    makeContainer("crate", "Vault Hardware Crate", (bx1 - 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz - 2.4) * VOXEL_SIZE, 0, "vault")
-  );
-  ctx.registerContainer(
-    makeContainer("vault_locker", "Vault Armory Locker #1", (hatchVx - 4.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.8) * VOXEL_SIZE, Math.PI, "vault")
-  );
-  ctx.registerContainer(
-    makeContainer("gun_case", "Vault Weapons Display Case", hatchVx * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.9) * VOXEL_SIZE, Math.PI, "gunshop")
-  );
-  ctx.registerContainer(
-    makeContainer("vault_locker", "Vault Hazmat & Medical Locker", (hatchVx + 4.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (bz1 - 0.8) * VOXEL_SIZE, Math.PI, "vault")
-  );
-  ctx.registerContainer(
-    makeContainer("bed", "Continuity Bunk A", (bx0 + 2.9) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.8) * VOXEL_SIZE, Math.PI * 0.5, "civilian", false)
-  );
-  ctx.registerContainer(
-    makeContainer("footlocker", "Bunk Footlocker", (bx0 + 2) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 8.3) * VOXEL_SIZE, Math.PI * 0.5, "military")
-  );
-  ctx.registerContainer(
-    makeContainer("vault_locker", "Vault Continuity Reserve Locker", (bx1 - 1.4) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 3.6) * VOXEL_SIZE, -Math.PI * 0.5, "vault")
-  );
-  ctx.registerContainer(
-    makeContainer("crate", "Vault Ammo Crate #1", (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 5.6) * VOXEL_SIZE, 0, "military")
-  );
-  ctx.registerContainer(
-    makeContainer("crate", "Vault Ration Crate #2", (bx1 - 1.5) * VOXEL_SIZE, bunkerFloorY * VOXEL_SIZE, (hatchVz + 7.6) * VOXEL_SIZE, 0, "vault")
-  );
-  ctx.registerLoot(
-    createWorldLootItem({
-      kind: "gun",
-      x: (hatchVx - 2) * VOXEL_SIZE,
-      y: bunkerFloorY * VOXEL_SIZE,
-      z: (bz1 - 2.2) * VOXEL_SIZE,
-      yaw: 0.12,
-      label: FIREARM_DISPLAY_LABELS.wpn_akm_762,
-      weaponCode: "wpn_akm_762"
-    })
-  );
-  ctx.registerLoot(
-    createWorldLootItem({
-      kind: "gun",
-      x: (hatchVx + 2) * VOXEL_SIZE,
-      y: bunkerFloorY * VOXEL_SIZE,
-      z: (bz1 - 2.2) * VOXEL_SIZE,
-      yaw: -0.18,
-      label: FIREARM_DISPLAY_LABELS.wpn_mp5_smg,
-      weaponCode: "wpn_mp5_smg"
-    })
-  );
+  for (const gs of layout.ghoulSpawnsVx) {
+    ctx.registerGhoulCave(gs.vx * VOXEL_SIZE, gs.vy * VOXEL_SIZE, gs.vz * VOXEL_SIZE);
+  }
   ctx.registerPoi({
     name: title,
-    x: hatchVx * VOXEL_SIZE,
+    x: entryVx * VOXEL_SIZE,
     y: surfY * VOXEL_SIZE,
-    z: hatchVz * VOXEL_SIZE,
-    role: "Doomsday Underground Vault Bunker (Rare High-Tier Gear)",
+    z: entryVz * VOXEL_SIZE,
+    role: "Deep Underground Vault Facility (Armory, Prototypes & Infected)",
     kind: "vault"
   });
 }
@@ -41177,24 +39554,42 @@ function stampOutfitterLodge(ctx, cx, cz, title = "Ridge Outfitter Lodge") {
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const ground = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
   ctx.levelPad(cx - 10, cz - 9, cx + 10, cz + 9, baseY, 12, ground);
+  const lodgeWallChoices = [
+    BLOCK_IDS.WEATHERED_SHIPLAP,
+    BLOCK_IDS.PINE_LUMBER_WALL,
+    BLOCK_IDS.HOUSE_SIDING_SAGE,
+    BLOCK_IDS.HOUSE_SIDING_SAND,
+    BLOCK_IDS.HOUSE_SIDING_SLATE,
+    BLOCK_IDS.BARN_WOOD_WALL,
+    BLOCK_IDS.HOUSE_SIDING_CREAM,
+    BLOCK_IDS.HOUSE_SIDING_CHARCOAL
+  ];
+  const lodgeHash = Math.abs(Math.imul(cx, 374761393) + Math.imul(cz, 668265263));
+  const lodgeWall = lodgeWallChoices[lodgeHash % lodgeWallChoices.length];
+  const lodgeRoof = lodgeHash % 2 === 0 ? BLOCK_IDS.CEDAR_ROOF_STAIRS : BLOCK_IDS.SLATE_ROOF_STAIRS;
   for (let x = cx - 7; x <= cx + 7; x++) {
     for (let z = cz - 5; z <= cz + 6; z++) {
-      world.setBlock(x, baseY - 1, z, BLOCK_IDS.PONDEROSA_LOG, false);
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.PINE_FLOOR_PLANK, false);
     }
   }
   for (let y = 0; y <= 6; y++) {
     for (let x = cx - 6; x <= cx + 6; x++) {
       for (let z = cz - 4; z <= cz + 3; z++) {
         const isWall = x === cx - 6 || x === cx + 6 || z === cz - 4 || z === cz + 3;
+        const isCorner = (x === cx - 6 || x === cx + 6) && (z === cz - 4 || z === cz + 3);
         if (y === 6) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.CEDAR_ROOF_STAIRS, false);
+          world.setBlock(x, baseY + y, z, lodgeRoof, false);
         } else if (isWall) {
           if (z === cz + 3 && x >= cx - 1 && x <= cx && y <= 3) {
             world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
           } else if ((z === cz + 3 || z === cz - 4) && Math.abs(x - cx) === 4 && y === 2) {
             world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
+          } else if (isCorner || y === 5) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
+          } else if (y === 0) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.COBBLESTONE_WALL, false);
           } else {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+            world.setBlock(x, baseY + y, z, lodgeWall, false);
           }
         } else {
           world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
@@ -41210,7 +39605,7 @@ function stampOutfitterLodge(ctx, cx, cz, title = "Ridge Outfitter Lodge") {
     world.setBlock(px, baseY, cz + 6, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
     world.setBlock(px, baseY + 1, cz + 6, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
     world.setBlock(px, baseY + 2, cz + 6, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
-    world.setBlock(px, baseY + 3, cz + 6, BLOCK_IDS.PONDEROSA_LOG, false);
+    world.setBlock(px, baseY + 3, cz + 6, BLOCK_IDS.PINE_TIMBER_POST, false);
   }
   for (let x = cx - 6; x <= cx + 6; x++) {
     for (let z = cz + 4; z <= cz + 6; z++) {
@@ -41270,11 +39665,11 @@ function stampMineAdit(ctx, cx, cz, title = "Old Iron Mine Adit") {
     }
     if (z % 2 === 0) {
       for (let y = 0; y <= 4; y++) {
-        world.setBlock(cx - 2, baseY + y, z, BLOCK_IDS.LODGEPOLE_LOG, false);
-        world.setBlock(cx + 2, baseY + y, z, BLOCK_IDS.LODGEPOLE_LOG, false);
+        world.setBlock(cx - 2, baseY + y, z, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+        world.setBlock(cx + 2, baseY + y, z, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
       }
       for (let x = cx - 2; x <= cx + 2; x++) {
-        world.setBlock(x, baseY + 4, z, BLOCK_IDS.LODGEPOLE_LOG, false);
+        world.setBlock(x, baseY + 4, z, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
       }
     }
     world.setBlock(cx, baseY - 1, z, BLOCK_IDS.CREEK_GRAVEL, false);
@@ -41319,61 +39714,163 @@ function stampPrairieChapel(ctx, cx, cz, title = "Old Prairie Chapel") {
   const { world } = ctx;
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const ground = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
-  ctx.levelPad(cx - 10, cz - 9, cx + 12, cz + 9, baseY, 12, ground);
-  for (let y = 0; y <= 6; y++) {
-    for (let x = cx - 5; x <= cx + 3; x++) {
-      for (let z = cz - 6; z <= cz + 4; z++) {
-        const isWall = x === cx - 5 || x === cx + 3 || z === cz - 6 || z === cz + 4;
-        if (y === 6) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
-        } else if (isWall) {
-          if (z === cz + 4 && x >= cx - 2 && x <= cx && y <= 3) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
-          } else if ((x === cx - 5 || x === cx + 3) && (z === cz - 3 || z === cz + 1) && y >= 2 && y <= 3) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
-          } else {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
-          }
+  ctx.levelPad(cx - 10, cz - 12, cx + 10, cz + 12, baseY, 14, ground);
+  const xMin = cx - 5;
+  const xMax = cx + 5;
+  const zMin = cz - 7;
+  const zMax = cz + 5;
+  const wallTop = 7;
+  for (let z = zMax + 1; z <= zMax + 5; z++) {
+    for (let x = cx - 2; x <= cx + 2; x++) {
+      world.setBlock(x, baseY - 1, z, Math.abs(x - cx) <= 1 ? BLOCK_IDS.COBBLESTONE_WALL : BLOCK_IDS.PACKED_RANCH_DIRT, false);
+    }
+  }
+  for (let x = cx - 3; x <= cx + 3; x++) {
+    for (let z = zMax + 1; z <= zMax + 2; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.PINE_FLOOR_PLANK, false);
+    }
+  }
+  for (let x = xMin; x <= xMax; x++) {
+    for (let z = zMin; z <= zMax; z++) {
+      const isEdge = x === xMin || x === xMax || z === zMin || z === zMax;
+      world.setBlock(x, baseY - 1, z, isEdge ? BLOCK_IDS.COBBLESTONE_WALL : BLOCK_IDS.PINE_FLOOR_PLANK, false);
+      if (!isEdge && x === cx && z >= zMin + 3 && z <= zMax - 1) {
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.TOWN_BRICK_WALL, false);
+      }
+      if (!isEdge && z >= zMin + 1 && z <= zMin + 2 && x >= xMin + 1 && x <= xMax - 1) {
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.PINE_LUMBER_WALL, false);
+      }
+      for (let y = 0; y <= wallTop + 5; y++) {
+        world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+      }
+    }
+  }
+  for (let y = 0; y <= wallTop; y++) {
+    for (let x = xMin; x <= xMax; x++) {
+      for (let z = zMin; z <= zMax; z++) {
+        const isWall = x === xMin || x === xMax || z === zMin || z === zMax;
+        if (!isWall) continue;
+        const isCorner = (x === xMin || x === xMax) && (z === zMin || z === zMax);
+        const isLowerPlinth = y === 0;
+        const isMidTrim = y === 4 && (z === zMin || z === zMax);
+        const isEaveBeam = y === wallTop;
+        if (z === zMax && (x === cx - 1 || x === cx) && y >= 0 && y <= 3) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
+          world.setBlockFacing(x, baseY + y, z, 0);
+          continue;
+        }
+        if (z === zMax && (x === cx - 2 || x === cx + 1) && y <= 4) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
+          continue;
+        }
+        if (z === zMax && x >= cx - 2 && x <= cx + 1 && y === 4) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
+          continue;
+        }
+        if (z === zMax && (x === cx - 1 || x === cx) && y === 5) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_COBALT, false);
+          continue;
+        }
+        const isSideLancet = (x === xMin || x === xMax) && (z === cz - 4 || z === cz - 1 || z === cz + 2) && y >= 2 && y <= 5;
+        if (isSideLancet) {
+          world.setBlock(x, baseY + y, z, y === 5 ? BLOCK_IDS.GLASS_AMBER : BLOCK_IDS.GLASS_COBALT, false);
+          continue;
+        }
+        if (z === zMin && x >= cx - 1 && x <= cx + 1 && y >= 3 && y <= 5) {
+          world.setBlock(x, baseY + y, z, x === cx && y === 4 ? BLOCK_IDS.GLASS_AMBER : BLOCK_IDS.GLASS_COBALT, false);
+          continue;
+        }
+        if (isCorner || isEaveBeam || isMidTrim) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
+        } else if (isLowerPlinth) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.COBBLESTONE_WALL, false);
         } else {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
         }
       }
     }
   }
-  for (let y = 7; y <= 13; y++) {
-    const r = y >= 11 ? 0 : 1;
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        world.setBlock(cx - 1 + dx, baseY + y, cz + 3 + dz, y >= 11 ? BLOCK_IDS.SLATE_ROOF_TILE : BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+  for (let y = 0; y <= 4; y++) {
+    world.setBlock(cx - 3, baseY + y, zMax + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+    world.setBlock(cx + 3, baseY + y, zMax + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  }
+  for (let x = cx - 3; x <= cx + 3; x++) {
+    world.setBlock(x, baseY + 5, zMax + 1, BLOCK_IDS.SLATE_ROOF_TILE, false);
+    world.setBlock(x, baseY + 4, zMax + 2, BLOCK_IDS.SLATE_ROOF_TILE, false);
+  }
+  world.setBlock(cx - 2, baseY + 3, zMax + 1, BLOCK_IDS.TORCH_POST, false);
+  world.setBlock(cx + 2, baseY + 3, zMax + 1, BLOCK_IDS.TORCH_POST, false);
+  for (let step = 0; step <= 6; step++) {
+    const ry = baseY + wallTop + step;
+    const lx = xMin - 1 + step;
+    const rx = xMax + 1 - step;
+    for (let z = zMin - 1; z <= zMax + 1; z++) {
+      world.setBlock(lx, ry, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
+      world.setBlock(rx, ry, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
+      if (z === zMin || z === zMax) {
+        for (let fx = lx + 1; fx < rx; fx++) {
+          world.setBlock(fx, ry, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+        }
+      }
+    }
+    if (lx === rx) {
+      for (let z = zMin - 1; z <= zMax + 1; z++) {
+        world.setBlock(cx, ry, z, BLOCK_IDS.PINE_TIMBER_POST, false);
       }
     }
   }
-  for (let x = cx + 5; x <= cx + 11; x++) {
-    world.setBlock(x, baseY, cz - 5, BLOCK_IDS.WHITE_PICKET_FENCE, false);
-    world.setBlock(x, baseY, cz + 4, BLOCK_IDS.WHITE_PICKET_FENCE, false);
-  }
-  for (let z = cz - 5; z <= cz + 4; z++) {
-    world.setBlock(cx + 11, baseY, z, BLOCK_IDS.WHITE_PICKET_FENCE, false);
-  }
-  for (let gx = cx + 6; gx <= cx + 9; gx += 2) {
-    for (let gz = cz - 3; gz <= cz + 2; gz += 2) {
-      world.setBlock(gx, baseY, gz, BLOCK_IDS.MOSSY_COBBLESTONE, false);
-      if ((gx + gz) % 4 === 0) world.setBlock(gx, baseY + 1, gz, BLOCK_IDS.WIND_RIVER_GRANITE, false);
+  const bBaseY = baseY + wallTop + 4;
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      const isPost = Math.abs(dx) === 1 && Math.abs(dz) === 1;
+      for (let y = 0; y <= 2; y++) {
+        world.setBlock(cx + dx, bBaseY + y, cz + 2 + dz, y === 0 ? BLOCK_IDS.PINE_TIMBER_POST : isPost ? BLOCK_IDS.PINE_TIMBER_POST : BLOCK_IDS.AIR, false);
+      }
+      world.setBlock(cx + dx, bBaseY + 3, cz + 2 + dz, BLOCK_IDS.PINE_TIMBER_POST, false);
     }
   }
-  clearDoorApproach(world, cx - 1, baseY, cz + 4, 0, 1, 2, 4, ground);
+  world.setBlock(cx, bBaseY + 2, cz + 2, BLOCK_IDS.CHALCOPYRITE_COPPER_ORE, false);
+  world.setBlock(cx, bBaseY + 4, cz + 2, BLOCK_IDS.SLATE_ROOF_TILE, false);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      if (Math.abs(dx) + Math.abs(dz) === 1) world.setBlock(cx + dx, bBaseY + 4, cz + 2 + dz, BLOCK_IDS.SLATE_ROOF_TILE, false);
+    }
+  }
+  world.setBlock(cx, bBaseY + 5, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx - 1, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx + 1, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx, bBaseY + 7, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  for (const pz of [cz - 3, cz - 1, cz + 1, cz + 3]) {
+    for (let dx = 2; dx <= 4; dx++) {
+      world.setBlock(cx - dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlock(cx + dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+    }
+  }
+  for (let x = cx - 1; x <= cx + 1; x++) {
+    world.setBlock(x, baseY, zMin + 1, BLOCK_IDS.PINE_LUMBER_WALL, false);
+  }
+  world.setBlock(cx, baseY + 6, cz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  world.setBlock(cx, baseY + 6, cz + 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  for (const sx of [xMin - 2, xMax + 2]) {
+    for (let z = cz - 4; z <= cz + 4; z += 4) {
+      world.setBlock(sx, baseY, z, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
+    }
+  }
+  clearDoorApproach(world, cx - 1, baseY, zMax, 0, 1, 2, 5, ground);
+  clearDoorApproach(world, cx, baseY, zMax, 0, 1, 2, 5, ground);
   ctx.registerContainer(
-    makeContainer("ambulance_med", "Chapel Relief Med Case", (cx - 1) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 4.4) * VOXEL_SIZE, 0, "medical")
+    makeContainer("ambulance_med", "Chapel Relief Med Case", (cx - 3) * VOXEL_SIZE, baseY * VOXEL_SIZE, (zMin + 1.8) * VOXEL_SIZE, 0, "medical")
   );
   ctx.registerContainer(
-    makeContainer("crate", "Parish Donation Crate", (cx + 1.8) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 4) * VOXEL_SIZE, 0, "grocery")
+    makeContainer("crate", "Parish Supply Chest", (cx + 3) * VOXEL_SIZE, baseY * VOXEL_SIZE, (zMin + 1.8) * VOXEL_SIZE, 0, "grocery")
   );
   ctx.registerPoi({
     name: title,
     x: cx * VOXEL_SIZE,
     y: baseY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: "Historic Prairie Chapel & Cemetery (Meds & Rations)",
+    role: "Timber Frontier Chapel (Meds & Rations)",
     kind: "campsite"
   });
 }
@@ -41435,6 +39932,78 @@ function stampWeighStation(ctx, cx, cz, title = "Highway Weigh Station") {
 }
 
 // src/sim/worldGen.ts
+var PURE_WEATHER_PRESETS = [
+  "clear",
+  "fog",
+  "chinook",
+  "squall",
+  "blizzard"
+];
+var TIME_OF_DAY_PRESETS = [
+  "dawn",
+  "morning",
+  "noon",
+  "afternoon",
+  "dusk",
+  "night",
+  "full_moon"
+];
+var ALL_BIOME_IDS = [
+  "conifer_forest",
+  "sage_plains",
+  "river_meadow",
+  "red_badlands",
+  "alpine_ridge",
+  "frontier_town",
+  "scorched_timber_burn",
+  "alkali_salt_flats",
+  "peat_bog_mire",
+  "alpine_talus_ridge",
+  "ashfall_exclusion_zone",
+  "flooded_quarry_flats"
+];
+function resolveStartingBiome(choice, rng = Math.random) {
+  if (!choice || choice === "random") {
+    return ALL_BIOME_IDS[Math.floor(rng() * ALL_BIOME_IDS.length) % ALL_BIOME_IDS.length];
+  }
+  return ALL_BIOME_IDS.includes(choice) ? choice : "sage_plains";
+}
+function resolveStartingWeather(choice, rng = Math.random) {
+  if (choice === "random") {
+    return PURE_WEATHER_PRESETS[Math.floor(rng() * PURE_WEATHER_PRESETS.length) % PURE_WEATHER_PRESETS.length];
+  }
+  if (!choice) return "clear";
+  return choice;
+}
+function resolveStartingTime(choice, rng = Math.random) {
+  if (!choice || choice === "random") {
+    return TIME_OF_DAY_PRESETS[Math.floor(rng() * TIME_OF_DAY_PRESETS.length) % TIME_OF_DAY_PRESETS.length];
+  }
+  return TIME_OF_DAY_PRESETS.includes(choice) ? choice : "afternoon";
+}
+function timeOfDayPresetToHours(preset) {
+  switch (preset) {
+    case "dawn":
+      return { hours: 6.2 };
+    case "morning":
+      return { hours: 9 };
+    case "noon":
+      return { hours: 12.6 };
+    case "afternoon":
+      return { hours: 15 };
+    case "dusk":
+      return { hours: 19.2 };
+    case "night":
+      return { hours: 22.8 };
+    case "full_moon":
+      return { hours: 23.4, dayCount: 4 };
+  }
+}
+function applyTimeOfDayPreset(climate, preset) {
+  const res = timeOfDayPresetToHours(preset);
+  climate.timeOfDayHours = res.hours;
+  if (res.dayCount !== void 0) climate.dayCount = res.dayCount;
+}
 var BIOME_LABELS = {
   conifer_forest: "Timberline Conifer Forest",
   sage_plains: "Sagebrush High Plains",
@@ -41508,109 +40077,129 @@ function createInitialClimate(preset = "clear") {
   applyWeatherPreset(state, preset, true);
   return state;
 }
-function applyWeatherPreset(climate, preset, immediate = false) {
+function applyWeatherPreset(climate, preset, immediate = false, preserveTime = false) {
   climate.preset = preset;
+  let targetRain = 0;
+  let targetSnow = 0;
+  let targetWindMs = 4.6;
+  let targetVis = 240;
+  let targetTemp = 15.5;
   if (preset === "clear") {
-    climate.timeOfDayHours = 14.5;
-    climate.ambientTempC = 15.5;
-    climate.windSpeedMs = 4.6;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 240;
+    if (!preserveTime) climate.timeOfDayHours = 14.5;
+    targetTemp = 15.5;
+    targetWindMs = 4.6;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 240;
     if (immediate) {
       climate.surfaceWetness = 0.04;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === "dawn") {
-    climate.timeOfDayHours = 6.2;
-    climate.ambientTempC = 3.5;
-    climate.windSpeedMs = 3.8;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 165;
+    if (!preserveTime) climate.timeOfDayHours = 6.2;
+    targetTemp = 3.5;
+    targetWindMs = 3.8;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 165;
     if (immediate) {
       climate.surfaceWetness = 0.12;
       climate.surfaceSnowDust = 0.04;
     }
   } else if (preset === "noon") {
-    climate.timeOfDayHours = 12.6;
-    climate.ambientTempC = 17.5;
-    climate.windSpeedMs = 4.2;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 240;
+    if (!preserveTime) climate.timeOfDayHours = 12.6;
+    targetTemp = 17.5;
+    targetWindMs = 4.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 240;
     if (immediate) {
       climate.surfaceWetness = 0.02;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === "fog") {
-    climate.timeOfDayHours = 7.4;
-    climate.ambientTempC = 5;
-    climate.windSpeedMs = 2.4;
-    climate.rainIntensity = 0.08;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 62;
+    if (!preserveTime) climate.timeOfDayHours = 7.4;
+    targetTemp = 5;
+    targetWindMs = 2.4;
+    targetRain = 0.08;
+    targetSnow = 0;
+    targetVis = 62;
     if (immediate) {
       climate.surfaceWetness = 0.34;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === "chinook") {
-    climate.timeOfDayHours = 15.2;
-    climate.ambientTempC = 8.5;
-    climate.windSpeedMs = 15.8;
-    climate.rainIntensity = 0.06;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 150;
+    if (!preserveTime) climate.timeOfDayHours = 15.2;
+    targetTemp = 8.5;
+    targetWindMs = 15.8;
+    targetRain = 0.06;
+    targetSnow = 0;
+    targetVis = 150;
     if (immediate) {
       climate.surfaceWetness = 0.14;
       climate.surfaceSnowDust = 0.02;
     }
   } else if (preset === "squall") {
-    climate.timeOfDayHours = 14.2;
-    climate.ambientTempC = 4.5;
-    climate.windSpeedMs = 11.4;
-    climate.rainIntensity = 0.88;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 90;
+    if (!preserveTime) climate.timeOfDayHours = 14.2;
+    targetTemp = 4.5;
+    targetWindMs = 11.4;
+    targetRain = 0.88;
+    targetSnow = 0;
+    targetVis = 90;
     if (immediate) {
       climate.surfaceWetness = 0.86;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === "blizzard") {
-    climate.timeOfDayHours = 13.5;
-    climate.ambientTempC = -14.5;
-    climate.windSpeedMs = 19.6;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0.96;
-    climate.visibilityM = 58;
+    if (!preserveTime) climate.timeOfDayHours = 13.5;
+    targetTemp = -14.5;
+    targetWindMs = 19.6;
+    targetRain = 0;
+    targetSnow = 0.96;
+    targetVis = 58;
     if (immediate) {
       climate.surfaceWetness = 0.25;
       climate.surfaceSnowDust = 0.88;
     }
   } else if (preset === "night") {
-    climate.timeOfDayHours = 22.8;
-    climate.ambientTempC = -1.5;
-    climate.windSpeedMs = 4.2;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 115;
+    if (!preserveTime) climate.timeOfDayHours = 22.8;
+    targetTemp = -1.5;
+    targetWindMs = 4.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 115;
     if (immediate) {
       climate.surfaceWetness = 0.08;
       climate.surfaceSnowDust = 0.04;
     }
   } else if (preset === "full_moon") {
-    climate.timeOfDayHours = 23.4;
-    climate.dayCount = 4;
-    climate.ambientTempC = -3;
-    climate.windSpeedMs = 5.6;
-    climate.rainIntensity = 0;
-    climate.snowIntensity = 0;
-    climate.visibilityM = 145;
+    if (!preserveTime) {
+      climate.timeOfDayHours = 23.4;
+      climate.dayCount = 4;
+    }
+    targetTemp = -3;
+    targetWindMs = 5.6;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 145;
     if (immediate) {
       climate.surfaceWetness = 0.08;
       climate.surfaceSnowDust = 0.06;
     }
   }
+  climate.targetRain = targetRain;
+  climate.targetSnow = targetSnow;
+  climate.targetWindMs = targetWindMs;
+  climate.targetVisibilityM = targetVis;
+  climate.targetTempC = targetTemp;
+  if (immediate) {
+    climate.ambientTempC = targetTemp;
+    climate.windSpeedMs = targetWindMs;
+    climate.rainIntensity = targetRain;
+    climate.snowIntensity = targetSnow;
+    climate.visibilityM = targetVis;
+  }
+  climate.weatherHoldTimer = 180 + Math.random() * 140;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
 }
@@ -41620,6 +40209,22 @@ function stepClimate(climate, dt) {
   if (climate.timeOfDayHours < prevHour) {
     climate.dayCount += 1;
   }
+  if (climate.weatherHoldTimer === void 0) {
+    climate.weatherHoldTimer = 180 + Math.random() * 140;
+  }
+  climate.weatherHoldTimer -= dt;
+  if (climate.weatherHoldTimer <= 0) {
+    const roll = Math.random();
+    const nextWeather = roll < 0.42 ? "clear" : roll < 0.6 ? "fog" : roll < 0.76 ? "chinook" : roll < 0.9 ? "squall" : "blizzard";
+    applyWeatherPreset(climate, nextWeather, false, true);
+    climate.weatherHoldTimer = 150 + Math.random() * 160;
+  }
+  const lerpK = Math.min(1, dt * 0.08);
+  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * lerpK;
+  if (climate.targetSnow !== void 0) climate.snowIntensity += (climate.targetSnow - climate.snowIntensity) * lerpK;
+  if (climate.targetWindMs !== void 0) climate.windSpeedMs += (climate.targetWindMs - climate.windSpeedMs) * lerpK;
+  if (climate.targetVisibilityM !== void 0) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
+  if (climate.targetTempC !== void 0) climate.ambientTempC += (climate.targetTempC - climate.ambientTempC) * lerpK;
   const gust = Math.sin(climate.timeOfDayHours * 18) * 1.4;
   const effWind = Math.max(1.2, climate.windSpeedMs + gust);
   climate.windX = Math.cos(climate.windDirRad) * effWind;
@@ -41898,8 +40503,10 @@ function getStructureFootprintBounds(kind) {
       return { minX: -24, maxX: 24, minZ: -20, maxZ: 20 };
     case "suburb":
       return { minX: -36, maxX: 36, minZ: -30, maxZ: 30 };
+    case "raider_camp":
+      return { minX: -14, maxX: 14, minZ: -14, maxZ: 14 };
     case "vault_bunker":
-      return { minX: -12, maxX: 13, minZ: -9, maxZ: 15 };
+      return { minX: -28, maxX: 28, minZ: -10, maxZ: 48 };
     case "ambulance":
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case "weather_station":
@@ -42163,6 +40770,13 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         radiusVx: 22,
         title: `Badlands Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`
       };
+    } else if (subRoll > 0.1) {
+      chosen = {
+        key: `${cellX},${cellZ}:raider_camp`,
+        kind: "raider_camp",
+        radiusVx: 13,
+        title: `Red-Rock Raider Camp`
+      };
     } else {
       chosen = {
         key: `${cellX},${cellZ}:camp`,
@@ -42232,6 +40846,13 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         radiusVx: 12,
         title: `Iron Creek Mine Adit`
       };
+    } else if (subRoll > 0.1) {
+      chosen = {
+        key: `${cellX},${cellZ}:raider_camp`,
+        kind: "raider_camp",
+        radiusVx: 13,
+        title: `Timberline Raider Outpost`
+      };
     } else {
       chosen = {
         key: `${cellX},${cellZ}:camp`,
@@ -42290,6 +40911,13 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         kind: "trailer_park",
         radiusVx: 22,
         title: `Basin Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`
+      };
+    } else if (subRoll > 0.06) {
+      chosen = {
+        key: `${cellX},${cellZ}:raider_camp`,
+        kind: "raider_camp",
+        radiusVx: 13,
+        title: `Plains Raider Camp`
       };
     } else {
       chosen = {
@@ -42719,9 +41347,9 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       }
     }
     world.setBlock(cx - 2, deckY + 1, cz + 1, BLOCK_IDS.BOOKSHELF_CABINET, false);
-    world.setBlock(cx - 2, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(cx - 1, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(cx - 2, baseY + 1, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+    world.setBlock(cx - 2, baseY, cz - 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(cx - 1, baseY, cz - 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(cx - 2, baseY + 1, cz - 2, BLOCK_IDS.PINE_TIMBER_POST, false);
     world.setBlock(cx + 2, baseY, cz - 2, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
     world.setBlock(cx - 2, baseY, cz + 2, BLOCK_IDS.TORCH_POST, false);
     world.setBlock(cx - 4, baseY, cz - 4, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
@@ -42855,9 +41483,9 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     for (let cy = 0; cy <= 8; cy++) {
       world.setBlock(x0 + 1, y0 + cy, z0, BLOCK_IDS.COBBLESTONE_WALL, false);
     }
-    world.setBlock(x0 - 1, y0, z0 + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(x0 - 1, y0, z0 + 3, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(x0 - 1, y0 + 1, z0 + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+    world.setBlock(x0 - 1, y0, z0 + 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(x0 - 1, y0, z0 + 3, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(x0 - 1, y0 + 1, z0 + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
     world.setBlock(lm.vx - 1, y0, z1 + 1, BLOCK_IDS.TORCH_POST, false);
     registerContainer(
       makeContainer("footlocker", "Trailhead Gear Locker", (x1 - 1.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, (z0 + 1.5) * VOXEL_SIZE, 0, "civilian")
@@ -42980,6 +41608,44 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       kind: "mine"
     });
   };
+  let allowAsyncLandmarkQueue = false;
+  let lastEvictCx = Number.NaN;
+  let lastEvictCz = Number.NaN;
+  const pendingLandmarkJobs = [];
+  const finalizeLandmarkStamp = (lm, minCx, maxCx, minCz, maxCz) => {
+    if (lm.kind === "watchtower") stampWatchTower(lm);
+    else if (lm.kind === "ranch_farm") stampRanchAndBarn(lm);
+    else if (lm.kind === "frontier_town") stampFrontierTown(lm);
+    else if (lm.kind === "ranger_cabin") stampRangerCabin(lm);
+    else if (lm.kind === "uranium_mine") stampUraniumMine(lm);
+    else if (lm.kind === "weed_farm") stampWeedFarm(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "campsite") stampCampsite(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "grain_silo") stampGrainSilo(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "trailer_park") stampTrailerPark(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "suburb") stampSuburbNeighborhood(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "ambulance") stampRoadsideAmbulance(structCtx, lm.vx, lm.vz);
+    else if (lm.kind === "weather_station") stampWeatherStation(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "outfitter_lodge") stampOutfitterLodge(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "mine_adit") stampMineAdit(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "prairie_chapel") stampPrairieChapel(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "raider_camp") stampRaiderCamp(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "weigh_station") stampWeighStation(structCtx, lm.vx, lm.vz, lm.title);
+    else if (lm.kind === "vault_bunker") {
+      stampVaultBunker(structCtx, lm.vx, lm.vz, lm.title, (lm.variant ?? 0) === 0 ? "hidden_shed" : "surface_hatch");
+    }
+    for (let tcz = minCz; tcz <= maxCz; tcz++) {
+      for (let tcx = minCx; tcx <= maxCx; tcx++) {
+        world.pinColumn(tcx, tcz);
+      }
+    }
+    for (let tcz = minCz - 1; tcz <= maxCz + 1; tcz++) {
+      for (let tcx = minCx - 1; tcx <= maxCx + 1; tcx++) {
+        for (let cy = 0; cy < CHUNKS_Y; cy++) {
+          world.markDirtyIfLoaded(tcx, cy, tcz);
+        }
+      }
+    }
+  };
   const ensureLandmarksNearColumn = (cx, cz) => {
     const centerVx = cx * SUBCHUNK_SIZE + 8;
     const centerVz = cz * SUBCHUNK_SIZE + 8;
@@ -43010,6 +41676,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         const maxCx = Math.floor((lm.vx + b.maxX + 4) / SUBCHUNK_SIZE);
         const minCz = Math.floor((lm.vz + b.minZ - 4) / SUBCHUNK_SIZE);
         const maxCz = Math.floor((lm.vz + b.maxZ + 4) / SUBCHUNK_SIZE);
+        if (allowAsyncLandmarkQueue) {
+          pendingLandmarkJobs.push({ lm, minCx, maxCx, minCz, maxCz, curCx: minCx, curCz: minCz });
+          continue;
+        }
         for (let tcz = minCz; tcz <= maxCz; tcz++) {
           for (let tcx = minCx; tcx <= maxCx; tcx++) {
             if (!world.isColumnGenerated(tcx, tcz)) {
@@ -43017,37 +41687,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             }
           }
         }
-        if (lm.kind === "watchtower") stampWatchTower(lm);
-        else if (lm.kind === "ranch_farm") stampRanchAndBarn(lm);
-        else if (lm.kind === "frontier_town") stampFrontierTown(lm);
-        else if (lm.kind === "ranger_cabin") stampRangerCabin(lm);
-        else if (lm.kind === "uranium_mine") stampUraniumMine(lm);
-        else if (lm.kind === "weed_farm") stampWeedFarm(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "campsite") stampCampsite(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "grain_silo") stampGrainSilo(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "trailer_park") stampTrailerPark(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "suburb") stampSuburbNeighborhood(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "ambulance") stampRoadsideAmbulance(structCtx, lm.vx, lm.vz);
-        else if (lm.kind === "weather_station") stampWeatherStation(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "outfitter_lodge") stampOutfitterLodge(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "mine_adit") stampMineAdit(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "prairie_chapel") stampPrairieChapel(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "weigh_station") stampWeighStation(structCtx, lm.vx, lm.vz, lm.title);
-        else if (lm.kind === "vault_bunker") {
-          stampVaultBunker(structCtx, lm.vx, lm.vz, lm.title, (lm.variant ?? 0) === 0 ? "hidden_shed" : "surface_hatch");
-        }
-        for (let tcz = minCz; tcz <= maxCz; tcz++) {
-          for (let tcx = minCx; tcx <= maxCx; tcx++) {
-            world.pinColumn(tcx, tcz);
-          }
-        }
-        for (let tcz = minCz - 1; tcz <= maxCz + 1; tcz++) {
-          for (let tcx = minCx - 1; tcx <= maxCx + 1; tcx++) {
-            for (let cy = 0; cy < CHUNKS_Y; cy++) {
-              world.markDirtyIfLoaded(tcx, cy, tcz);
-            }
-          }
-        }
+        finalizeLandmarkStamp(lm, minCx, maxCx, minCz, maxCz);
       }
     }
   };
@@ -43584,7 +42224,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               vx,
               localDeckY - 1,
               vz,
-              isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.PONDEROSA_LOG,
+              isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.MINE_CRIBBING_TIMBER,
               false
             );
             for (let hy = 1; hy <= 6; hy++) {
@@ -43606,7 +42246,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               }
               const isBankAbutment = negDist <= 1 || posDist <= 1;
               if (isBankAbutment) {
-                const pierBlock = isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.LODGEPOLE_LOG;
+                const pierBlock = isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.PINE_TIMBER_POST;
                 for (let py = localDeckY - 2; py >= Math.max(1, gy); py--) {
                   world.setBlock(vx, py, vz, pierBlock, false);
                 }
@@ -43875,16 +42515,16 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             else if (r > 0.95 && nearWater && hashInt(vx, vz, effSeed + 4129) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
             else if (r > 0.946 && nearWater && hashInt(vx, vz, effSeed + 4133) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
             else if (r > 0.86 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.YARROW, false);
-            else if (r > 0.78 && nearWater) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
-            else if (r > 0.64 - lushness * 0.35) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
+            else if (r > 0.91 && nearWater && hashInt(vx, vz, effSeed + 4181) > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+            else if (r > 0.62 - lushness * 0.36) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "conifer_forest") {
             if (r > 0.98 && lushness > 0.55) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.HUCKLEBERRY_BUSH_RIPE, false);
             else if (r > 0.965) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
             else if (r > 0.958 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4139) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
             else if (r > 0.952 && patchMacro > 0.6 && hashInt(vx, vz, effSeed + 4153) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
             else if (r > 0.948 && patchMicro > 0.64 && hashInt(vx, vz, effSeed + 4157) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
-            else if (r > 0.72 - lushness * 0.25 && patchMacro > 0.48) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
-            else if (r > 0.78 - lushness * 0.28) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
+            else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4183) > 0.48) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+            else if (r > 0.74 - lushness * 0.3) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "sage_plains") {
             if (r > 0.984) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
             else if (r > 0.86 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BIG_SAGEBRUSH, false);
@@ -43917,8 +42557,8 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             if (r > 0.962 && hashInt(vx, vz, effSeed + 4159) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
             else if (r > 0.95 && hashInt(vx, vz, effSeed + 4177) > 0.75) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
             else if (r > 0.942 && hashInt(vx, vz, effSeed + 4201) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
-            else if (r > 0.8) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
-            else if (r > 0.68) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
+            else if (r > 0.9 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+            else if (r > 0.66) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "scorched_timber_burn") {
             if (r > 0.968) {
               const snagH = 4 + Math.floor(hashInt(vx, vz, effSeed + 7723) * 5);
@@ -43929,7 +42569,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               }
             } else if (r > 0.952) {
               world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LODGEPOLE_LOG, false);
-            } else if (r > 0.93 && nearWater) {
+            } else if (r > 0.96 && nearWater) {
               world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
             }
           } else if (biome === "ashfall_exclusion_zone" && r > 0.986) {
@@ -44104,6 +42744,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   pendingNewLoot.length = 0;
   pendingNewContainers.length = 0;
   pendingNewProps.length = 0;
+  allowAsyncLandmarkQueue = true;
   const streamAround = (worldX, worldZ, loadRadiusChunks, unloadRadiusChunks, maxColsPerTick = 3, lookDirX = 0, lookDirZ = 0) => {
     const centerCx = Math.floor(worldX / (SUBCHUNK_SIZE * VOXEL_SIZE));
     const centerCz = Math.floor(worldZ / (SUBCHUNK_SIZE * VOXEL_SIZE));
@@ -44112,6 +42753,30 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     const invLook = hasLook ? 1 / Math.sqrt(lookLenSq) : 0;
     const lx = lookDirX * invLook;
     const lz = lookDirZ * invLook;
+    let generatedCols = 0;
+    if (pendingLandmarkJobs.length > 0) {
+      const job = pendingLandmarkJobs[0];
+      let ensured = false;
+      while (job.curCz <= job.maxCz) {
+        if (job.curCx > job.maxCx) {
+          job.curCx = job.minCx;
+          job.curCz++;
+          continue;
+        }
+        const tx = job.curCx++;
+        const tz = job.curCz;
+        if (!world.isColumnGenerated(tx, tz)) {
+          world.ensureColumn(tx, tz);
+          generatedCols++;
+          ensured = true;
+          break;
+        }
+      }
+      if (!ensured && job.curCz > job.maxCz) {
+        pendingLandmarkJobs.shift();
+        finalizeLandmarkStamp(job.lm, job.minCx, job.maxCx, job.minCz, job.maxCz);
+      }
+    }
     const candidates = [];
     const rSqMax = loadRadiusChunks * loadRadiusChunks + 2;
     for (let dz = -loadRadiusChunks; dz <= loadRadiusChunks; dz++) {
@@ -44131,7 +42796,6 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       }
     }
     candidates.sort((a, b) => a.score - b.score);
-    let generatedCols = 0;
     const limit = Math.min(maxColsPerTick, candidates.length);
     for (let i = 0; i < limit; i++) {
       const c = candidates[i];
@@ -44140,7 +42804,12 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         generatedCols++;
       }
     }
-    const evictedChunkKeys = world.evictDistantColumns(centerCx, centerCz, unloadRadiusChunks);
+    let evictedChunkKeys = [];
+    if (centerCx !== lastEvictCx || centerCz !== lastEvictCz) {
+      lastEvictCx = centerCx;
+      lastEvictCz = centerCz;
+      evictedChunkKeys = world.evictDistantColumns(centerCx, centerCz, unloadRadiusChunks);
+    }
     const newWallDecals = pendingNewDecals.splice(0, pendingNewDecals.length);
     const newLoot = pendingNewLoot.splice(0, pendingNewLoot.length);
     const newContainers = pendingNewContainers.splice(0, pendingNewContainers.length);
@@ -44167,6 +42836,4380 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   };
 }
 
+// src/sim/aiTrappedRegister.ts
+function toNumericId(id) {
+  if (typeof id === "number") return id;
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 100003;
+}
+var AiTrappedRegister = class {
+  constructor() {
+    this.entries = /* @__PURE__ */ new Map();
+  }
+  get(id) {
+    return this.entries.get(id);
+  }
+  isTrapped(id) {
+    return this.entries.get(id)?.trapped === true;
+  }
+  clear(id) {
+    this.entries.delete(id);
+  }
+  resetAll() {
+    this.entries.clear();
+  }
+  /**
+   * Call once per AI tick while the entity is attempting to move.
+   * Returns `{ trapped, relax, paceAngleRad }` indicating whether it should
+   * rest calmly or pace gently along `paceAngleRad` instead of pressing into a wall.
+   */
+  update(id, x, z, attemptedMove, movedThisTick, dt, rngSeed = 0) {
+    const numId = toNumericId(id);
+    let e = this.entries.get(id);
+    if (!e) {
+      e = {
+        anchorX: x,
+        anchorZ: z,
+        stuckTimeSec: 0,
+        trapped: false,
+        relaxTimerSec: 0,
+        paceTimerSec: 0,
+        paceAngleRad: (numId * 1.618 + rngSeed) % (Math.PI * 2),
+        recheckTimerSec: 0
+      };
+      this.entries.set(id, e);
+    }
+    const netMoved = Math.hypot(x - e.anchorX, z - e.anchorZ);
+    if (e.trapped) {
+      e.recheckTimerSec -= dt;
+      if (netMoved > 1.35 || e.recheckTimerSec <= 0) {
+        e.anchorX = x;
+        e.anchorZ = z;
+        e.stuckTimeSec = 0;
+        e.trapped = false;
+        e.relaxTimerSec = 0;
+        e.recheckTimerSec = 0;
+        return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
+      }
+      if (e.relaxTimerSec > 0) {
+        e.relaxTimerSec -= dt;
+        return { trapped: true, relax: true, paceAngleRad: e.paceAngleRad };
+      }
+      e.paceTimerSec -= dt;
+      if (e.paceTimerSec <= 0 || !movedThisTick) {
+        const hash = Math.abs(Math.sin(numId * 12.9898 + (e.recheckTimerSec + e.paceAngleRad) * 78.233 + rngSeed));
+        if (movedThisTick && hash > 0.78) {
+          e.relaxTimerSec = 1.1 + (hash - 0.78) * 5;
+          e.paceTimerSec = 0.6;
+          return { trapped: true, relax: true, paceAngleRad: e.paceAngleRad };
+        }
+        e.paceAngleRad = (e.paceAngleRad + 1.2 + hash * 2.1) % (Math.PI * 2);
+        e.paceTimerSec = 1.2 + hash * 1.6;
+      }
+      return { trapped: true, relax: false, paceAngleRad: e.paceAngleRad };
+    }
+    if (!attemptedMove) {
+      e.anchorX = x;
+      e.anchorZ = z;
+      e.stuckTimeSec = Math.max(0, e.stuckTimeSec - dt * 0.8);
+      return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
+    }
+    if (netMoved > 0.72 && movedThisTick) {
+      e.anchorX = x;
+      e.anchorZ = z;
+      e.stuckTimeSec = Math.max(0, e.stuckTimeSec - dt * 1.5);
+      return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
+    }
+    e.stuckTimeSec += dt * (movedThisTick ? 0.58 : 1.15);
+    if (e.stuckTimeSec >= 1.65) {
+      e.trapped = true;
+      e.recheckTimerSec = 6;
+      e.relaxTimerSec = 1.1;
+      e.paceTimerSec = 1.6;
+      e.paceAngleRad = (e.paceAngleRad + Math.PI * 0.75) % (Math.PI * 2);
+      return { trapped: true, relax: true, paceAngleRad: e.paceAngleRad };
+    }
+    return { trapped: false, relax: false, paceAngleRad: e.paceAngleRad };
+  }
+  /** Helper: counts walkable cardinal neighbors around (x, y, z) to detect boxed-in rooms/corners. */
+  static countWalkableExits(x, y, z, isWalkable, stepDist = 0.85) {
+    let open = 0;
+    if (isWalkable(x + stepDist, z)) open++;
+    if (isWalkable(x - stepDist, z)) open++;
+    if (isWalkable(x, z + stepDist)) open++;
+    if (isWalkable(x, z - stepDist)) open++;
+    return open;
+  }
+};
+var sharedNpcTrappedRegister = new AiTrappedRegister();
+var sharedRaiderTrappedRegister = new AiTrappedRegister();
+var sharedInfectedTrappedRegister = new AiTrappedRegister();
+
+// src/sim/aiPathfinding.ts
+var TERRACOTTA_RIDGE_CAP_ID = 177;
+var STANDING_SEAM_TIN_ROOF_ID = 178;
+var DARK_PINE_SHINGLE_ROOF_ID = 179;
+function xyzKey(vx, vz, y) {
+  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 1.5) + 16));
+  const ix = Math.max(0, Math.min(131071, vx + 65536));
+  const iz = Math.max(0, Math.min(131071, vz + 65536));
+  return (ix * 131072 + iz) * 256 + yBucket;
+}
+function isRoofBlockId(id) {
+  return id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === TERRACOTTA_RIDGE_CAP_ID || id === STANDING_SEAM_TIN_ROOF_ID || id === DARK_PINE_SHINGLE_ROOF_ID;
+}
+function isBreachableWoodDoor(id) {
+  const tr = getBlockTrait(id);
+  return Boolean(tr?.isDoor && !tr.doorOpen && !tr.doorReinforced);
+}
+function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
+  const wx = (vx + 0.5) * VOXEL_SIZE;
+  const wz = (vz + 0.5) * VOXEL_SIZE;
+  const waterY = world.getWaterSurfaceY(wx, fromY + 0.45, wz, 2.6, true);
+  let surfaceY = world.getSupportFloorY(wx, fromY + 0.14, wz, Math.min(0.18, opts.radius * 0.72), Math.max(opts.maxJumpM, 1.65));
+  let extraCost = 0;
+  let inWater = false;
+  if (waterY > 0) {
+    const wvx = Math.floor(wx / VOXEL_SIZE);
+    const wvz = Math.floor(wz / VOXEL_SIZE);
+    const wvy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((waterY - 0.1) / VOXEL_SIZE)));
+    const wId = world.getBlock(wvx, wvy, wvz);
+    if (wId === BLOCK_IDS.NUCLEAR_SLUDGE && opts.avoidSludge) {
+      return null;
+    }
+    if (wId === BLOCK_IDS.SNOWMELT_WATER) {
+      if (!opts.allowWater) return null;
+      inWater = true;
+      const swimFloor = waterY - (opts.height < 0.7 ? 0.34 : 0.78);
+      if (swimFloor > surfaceY) surfaceY = swimFloor;
+      extraCost += 1.8;
+    }
+  }
+  const climb = surfaceY - fromY;
+  const drop = fromY - surfaceY;
+  const exitingWater = !inWater && fromInWater;
+  const allowedClimb = exitingWater ? Math.max(opts.maxJumpM, 1.65) : opts.maxJumpM;
+  if (climb > allowedClimb + 0.04) return null;
+  if (!inWater && drop > opts.maxDropM) return null;
+  if (opts.avoidRoofs && !inWater) {
+    const fvy = Math.floor((surfaceY - 0.08) / VOXEL_SIZE);
+    const floorId = world.getBlock(vx, fvy, vz);
+    if (isRoofBlockId(floorId)) return null;
+  }
+  if (climb > opts.maxStepM) {
+    extraCost += 1.8 + climb * 1.4;
+  } else if (climb > 0.28) {
+    extraCost += 0.2;
+  }
+  if (drop > 1.2) {
+    extraCost += drop * 0.45;
+  }
+  const footVy = Math.floor((surfaceY + 0.06) / VOXEL_SIZE);
+  const footId = world.getBlock(vx, footVy, vz);
+  const footTr = getBlockTrait(footId);
+  if (footTr?.isTrap) {
+    extraCost += 3.5;
+  }
+  const checkY = surfaceY + 0.03;
+  const blocked = world.collidesBox(wx, checkY, wz, opts.radius, opts.height);
+  if (blocked) {
+    if (opts.breachWood) {
+      const midId = world.getBlock(vx, Math.floor((fromY + 0.45) / VOXEL_SIZE), vz);
+      const lowId = world.getBlock(vx, Math.floor((fromY + 0.1) / VOXEL_SIZE), vz);
+      if (isBreachableWoodDoor(midId) || isBreachableWoodDoor(lowId)) {
+        return { y: fromY, extraCost: extraCost + 8, inWater };
+      }
+    }
+    return null;
+  }
+  return { y: surfaceY, extraCost, inWater };
+}
+var _lineScratchOpts = {
+  radius: 0.2,
+  height: 1.7,
+  maxStepM: 0.54,
+  maxJumpM: 0.62,
+  maxDropM: 3.2,
+  allowWater: true,
+  avoidSludge: true,
+  avoidRoofs: false,
+  breachWood: false
+};
+function traceWalkableLineEndY(world, ax, ay, az, bx, bz, opts) {
+  const dist = Math.hypot(bx - ax, bz - az);
+  if (dist < 0.05) return ay;
+  const steps = Math.ceil(dist / 0.32);
+  let curY = ay;
+  let curInWater = world.getWaterSurfaceY(ax, ay + 0.45, az, 2.4, true) > 0;
+  _lineScratchOpts.radius = opts.radius;
+  _lineScratchOpts.height = opts.height;
+  _lineScratchOpts.maxStepM = opts.maxStepM;
+  _lineScratchOpts.maxJumpM = Math.min(opts.maxJumpM, opts.maxStepM + 0.08);
+  _lineScratchOpts.maxDropM = opts.maxDropM;
+  _lineScratchOpts.allowWater = opts.allowWater;
+  _lineScratchOpts.avoidSludge = opts.avoidSludge;
+  _lineScratchOpts.avoidRoofs = opts.avoidRoofs;
+  _lineScratchOpts.breachWood = false;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const sx = ax + (bx - ax) * t;
+    const sz = az + (bz - az) * t;
+    const vx = Math.floor(sx / VOXEL_SIZE);
+    const vz = Math.floor(sz / VOXEL_SIZE);
+    const tr = sampleCellTransition(world, vx, vz, curY, _lineScratchOpts, curInWater);
+    if (!tr || tr.extraCost >= 5.2) return null;
+    curY = tr.y;
+    curInWater = tr.inWater;
+  }
+  return curY;
+}
+function hasWalkableLine(world, ax, ay, az, bx, bz, opts) {
+  return traceWalkableLineEndY(world, ax, ay, az, bx, bz, opts) !== null;
+}
+var CARDINAL_DIRS = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1]
+];
+var DIAGONAL_DIRS = [
+  [1, 1, Math.SQRT2],
+  [1, -1, Math.SQRT2],
+  [-1, 1, Math.SQRT2],
+  [-1, -1, Math.SQRT2]
+];
+var _astarBestG = /* @__PURE__ */ new Map();
+var _astarClosed = /* @__PURE__ */ new Map();
+var _cardOk = [false, false, false, false];
+function heapPush(heap, nodes, idx) {
+  let pos = heap.length;
+  heap.push(idx);
+  const f = nodes[idx].f;
+  while (pos > 0) {
+    const parentPos = pos - 1 >> 1;
+    const parentIdx = heap[parentPos];
+    if (nodes[parentIdx].f <= f) break;
+    heap[pos] = parentIdx;
+    pos = parentPos;
+  }
+  heap[pos] = idx;
+}
+function heapPop(heap, nodes) {
+  const top = heap[0];
+  const last = heap.pop();
+  const len = heap.length;
+  if (len > 0) {
+    let pos = 0;
+    const f = nodes[last].f;
+    while (true) {
+      const left = (pos << 1) + 1;
+      if (left >= len) break;
+      const right = left + 1;
+      let smallest = left;
+      if (right < len && nodes[heap[right]].f < nodes[heap[left]].f) smallest = right;
+      if (nodes[heap[smallest]].f >= f) break;
+      heap[pos] = heap[smallest];
+      pos = smallest;
+    }
+    heap[pos] = last;
+  }
+  return top;
+}
+function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
+  if (!Number.isFinite(startX) || !Number.isFinite(startY) || !Number.isFinite(startZ) || !Number.isFinite(goalX) || !Number.isFinite(goalZ)) {
+    return [];
+  }
+  const opts = {
+    radius: Math.min(0.22, options.radius),
+    height: options.height,
+    maxStepM: options.maxStepM ?? 0.54,
+    maxJumpM: options.maxJumpM ?? 1.08,
+    maxDropM: options.maxDropM ?? 3.2,
+    allowWater: options.allowWater ?? true,
+    avoidSludge: options.avoidSludge ?? true,
+    avoidRoofs: options.avoidRoofs ?? false,
+    breachWood: options.breachWood ?? false,
+    maxExpansions: options.maxExpansions ?? 140,
+    maxRadiusM: options.maxRadiusM ?? 16
+  };
+  const sVx = Math.floor(startX / VOXEL_SIZE);
+  const sVz = Math.floor(startZ / VOXEL_SIZE);
+  const gVx = Math.floor(goalX / VOXEL_SIZE);
+  const gVz = Math.floor(goalZ / VOXEL_SIZE);
+  if (sVx === gVx && sVz === gVz) return [];
+  const directDist = Math.hypot(goalX - startX, goalZ - startZ);
+  if (directDist <= 12) {
+    const endY = traceWalkableLineEndY(world, startX, startY, startZ, goalX, goalZ, opts);
+    if (endY !== null) return [{ x: goalX, y: endY, z: goalZ }];
+  }
+  const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
+  const nodes = [];
+  const bestG = _astarBestG;
+  const closed = _astarClosed;
+  bestG.clear();
+  closed.clear();
+  const open = [];
+  const heuristic = (vx, vz) => Math.hypot(gVx - vx, gVz - vz);
+  const startKey = xyzKey(sVx, sVz, startY);
+  const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
+  nodes.push({
+    vx: sVx,
+    vz: sVz,
+    y: startY,
+    g: 0,
+    f: heuristic(sVx, sVz),
+    parent: -1,
+    key: startKey,
+    inWater: startInWater,
+    passable: true
+  });
+  bestG.set(startKey, 0);
+  heapPush(open, nodes, 0);
+  let bestNodeIdx = 0;
+  let bestNodeH = heuristic(sVx, sVz);
+  let expansions = 0;
+  const cardOk = _cardOk;
+  while (open.length > 0 && expansions < opts.maxExpansions) {
+    const curIdx = heapPop(open, nodes);
+    const cur = nodes[curIdx];
+    if (closed.has(cur.key)) continue;
+    closed.set(cur.key, cur.passable);
+    expansions++;
+    const curH = heuristic(cur.vx, cur.vz);
+    if (curH < bestNodeH) {
+      bestNodeH = curH;
+      bestNodeIdx = curIdx;
+    }
+    if (curH <= 1.15) {
+      bestNodeIdx = curIdx;
+      break;
+    }
+    cardOk[0] = false;
+    cardOk[1] = false;
+    cardOk[2] = false;
+    cardOk[3] = false;
+    for (let d = 0; d < 4; d++) {
+      const [dx, dz, stepCost] = CARDINAL_DIRS[d];
+      const nvx = cur.vx + dx;
+      const nvz = cur.vz + dz;
+      if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
+      const curBucketKey = xyzKey(nvx, nvz, cur.y);
+      const closedPass = closed.get(curBucketKey);
+      if (closedPass !== void 0) {
+        if (closedPass) cardOk[d] = true;
+        continue;
+      }
+      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts, cur.inWater);
+      if (!tr) continue;
+      const passable = tr.extraCost < 6;
+      if (passable) cardOk[d] = true;
+      const nk = xyzKey(nvx, nvz, tr.y);
+      if (closed.has(nk)) continue;
+      const ng = cur.g + stepCost + tr.extraCost;
+      const prevG = bestG.get(nk);
+      if (prevG === void 0 || ng < prevG) {
+        bestG.set(nk, ng);
+        const h = heuristic(nvx, nvz);
+        const idx = nodes.length;
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        heapPush(open, nodes, idx);
+      }
+    }
+    for (let d = 0; d < 4; d++) {
+      const [dx, dz, stepCost] = DIAGONAL_DIRS[d];
+      const needX = dx > 0 ? cardOk[0] : cardOk[1];
+      const needZ = dz > 0 ? cardOk[2] : cardOk[3];
+      if (!needX || !needZ) continue;
+      const nvx = cur.vx + dx;
+      const nvz = cur.vz + dz;
+      if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
+      const tr = sampleCellTransition(world, nvx, nvz, cur.y, opts, cur.inWater);
+      if (!tr) continue;
+      const nk = xyzKey(nvx, nvz, tr.y);
+      if (closed.has(nk)) continue;
+      const ng = cur.g + stepCost + tr.extraCost;
+      const prevG = bestG.get(nk);
+      if (prevG === void 0 || ng < prevG) {
+        bestG.set(nk, ng);
+        const h = heuristic(nvx, nvz);
+        const idx = nodes.length;
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6 });
+        heapPush(open, nodes, idx);
+      }
+    }
+  }
+  if (bestNodeIdx === 0) return [];
+  const raw = [];
+  let trace = bestNodeIdx;
+  while (trace > 0) {
+    const n = nodes[trace];
+    raw.push({ x: (n.vx + 0.5) * VOXEL_SIZE, y: n.y, z: (n.vz + 0.5) * VOXEL_SIZE });
+    trace = n.parent;
+  }
+  raw.reverse();
+  if (raw.length <= 1) return raw;
+  const smoothed = [];
+  let curX = startX;
+  let curY = startY;
+  let curZ = startZ;
+  let i = 0;
+  while (i < raw.length) {
+    let furthest = i;
+    const maxLook = Math.min(raw.length - 1, i + 8);
+    for (let j = maxLook; j > i; j--) {
+      if (hasWalkableLine(world, curX, curY, curZ, raw[j].x, raw[j].z, opts)) {
+        furthest = j;
+        break;
+      }
+    }
+    const wp = raw[furthest];
+    smoothed.push(wp);
+    curX = wp.x;
+    curY = wp.y;
+    curZ = wp.z;
+    i = furthest + 1;
+  }
+  return smoothed;
+}
+var AiPathCache = class {
+  constructor() {
+    this.entries = /* @__PURE__ */ new Map();
+    this.simTimeSec = 0;
+    this.lastSweepSec = 0;
+  }
+  clear(id) {
+    this.entries.delete(id);
+  }
+  resetAll() {
+    this.entries.clear();
+    this.simTimeSec = 0;
+    this.lastSweepSec = 0;
+  }
+  /**
+   * Returns the next smooth steering waypoint toward (goalX, goalZ), automatically reusing
+   * cached A* routes until the goal shifts significantly, the entity stalls, or TTL expires.
+   */
+  getNextWaypoint(id, world, x, y, z, goalX, goalZ, dt, options, forceRecompute = false) {
+    this.simTimeSec += Math.max(0, Math.min(0.25, dt));
+    if (this.entries.size > 64 && this.simTimeSec - this.lastSweepSec > 5) {
+      this.lastSweepSec = this.simTimeSec;
+      const cutoff = this.simTimeSec - 20;
+      for (const [k, v] of this.entries) {
+        if (v.lastUsedSec < cutoff) this.entries.delete(k);
+      }
+    }
+    let entry = this.entries.get(id);
+    if (entry) {
+      entry.lastUsedSec = this.simTimeSec;
+      entry.ttlSec = Math.max(0, entry.ttlSec - dt);
+      entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
+      while (entry.wpIndex < entry.waypoints.length) {
+        const wp = entry.waypoints[entry.wpIndex];
+        if (Math.hypot(wp.x - x, wp.z - z) < 0.34) {
+          entry.wpIndex++;
+        } else {
+          break;
+        }
+      }
+    }
+    const remaining = entry ? entry.waypoints.length - entry.wpIndex : 0;
+    const goalMoved = entry ? Math.hypot(goalX - entry.goalX, goalZ - entry.goalZ) : Infinity;
+    const needPath = forceRecompute || !entry || entry.failCooldownSec <= 0 && (goalMoved > 1.35 || entry.ttlSec <= 0 || remaining <= 0);
+    if (needPath) {
+      const dist = Math.hypot(goalX - x, goalZ - z);
+      if (dist > 0.65) {
+        const waypoints = findLocalPath(world, x, y, z, goalX, goalZ, options);
+        entry = {
+          waypoints,
+          wpIndex: 0,
+          goalX,
+          goalZ,
+          ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
+          failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
+          lastUsedSec: this.simTimeSec
+        };
+        this.entries.set(id, entry);
+      } else if (entry) {
+        entry.waypoints = [];
+        entry.wpIndex = 0;
+        entry.goalX = goalX;
+        entry.goalZ = goalZ;
+        entry.lastUsedSec = this.simTimeSec;
+      }
+    }
+    if (entry && entry.wpIndex < entry.waypoints.length) {
+      const wp = entry.waypoints[entry.wpIndex];
+      return { x: wp.x, z: wp.z };
+    }
+    return { x: goalX, z: goalZ };
+  }
+};
+var sharedInfectedPathCache = new AiPathCache();
+var sharedRaiderPathCache = new AiPathCache();
+var sharedNpcPathCache = new AiPathCache();
+var sharedWildlifePathCache = new AiPathCache();
+function resolveEntityVerticalMove(entity, targetFloorY, maxStepM, inWater, dt) {
+  if (!Number.isFinite(entity.y) || !Number.isFinite(targetFloorY) || !Number.isFinite(dt)) {
+    entity.vy = 0;
+    return { horizontalAllowed: false };
+  }
+  const stepDt = Math.min(0.05, Math.max(1e-3, dt));
+  const climb = targetFloorY - entity.y;
+  const curVy = entity.vy ?? 0;
+  if (inWater && curVy <= 0.25) {
+    if (climb > 0.25 && climb <= 1.72) {
+      entity.vy = Math.max(6.8, Math.min(8.6, Math.sqrt(2 * 18 * (climb + 0.34))));
+      entity.y += entity.vy * stepDt;
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.72, jumping: true };
+    }
+    entity.y += climb * (1 - Math.exp(-8.5 * stepDt));
+    entity.vy = 0;
+    return { horizontalAllowed: true };
+  }
+  if (Math.abs(climb) <= 0.03 && Math.abs(curVy) < 0.3 && !inWater) {
+    entity.y = targetFloorY;
+    entity.vy = 0;
+    return { horizontalAllowed: true };
+  }
+  const effectiveStep = Math.max(0.58, maxStepM + 0.06);
+  const maxSingleJumpM = 1.72;
+  if (climb > effectiveStep || inWater && curVy > 0.25) {
+    if (Math.abs(curVy) < 0.35 && climb <= maxSingleJumpM) {
+      entity.vy = Math.max(6.4, Math.min(8.2, Math.sqrt(2 * 18 * (climb + 0.26))));
+    }
+    if (entity.vy && entity.vy !== 0) {
+      const nextVy = entity.vy - 18 * stepDt;
+      const nextY = entity.y + entity.vy * stepDt;
+      if (nextY >= targetFloorY - 0.03 && entity.vy <= 0.25) {
+        entity.y = targetFloorY;
+        entity.vy = 0;
+      } else if (nextY >= targetFloorY - 0.03 && entity.y < targetFloorY - 0.12) {
+        entity.y = targetFloorY;
+        entity.vy = 0;
+      } else {
+        entity.y = nextY;
+        entity.vy = Math.max(-14, nextVy);
+      }
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
+    }
+    if (climb <= maxSingleJumpM) {
+      entity.y += Math.min(climb, 2.2 * stepDt);
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
+    }
+    return { horizontalAllowed: false };
+  }
+  if (climb > 0.025) {
+    entity.y += climb * (1 - Math.exp(-20 * stepDt));
+    if (targetFloorY - entity.y < 0.02) entity.y = targetFloorY;
+    entity.vy = 0;
+    return { horizontalAllowed: true };
+  }
+  if (entity.y > targetFloorY + 0.04) {
+    entity.vy = Math.max(-14, (entity.vy ?? 0) - 18 * stepDt);
+    entity.y = Math.max(targetFloorY, entity.y + entity.vy * stepDt);
+    if (entity.y <= targetFloorY + 0.02) {
+      entity.y = targetFloorY;
+      entity.vy = 0;
+    }
+    return { horizontalAllowed: true };
+  }
+  if (curVy > 0.3 && !inWater) {
+    const nextVy = curVy - 18 * stepDt;
+    entity.y += curVy * stepDt;
+    entity.vy = Math.max(-14, nextVy);
+    return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
+  }
+  entity.y = targetFloorY;
+  entity.vy = 0;
+  return { horizontalAllowed: true };
+}
+
+// src/sim/stealthRules.ts
+function computeStealthDetectionRate(inp) {
+  if (!inp.hasLos || inp.maxVisRangeM <= 0.1) return -0.32;
+  const distNorm = inp.distM / inp.maxVisRangeM;
+  if (distNorm >= 1) return -0.25;
+  const minCos = inp.alreadyAlerted ? -0.55 : inp.stance === "prone" ? 0.34 : inp.stance === "crouch" ? 0.24 : 0.08;
+  if (inp.cosFov < minCos && inp.distM > (inp.stance === "stand" ? 3.2 : 1.75)) {
+    return -0.28;
+  }
+  const distFactor = Math.max(0.25, 1.55 - distNorm * 1.25);
+  const fovFactor = inp.cosFov >= 0.72 ? 1.25 : inp.cosFov >= 0.25 ? 0.85 : 0.45;
+  const stanceFactor = inp.stance === "prone" ? 0.42 : inp.stance === "crouch" ? 0.62 : 1.05;
+  const motionFactor = inp.isMoving ? 1.18 : 0.72;
+  const closeInstant = inp.distM < (inp.stance === "stand" ? 4.2 : 2.3) && inp.cosFov > -0.15 ? 2.4 : 1;
+  return Math.max(0.18, distFactor * fovFactor * stanceFactor * motionFactor * closeInstant * 0.92);
+}
+
+// src/sim/infected.ts
+var ZOMBIE_OUTFITS = {
+  red_flannel: {
+    id: "red_flannel",
+    label: "Red Plaid Flannel Shirt",
+    summary: "Heavy frontier wool flannel salvaged from an infected traveler.",
+    armorTier: "flannel",
+    shirtColor: 9059636,
+    pantsColor: 3885404,
+    gearAccentColor: 7024424,
+    pattern: "flannel"
+  },
+  forest_flannel: {
+    id: "forest_flannel",
+    label: "Timberline Green Flannel",
+    summary: "Warm checkered woodsman flannel offering light scratch protection.",
+    armorTier: "flannel",
+    shirtColor: 4152898,
+    pantsColor: 4537908,
+    gearAccentColor: 3163954,
+    pattern: "flannel"
+  },
+  work_tunic: {
+    id: "work_tunic",
+    label: "Woven Frontier Work Tunic",
+    summary: "Sturdy hand-stitched utility tunic worn across frontier ranches.",
+    armorTier: "hemp_tunic",
+    shirtColor: 8155224,
+    pantsColor: 4144182,
+    gearAccentColor: 9536619,
+    pattern: "plain"
+  },
+  ranch_duster: {
+    id: "ranch_duster",
+    label: "Ridge Leather Duster",
+    summary: "Tough oiled saddle-leather coat that resists bites and cold wind.",
+    armorTier: "leather_duster",
+    shirtColor: 7030573,
+    pantsColor: 3490644,
+    gearAccentColor: 5387552,
+    pattern: "coat"
+  },
+  trapper_parka: {
+    id: "trapper_parka",
+    label: "Insulated Trapper Parka",
+    summary: "Thick alpine down coat lined with shearling for blizzard survival.",
+    armorTier: "leather_duster",
+    shirtColor: 5786943,
+    pantsColor: 3683889,
+    gearAccentColor: 10918790,
+    pattern: "coat"
+  },
+  miner_jacket: {
+    id: "miner_jacket",
+    label: "Hi-Vis Mine Work Jacket",
+    summary: "Reinforced industrial canvas jacket with reflective safety stripes.",
+    armorTier: "flannel",
+    shirtColor: 4608606,
+    pantsColor: 3422269,
+    gearAccentColor: 12094254,
+    pattern: "hivis"
+  },
+  sheriff_kevlar: {
+    id: "sheriff_kevlar",
+    label: "County Sheriff Kevlar Vest",
+    summary: "NIJ IIIA soft ballistic vest stripped from a fallen deputy.",
+    armorTier: "kevlar_vest",
+    shirtColor: 7168332,
+    pantsColor: 2895926,
+    gearAccentColor: 2830390,
+    pattern: "uniform"
+  },
+  guard_plate: {
+    id: "guard_plate",
+    label: "National Guard Plate Carrier",
+    summary: "Level IV ceramic plate carrier & camo fatigues built for rifle fire.",
+    armorTier: "plate_carrier",
+    shirtColor: 5396550,
+    pantsColor: 4540987,
+    gearAccentColor: 4146231,
+    pattern: "camo"
+  },
+  vault_hazmat: {
+    id: "vault_hazmat",
+    label: "NBC Lead-Lined Hazmat Suit",
+    summary: "Lead-lined protective suit blocking Vault Reactor radiation.",
+    armorTier: "hazmat_suit",
+    shirtColor: 5794634,
+    pantsColor: 3752500,
+    gearAccentColor: 7985240,
+    pattern: "plain"
+  },
+  hazmat_yellow: {
+    id: "hazmat_yellow",
+    label: "Field Biohazard Suit",
+    summary: "Weathered yellow containment coveralls from a quarantine crew.",
+    armorTier: "hazmat_suit",
+    shirtColor: 12754479,
+    pantsColor: 10256164,
+    gearAccentColor: 3093304,
+    pattern: "hivis"
+  },
+  riot_gear: {
+    id: "riot_gear",
+    label: "Tactical Riot Armor",
+    summary: "Heavy slate polycarbonate riot pads & reinforced shoulder guards.",
+    armorTier: "plate_carrier",
+    shirtColor: 2633012,
+    pantsColor: 2040617,
+    gearAccentColor: 4937059,
+    pattern: "uniform"
+  },
+  logger_flannel: {
+    id: "logger_flannel",
+    label: "Timberjack Plaid Coat",
+    summary: "Thick oiled wool plaid built for felling pines in freezing gusts.",
+    armorTier: "flannel",
+    shirtColor: 10367526,
+    pantsColor: 3488578,
+    gearAccentColor: 13149234,
+    pattern: "flannel"
+  },
+  ash_burnt: {
+    id: "ash_burnt",
+    label: "Scorched Ash Rag",
+    summary: "Charred, soot-blackened remnants from a ridge wildfire victim.",
+    armorTier: "hemp_tunic",
+    shirtColor: 3091499,
+    pantsColor: 2367776,
+    gearAccentColor: 11028516,
+    pattern: "plain"
+  }
+};
+var INFECTED_ARCHETYPES = {
+  fresh_sprinter: {
+    id: "fresh_sprinter",
+    label: "Fresh Sprinter",
+    bodyMassKg: 74,
+    baseSpeedMs: 1.28,
+    chaseSpeedMs: 4.18,
+    maxHp: 90,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0.05,
+    staggerResistance: 0.15,
+    coldSensitivity: 0.35,
+    breachesWood: false,
+    gearNoiseDb: 38,
+    meleeDamage: 15,
+    bleedChance: 0.35,
+    shirtColor: 7232847,
+    pantsColor: 3884111,
+    gearAccentColor: 9402982,
+    notes: "Rare urgent runner; slightly faster than player walk speed; zero ballistic protection."
+  },
+  feral_runner: {
+    id: "feral_runner",
+    label: "Feral Runner",
+    bodyMassKg: 66,
+    baseSpeedMs: 1.4,
+    chaseSpeedMs: 4.65,
+    maxHp: 75,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0,
+    staggerResistance: 0.08,
+    coldSensitivity: 0.2,
+    breachesWood: false,
+    gearNoiseDb: 32,
+    meleeDamage: 14,
+    bleedChance: 0.48,
+    shirtColor: 8156269,
+    pantsColor: 4012084,
+    gearAccentColor: 10240312,
+    notes: "Rare frenzied sprinter; faster than walking pace, ferocious bleed chance, fragile frame."
+  },
+  shambler: {
+    id: "shambler",
+    label: "Shambler",
+    bodyMassKg: 78,
+    baseSpeedMs: 1.05,
+    chaseSpeedMs: 3.45,
+    maxHp: 115,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0.1,
+    staggerResistance: 0.3,
+    coldSensitivity: 0.25,
+    breachesWood: false,
+    gearNoiseDb: 34,
+    meleeDamage: 16,
+    bleedChance: 0.3,
+    shirtColor: 6051918,
+    pantsColor: 4012855,
+    gearAccentColor: 7564126,
+    notes: "High joint stiffness, heavy gait, relentless endurance."
+  },
+  brisk_jogger: {
+    id: "brisk_jogger",
+    label: "Brisk Walker / Jogger",
+    bodyMassKg: 76,
+    baseSpeedMs: 1.28,
+    chaseSpeedMs: 3.92,
+    maxHp: 100,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0.1,
+    staggerResistance: 0.25,
+    coldSensitivity: 0.3,
+    breachesWood: false,
+    gearNoiseDb: 40,
+    meleeDamage: 16,
+    bleedChance: 0.32,
+    shirtColor: 5135434,
+    pantsColor: 4145994,
+    gearAccentColor: 8152911,
+    notes: "Steady patrol pace; keeps right behind a walking survivor on sight."
+  },
+  crawler: {
+    id: "crawler",
+    label: "Crawler / Crippled",
+    bodyMassKg: 68,
+    baseSpeedMs: 0.85,
+    chaseSpeedMs: 2.35,
+    maxHp: 85,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0.08,
+    staggerResistance: 0.2,
+    coldSensitivity: 0.45,
+    breachesWood: false,
+    gearNoiseDb: 26,
+    meleeDamage: 14,
+    bleedChance: 0.4,
+    shirtColor: 7037268,
+    pantsColor: 4340275,
+    gearAccentColor: 6049603,
+    notes: "Lower-limb trauma; 0.5m low silhouette hides inside tall grass & sagebrush."
+  },
+  frail_exposed: {
+    id: "frail_exposed",
+    label: "Frail / Exposed",
+    bodyMassKg: 54,
+    baseSpeedMs: 1.12,
+    chaseSpeedMs: 3.62,
+    maxHp: 65,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0,
+    staggerResistance: 0.05,
+    coldSensitivity: 1,
+    breachesWood: false,
+    gearNoiseDb: 22,
+    meleeDamage: 11,
+    bleedChance: 0.25,
+    shirtColor: 8879986,
+    pantsColor: 5393476,
+    gearAccentColor: 10261124,
+    notes: "Lightweight, nearly silent steps; easily staggered and slowed sharply by freezing weather."
+  },
+  ranch_heavy: {
+    id: "ranch_heavy",
+    label: "Ranch Hand / Heavy",
+    bodyMassKg: 118,
+    baseSpeedMs: 1.02,
+    chaseSpeedMs: 3.18,
+    maxHp: 135,
+    headArmorClass: 0,
+    torsoArmorClass: 1,
+    bluntMitigation: 0.28,
+    staggerResistance: 0.78,
+    coldSensitivity: 0.15,
+    breachesWood: true,
+    gearNoiseDb: 48,
+    meleeDamage: 24,
+    bleedChance: 0.35,
+    shirtColor: 8014646,
+    pantsColor: 3819353,
+    gearAccentColor: 7031596,
+    notes: "High mass (118 kg); stagger-resistant; batters down wooden doors & barricades."
+  },
+  logger_brute: {
+    id: "logger_brute",
+    label: "Timberjack Brute",
+    bodyMassKg: 112,
+    baseSpeedMs: 1.06,
+    chaseSpeedMs: 3.36,
+    maxHp: 132,
+    headArmorClass: 2,
+    torsoArmorClass: 1,
+    bluntMitigation: 0.34,
+    staggerResistance: 0.72,
+    coldSensitivity: 0.05,
+    breachesWood: true,
+    gearNoiseDb: 52,
+    meleeDamage: 25,
+    bleedChance: 0.38,
+    shirtColor: 10367526,
+    pantsColor: 3488578,
+    gearAccentColor: 13149234,
+    hasHelmet: "hardhat",
+    notes: "Broad-shouldered lumberjack in wool plaid & hard hat; smashes through wooden doors fast."
+  },
+  winter_trapper: {
+    id: "winter_trapper",
+    label: "Winter-Clad / Trapper",
+    bodyMassKg: 94,
+    baseSpeedMs: 1.08,
+    chaseSpeedMs: 3.52,
+    maxHp: 135,
+    headArmorClass: 1,
+    torsoArmorClass: 1,
+    bluntMitigation: 0.45,
+    staggerResistance: 0.48,
+    coldSensitivity: 0,
+    breachesWood: false,
+    gearNoiseDb: 44,
+    meleeDamage: 18,
+    bleedChance: 0.28,
+    shirtColor: 5852479,
+    pantsColor: 3881011,
+    gearAccentColor: 10918790,
+    hasVest: "parka",
+    notes: "Heavy down parka & wool layers absorb birdshot, blunt strikes, and blizzard cold."
+  },
+  miner_industrial: {
+    id: "miner_industrial",
+    label: "Miner / Industrial",
+    bodyMassKg: 92,
+    baseSpeedMs: 1.12,
+    chaseSpeedMs: 3.58,
+    maxHp: 130,
+    headArmorClass: 2,
+    torsoArmorClass: 1,
+    bluntMitigation: 0.3,
+    staggerResistance: 0.5,
+    coldSensitivity: 0.2,
+    breachesWood: false,
+    gearNoiseDb: 58,
+    meleeDamage: 20,
+    bleedChance: 0.3,
+    shirtColor: 4542297,
+    pantsColor: 3619906,
+    gearAccentColor: 12094254,
+    hasHelmet: "hardhat",
+    hasVest: "hivis",
+    notes: "ANSI hard hat deflects weak head hits; loud steel-toe boots & weathered reflective vest."
+  },
+  hazmat_bio: {
+    id: "hazmat_bio",
+    label: "Quarantine Hazmat",
+    bodyMassKg: 86,
+    baseSpeedMs: 1.14,
+    chaseSpeedMs: 3.64,
+    maxHp: 120,
+    headArmorClass: 1,
+    torsoArmorClass: 1,
+    bluntMitigation: 0.18,
+    staggerResistance: 0.35,
+    coldSensitivity: 0.05,
+    breachesWood: false,
+    gearNoiseDb: 46,
+    meleeDamage: 17,
+    bleedChance: 0.32,
+    shirtColor: 12754479,
+    pantsColor: 10256164,
+    gearAccentColor: 3093304,
+    hasHelmet: "hazmat",
+    hasVest: "hazmat",
+    notes: "Containment responder in yellow biohazard suit and respirator hood."
+  },
+  ash_walker: {
+    id: "ash_walker",
+    label: "Ash Walker",
+    bodyMassKg: 72,
+    baseSpeedMs: 1.24,
+    chaseSpeedMs: 3.86,
+    maxHp: 110,
+    headArmorClass: 0,
+    torsoArmorClass: 0,
+    bluntMitigation: 0.14,
+    staggerResistance: 0.38,
+    coldSensitivity: 0,
+    breachesWood: false,
+    gearNoiseDb: 28,
+    meleeDamage: 18,
+    bleedChance: 0.36,
+    shirtColor: 3091499,
+    pantsColor: 2367776,
+    gearAccentColor: 11028516,
+    notes: "Soot-blackened wildfire infected immune to freezing cold with quiet charred footing."
+  },
+  county_sheriff: {
+    id: "county_sheriff",
+    label: "County Sheriff / Deputy",
+    bodyMassKg: 88,
+    baseSpeedMs: 1.2,
+    chaseSpeedMs: 3.82,
+    maxHp: 125,
+    headArmorClass: 0,
+    torsoArmorClass: 3,
+    bluntMitigation: 0.32,
+    staggerResistance: 0.45,
+    coldSensitivity: 0.2,
+    breachesWood: false,
+    gearNoiseDb: 54,
+    meleeDamage: 19,
+    bleedChance: 0.32,
+    shirtColor: 7365454,
+    pantsColor: 3093304,
+    gearAccentColor: 2830390,
+    hasVest: "kevlar",
+    notes: "Soft Kevlar NIJ IIIA vest stops handgun & buckshot torso hits; head & limbs exposed."
+  },
+  riot_officer: {
+    id: "riot_officer",
+    label: "Riot Officer",
+    bodyMassKg: 108,
+    baseSpeedMs: 1.04,
+    chaseSpeedMs: 3.32,
+    maxHp: 142,
+    headArmorClass: 4,
+    torsoArmorClass: 4,
+    bluntMitigation: 0.52,
+    staggerResistance: 0.76,
+    coldSensitivity: 0.1,
+    breachesWood: true,
+    gearNoiseDb: 68,
+    meleeDamage: 23,
+    bleedChance: 0.34,
+    shirtColor: 2633012,
+    pantsColor: 2040617,
+    gearAccentColor: 4937059,
+    hasHelmet: "riot",
+    hasVest: "plate",
+    notes: "Heavily armored tactical riot responder with polycarbonate visor; batters down doors aggressively."
+  },
+  national_guard: {
+    id: "national_guard",
+    label: "National Guard / Military",
+    bodyMassKg: 102,
+    baseSpeedMs: 1.06,
+    chaseSpeedMs: 3.36,
+    maxHp: 122,
+    headArmorClass: 4,
+    torsoArmorClass: 4,
+    bluntMitigation: 0.42,
+    staggerResistance: 0.65,
+    coldSensitivity: 0.1,
+    breachesWood: true,
+    gearNoiseDb: 66,
+    meleeDamage: 22,
+    bleedChance: 0.35,
+    shirtColor: 5725001,
+    pantsColor: 4935488,
+    gearAccentColor: 4146231,
+    hasHelmet: "ballistic",
+    hasVest: "plate",
+    notes: "Level IV ceramic plates & ACH helmet stop standard rifle rounds on protected zones; loud gear rattle."
+  },
+  uranium_ghoul: {
+    id: "uranium_ghoul",
+    label: "Vault Security Ghoul",
+    bodyMassKg: 80,
+    baseSpeedMs: 1.24,
+    chaseSpeedMs: 4.02,
+    maxHp: 145,
+    headArmorClass: 0,
+    torsoArmorClass: 1,
+    bluntMitigation: 0.22,
+    staggerResistance: 0.45,
+    coldSensitivity: 0,
+    breachesWood: false,
+    gearNoiseDb: 30,
+    meleeDamage: 21,
+    bleedChance: 0.42,
+    shirtColor: 4938820,
+    pantsColor: 3488562,
+    gearAccentColor: 7985240,
+    notes: "Irradiated subterranean ghoul dwelling exclusively inside Continuity Vault Reactor Shelters."
+  }
+};
+var SURFACE_INFECTED_ARCHETYPES = Object.keys(INFECTED_ARCHETYPES).filter((id) => id !== "uranium_ghoul");
+var ALL_INFECTED_ARCHETYPES = Object.keys(
+  INFECTED_ARCHETYPES
+);
+var nextInfectedId = 1;
+var nextHordeId = 1;
+var infectedAiTick = 0;
+var lastLosRaider = /* @__PURE__ */ new Map();
+var lastLosRaiderId = /* @__PURE__ */ new Map();
+var lastLosNpc = /* @__PURE__ */ new Map();
+var lastLosNpcId = /* @__PURE__ */ new Map();
+var lastLosPlayer = /* @__PURE__ */ new Map();
+var windupTargets = /* @__PURE__ */ new Map();
+var infectedSimpleGroundCache = /* @__PURE__ */ new Map();
+var INF_STEER_EMPTY = [];
+var INF_STEER_POS = [0, 0.45, -0.45, 0.95, -0.95, 1.45, -1.45];
+var INF_STEER_NEG = [0, -0.45, 0.45, -0.95, 0.95, -1.45, 1.45];
+function resetInfectedAiCaches() {
+  infectedAiTick = 0;
+  lastLosRaider.clear();
+  lastLosRaiderId.clear();
+  lastLosNpc.clear();
+  lastLosNpcId.clear();
+  lastLosPlayer.clear();
+  windupTargets.clear();
+  infectedSimpleGroundCache.clear();
+  sharedInfectedTrappedRegister.resetAll();
+  sharedInfectedPathCache.resetAll();
+}
+function clearInfectedEntityCaches(id) {
+  lastLosPlayer.delete(id);
+  infectedSimpleGroundCache.delete(id);
+  lastLosRaider.delete(id);
+  lastLosRaiderId.delete(id);
+  lastLosNpc.delete(id);
+  lastLosNpcId.delete(id);
+  windupTargets.delete(id);
+  sharedInfectedTrappedRegister.clear(id);
+  sharedInfectedPathCache.clear(id);
+}
+function isNaturalGroundBlock(id) {
+  if (id === BLOCK_IDS.AIR || id === BLOCK_IDS.SNOWMELT_WATER || id === BLOCK_IDS.NUCLEAR_SLUDGE) return false;
+  if (id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CEDAR_ROOF_STAIRS || id === BLOCK_IDS.SLATE_ROOF_STAIRS || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === BLOCK_IDS.PINE_LUMBER_WALL || id === BLOCK_IDS.BARN_WOOD_WALL || id === BLOCK_IDS.TOWN_BRICK_WALL || id === BLOCK_IDS.PINE_FLOOR_PLANK || id === BLOCK_IDS.PINE_TIMBER_POST || id === BLOCK_IDS.PINE_STAIRS || id === 177 || id === 178 || id === 179 || id >= BLOCK_IDS.HOUSE_SIDING_SAGE && id <= BLOCK_IDS.HOUSE_SIDING_CHARCOAL) {
+    return false;
+  }
+  const tr = getBlockTrait(id);
+  return Boolean(tr && tr.isSolid && !tr.isLiquid && !tr.isDoor && !tr.isTreeLog && !tr.isGlass && !tr.isFoliage && !tr.isStair);
+}
+function findGroundedNpcSpot(world, baseX, baseZ, radius, height, allowEnsure = false) {
+  if (!world.columnGenerator) {
+    const gy = world.getGroundHeightAt(baseX, baseZ);
+    return { x: baseX, y: gy, z: baseZ };
+  }
+  for (let r = 0; r <= 10; r += 2) {
+    const steps = r === 0 ? 1 : 8;
+    for (let k = 0; k < steps; k++) {
+      const ang = k / steps * Math.PI * 2;
+      const tx = baseX + Math.cos(ang) * r;
+      const tz = baseZ + Math.sin(ang) * r;
+      const cx = Math.floor(tx / 8);
+      const cz = Math.floor(tz / 8);
+      if (allowEnsure) {
+        world.ensureColumn(cx, cz);
+      } else if (!world.isColumnGenerated(cx, cz)) {
+        continue;
+      }
+      const gy = world.getGroundHeightAt(tx, tz);
+      const vx = Math.floor(tx / VOXEL_SIZE);
+      const vy = Math.max(0, Math.floor((gy - 0.1) / VOXEL_SIZE));
+      const vz = Math.floor(tz / VOXEL_SIZE);
+      const floorId = world.getBlock(vx, vy, vz);
+      if (!isNaturalGroundBlock(floorId)) continue;
+      if (world.getBlock(vx, vy + 1, vz) === BLOCK_IDS.SNOWMELT_WATER) continue;
+      if (!world.collidesBox(tx, gy + 0.06, tz, Math.min(0.24, radius), height)) {
+        return { x: tx, y: gy, z: tz };
+      }
+    }
+  }
+  return null;
+}
+function pickArchetypeForCoord(vx, vz, r) {
+  const biome = getBiomeAt(vx, vz);
+  if (biome === "ashfall_exclusion_zone") {
+    if (r < 0.28) return "hazmat_bio";
+    if (r < 0.56) return "uranium_ghoul";
+    if (r < 0.78) return "ash_walker";
+    if (r < 0.9) return "national_guard";
+    if (r < 0.96) return "miner_industrial";
+    return "feral_runner";
+  }
+  if (biome === "scorched_timber_burn") {
+    if (r < 0.34) return "ash_walker";
+    if (r < 0.58) return "logger_brute";
+    if (r < 0.74) return "hazmat_bio";
+    if (r < 0.86) return "shambler";
+    if (r < 0.95) return "crawler";
+    return "fresh_sprinter";
+  }
+  if (biome === "alpine_ridge" || biome === "alpine_talus_ridge") {
+    if (r < 0.34) return "winter_trapper";
+    if (r < 0.54) return "miner_industrial";
+    if (r < 0.7) return "ranch_heavy";
+    if (r < 0.84) return "brisk_jogger";
+    if (r < 0.94) return "shambler";
+    return "feral_runner";
+  }
+  if (biome === "frontier_town") {
+    if (r < 0.18) return "county_sheriff";
+    if (r < 0.34) return "riot_officer";
+    if (r < 0.46) return "national_guard";
+    if (r < 0.64) return "shambler";
+    if (r < 0.78) return "brisk_jogger";
+    if (r < 0.9) return "frail_exposed";
+    if (r < 0.96) return "crawler";
+    return "fresh_sprinter";
+  }
+  if (biome === "flooded_quarry_flats") {
+    if (r < 0.34) return "miner_industrial";
+    if (r < 0.54) return "hazmat_bio";
+    if (r < 0.72) return "ranch_heavy";
+    if (r < 0.86) return "shambler";
+    if (r < 0.95) return "crawler";
+    return "fresh_sprinter";
+  }
+  if (biome === "peat_bog_mire" || biome === "river_meadow") {
+    if (r < 0.24) return "shambler";
+    if (r < 0.42) return "crawler";
+    if (r < 0.58) return "logger_brute";
+    if (r < 0.72) return "frail_exposed";
+    if (r < 0.84) return "ranch_heavy";
+    if (r < 0.94) return "brisk_jogger";
+    return "fresh_sprinter";
+  }
+  if (biome === "alkali_salt_flats" || biome === "red_badlands") {
+    if (r < 0.24) return "ash_walker";
+    if (r < 0.44) return "frail_exposed";
+    if (r < 0.6) return "ranch_heavy";
+    if (r < 0.74) return "miner_industrial";
+    if (r < 0.84) return "hazmat_bio";
+    if (r < 0.93) return "brisk_jogger";
+    return "feral_runner";
+  }
+  if (r < 0.14) return "shambler";
+  if (r < 0.25) return "brisk_jogger";
+  if (r < 0.34) return "crawler";
+  if (r < 0.43) return "ranch_heavy";
+  if (r < 0.5) return "frail_exposed";
+  if (r < 0.58) return "winter_trapper";
+  if (r < 0.66) return "miner_industrial";
+  if (r < 0.72) return "logger_brute";
+  if (r < 0.78) return "hazmat_bio";
+  if (r < 0.84) return "ash_walker";
+  if (r < 0.89) return "county_sheriff";
+  if (r < 0.93) return "riot_officer";
+  if (r < 0.96) return "national_guard";
+  if (r < 0.985) return "fresh_sprinter";
+  return "feral_runner";
+}
+function pickOutfitForArchetype(arch, id) {
+  if (arch === "county_sheriff") return "sheriff_kevlar";
+  if (arch === "riot_officer") return "riot_gear";
+  if (arch === "national_guard") return "guard_plate";
+  if (arch === "miner_industrial") return "miner_jacket";
+  if (arch === "hazmat_bio") return "hazmat_yellow";
+  if (arch === "logger_brute") return "logger_flannel";
+  if (arch === "ash_walker") return "ash_burnt";
+  if (arch === "winter_trapper") return "trapper_parka";
+  if (arch === "ranch_heavy") return id % 2 === 0 ? "ranch_duster" : "red_flannel";
+  if (arch === "uranium_ghoul") return "vault_hazmat";
+  const civilianPool = ["red_flannel", "forest_flannel", "work_tunic", "ranch_duster"];
+  return civilianPool[Math.abs(id) % civilianPool.length];
+}
+function makeInfectedEntity(arch, x, y, z, yaw, hpMult = 1, isSubterranean = false) {
+  const spec = INFECTED_ARCHETYPES[arch];
+  const scaledHp = Math.round(spec.maxHp * hpMult);
+  const id = nextInfectedId++;
+  return {
+    id,
+    archetype: arch,
+    outfitId: pickOutfitForArchetype(arch, id),
+    x,
+    y,
+    z,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw,
+    hp: scaledHp,
+    maxHp: scaledHp,
+    baseMaxHp: spec.maxHp,
+    alive: true,
+    koTimer: 0,
+    hitFlashTimer: 0,
+    staggerTimer: 0,
+    state: "idle",
+    targetX: x,
+    targetZ: z,
+    alertTimer: 0,
+    attackWindupTimer: 0,
+    attackCooldown: 0,
+    breachCooldown: 0,
+    stridePhase: Math.random() * Math.PI * 2,
+    homeX: x,
+    homeZ: z,
+    wanderTimer: 2 + Math.random() * 5,
+    groundPitch: 0,
+    steerBias: Math.random() < 0.5 ? 1 : -1,
+    steerHoldTimer: 0,
+    looted: false,
+    isSubterranean
+  };
+}
+function spawnWyomingInfected(world, spawnX = 60, spawnZ = 60, seed = 430720, hpMult = 1) {
+  const list = [];
+  const targetCount = 52;
+  let s = (seed ^ 2654435769) >>> 0;
+  const rand = () => {
+    s = Math.imul(s, 1664525) + 1013904223 >>> 0;
+    return s / 4294967296;
+  };
+  for (let hIdx = 0; hIdx < 3; hIdx++) {
+    const hordeAng = rand() * Math.PI * 2 + hIdx * Math.PI * 2 / 3;
+    const hordeDist = 72 + rand() * 34;
+    const hordeCenterX = spawnX + Math.cos(hordeAng) * hordeDist;
+    const hordeCenterZ = spawnZ + Math.sin(hordeAng) * hordeDist;
+    const hordeGroupId = nextHordeId++;
+    const packSize = 4 + (hIdx === 1 ? 1 : 0);
+    for (let m = 0; m < packSize; m++) {
+      const ox = (m - 1) * 2.2 + (rand() - 0.5) * 1.4;
+      const oz = (m % 2 - 0.5) * 2.3 + (rand() - 0.5) * 1.4;
+      const arch = m === 0 ? "ranch_heavy" : m === 1 ? "shambler" : m === 2 ? "brisk_jogger" : "fresh_sprinter";
+      const spot = findGroundedNpcSpot(world, hordeCenterX + ox, hordeCenterZ + oz, 0.3, 1.68, true);
+      if (spot && (spot.x - spawnX) * (spot.x - spawnX) + (spot.z - spawnZ) * (spot.z - spawnZ) >= 4356) {
+        const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, hordeAng + 0.6, hpMult, false);
+        z.hordeId = hordeGroupId;
+        z.homeX = hordeCenterX;
+        z.homeZ = hordeCenterZ;
+        list.push(z);
+      }
+    }
+  }
+  const spawnCellMap = /* @__PURE__ */ new Map();
+  const cellKey = (x, z) => (Math.floor(x / 16) + 2048) * 4096 + (Math.floor(z / 16) + 2048);
+  const addToCellMap = (ent) => {
+    const k = cellKey(ent.x, ent.z);
+    let arr = spawnCellMap.get(k);
+    if (!arr) {
+      arr = [];
+      spawnCellMap.set(k, arr);
+    }
+    arr.push(ent);
+  };
+  const hasWithinSq = (x, z, minDistSq) => {
+    const gcx = Math.floor(x / 16);
+    const gcz = Math.floor(z / 16);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const arr = spawnCellMap.get((gcx + dx + 2048) * 4096 + (gcz + dz + 2048));
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const o = arr[i];
+          const ox = o.x - x;
+          const oz = o.z - z;
+          if (ox * ox + oz * oz < minDistSq) return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (let i = 0; i < list.length; i++) addToCellMap(list[i]);
+  for (let attempt = 0; attempt < 680 && list.length < targetCount; attempt++) {
+    const angle = list.length / targetCount * Math.PI * 2 + (rand() - 0.5) * 0.65;
+    const dist = 68 + rand() * 54;
+    const candX = spawnX + Math.cos(angle) * dist;
+    const candZ = spawnZ + Math.sin(angle) * dist;
+    if (hasWithinSq(candX, candZ, 144)) continue;
+    const arch = list.length < SURFACE_INFECTED_ARCHETYPES.length ? SURFACE_INFECTED_ARCHETYPES[list.length * 2 % SURFACE_INFECTED_ARCHETYPES.length] : pickArchetypeForCoord(Math.floor(candX / VOXEL_SIZE), Math.floor(candZ / VOXEL_SIZE), rand());
+    const height = arch === "crawler" ? 0.55 : 1.68;
+    const spot = findGroundedNpcSpot(world, candX, candZ, 0.3, height, true);
+    if (!spot) continue;
+    if ((spot.x - spawnX) * (spot.x - spawnX) + (spot.z - spawnZ) * (spot.z - spawnZ) < 4356) continue;
+    if (hasWithinSq(spot.x, spot.z, 144)) continue;
+    const awayYaw = Math.atan2(spot.x - spawnX, spot.z - spawnZ) + (rand() - 0.5) * 1.4;
+    const ent = makeInfectedEntity(arch, spot.x, spot.y, spot.z, awayYaw, hpMult, false);
+    list.push(ent);
+    addToCellMap(ent);
+  }
+  return list;
+}
+function maintainInfiniteInfected(infectedList, world, playerX, playerZ, targetAlive = 38, hpMult = 1) {
+  for (let i = infectedList.length - 1; i >= 0; i--) {
+    const inf = infectedList[i];
+    if (inf.isSubterranean) continue;
+    const d = Math.hypot(inf.x - playerX, inf.z - playerZ);
+    if (d > 118 || !inf.alive && inf.looted && d > 48 || !inf.alive && d > 76) {
+      clearInfectedEntityCaches(inf.id);
+      infectedList.splice(i, 1);
+    }
+  }
+  let aliveCount = 0;
+  for (const inf of infectedList) if (inf.alive && !inf.isSubterranean) aliveCount++;
+  if (aliveCount >= targetAlive) return;
+  const cellMap = /* @__PURE__ */ new Map();
+  const cKey = (x, z) => (Math.floor(x / 16) + 2048) * 4096 + (Math.floor(z / 16) + 2048);
+  const addCell = (o) => {
+    const k = cKey(o.x, o.z);
+    let arr = cellMap.get(k);
+    if (!arr) {
+      arr = [];
+      cellMap.set(k, arr);
+    }
+    arr.push(o);
+  };
+  const anyNearSq = (x, z, distSq) => {
+    const gcx = Math.floor(x / 16);
+    const gcz = Math.floor(z / 16);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const arr = cellMap.get((gcx + dx + 2048) * 4096 + (gcz + dz + 2048));
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const o = arr[i];
+          const ox = o.x - x;
+          const oz = o.z - z;
+          if (ox * ox + oz * oz < distSq) return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (let i = 0; i < infectedList.length; i++) addCell(infectedList[i]);
+  if (targetAlive - aliveCount >= 3 && Math.random() < 0.55) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 50 + Math.random() * 32;
+    const hcx = playerX + Math.cos(ang) * dist;
+    const hcz = playerZ + Math.sin(ang) * dist;
+    if (!anyNearSq(hcx, hcz, 169)) {
+      const hordeGroupId = nextHordeId++;
+      const packSize = 3 + (Math.random() < 0.45 ? 1 : 0);
+      const hordeYaw = Math.random() * Math.PI * 2;
+      for (let m = 0; m < packSize && aliveCount < targetAlive; m++) {
+        const ox = (m - 1) * 2.2 + (Math.random() - 0.5) * 1.2;
+        const oz = (m % 2 - 0.5) * 2.2 + (Math.random() - 0.5) * 1.2;
+        const arch = pickArchetypeForCoord(Math.floor((hcx + ox) / VOXEL_SIZE), Math.floor((hcz + oz) / VOXEL_SIZE), Math.random());
+        const spot = findGroundedNpcSpot(world, hcx + ox, hcz + oz, 0.24, arch === "crawler" ? 0.55 : 1.68);
+        if (!spot) continue;
+        const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, hordeYaw, hpMult, false);
+        z.hordeId = hordeGroupId;
+        z.homeX = hcx;
+        z.homeZ = hcz;
+        infectedList.push(z);
+        addCell(z);
+        aliveCount++;
+      }
+      if (aliveCount >= targetAlive) return;
+    }
+  }
+  for (let attempt = 0; attempt < 14 && aliveCount < targetAlive; attempt++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 38 + Math.random() * 44;
+    const cx = playerX + Math.cos(ang) * dist;
+    const cz = playerZ + Math.sin(ang) * dist;
+    if (anyNearSq(cx, cz, 144)) continue;
+    const arch = pickArchetypeForCoord(Math.floor(cx / VOXEL_SIZE), Math.floor(cz / VOXEL_SIZE), Math.random());
+    const height = arch === "crawler" ? 0.55 : 1.68;
+    const spot = findGroundedNpcSpot(world, cx, cz, 0.24, height);
+    if (!spot) continue;
+    const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, Math.random() * Math.PI * 2, hpMult, false);
+    infectedList.push(z);
+    addCell(z);
+    aliveCount++;
+  }
+}
+function sampleOccludedSoundDb(world, sx, sy, sz, sourceDb, lx, ly, lz, windX, windZ) {
+  const dx = lx - sx;
+  const dy = ly - sy;
+  const dz = lz - sz;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.8) return sourceDb;
+  let db = sourceDb - 20 * Math.log10(dist);
+  const windAlong = (dx * windX + dz * windZ) / dist;
+  db += Math.max(-8, Math.min(10, windAlong * 0.55));
+  const steps = Math.min(160, Math.max(2, Math.ceil(dist / 0.45)));
+  let wallLoss = 0;
+  let lastKey = -1;
+  for (let s = 1; s < steps; s++) {
+    const t = s / steps;
+    const vx = Math.floor((sx + dx * t) / VOXEL_SIZE);
+    const vy = Math.floor((sy + dy * t) / VOXEL_SIZE);
+    const vz = Math.floor((sz + dz * t) / VOXEL_SIZE);
+    const k = packedVoxelKey(vx, vy, vz);
+    if (k === lastKey) continue;
+    lastKey = k;
+    const bId = world.getBlock(vx, vy, vz);
+    if (bId === BLOCK_IDS.AIR) continue;
+    const item = getBlockCatalogItem(bId);
+    if (item && item.acousticLossDb > 0) {
+      wallLoss += item.acousticLossDb * 0.75;
+      if (wallLoss > 65) break;
+    }
+  }
+  return db - wallLoss;
+}
+function alertInfectedOnAttack(inf, attackerX, attackerZ, allInfected) {
+  if (inf.alive) {
+    inf.state = "chase";
+    inf.targetX = attackerX;
+    inf.targetZ = attackerZ;
+    inf.alertTimer = Math.max(inf.alertTimer, 20);
+    inf.yaw = Math.atan2(attackerX - inf.x, attackerZ - inf.z);
+  }
+  if (allInfected) {
+    for (const peer of allInfected) {
+      if (!peer.alive || peer.id === inf.id) continue;
+      const pdx = peer.x - inf.x;
+      const pdz = peer.z - inf.z;
+      if (pdx * pdx + pdz * pdz <= 132.25) {
+        peer.state = "chase";
+        peer.targetX = attackerX;
+        peer.targetZ = attackerZ;
+        peer.alertTimer = Math.max(peer.alertTimer, 15);
+      }
+    }
+  }
+}
+function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dirX, dirZ, attackerX, attackerZ, allInfected, allowGore = true) {
+  const spec = INFECTED_ARCHETYPES[inf.archetype];
+  const zoneArmor = zone === "head" ? spec.headArmorClass : zone === "torso" ? spec.torsoArmorClass : 0;
+  const aggroX = attackerX ?? inf.x - dirX * 14;
+  const aggroZ = attackerZ ?? inf.z - dirZ * 14;
+  const isWeakPelletOnHelmet = zone === "head" && armorPenClass === 0 && kineticEnergyJ < 120;
+  if (zoneArmor >= 2 && armorPenClass < zoneArmor && (zone !== "head" || isWeakPelletOnHelmet)) {
+    const bluntDmg = Math.max(4, kineticEnergyJ * 8e-3 * (1 - spec.bluntMitigation));
+    inf.hp = Math.max(1, inf.hp - bluntDmg);
+    inf.hitFlashTimer = 0.08;
+    inf.staggerTimer = Math.max(inf.staggerTimer, 0.25 * (1 - spec.staggerResistance));
+    const stDur2 = zone === "head" ? 0.28 : 0.22;
+    inf.stumbleTimer = stDur2;
+    inf.stumbleMaxTimer = stDur2;
+    inf.stumbleDirX = dirX;
+    inf.stumbleDirZ = dirZ;
+    inf.stumbleZone = zone;
+    alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
+    return {
+      stoppedByArmor: true,
+      damageDealt: bluntDmg,
+      killed: false,
+      remainingEnergyJ: 0
+    };
+  }
+  const softFactor = zone === "torso" && zoneArmor === 1 && kineticEnergyJ < 650 ? 1 - spec.bluntMitigation : 1;
+  const zoneMult = zone === "head" ? 3.6 : zone === "torso" ? 1.15 : 0.72;
+  let dmg = Math.min(280, kineticEnergyJ * 0.048 * zoneMult * softFactor);
+  if (zone === "head" && (kineticEnergyJ >= 220 || armorPenClass >= 1)) {
+    dmg = Math.max(dmg, inf.maxHp);
+  }
+  inf.hp = Math.max(0, inf.hp - dmg);
+  inf.hitFlashTimer = 0.06;
+  inf.staggerTimer = Math.max(inf.staggerTimer, 0.22 * (1 - spec.staggerResistance));
+  const stDur = zone === "head" ? 0.36 : zone === "limbs" ? 0.26 : 0.3;
+  inf.stumbleTimer = stDur;
+  inf.stumbleMaxTimer = stDur;
+  inf.stumbleDirX = dirX;
+  inf.stumbleDirZ = dirZ;
+  inf.stumbleZone = zone;
+  inf.vx += dirX * (2.6 * (1 - spec.staggerResistance * 0.55));
+  inf.vz += dirZ * (2.6 * (1 - spec.staggerResistance * 0.55));
+  let killed = false;
+  if (inf.hp <= 0 && inf.alive) {
+    inf.alive = false;
+    inf.koTimer = 0.01;
+    inf.deathImpulseX = dirX;
+    inf.deathImpulseZ = dirZ;
+    inf.deathZone = zone === "head" ? "head" : zone === "limbs" ? "limb" : "torso";
+    killed = true;
+    alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
+  } else {
+    alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
+  }
+  let goreLimb;
+  if (allowGore) {
+    const sev = inf.severedLimbs ??= {};
+    if (zone === "head" && !sev.head && (killed || dmg >= 70)) {
+      sev.head = true;
+      goreLimb = "head";
+    } else if (zone === "limbs" && dmg >= 18) {
+      const allLimbs = [
+        "leftArm",
+        "rightArm",
+        "leftLeg",
+        "rightLeg"
+      ];
+      const candidates = allLimbs.filter((k) => !sev[k]);
+      if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
+        goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
+        sev[goreLimb] = true;
+      }
+    } else if (killed && dmg >= 42 && Math.random() < 0.58) {
+      const armKeys = ["leftArm", "rightArm"];
+      const candidates = armKeys.filter((k) => !sev[k]);
+      if (candidates.length > 0) {
+        goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
+        sev[goreLimb] = true;
+      }
+    }
+  }
+  return {
+    stoppedByArmor: false,
+    damageDealt: dmg,
+    killed,
+    remainingEnergyJ: Math.max(0, kineticEnergyJ - 950),
+    goreLimb
+  };
+}
+function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt, playerVulnerable = true, damageMult = 1, raiders = [], npcs = [], extraPlayers = [], wildlife = [], playerArmorRatio = 0, detectMult = 1) {
+  infectedAiTick = infectedAiTick + 1 | 0;
+  let playerHit;
+  let raiderKilledId;
+  let wildlifeKilledId;
+  let npcKilledId;
+  let telegraphTriggered = false;
+  let eatingTriggered = false;
+  let woodBreached;
+  const woodBreachedList = [];
+  const doorBeatenList = [];
+  const hasLosBetween = (ax, ay, az, bx, by, bz) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.35) return true;
+    return !world.raycast(ax, ay, az, dx / len, dy / len, dz / len, Math.max(0.15, len - 0.25), false);
+  };
+  const raiderById = /* @__PURE__ */ new Map();
+  for (let i = 0; i < raiders.length; i++) raiderById.set(raiders[i].id, raiders[i]);
+  const npcById = /* @__PURE__ */ new Map();
+  for (let i = 0; i < npcs.length; i++) npcById.set(npcs[i].id, npcs[i]);
+  const wildlifeById = /* @__PURE__ */ new Map();
+  for (let i = 0; i < wildlife.length; i++) wildlifeById.set(wildlife[i].id, wildlife[i]);
+  const applySimpleGravity = (inf, npcRadius) => {
+    const distSq = (inf.x - player.x) * (inf.x - player.x) + (inf.z - player.z) * (inf.z - player.z);
+    let cached = infectedSimpleGroundCache.get(inf.id);
+    if (!cached || distSq <= 1600 || (inf.id + infectedAiTick & 3) === 0) {
+      const standFloor = world.getSupportFloorY(inf.x, inf.y + 0.06, inf.z, npcRadius * 0.72, 0.54);
+      const waterY = world.getWaterSurfaceY(inf.x, inf.y + 0.35, inf.z, 2.2, true);
+      cached = { standFloor, waterY };
+      infectedSimpleGroundCache.set(inf.id, cached);
+    }
+    const swimFloor = cached.waterY > 0 ? cached.waterY - (inf.archetype === "crawler" ? 0.35 : 1) : -1;
+    const targetFloor = swimFloor > cached.standFloor ? swimFloor : cached.standFloor;
+    resolveEntityVerticalMove(inf, targetFloor, 0.54, cached.waterY > 0 && swimFloor >= cached.standFloor, dt);
+  };
+  let activeWindups = 0;
+  for (const inf of infectedList) {
+    if (inf.alive && inf.state === "windup") activeWindups++;
+  }
+  const allCandidatePlayers = extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
+  const hordeLeaders = /* @__PURE__ */ new Map();
+  for (const inf of infectedList) {
+    if (inf.alive && inf.hordeId !== void 0 && !hordeLeaders.has(inf.hordeId)) {
+      hordeLeaders.set(inf.hordeId, inf);
+    }
+  }
+  for (const inf of infectedList) {
+    if (inf.hitFlashTimer > 0) inf.hitFlashTimer = Math.max(0, inf.hitFlashTimer - dt);
+    if (!inf.alive) {
+      if (inf.koTimer < 1) inf.koTimer = Math.min(1, inf.koTimer + dt * 2.2);
+      inf.deadAgeSec = (inf.deadAgeSec ?? 0) + dt;
+      if (lastLosPlayer.has(inf.id) || lastLosRaiderId.has(inf.id) || lastLosNpcId.has(inf.id) || windupTargets.has(inf.id)) {
+        clearInfectedEntityCaches(inf.id);
+      }
+      continue;
+    }
+    const spec = INFECTED_ARCHETYPES[inf.archetype];
+    if (inf.staggerTimer > 0) inf.staggerTimer = Math.max(0, inf.staggerTimer - dt);
+    if (inf.stumbleTimer && inf.stumbleTimer > 0) inf.stumbleTimer = Math.max(0, inf.stumbleTimer - dt);
+    if (inf.attackCooldown > 0) inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
+    if (inf.breachCooldown > 0) inf.breachCooldown = Math.max(0, inf.breachCooldown - dt);
+    let activePlayer = player;
+    if (allCandidatePlayers.length > 1) {
+      let bestPScore2 = Infinity;
+      for (const cp of allCandidatePlayers) {
+        if (!cp.bio.alive) continue;
+        const cdx = cp.x - inf.x;
+        const cdz = cp.z - inf.z;
+        const invVis = 1 / Math.max(0.4, cp.stealthVisibility || 1);
+        const eff2 = (cdx * cdx + cdz * cdz) * invVis * invVis;
+        if (eff2 < bestPScore2) {
+          bestPScore2 = eff2;
+          activePlayer = cp;
+        }
+      }
+    }
+    const dxP = activePlayer.x - inf.x;
+    const dzP = activePlayer.z - inf.z;
+    const distP = Math.hypot(dxP, dzP);
+    const pEyeY = activePlayer.y + activePlayer.eyeHeight;
+    if (inf.state === "eat") {
+      inf.eatTimer = (inf.eatTimer ?? 0) - dt;
+      inf.vx = 0;
+      inf.vz = 0;
+      if (inf.eatTargetX !== void 0 && inf.eatTargetZ !== void 0) {
+        const eyaw = Math.atan2(inf.eatTargetX - inf.x, inf.eatTargetZ - inf.z);
+        let dyaw = eyaw - inf.yaw;
+        while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+        while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+        inf.yaw += dyaw * Math.min(1, dt * 6);
+      }
+      const interruptedByPlayer = playerVulnerable && activePlayer.bio.alive && distP < 5.5;
+      if (interruptedByPlayer || (inf.eatTimer ?? 0) <= 0) {
+        inf.eatTimer = 0;
+        inf.state = interruptedByPlayer ? "chase" : "idle";
+        if (interruptedByPlayer) {
+          inf.targetX = activePlayer.x;
+          inf.targetZ = activePlayer.z;
+          inf.alertTimer = 8;
+        }
+      } else {
+        applySimpleGravity(inf, inf.archetype === "crawler" ? 0.24 : 0.21);
+        continue;
+      }
+    }
+    const npcRadius = inf.archetype === "crawler" ? 0.24 : inf.archetype === "ranch_heavy" ? 0.24 : 0.21;
+    const npcHeight = inf.archetype === "crawler" ? 0.56 : 1.72;
+    let nearestFoeRaider = null;
+    let nearestFoeDist2 = 484;
+    for (const r of raiders) {
+      if (!r.alive) continue;
+      const rdx = r.x - inf.x;
+      const rdz = r.z - inf.z;
+      const d2 = rdx * rdx + rdz * rdz;
+      if (d2 < nearestFoeDist2) {
+        nearestFoeDist2 = d2;
+        nearestFoeRaider = r;
+      }
+    }
+    const nearestFoeDist = nearestFoeRaider ? Math.sqrt(nearestFoeDist2) : Infinity;
+    let nearestNpc = null;
+    let nearestNpcDist2 = 324;
+    for (const n of npcs) {
+      if (n.alive === false) continue;
+      const ndx = n.x - inf.x;
+      const ndz = n.z - inf.z;
+      const d2 = ndx * ndx + ndz * ndz;
+      if (d2 < nearestNpcDist2) {
+        nearestNpcDist2 = d2;
+        nearestNpc = n;
+      }
+    }
+    const nearestNpcDist = nearestNpc ? Math.sqrt(nearestNpcDist2) : Infinity;
+    let nearestWildlife = null;
+    let nearestWildDist2 = 256;
+    for (const w of wildlife) {
+      if (!w.alive) continue;
+      if (w.species === "giant_spider" || w.species === "bark_scorpion" || w.species === "darkling_beetle" || w.species === "dragonfly") {
+        continue;
+      }
+      const wdx = w.x - inf.x;
+      const wdz = w.z - inf.z;
+      const d2 = wdx * wdx + wdz * wdz;
+      if (d2 < nearestWildDist2 && Math.abs(w.y - inf.y) < 4) {
+        nearestWildDist2 = d2;
+        nearestWildlife = w;
+      }
+    }
+    const nearestWildDist = nearestWildlife ? Math.sqrt(nearestWildDist2) : Infinity;
+    let perceived = false;
+    let chaseTargetKind = "player";
+    let chaseTargetId;
+    const infEyeY = inf.y + (inf.archetype === "crawler" ? 0.36 : 1.55);
+    const fwdX = Math.sin(inf.yaw);
+    const fwdZ = Math.cos(inf.yaw);
+    if (nearestFoeRaider && (!playerVulnerable || nearestFoeDist < distP * 0.9 || distP > 26)) {
+      const rdx = nearestFoeRaider.x - inf.x;
+      const rdz = nearestFoeRaider.z - inf.z;
+      const cosR = nearestFoeDist > 0.05 ? (rdx * fwdX + rdz * fwdZ) / nearestFoeDist : 1;
+      const canLookR = inf.state === "chase" || cosR >= -0.05 || nearestFoeDist < 4;
+      if (canLookR) {
+        const needCastR = (inf.id + infectedAiTick & 3) === 0 || nearestFoeDist < 8 || lastLosRaiderId.get(inf.id) !== nearestFoeRaider.id;
+        let hasLosR;
+        if (needCastR) {
+          hasLosR = hasLosBetween(inf.x, infEyeY, inf.z, nearestFoeRaider.x, nearestFoeRaider.y + 1.4, nearestFoeRaider.z);
+          lastLosRaiderId.set(inf.id, nearestFoeRaider.id);
+          lastLosRaider.set(inf.id, hasLosR);
+        } else {
+          hasLosR = lastLosRaider.get(inf.id) ?? false;
+        }
+        if (hasLosR) {
+          perceived = true;
+          chaseTargetKind = "raider";
+          chaseTargetId = nearestFoeRaider.id;
+          inf.targetX = nearestFoeRaider.x;
+          inf.targetZ = nearestFoeRaider.z;
+          inf.alertTimer = 8;
+          if (inf.state === "idle" || inf.state === "investigate") inf.state = "chase";
+        }
+      }
+    }
+    if (!perceived && nearestNpc && (!playerVulnerable || nearestNpcDist < distP * 0.85)) {
+      const ndx = nearestNpc.x - inf.x;
+      const ndz = nearestNpc.z - inf.z;
+      const cosN = nearestNpcDist > 0.05 ? (ndx * fwdX + ndz * fwdZ) / nearestNpcDist : 1;
+      const canLookN = inf.state === "chase" || cosN >= -0.05 || nearestNpcDist < 4;
+      if (canLookN) {
+        const needCastN = (inf.id + infectedAiTick & 3) === 0 || nearestNpcDist < 8 || lastLosNpcId.get(inf.id) !== nearestNpc.id;
+        let hasLosN;
+        if (needCastN) {
+          hasLosN = hasLosBetween(inf.x, infEyeY, inf.z, nearestNpc.x, nearestNpc.y + 1.4, nearestNpc.z);
+          lastLosNpcId.set(inf.id, nearestNpc.id);
+          lastLosNpc.set(inf.id, hasLosN);
+        } else {
+          hasLosN = lastLosNpc.get(inf.id) ?? false;
+        }
+        if (hasLosN) {
+          perceived = true;
+          chaseTargetKind = "npc";
+          chaseTargetId = nearestNpc.id;
+          inf.targetX = nearestNpc.x;
+          inf.targetZ = nearestNpc.z;
+          inf.alertTimer = 6.5;
+          if (inf.state === "idle" || inf.state === "investigate") inf.state = "chase";
+        }
+      }
+    }
+    if (!perceived && playerVulnerable && activePlayer.bio.alive) {
+      const cosFov = distP > 0.05 ? (dxP * fwdX + dzP * fwdZ) / distP : 1;
+      const fovMult = inf.state === "chase" ? cosFov >= -0.45 ? 1 : 0.72 : cosFov >= 0.15 ? 1 : cosFov >= -0.18 ? 0.72 : distP < 3.8 ? 1 : 0;
+      const baseVis = activePlayer.stance === "prone" ? 16 : activePlayer.stance === "crouch" ? 25 : 38;
+      const visRange = fovMult <= 0 ? 0 : Math.max(3.6, Math.min(climate.visibilityM * 0.68, baseVis * activePlayer.stealthVisibility * fovMult * Math.max(0.75, detectMult)));
+      if (visRange > 0 && distP < visRange) {
+        const needCastP = (inf.id + infectedAiTick & 3) === 0 || distP < 12 || inf.state === "chase" && (inf.id + infectedAiTick & 1) === 0 || !lastLosPlayer.has(inf.id);
+        let hasLosP;
+        if (needCastP) {
+          const dyP = pEyeY - infEyeY;
+          const dirLen = Math.sqrt(dxP * dxP + dyP * dyP + dzP * dzP) || 1;
+          const losHit = world.raycast(
+            inf.x,
+            infEyeY,
+            inf.z,
+            dxP / dirLen,
+            dyP / dirLen,
+            dzP / dirLen,
+            Math.max(0.2, distP - 0.35),
+            true
+          );
+          hasLosP = !losHit;
+          lastLosPlayer.set(inf.id, hasLosP);
+        } else {
+          hasLosP = lastLosPlayer.get(inf.id) ?? false;
+        }
+        if (hasLosP) {
+          const isPlayerMoving = Math.hypot(activePlayer.vx, activePlayer.vz) > 0.35;
+          const prevDet = inf.detectionMeter ?? 0;
+          const rate = computeStealthDetectionRate({
+            distM: distP,
+            maxVisRangeM: visRange,
+            cosFov,
+            stance: activePlayer.stance,
+            hasLos: true,
+            isMoving: isPlayerMoving,
+            alreadyAlerted: inf.state === "chase"
+          });
+          const nextDet = Math.max(0, Math.min(1, prevDet + rate * dt));
+          inf.detectionMeter = nextDet;
+          if (nextDet >= 1 || inf.state === "chase") {
+            perceived = true;
+            chaseTargetKind = "player";
+            inf.targetX = activePlayer.x;
+            inf.targetZ = activePlayer.z;
+            inf.alertTimer = 15;
+            if (inf.state === "idle" || inf.state === "investigate") {
+              inf.state = "chase";
+              for (const peer of infectedList) {
+                if (!peer.alive || peer.id === inf.id || peer.state === "eat" || peer.state === "chase") continue;
+                const sameHorde = inf.hordeId !== void 0 && peer.hordeId === inf.hordeId;
+                const alertRange = sameHorde ? 28 : 18;
+                const pdx = peer.x - inf.x;
+                const pdz = peer.z - inf.z;
+                if (pdx * pdx + pdz * pdz < alertRange * alertRange && Math.abs(peer.y - inf.y) < 5.5) {
+                  peer.state = sameHorde || pdx * pdx + pdz * pdz < 121 ? "chase" : "investigate";
+                  peer.targetX = activePlayer.x;
+                  peer.targetZ = activePlayer.z;
+                  peer.alertTimer = Math.max(peer.alertTimer, sameHorde ? 13.5 : 10);
+                }
+              }
+            }
+          } else if (nextDet >= 0.42 && inf.state === "idle") {
+            inf.state = "investigate";
+            inf.targetX = activePlayer.x;
+            inf.targetZ = activePlayer.z;
+            inf.alertTimer = Math.max(inf.alertTimer, 4.5);
+          }
+        }
+      } else {
+        inf.detectionMeter = Math.max(0, (inf.detectionMeter ?? 0) - 0.3 * dt);
+      }
+      if (!perceived) {
+        for (const snd of sounds) {
+          const heardDb = sampleOccludedSoundDb(
+            world,
+            snd.x,
+            snd.y,
+            snd.z,
+            snd.db,
+            inf.x,
+            inf.y + 1.4,
+            inf.z,
+            climate.windX,
+            climate.windZ
+          );
+          if (heardDb > 30) {
+            inf.targetX = snd.x;
+            inf.targetZ = snd.z;
+            inf.alertTimer = Math.max(inf.alertTimer, 8.5);
+            if (inf.state === "idle") inf.state = "investigate";
+            break;
+          }
+        }
+      }
+      if (!perceived && inf.state === "idle") {
+        const windLen = Math.hypot(climate.windX, climate.windZ);
+        for (const sc of scents) {
+          const sdx = inf.x - sc.x;
+          const sdz = inf.z - sc.z;
+          const sd = Math.hypot(sdx, sdz);
+          if (sc.intensity <= 0.15 || sd > 12) continue;
+          const downwindAlign = windLen > 0.2 && sd > 0.5 ? (sdx * climate.windX + sdz * climate.windZ) / (sd * windLen) : 0;
+          const maxScentRange = 7 + downwindAlign * 4.5;
+          if (sd < maxScentRange && hasLosBetween(inf.x, infEyeY, inf.z, sc.x, inf.y + 0.8, sc.z)) {
+            inf.targetX = sc.x;
+            inf.targetZ = sc.z;
+            inf.alertTimer = 4.5;
+            inf.state = "investigate";
+            break;
+          }
+        }
+      }
+      if (!perceived && activePlayer.underRoof && distP < 18 && Math.abs(activePlayer.y - inf.y) < 5.5) {
+        const indoorDetectRange = activePlayer.stance === "crouch" ? 9.5 : activePlayer.stance === "prone" ? 6.5 : 15;
+        if (distP < indoorDetectRange * Math.max(0.85, detectMult)) {
+          perceived = true;
+          chaseTargetKind = "player";
+          inf.targetX = activePlayer.x;
+          inf.targetZ = activePlayer.z;
+          inf.alertTimer = Math.max(inf.alertTimer, 14);
+          if (inf.state === "idle" || inf.state === "investigate") {
+            inf.state = "chase";
+          }
+        }
+      }
+    }
+    if (!perceived && nearestWildlife && (!playerVulnerable || distP > 14) && hasLosBetween(inf.x, infEyeY, inf.z, nearestWildlife.x, nearestWildlife.y + 0.6, nearestWildlife.z)) {
+      perceived = true;
+      chaseTargetKind = "wildlife";
+      chaseTargetId = nearestWildlife.id;
+      inf.targetX = nearestWildlife.x;
+      inf.targetZ = nearestWildlife.z;
+      inf.alertTimer = Math.max(inf.alertTimer, 4.5);
+      if (inf.state === "idle" || inf.state === "investigate") inf.state = "chase";
+    } else if (!perceived && !playerVulnerable) {
+      if (inf.state === "chase" || inf.state === "windup" || inf.state === "investigate") {
+        if (inf.state === "windup") {
+          activeWindups = Math.max(0, activeWindups - 1);
+          windupTargets.delete(inf.id);
+        }
+        inf.state = "idle";
+        inf.alertTimer = 0;
+      }
+    }
+    if (inf.alertTimer > 0) {
+      inf.alertTimer = Math.max(0, inf.alertTimer - dt);
+      if (inf.alertTimer <= 0 && inf.state !== "windup") {
+        inf.state = "idle";
+      }
+    }
+    if (inf.state === "windup") {
+      applySimpleGravity(inf, npcRadius);
+      inf.attackWindupTimer -= dt;
+      const locked = windupTargets.get(inf.id);
+      if (!locked || locked.kind === "player") {
+        const dxL = activePlayer.x - inf.x;
+        const dzL = activePlayer.z - inf.z;
+        const dL = Math.hypot(dxL, dzL);
+        if (dL > 0.72 && dL < 3) {
+          const lungeStep = (inf.archetype === "fresh_sprinter" ? 3.2 : 2.15) * dt;
+          const nx = inf.x + dxL / dL * lungeStep;
+          const nz = inf.z + dzL / dL * lungeStep;
+          if (!world.collidesBox(nx, inf.y, nz, npcRadius, inf.archetype === "crawler" ? 0.56 : 1.56)) {
+            inf.x = nx;
+            inf.z = nz;
+          }
+        }
+      }
+      const tgtKind = locked?.kind ?? chaseTargetKind;
+      const rCand = tgtKind === "raider" && locked?.id !== void 0 ? raiderById.get(locked.id) : void 0;
+      const lockedRaider = tgtKind === "raider" ? rCand && rCand.alive ? rCand : nearestFoeRaider : null;
+      const nCand = tgtKind === "npc" && locked?.id !== void 0 ? npcById.get(locked.id) : void 0;
+      const lockedNpc = tgtKind === "npc" ? nCand && nCand.alive !== false ? nCand : nearestNpc : null;
+      const wCand = tgtKind === "wildlife" && locked?.id !== void 0 ? wildlifeById.get(locked.id) : void 0;
+      const lockedWild = tgtKind === "wildlife" ? wCand && wCand.alive ? wCand : nearestWildlife : null;
+      const strikeX = lockedRaider ? lockedRaider.x : lockedNpc ? lockedNpc.x : lockedWild ? lockedWild.x : activePlayer.x;
+      const strikeZ = lockedRaider ? lockedRaider.z : lockedNpc ? lockedNpc.z : lockedWild ? lockedWild.z : activePlayer.z;
+      inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      if (inf.attackWindupTimer <= 0) {
+        let enteredEat = false;
+        const vReach = inf.archetype === "crawler" ? 0.95 : 1.35;
+        if (tgtKind === "raider" && lockedRaider && Math.abs(lockedRaider.y - inf.y) <= vReach && (lockedRaider.x - inf.x) ** 2 + (lockedRaider.z - inf.z) ** 2 < 4.6225 && hasLosBetween(inf.x, infEyeY, inf.z, lockedRaider.x, lockedRaider.y + 1.1, lockedRaider.z)) {
+          lockedRaider.hp = Math.max(0, lockedRaider.hp - spec.meleeDamage);
+          lockedRaider.hitFlashTimer = 0.14;
+          lockedRaider.detectionMeter = 1;
+          lockedRaider.state = "combat";
+          lockedRaider.alertTimer = 14;
+          if (lockedRaider.hp <= 0) {
+            lockedRaider.alive = false;
+            lockedRaider.koTimer = 0.01;
+            raiderKilledId = lockedRaider.id;
+            if (!playerVulnerable || distP > 6.5) {
+              inf.state = "eat";
+              inf.eatTimer = 3.5;
+              inf.eatTargetX = lockedRaider.x;
+              inf.eatTargetZ = lockedRaider.z;
+              eatingTriggered = true;
+              enteredEat = true;
+            }
+          }
+        } else if (tgtKind === "npc" && lockedNpc && lockedNpc.alive !== false && Math.abs(lockedNpc.y - inf.y) <= vReach && (lockedNpc.x - inf.x) ** 2 + (lockedNpc.z - inf.z) ** 2 < 4.2025 && hasLosBetween(inf.x, infEyeY, inf.z, lockedNpc.x, lockedNpc.y + 1.1, lockedNpc.z)) {
+          const prevHp = lockedNpc.hp ?? 120;
+          lockedNpc.hp = Math.max(0, prevHp - spec.meleeDamage);
+          lockedNpc.hitFlashTimer = 0.16;
+          if (lockedNpc.hp <= 0) {
+            lockedNpc.alive = false;
+            npcKilledId = lockedNpc.id;
+            if (!playerVulnerable || distP > 6.5) {
+              inf.state = "eat";
+              inf.eatTimer = 3.6;
+              inf.eatTargetX = lockedNpc.x;
+              inf.eatTargetZ = lockedNpc.z;
+              eatingTriggered = true;
+              enteredEat = true;
+            }
+          }
+        } else if (tgtKind === "wildlife" && lockedWild && lockedWild.alive && Math.abs(lockedWild.y - inf.y) <= vReach && (lockedWild.x - inf.x) ** 2 + (lockedWild.z - inf.z) ** 2 < 4.41 && hasLosBetween(inf.x, infEyeY, inf.z, lockedWild.x, lockedWild.y + 0.45, lockedWild.z)) {
+          lockedWild.hp = Math.max(0, lockedWild.hp - spec.meleeDamage * 1.45);
+          lockedWild.hitFlashTimer = 0.16;
+          if (lockedWild.hp <= 0) {
+            lockedWild.alive = false;
+            lockedWild.fallTimer = 0;
+            wildlifeKilledId = lockedWild.id;
+            inf.state = "eat";
+            inf.eatTimer = 3.8;
+            inf.eatTargetX = lockedWild.x;
+            inf.eatTargetZ = lockedWild.z;
+            eatingTriggered = true;
+            enteredEat = true;
+          }
+        } else if (tgtKind === "player" && playerVulnerable && distP < 1.98 && Math.abs(activePlayer.y - inf.y) <= vReach && activePlayer.bio.alive && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)) {
+          const zones = inf.archetype === "crawler" ? ["leftLeg", "rightLeg", "pelvis"] : ["thorax", "leftArm", "rightArm", "abdomen", "head"];
+          const hitZone = zones[Math.floor(Math.random() * zones.length)];
+          const armorMult = 1 - Math.max(0, Math.min(0.78, playerArmorRatio));
+          const bleedChance = spec.bleedChance * (1 - Math.max(0, Math.min(0.6, playerArmorRatio * 0.65)));
+          const bleed = Math.random() < bleedChance ? 0.38 : 0;
+          const finalDmg = Math.max(2, Math.round(spec.meleeDamage * damageMult * armorMult));
+          const fracChance = inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.16 : 0;
+          applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
+          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z };
+        }
+        windupTargets.delete(inf.id);
+        if (!enteredEat) {
+          inf.state = "recover";
+        }
+        inf.attackCooldown = inf.archetype === "fresh_sprinter" || inf.archetype === "brisk_jogger" ? 0.56 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 1.04 : inf.archetype === "crawler" ? 0.72 : 0.78;
+        activeWindups = Math.max(0, activeWindups - 1);
+      }
+      continue;
+    }
+    if (inf.state === "recover") {
+      applySimpleGravity(inf, npcRadius);
+      if (inf.attackCooldown <= 0.25) {
+        inf.state = perceived || inf.alertTimer > 0 ? "chase" : "idle";
+      }
+      continue;
+    }
+    if (inf.staggerTimer > 0) {
+      const nX = inf.x + inf.vx * dt;
+      const nZ = inf.z + inf.vz * dt;
+      const floorN = world.getSupportFloorY(nX, inf.y + 0.06, nZ, npcRadius * 0.72, 0.54);
+      if (floorN - inf.y <= 0.54 && !world.collidesBox(nX, Math.max(inf.y, floorN) + 0.03, nZ, npcRadius, npcHeight)) {
+        inf.x = nX;
+        inf.z = nZ;
+      } else {
+        inf.vx *= 0.2;
+        inf.vz *= 0.2;
+      }
+      inf.vx *= Math.exp(-8 * dt);
+      inf.vz *= Math.exp(-8 * dt);
+      applySimpleGravity(inf, npcRadius);
+      continue;
+    }
+    const inRaiderReach = Boolean(
+      nearestFoeRaider && nearestFoeDist < 1.8 && Math.abs(nearestFoeRaider.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestFoeRaider.x, nearestFoeRaider.y + 1.1, nearestFoeRaider.z)
+    );
+    const inNpcReach = Boolean(
+      nearestNpc && nearestNpc.alive !== false && nearestNpcDist < 1.75 && Math.abs(nearestNpc.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestNpc.x, nearestNpc.y + 1.1, nearestNpc.z)
+    );
+    const inWildReach = Boolean(
+      nearestWildlife && nearestWildlife.alive && nearestWildDist < 1.85 && Math.abs(nearestWildlife.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestWildlife.x, nearestWildlife.y + 0.45, nearestWildlife.z)
+    );
+    const inPlayerReach = Boolean(
+      playerVulnerable && activePlayer.bio.alive && distP < 1.68 && Math.abs(activePlayer.y - inf.y) <= (inf.archetype === "crawler" ? 0.95 : 1.35) && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)
+    );
+    if (inf.state === "chase" && (inRaiderReach || inNpcReach || inWildReach || inPlayerReach) && inf.attackCooldown <= 0 && activeWindups < 5) {
+      inf.state = "windup";
+      inf.attackWindupTimer = inf.archetype === "fresh_sprinter" ? 0.21 : inf.archetype === "brisk_jogger" ? 0.25 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.42 : inf.archetype === "crawler" ? 0.28 : 0.32;
+      if (inRaiderReach && nearestFoeRaider) {
+        windupTargets.set(inf.id, { kind: "raider", id: nearestFoeRaider.id });
+      } else if (inNpcReach && nearestNpc) {
+        windupTargets.set(inf.id, { kind: "npc", id: nearestNpc.id });
+      } else if (inWildReach && nearestWildlife) {
+        windupTargets.set(inf.id, { kind: "wildlife", id: nearestWildlife.id });
+      } else {
+        windupTargets.set(inf.id, { kind: "player" });
+      }
+      activeWindups++;
+      telegraphTriggered = true;
+      continue;
+    }
+    const coldPenalty = climate.ambientTempC < 0 ? Math.max(0.42, 1 - Math.abs(climate.ambientTempC) * 0.032 * spec.coldSensitivity) : 1;
+    let desiredX = inf.targetX;
+    let desiredZ = inf.targetZ;
+    let moveSpeed = spec.baseSpeedMs * coldPenalty;
+    if (inf.state === "chase") {
+      moveSpeed = spec.chaseSpeedMs * coldPenalty;
+      if (inf.archetype === "brisk_jogger" && distP < 10) moveSpeed *= 1.15;
+      if (perceived && chaseTargetKind === "player" && distP > 2.2 && distP < 12) {
+        const slotAng = (inf.id % 5 - 2) * 0.62;
+        const baseTo = Math.atan2(inf.x - activePlayer.x, inf.z - activePlayer.z);
+        const flankR = Math.min(2, distP * 0.3);
+        desiredX = activePlayer.x + Math.sin(baseTo + slotAng) * flankR;
+        desiredZ = activePlayer.z + Math.cos(baseTo + slotAng) * flankR;
+      }
+    } else if (inf.state === "investigate") {
+      moveSpeed = spec.baseSpeedMs * 1.25 * coldPenalty;
+    } else {
+      inf.wanderTimer -= dt;
+      if (inf.wanderTimer <= 0) {
+        inf.wanderTimer = 3.5 + Math.random() * 5;
+        if (inf.hordeId !== void 0) {
+          const leader = hordeLeaders.get(inf.hordeId);
+          const anchorX = leader ? leader.x : inf.homeX;
+          const anchorZ = leader ? leader.z : inf.homeZ;
+          const ang = Math.random() * Math.PI * 2;
+          const r = 1.8 + Math.random() * 4;
+          inf.targetX = anchorX + Math.cos(ang) * r;
+          inf.targetZ = anchorZ + Math.sin(ang) * r;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const r = 2 + Math.random() * 5;
+          inf.targetX = inf.homeX + Math.cos(ang) * r;
+          inf.targetZ = inf.homeZ + Math.sin(ang) * r;
+        }
+      }
+      desiredX = inf.targetX;
+      desiredZ = inf.targetZ;
+      moveSpeed = spec.baseSpeedMs * 0.55 * coldPenalty;
+    }
+    const toTx = desiredX - inf.x;
+    const toTz = desiredZ - inf.z;
+    const toDist = Math.hypot(toTx, toTz);
+    let sepX = 0;
+    let sepZ = 0;
+    for (let j = 0; j < infectedList.length; j++) {
+      const other = infectedList[j];
+      if (other.id === inf.id || !other.alive) continue;
+      if (Math.abs(other.y - inf.y) > 1.75) continue;
+      const sx = inf.x - other.x;
+      const sz = inf.z - other.z;
+      const sd2 = sx * sx + sz * sz;
+      if (sd2 > 1e-4 && sd2 < 1.1) {
+        const sd = Math.sqrt(sd2);
+        const push = (1.05 - sd) / 1.05;
+        sepX += sx / sd * push * 0.7;
+        sepZ += sz / sd * push * 0.7;
+      }
+    }
+    if (toDist > 0.55) {
+      const maxStep = 0.54;
+      const maxJump = inf.archetype === "crawler" ? 0.54 : 1.08;
+      const infTrap = sharedInfectedTrappedRegister.get(inf.id);
+      const isBreachingChase = spec.breachesWood && inf.state === "chase";
+      const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !isBreachingChase);
+      const wp = isRelaxingTrapped || infTrap?.trapped && !isBreachingChase ? { x: desiredX, z: desiredZ } : sharedInfectedPathCache.getNextWaypoint(
+        inf.id,
+        world,
+        inf.x,
+        inf.y,
+        inf.z,
+        desiredX,
+        desiredZ,
+        dt,
+        {
+          radius: npcRadius,
+          height: npcHeight,
+          maxStepM: maxStep,
+          maxJumpM: maxJump,
+          maxDropM: 3.6,
+          allowWater: true,
+          avoidSludge: false,
+          breachWood: inf.state === "chase",
+          maxExpansions: inf.state === "chase" ? 260 : 100,
+          maxRadiusM: inf.state === "chase" ? 24 : 12
+        }
+      );
+      const wpDx = wp.x - inf.x;
+      const wpDz = wp.z - inf.z;
+      const wpDist = Math.hypot(wpDx, wpDz) || 1;
+      const baseDirX = wpDx / wpDist + sepX * 0.35;
+      const baseDirZ = wpDz / wpDist + sepZ * 0.35;
+      const baseAngle = Math.atan2(baseDirX, baseDirZ);
+      const curVx = Math.floor(inf.x / VOXEL_SIZE);
+      const curVy = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
+      const curVz = Math.floor(inf.z / VOXEL_SIZE);
+      const curBlock = world.getBlock(curVx, curVy, curVz);
+      const curTr = getBlockTrait(curBlock);
+      const terrainSlow = curBlock === BLOCK_IDS.SNOWMELT_WATER ? 0.54 : curTr?.isWalkThrough && curTr?.isFoliage ? 0.78 : 1;
+      const activeBaseAngle = infTrap?.trapped && !(spec.breachesWood && inf.state === "chase") ? infTrap.paceAngleRad : baseAngle;
+      const effMoveSpeed = infTrap?.trapped && !(spec.breachesWood && inf.state === "chase") ? Math.min(moveSpeed, 0.68) : moveSpeed;
+      if (inf.steerHoldTimer > 0) inf.steerHoldTimer = Math.max(0, inf.steerHoldTimer - dt);
+      const b = inf.steerBias >= 0 ? 1 : -1;
+      const steerAngles = isRelaxingTrapped ? INF_STEER_EMPTY : inf.steerBias >= 0 ? INF_STEER_POS : INF_STEER_NEG;
+      let moved = false;
+      let blockedDoorInfo = null;
+      const lastChunkX = Math.floor(inf.x / (16 * VOXEL_SIZE));
+      const lastChunkZ = Math.floor(inf.z / (16 * VOXEL_SIZE));
+      for (let sIdx = 0; sIdx < steerAngles.length; sIdx++) {
+        const offsetAng = steerAngles[sIdx];
+        const ang = activeBaseAngle + offsetAng;
+        const dirX = Math.sin(ang);
+        const dirZ = Math.cos(ang);
+        const targetSpeed = effMoveSpeed * terrainSlow;
+        const stepDist = targetSpeed * dt;
+        const stepX = inf.x + dirX * stepDist;
+        const stepZ = inf.z + dirZ * stepDist;
+        const stepCx = Math.floor(stepX / (16 * VOXEL_SIZE));
+        const stepCz = Math.floor(stepZ / (16 * VOXEL_SIZE));
+        if (stepCx !== lastChunkX || stepCz !== lastChunkZ) {
+          world.ensureColumn(stepCx, stepCz);
+        }
+        if (Math.abs(offsetAng) <= 0.5 && !blockedDoorInfo) {
+          const probeX = inf.x + dirX * (npcRadius + 0.34);
+          const probeZ = inf.z + dirZ * (npcRadius + 0.34);
+          const nextVx = Math.floor(probeX / VOXEL_SIZE);
+          const nextVz = Math.floor(probeZ / VOXEL_SIZE);
+          const footVy = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
+          for (let ci = 0; ci < 2; ci++) {
+            const checkVy = ci === 0 ? footVy + 1 : footVy;
+            if (world.isSolid(nextVx, checkVy, nextVz)) {
+              const checkId = world.getBlock(nextVx, checkVy, nextVz);
+              const tr = getBlockTrait(checkId);
+              const isDoorOrBarricade = Boolean(
+                tr?.isDoor && !tr.doorOpen || checkId === BLOCK_IDS.BOARDED_WINDOW || checkId === BLOCK_IDS.WHITE_PICKET_FENCE || checkId === BLOCK_IDS.SPLIT_RAIL_FENCE
+              );
+              if (tr && isDoorOrBarricade) {
+                blockedDoorInfo = {
+                  vx: nextVx,
+                  vy: checkVy,
+                  vz: nextVz,
+                  reinforced: Boolean(tr.doorReinforced),
+                  isBreachable: !tr.doorReinforced
+                };
+                break;
+              }
+            }
+          }
+        }
+        const curInWater = Boolean(inf.isSwimming) || curBlock === BLOCK_IDS.SNOWMELT_WATER || curBlock === BLOCK_IDS.NUCLEAR_SLUDGE;
+        const exitAllowedJump = curInWater ? Math.max(maxJump, 1.72) : maxJump;
+        let localFloor = world.getSupportFloorY(stepX, inf.y + 0.14, stepZ, npcRadius * 0.72, exitAllowedJump);
+        const solidFloor = localFloor;
+        const waterY = world.getWaterSurfaceY(stepX, inf.y + 0.45, stepZ, 2.8, true);
+        const swimDepth = inf.archetype === "crawler" ? 0.28 : 0.74;
+        const inWater = waterY > 0 && waterY - solidFloor > (inf.archetype === "crawler" ? 0.25 : 0.62);
+        if (inWater) {
+          const swimFloor = waterY - swimDepth;
+          if (swimFloor > localFloor) localFloor = swimFloor;
+        }
+        const drop = inf.y - localFloor;
+        const climb = localFloor - inf.y;
+        const localMaxJump = curInWater && !inWater ? Math.max(maxJump, 1.72) : maxJump;
+        if (climb <= localMaxJump && (drop <= 3.6 || inWater)) {
+          const destCheckY = climb > maxStep ? localFloor + 0.03 : Math.max(inf.y, localFloor) + 0.03;
+          if (!world.collidesBox(stepX, destCheckY, stepZ, npcRadius, npcHeight)) {
+            const vBlend = 1 - Math.exp(-10.5 * dt);
+            inf.vx += (dirX * targetSpeed - inf.vx) * vBlend;
+            inf.vz += (dirZ * targetSpeed - inf.vz) * vBlend;
+            const tryX = inf.x + inf.vx * dt;
+            const tryZ = inf.z + inf.vz * dt;
+            let tryFloor = world.getSupportFloorY(tryX, inf.y + 0.12, tryZ, npcRadius * 0.72, exitAllowedJump);
+            const tryWaterY = world.getWaterSurfaceY(tryX, inf.y + 0.45, tryZ, 2.8, true);
+            const tryInWater = tryWaterY > 0 && tryWaterY - tryFloor > (inf.archetype === "crawler" ? 0.25 : 0.62);
+            if (tryInWater) {
+              const trySwimFloor = tryWaterY - swimDepth;
+              if (trySwimFloor > tryFloor) tryFloor = trySwimFloor;
+            }
+            const tryDrop = inf.y - tryFloor;
+            const tryMaxJump = curInWater && !tryInWater ? Math.max(maxJump, 1.72) : maxJump;
+            const useTry = tryFloor - inf.y <= tryMaxJump && (tryDrop <= 3.6 || tryInWater) && !world.collidesBox(tryX, tryFloor - inf.y > maxStep ? tryFloor + 0.03 : Math.max(inf.y, tryFloor) + 0.03, tryZ, npcRadius, npcHeight);
+            const activeFloor = useTry ? tryFloor : localFloor;
+            const activeInWater = useTry ? tryInWater : inWater;
+            const candX = useTry ? tryX : stepX;
+            const candZ = useTry ? tryZ : stepZ;
+            inf.isSwimming = activeInWater;
+            const vRes = resolveEntityVerticalMove(inf, activeFloor, maxStep, activeInWater, dt);
+            if (vRes.horizontalAllowed) {
+              inf.x = candX;
+              inf.z = candZ;
+              if (!useTry) {
+                inf.vx = dirX * targetSpeed;
+                inf.vz = dirZ * targetSpeed;
+              }
+            }
+            if (Math.abs(offsetAng) > 0.35) {
+              inf.steerBias = offsetAng > 0 ? 1 : -1;
+              inf.steerHoldTimer = 0.65;
+            }
+            const velSpd = Math.hypot(inf.vx, inf.vz);
+            const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
+            const rawDyaw = moveAng - inf.yaw;
+            const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
+            inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
+            moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
+            break;
+          }
+        }
+      }
+      if (!moved) {
+        inf.vx *= Math.exp(-10 * dt);
+        inf.vz *= Math.exp(-10 * dt);
+        if (!isRelaxingTrapped) {
+          if (inf.steerHoldTimer <= 0) {
+            inf.steerBias *= -1;
+            inf.steerHoldTimer = 0.5;
+          }
+          sharedInfectedPathCache.clear(inf.id);
+        }
+        applySimpleGravity(inf, npcRadius);
+      }
+      const breachingWoodNow = Boolean(
+        blockedDoorInfo && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced && spec.breachesWood && inf.state === "chase"
+      );
+      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
+      if (inf.archetype === "crawler") {
+        const fwdX2 = inf.x + Math.sin(inf.yaw) * 0.42;
+        const fwdZ2 = inf.z + Math.cos(inf.yaw) * 0.42;
+        const bckX2 = inf.x - Math.sin(inf.yaw) * 0.42;
+        const bckZ2 = inf.z - Math.cos(inf.yaw) * 0.42;
+        const fH = world.getSupportFloorY(fwdX2, inf.y + 0.06, fwdZ2, 0.1, 0.5);
+        const bH = world.getSupportFloorY(bckX2, inf.y + 0.06, bckZ2, 0.1, 0.5);
+        const targetPitch = Math.max(-0.42, Math.min(0.42, Math.atan2(bH - fH, 0.84)));
+        inf.groundPitch += (targetPitch - inf.groundPitch) * Math.min(1, dt * 8);
+      } else {
+        inf.groundPitch = 0;
+      }
+      if (blockedDoorInfo && (inf.state === "chase" || inf.state === "investigate" && activePlayer.underRoof) && inf.breachCooldown <= 0) {
+        inf.breachCooldown = inf.archetype === "feral_runner" || inf.archetype === "fresh_sprinter" ? 1.15 : spec.breachesWood ? 1.35 : 1.75;
+        const doorDmg = spec.breachesWood ? 38 : blockedDoorInfo.reinforced ? 6 : 14;
+        let broken = false;
+        if (blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
+          const res = world.damageBlock(blockedDoorInfo.vx, blockedDoorInfo.vy, blockedDoorInfo.vz, doorDmg);
+          broken = res.broken;
+          if (res.broken) {
+            const ev = { vx: blockedDoorInfo.vx, vy: blockedDoorInfo.vy, vz: blockedDoorInfo.vz };
+            woodBreached = ev;
+            woodBreachedList.push(ev);
+            sharedInfectedPathCache.clear(inf.id);
+          }
+        }
+        doorBeatenList.push({
+          x: (blockedDoorInfo.vx + 0.5) * VOXEL_SIZE,
+          y: (blockedDoorInfo.vy + 0.5) * VOXEL_SIZE,
+          z: (blockedDoorInfo.vz + 0.5) * VOXEL_SIZE,
+          vx: blockedDoorInfo.vx,
+          vy: blockedDoorInfo.vy,
+          vz: blockedDoorInfo.vz,
+          isMetal: Boolean(blockedDoorInfo.reinforced),
+          broken
+        });
+      }
+    } else {
+      inf.vx *= Math.exp(-10 * dt);
+      inf.vz *= Math.exp(-10 * dt);
+      applySimpleGravity(inf, npcRadius);
+      if (toDist > 0.08) {
+        const targetYaw = Math.atan2(toTx, toTz);
+        const rawDyaw = targetYaw - inf.yaw;
+        const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
+      }
+      if (inf.archetype !== "crawler") inf.groundPitch = 0;
+    }
+    void chaseTargetId;
+  }
+  return {
+    playerHit,
+    raiderKilledId,
+    wildlifeKilledId,
+    npcKilledId,
+    telegraphTriggered,
+    eatingTriggered,
+    woodBreached,
+    woodBreachedList,
+    doorBeatenList
+  };
+}
+
+// src/sim/teams.ts
+var TEAM_DEFINITIONS = [
+  { id: "red", label: "Red", hex: 14239816, css: "#e05252" },
+  { id: "blue", label: "Blue", hex: 3900150, css: "#4b92ff" },
+  { id: "green", label: "Green", hex: 2278750, css: "#34d46e" },
+  { id: "amber", label: "Gold", hex: 16096779, css: "#f5b025" },
+  { id: "purple", label: "Purple", hex: 11032055, css: "#b46bff" },
+  { id: "cyan", label: "Teal", hex: 440020, css: "#22d3ee" }
+];
+var TEAM_IDS = new Set(TEAM_DEFINITIONS.map((t) => t.id));
+function sanitizeTeamId(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed || trimmed === "none" || trimmed === "unassigned") return null;
+  return TEAM_IDS.has(trimmed) ? trimmed : null;
+}
+
+// src/sim/netProtocol.ts
+var MP_PROTOCOL_VERSION = 2;
+var MP_TICK_HZ = 20;
+var MP_MAX_MESSAGE_BYTES = 16384;
+var MP_MAX_PLAYERS_DEFAULT = 12;
+var MP_INTEREST_RADIUS_PLAYERS = 110;
+var MP_INTEREST_RADIUS_AI = 96;
+var MP_HEARTBEAT_TIMEOUT_MS = 12e3;
+var VALID_HIT_ZONES = /* @__PURE__ */ new Set([
+  "head",
+  "neck",
+  "thorax",
+  "abdomen",
+  "pelvis",
+  "leftArm",
+  "rightArm",
+  "leftLeg",
+  "rightLeg",
+  "torso"
+]);
+var SAFE_ID_REGEX = /^[a-zA-Z0-9_:.,-]{1,80}$/;
+var PLAYER_OUTFIT_COLORS = [
+  { id: "olive", label: "Ranger Olive", hex: 5202755, css: "#4f6343", accentHex: 3490861 },
+  { id: "amber", label: "Timber Amber", hex: 12089912, css: "#b87a38", accentHex: 8015136 },
+  { id: "cobalt", label: "Denim Cobalt", hex: 3956615, css: "#3c5f87", accentHex: 2506587 },
+  { id: "rust", label: "Signal Rust", hex: 10176056, css: "#9b4638", accentHex: 6761506 },
+  { id: "slate", label: "Ash Slate", hex: 5661292, css: "#56626c", accentHex: 3554885 },
+  { id: "sage", label: "Pine Sage", hex: 5405286, css: "#527a66", accentHex: 3296576 },
+  { id: "tan", label: "Ochre Tan", hex: 10389600, css: "#9e8860", accentHex: 7167038 },
+  { id: "oxblood", label: "Oxblood Red", hex: 7680568, css: "#753238", accentHex: 5053987 }
+];
+var DEFAULT_OUTFIT_HEX = PLAYER_OUTFIT_COLORS[0].hex;
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+function round3(n) {
+  return Math.round(n * 1e3) / 1e3;
+}
+function clampFinite(val, min, max, fallback) {
+  if (typeof val !== "number" || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, val));
+}
+var TEXT_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+var VALID_ANIMS = /* @__PURE__ */ new Set([
+  "idle",
+  "walk",
+  "sprint",
+  "crouch",
+  "prone",
+  "swim",
+  "ladder",
+  "aim",
+  "shoot",
+  "reload",
+  "interact",
+  "loot",
+  "swing",
+  "hurt",
+  "dead",
+  "sleep",
+  "jump",
+  "land",
+  "slide",
+  "shove",
+  "eat"
+]);
+var VALID_ADMIN_CMDS = /* @__PURE__ */ new Set([
+  "set_time",
+  "set_weather",
+  "set_godmode",
+  "set_invisible",
+  "tp_to_player",
+  "tp_player_to_me"
+]);
+var VALID_ADMIN_WEATHERS = /* @__PURE__ */ new Set([
+  "clear",
+  "dawn",
+  "noon",
+  "fog",
+  "chinook",
+  "squall",
+  "blizzard",
+  "night",
+  "full_moon"
+]);
+function hasOwnEntries(obj) {
+  for (const k in obj) {
+    if (Object.prototype.hasOwnProperty.call(obj, k)) return true;
+  }
+  return false;
+}
+function utf8ByteLength(str) {
+  if (TEXT_ENCODER) return TEXT_ENCODER.encode(str).byteLength;
+  return str.length * 3;
+}
+function sanitizePlayerName(raw, fallback = "Survivor") {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = raw.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 20);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+function sanitizeOutfitHex(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    const masked = Math.floor(raw) & 16777215;
+    if (PLAYER_OUTFIT_COLORS.some((c) => c.hex === masked)) return masked;
+  }
+  return DEFAULT_OUTFIT_HEX;
+}
+function sanitizeChatText(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 140);
+}
+function sanitizeNetGearSignature(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const src = raw;
+  const out = {};
+  const keys = [
+    "head",
+    "face",
+    "vest",
+    "jacket",
+    "undersuit",
+    "pants",
+    "boots",
+    "backpack",
+    "watch",
+    "trinket1",
+    "trinket2",
+    "trinket3",
+    "trinket4"
+  ];
+  let any = false;
+  for (const k of keys) {
+    const v = src[k];
+    if (typeof v === "string" && v.length > 0 && v.length <= 40) {
+      const clean = v.replace(/[^a-zA-Z0-9_]/g, "");
+      if (clean && GEAR_REGISTRY[clean]) {
+        out[k] = clean;
+        any = true;
+      }
+    }
+  }
+  return any ? out : void 0;
+}
+var VALID_INV_CATEGORIES = /* @__PURE__ */ new Set([
+  "weapon",
+  "melee",
+  "ammo",
+  "block",
+  "food",
+  "medical",
+  "material",
+  "equipable",
+  "quest",
+  "attachment",
+  "cookware"
+]);
+function sanitizeInventorySlotItem(raw) {
+  if (raw === null || raw === void 0) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw;
+  if (typeof o.code !== "string" || typeof o.name !== "string" || typeof o.category !== "string") return null;
+  if (!VALID_INV_CATEGORIES.has(o.category)) return null;
+  const safeStr = (v, maxLen) => typeof v === "string" && v.length <= maxLen ? v.replace(/[^\x20-\x7E]/g, "") : void 0;
+  const maxStack = Math.max(1, Math.min(999, Math.floor(clampFinite(o.maxStack, 1, 999, 1))));
+  const item = {
+    id: safeStr(o.id, 48) || `net_${Math.floor(Math.random() * 1e8)}`,
+    code: safeStr(o.code, 48) || "item",
+    name: safeStr(o.name, 64) || "Item",
+    category: o.category,
+    quantity: Math.max(1, Math.min(maxStack, Math.floor(clampFinite(o.quantity, 1, maxStack, 1)))),
+    maxStack,
+    iconColor: typeof o.iconColor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(o.iconColor) ? o.iconColor : "#7c8288",
+    iconGlyph: (safeStr(o.iconGlyph, 6) || "ITM").toUpperCase(),
+    summary: safeStr(o.summary, 180) || ""
+  };
+  if (typeof o.blockId === "number" && Number.isFinite(o.blockId)) item.blockId = Math.floor(clampFinite(o.blockId, 0, 511, 0));
+  if (typeof o.wytexTileId === "number" && Number.isFinite(o.wytexTileId)) item.wytexTileId = Math.floor(clampFinite(o.wytexTileId, 0, 255, 0));
+  const wc = safeStr(o.weaponCode, 48);
+  if (wc) item.weaponCode = wc;
+  const mid = safeStr(o.meleeId, 32);
+  if (mid) item.meleeId = mid;
+  const ak = safeStr(o.ammoKey, 24);
+  if (ak) item.ammoKey = ak;
+  const ek = safeStr(o.equipKind, 24);
+  if (ek) item.equipKind = ek;
+  const ev = safeStr(o.equipValue, 32);
+  if (ev) item.equipValue = ev;
+  const gid = safeStr(o.gearId, 48);
+  if (gid) item.gearId = gid;
+  const aid = safeStr(o.attachmentId, 48);
+  if (aid) item.attachmentId = aid;
+  const cid = safeStr(o.cookwareId, 24);
+  if (cid) item.cookwareId = cid;
+  const eff = safeStr(o.effectKind, 32);
+  if (eff) item.effectKind = eff;
+  const rk = safeStr(o.resourceKey, 32);
+  if (rk) item.resourceKey = rk;
+  const eid = safeStr(o.expansionItemId, 64);
+  if (eid) item.expansionItemId = eid;
+  if (typeof o.durability === "number" && Number.isFinite(o.durability)) item.durability = clampFinite(o.durability, 0, 5e3, 100);
+  if (typeof o.maxDurability === "number" && Number.isFinite(o.maxDurability)) item.maxDurability = clampFinite(o.maxDurability, 1, 5e3, 100);
+  if (typeof o.weightKg === "number" && Number.isFinite(o.weightKg)) item.weightKg = clampFinite(o.weightKg, 0, 100, 0.2);
+  const fkey = safeStr(o.foodItemKey, 32);
+  if (fkey) item.foodItemKey = fkey;
+  const fdon = safeStr(o.foodDoneness, 16);
+  if (fdon) item.foodDoneness = fdon;
+  const ffresh = safeStr(o.foodFreshness, 16);
+  if (ffresh) item.foodFreshness = ffresh;
+  if (typeof o.foodProgress === "number" && Number.isFinite(o.foodProgress)) item.foodProgress = clampFinite(o.foodProgress, 0, 1.5, 0);
+  if (typeof o.foodTempC === "number" && Number.isFinite(o.foodTempC)) item.foodTempC = clampFinite(o.foodTempC, -30, 260, 22);
+  if (typeof o.foodPurified === "boolean") item.foodPurified = o.foodPurified;
+  if (typeof o.foodSalted === "boolean") item.foodSalted = o.foodSalted;
+  if (typeof o.foodFatAdded === "boolean") item.foodFatAdded = o.foodFatAdded;
+  if (typeof o.foodSmoked === "boolean") item.foodSmoked = o.foodSmoked;
+  if (typeof o.foodAgeHours === "number" && Number.isFinite(o.foodAgeHours)) item.foodAgeHours = clampFinite(o.foodAgeHours, 0, 9999, 0);
+  return item;
+}
+function computeSleepConsensus(players) {
+  let total = 0;
+  let sleeping = 0;
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    if (!p.alive) continue;
+    total++;
+    if (p.sleeping) sleeping++;
+  }
+  return {
+    sleeping,
+    total,
+    fastForwarding: total > 0 && sleeping === total
+  };
+}
+var ContainerLockManager = class {
+  constructor() {
+    this.locks = /* @__PURE__ */ new Map();
+  }
+  tryLock(containerId, playerId) {
+    if (!containerId || !playerId) return false;
+    const holder = this.locks.get(containerId);
+    if (holder && holder !== playerId) return false;
+    this.locks.set(containerId, playerId);
+    return true;
+  }
+  isLockedBy(containerId, playerId) {
+    return this.locks.get(containerId) === playerId;
+  }
+  getHolder(containerId) {
+    return this.locks.get(containerId) ?? null;
+  }
+  release(containerId, playerId) {
+    if (this.locks.get(containerId) !== playerId) return false;
+    this.locks.delete(containerId);
+    return true;
+  }
+  releaseAllForPlayer(playerId) {
+    const released = [];
+    for (const [cid, holder] of this.locks.entries()) {
+      if (holder === playerId) {
+        this.locks.delete(cid);
+        released.push(cid);
+      }
+    }
+    return released;
+  }
+  clear() {
+    this.locks.clear();
+  }
+  entries() {
+    const out = [];
+    for (const [containerId, byPlayerId] of this.locks.entries()) {
+      out.push({ containerId, byPlayerId });
+    }
+    return out;
+  }
+};
+function validateClientMessage(raw) {
+  if (typeof raw !== "string" || raw.length === 0 || utf8ByteLength(raw) > MP_MAX_MESSAGE_BYTES) {
+    return null;
+  }
+  let obj;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    obj = parsed;
+  } catch {
+    return null;
+  }
+  const type = obj.type;
+  if (typeof type !== "string") return null;
+  switch (type) {
+    case "hello":
+      return {
+        type: "hello",
+        protocolVersion: clampFinite(obj.protocolVersion, 0, 999, 0),
+        name: sanitizePlayerName(obj.name),
+        outfitHex: sanitizeOutfitHex(obj.outfitHex),
+        team: sanitizeTeamId(obj.team),
+        playMode: obj.playMode === "creative" ? "creative" : "survival",
+        gear: sanitizeNetGearSignature(obj.gear),
+        passwordProof: typeof obj.passwordProof === "string" && /^[0-9a-fA-F]{32,128}$/.test(obj.passwordProof) ? obj.passwordProof.toLowerCase() : void 0
+      };
+    case "ping":
+      return {
+        type: "ping",
+        clientTimeMs: clampFinite(obj.clientTimeMs, 0, Number.MAX_SAFE_INTEGER, 0)
+      };
+    case "input": {
+      const stanceRaw = obj.stance;
+      const stance = stanceRaw === "crouch" ? "crouch" : stanceRaw === "prone" ? "prone" : "stand";
+      const animRaw = obj.anim;
+      const anim = typeof animRaw === "string" && VALID_ANIMS.has(animRaw) ? animRaw : "idle";
+      const heldItem = typeof obj.heldItem === "string" ? obj.heldItem.replace(/[^a-zA-Z0-9_:-]/g, "").slice(0, 48) : "empty_hand";
+      return {
+        type: "input",
+        seq: Math.floor(clampFinite(obj.seq, 0, 1e9, 0)),
+        x: clampFinite(obj.x, -5e4, 5e4, 0),
+        y: clampFinite(obj.y, -20, 128, 24),
+        z: clampFinite(obj.z, -5e4, 5e4, 0),
+        vx: clampFinite(obj.vx, -60, 60, 0),
+        vy: clampFinite(obj.vy, -80, 80, 0),
+        vz: clampFinite(obj.vz, -60, 60, 0),
+        yaw: clampFinite(obj.yaw, -Math.PI * 100, Math.PI * 100, 0),
+        pitch: clampFinite(obj.pitch, -Math.PI * 0.55, Math.PI * 0.55, 0),
+        stance,
+        anim,
+        heldItem: heldItem || "empty_hand",
+        attachments: sanitizeNetWeaponAttachments(obj.attachments, heldItem.startsWith("wpn_") ? heldItem : void 0),
+        lightOn: Boolean(obj.lightOn),
+        hp: clampFinite(obj.hp, 0, 100, 100),
+        alive: Boolean(obj.alive),
+        gear: sanitizeNetGearSignature(obj.gear),
+        team: obj.team === void 0 ? void 0 : sanitizeTeamId(obj.team),
+        lean: typeof obj.lean === "number" && Number.isFinite(obj.lean) ? Math.max(-1, Math.min(1, obj.lean)) : 0,
+        vehicle: obj.vehicle === "bike" || obj.vehicle === "moped" || obj.vehicle === "kayak" || obj.vehicle === "couch" ? obj.vehicle : "none",
+        vehicleSeat: obj.vehicleSeat === 1 ? 1 : 0,
+        vehicleLean: typeof obj.vehicleLean === "number" && Number.isFinite(obj.vehicleLean) ? Math.max(-0.5, Math.min(0.5, obj.vehicleLean)) : 0,
+        pedalPhase: typeof obj.pedalPhase === "number" && Number.isFinite(obj.pedalPhase) ? obj.pedalPhase % (Math.PI * 200) : 0,
+        bodyYaw: typeof obj.bodyYaw === "number" && Number.isFinite(obj.bodyYaw) ? clampFinite(obj.bodyYaw, -Math.PI * 100, Math.PI * 100, 0) : void 0,
+        headYaw: typeof obj.headYaw === "number" && Number.isFinite(obj.headYaw) ? clampFinite(obj.headYaw, -1.25, 1.25, 0) : void 0,
+        reloading: Boolean(obj.reloading),
+        reloadPhase: typeof obj.reloadPhase === "number" && Number.isFinite(obj.reloadPhase) ? clampFinite(obj.reloadPhase, 0, 1, 0) : 0,
+        swingPhase: typeof obj.swingPhase === "number" && Number.isFinite(obj.swingPhase) ? clampFinite(obj.swingPhase, 0, Math.PI * 2, 0) : 0,
+        shovePhase: typeof obj.shovePhase === "number" && Number.isFinite(obj.shovePhase) ? clampFinite(obj.shovePhase, 0, 1, 0) : 0,
+        eatPhase: typeof obj.eatPhase === "number" && Number.isFinite(obj.eatPhase) ? clampFinite(obj.eatPhase, 0, 1, 0) : 0,
+        landing: Boolean(obj.landing),
+        hitTwitch: typeof obj.hitTwitch === "number" && Number.isFinite(obj.hitTwitch) ? clampFinite(obj.hitTwitch, 0, 1, 0) : 0,
+        sprinting: Boolean(obj.sprinting),
+        isSwimming: Boolean(obj.isSwimming),
+        onLadder: Boolean(obj.onLadder),
+        aiming: Boolean(obj.aiming),
+        shooting: Boolean(obj.shooting)
+      };
+    }
+    case "voxel_edit": {
+      const vy = Math.floor(clampFinite(obj.vy, 0, 127, 0));
+      return {
+        type: "voxel_edit",
+        vx: Math.floor(clampFinite(obj.vx, -1e5, 1e5, 0)),
+        vy,
+        vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
+        blockId: Math.floor(clampFinite(obj.blockId, 0, 511, 0))
+      };
+    }
+    case "block_facing":
+      return {
+        type: "block_facing",
+        vx: Math.floor(clampFinite(obj.vx, -1e5, 1e5, 0)),
+        vy: Math.floor(clampFinite(obj.vy, 0, 127, 0)),
+        vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
+        yaw: clampFinite(obj.yaw, -Math.PI * 4, Math.PI * 4, 0)
+      };
+    case "door_toggle":
+      return {
+        type: "door_toggle",
+        vx: Math.floor(clampFinite(obj.vx, -1e5, 1e5, 0)),
+        vy: Math.floor(clampFinite(obj.vy, 0, 127, 0)),
+        vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
+        open: Boolean(obj.open)
+      };
+    case "container_open":
+      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId)) return null;
+      return { type: "container_open", containerId: obj.containerId };
+    case "container_close":
+      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId)) return null;
+      return { type: "container_close", containerId: obj.containerId };
+    case "container_transfer":
+      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId) || typeof obj.requestId !== "string" || !SAFE_ID_REGEX.test(obj.requestId)) {
+        return null;
+      }
+      if (obj.nextSlot !== null && obj.nextSlot !== void 0) {
+        const sanitized = sanitizeInventorySlotItem(obj.nextSlot);
+        if (!sanitized) return null;
+        return {
+          type: "container_transfer",
+          containerId: obj.containerId,
+          slotIndex: Math.floor(clampFinite(obj.slotIndex, 0, 63, 0)),
+          nextSlot: sanitized,
+          requestId: obj.requestId
+        };
+      }
+      return {
+        type: "container_transfer",
+        containerId: obj.containerId,
+        slotIndex: Math.floor(clampFinite(obj.slotIndex, 0, 63, 0)),
+        nextSlot: null,
+        requestId: obj.requestId
+      };
+    case "container_sync":
+      if (typeof obj.containerId !== "string" || !SAFE_ID_REGEX.test(obj.containerId) || !Array.isArray(obj.slots)) {
+        return null;
+      }
+      return {
+        type: "container_sync",
+        containerId: obj.containerId,
+        slots: obj.slots.slice(0, 64).map((s) => sanitizeInventorySlotItem(s))
+      };
+    case "cooking_sync": {
+      const station = sanitizeCookingStationState(obj.station);
+      if (!station) return null;
+      return { type: "cooking_sync", station };
+    }
+    case "loot_pickup":
+      if (typeof obj.lootId !== "string" || !SAFE_ID_REGEX.test(obj.lootId)) return null;
+      return { type: "loot_pickup", lootId: obj.lootId };
+    case "world_drop": {
+      const d = obj.drop;
+      if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+      if (typeof d.lootId !== "string" || !SAFE_ID_REGEX.test(d.lootId)) return null;
+      const wc = typeof d.weaponCode === "string" ? d.weaponCode.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 40) : void 0;
+      return {
+        type: "world_drop",
+        drop: {
+          lootId: d.lootId,
+          kind: typeof d.kind === "string" ? d.kind.replace(/[^a-z_]/g, "").slice(0, 20) || "scrap" : "scrap",
+          x: clampFinite(d.x, -5e4, 5e4, 0),
+          y: clampFinite(d.y, -20, 128, 24),
+          z: clampFinite(d.z, -5e4, 5e4, 0),
+          yaw: clampFinite(d.yaw, -Math.PI * 4, Math.PI * 4, 0),
+          label: typeof d.label === "string" ? d.label.replace(/[^\x20-\x7E]/g, "").slice(0, 64) : "Item",
+          weaponCode: wc,
+          attachmentId: typeof d.attachmentId === "string" ? d.attachmentId.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 40) : void 0,
+          attachments: sanitizeNetWeaponAttachments(d.attachments, wc),
+          cookwareId: typeof d.cookwareId === "string" ? d.cookwareId.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 24) : void 0,
+          expansionItemId: typeof d.expansionItemId === "string" ? d.expansionItemId.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 64) : void 0,
+          ammoAmount: typeof d.ammoAmount === "number" ? Math.floor(clampFinite(d.ammoAmount, 1, 200, 1)) : void 0
+        }
+      };
+    }
+    case "projectile_fire": {
+      const p = obj.proj;
+      if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+      const dx = clampFinite(p.dx, -2, 2, 0);
+      const dy = clampFinite(p.dy, -2, 2, 0);
+      const dz = clampFinite(p.dz, -2, 2, 1);
+      const dLen = Math.hypot(dx, dy, dz) || 1;
+      const weaponCode = typeof p.weaponCode === "string" ? p.weaponCode.replace(/[^a-zA-Z0-9_]/g, "").slice(0, 40) : "wpn_9mm_pistol";
+      return {
+        type: "projectile_fire",
+        proj: {
+          ownerId: "",
+          x: clampFinite(p.x, -5e4, 5e4, 0),
+          y: clampFinite(p.y, -20, 128, 24),
+          z: clampFinite(p.z, -5e4, 5e4, 0),
+          dx: dx / dLen,
+          dy: dy / dLen,
+          dz: dz / dLen,
+          weaponCode,
+          suppressed: Boolean(p.suppressed),
+          speedMs: typeof p.speedMs === "number" ? clampFinite(p.speedMs, 40, 1200, 450) : void 0,
+          attachments: sanitizeNetWeaponAttachments(p.attachments, weaponCode)
+        }
+      };
+    }
+    case "player_hit": {
+      if (typeof obj.targetId !== "string" || !SAFE_ID_REGEX.test(obj.targetId)) return null;
+      const zRaw = typeof obj.zone === "string" ? obj.zone : "thorax";
+      return {
+        type: "player_hit",
+        targetId: obj.targetId,
+        damage: clampFinite(obj.damage, 0, 100, 0),
+        zone: VALID_HIT_ZONES.has(zRaw) ? zRaw : "thorax"
+      };
+    }
+    case "ai_damage":
+      if (obj.kind !== "infected" && obj.kind !== "raider" && obj.kind !== "wildlife") return null;
+      return {
+        type: "ai_damage",
+        kind: obj.kind,
+        id: Math.floor(clampFinite(obj.id, 0, 1e9, 0)),
+        damage: clampFinite(obj.damage, 0, 350, 0)
+      };
+    case "explosion":
+      return {
+        type: "explosion",
+        x: clampFinite(obj.x, -5e4, 5e4, 0),
+        y: clampFinite(obj.y, -20, 128, 24),
+        z: clampFinite(obj.z, -5e4, 5e4, 0),
+        radiusM: clampFinite(obj.radiusM, 1, 10, 4)
+      };
+    case "car_alarm": {
+      if (typeof obj.propId !== "string" || !SAFE_ID_REGEX.test(obj.propId)) return null;
+      return {
+        type: "car_alarm",
+        propId: obj.propId.slice(0, 64),
+        x: clampFinite(obj.x, -5e4, 5e4, 0),
+        y: clampFinite(obj.y, -20, 128, 24),
+        z: clampFinite(obj.z, -5e4, 5e4, 0),
+        remaining: clampFinite(obj.remaining, 2, 30, 18)
+      };
+    }
+    case "town_event": {
+      if (typeof obj.townName !== "string") return null;
+      const townName = obj.townName.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 48);
+      if (!townName) return null;
+      const status = obj.status === "started" || obj.status === "victory" || obj.status === "failed" ? obj.status : null;
+      const threatKind = obj.threatKind === "zombies" || obj.threatKind === "raiders" || obj.threatKind === "mixed" ? obj.threatKind : null;
+      if (!status || !threatKind) return null;
+      return {
+        type: "town_event",
+        townName,
+        status,
+        threatKind,
+        repDelta: typeof obj.repDelta === "number" ? Math.round(clampFinite(obj.repDelta, -100, 150, 0)) : void 0,
+        scripDelta: typeof obj.scripDelta === "number" ? Math.round(clampFinite(obj.scripDelta, 0, 500, 0)) : void 0
+      };
+    }
+    case "bike_sync": {
+      if (typeof obj.id !== "number" || !Number.isFinite(obj.id) || obj.id < 1 || obj.id > 99999) return null;
+      const id = Math.floor(obj.id);
+      const kind = obj.kind === "moped" ? "moped" : obj.kind === "bicycle" ? "bicycle" : null;
+      if (!kind) return null;
+      return {
+        type: "bike_sync",
+        id,
+        kind,
+        x: clampFinite(obj.x, -5e4, 5e4, 0),
+        y: clampFinite(obj.y, -20, 160, 24),
+        z: clampFinite(obj.z, -5e4, 5e4, 0),
+        yaw: clampFinite(obj.yaw, -100, 100, 0),
+        speed: clampFinite(obj.speed, -6, 16, 0),
+        leanRoll: clampFinite(obj.leanRoll, -0.9, 0.9, 0),
+        steerInput: clampFinite(obj.steerInput, -1, 1, 0),
+        mounted: Boolean(obj.mounted),
+        passengerMounted: Boolean(obj.passengerMounted),
+        hasCrate: Boolean(obj.hasCrate)
+      };
+    }
+    case "sleep_set":
+      return { type: "sleep_set", sleeping: Boolean(obj.sleeping) };
+    case "respawn":
+      return { type: "respawn" };
+    case "chat": {
+      const text = sanitizeChatText(obj.text);
+      if (!text) return null;
+      return { type: "chat", text };
+    }
+    case "admin_cmd": {
+      if (typeof obj.cmd !== "string" || !VALID_ADMIN_CMDS.has(obj.cmd)) return null;
+      const targetId = typeof obj.targetId === "string" && SAFE_ID_REGEX.test(obj.targetId) ? obj.targetId : void 0;
+      return {
+        type: "admin_cmd",
+        cmd: obj.cmd,
+        hours: typeof obj.hours === "number" && Number.isFinite(obj.hours) ? (obj.hours % 24 + 24) % 24 : void 0,
+        weather: typeof obj.weather === "string" && VALID_ADMIN_WEATHERS.has(obj.weather) ? obj.weather : void 0,
+        targetId,
+        enabled: typeof obj.enabled === "boolean" ? obj.enabled : void 0
+      };
+    }
+    default:
+      return null;
+  }
+}
+function quantizePlayerState(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    outfitHex: p.outfitHex,
+    ...p.team ? { team: p.team } : {},
+    x: round2(p.x),
+    y: round2(p.y),
+    z: round2(p.z),
+    vx: round2(p.vx),
+    vy: round2(p.vy),
+    vz: round2(p.vz),
+    yaw: round3(p.yaw),
+    pitch: round3(p.pitch),
+    stance: p.stance,
+    anim: p.anim,
+    heldItem: p.heldItem,
+    ...p.attachments && hasOwnEntries(p.attachments) ? { attachments: p.attachments } : {},
+    ...p.lightOn ? { lightOn: true } : {},
+    hp: Math.round(p.hp),
+    alive: p.alive,
+    sleeping: p.sleeping,
+    playMode: p.playMode,
+    ...p.gear ? { gear: p.gear } : {},
+    lastSeq: p.lastSeq,
+    pingMs: Math.round(p.pingMs),
+    ...p.godMode ? { godMode: true } : {},
+    ...p.invisible ? { invisible: true } : {},
+    ...p.lean ? { lean: round2(p.lean) } : {},
+    ...p.vehicle && p.vehicle !== "none" ? { vehicle: p.vehicle } : {},
+    ...p.vehicleSeat ? { vehicleSeat: p.vehicleSeat } : {},
+    ...p.vehicleLean ? { vehicleLean: round2(p.vehicleLean) } : {},
+    ...p.pedalPhase ? { pedalPhase: round2(p.pedalPhase) } : {},
+    ...p.bodyYaw !== void 0 ? { bodyYaw: round3(p.bodyYaw) } : {},
+    ...p.headYaw ? { headYaw: round3(p.headYaw) } : {},
+    ...p.reloading ? { reloading: true } : {},
+    ...p.reloadPhase ? { reloadPhase: round2(p.reloadPhase) } : {},
+    ...p.swingPhase ? { swingPhase: round2(p.swingPhase) } : {},
+    ...p.shovePhase ? { shovePhase: round2(p.shovePhase) } : {},
+    ...p.eatPhase ? { eatPhase: round2(p.eatPhase) } : {},
+    ...p.landing ? { landing: true } : {},
+    ...p.hitTwitch ? { hitTwitch: round2(p.hitTwitch) } : {},
+    ...p.sprinting ? { sprinting: true } : {},
+    ...p.isSwimming ? { isSwimming: true } : {},
+    ...p.onLadder ? { onLadder: true } : {},
+    ...p.aiming ? { aiming: true } : {},
+    ...p.shooting ? { shooting: true } : {}
+  };
+}
+
+// src/sim/combatRules.ts
+var GORE_CAPABLE_MELEE_IDS = /* @__PURE__ */ new Set([
+  "fire_axe",
+  "hatchet",
+  "wood_axe",
+  "axe",
+  "machete",
+  "sledgehammer",
+  "chainsaw",
+  "pickaxe",
+  "shovel",
+  "crowbar",
+  "katana",
+  "cleaver",
+  "greatsword"
+]);
+var LIGHT_NON_GORE_WEAPONS = /* @__PURE__ */ new Set([
+  "wpn_slingshot",
+  "wpn_hunting_bow",
+  "wpn_9mm_pistol",
+  "wpn_22_pistol",
+  "wpn_mp5_smg",
+  "wpn_uzi_smg",
+  "wpn_mac10_smg",
+  "wpn_pipe_smg",
+  "wpn_vector_45_smg",
+  "wpn_ump45_smg",
+  "wpn_glock19",
+  "wpn_1911_45",
+  "wpn_makarov_9mm",
+  "wpn_walther_ppk",
+  "wpn_38_snub",
+  "wpn_revolver_22"
+]);
+function isGoreCapableWeapon(input) {
+  if (input.isExplosive) return true;
+  if (input.meleeId) {
+    const m = input.meleeId.toLowerCase();
+    if (m === "empty_hand" || m === "fists" || m === "stick" || m === "bat" || m === "pipe" || m === "wrench" || m === "hammer" || m === "knife" || m === "handsaw") {
+      return false;
+    }
+    if (GORE_CAPABLE_MELEE_IDS.has(m)) {
+      if (m === "crowbar" || m === "shovel" || m === "pickaxe") {
+        return Boolean(input.heavyCleave || (input.damage ?? 0) >= 34);
+      }
+      return true;
+    }
+    return false;
+  }
+  const code = (input.weaponCode ?? "").toLowerCase();
+  if (!code || code === "empty_hand") return false;
+  if (code.startsWith("melee_")) {
+    return isGoreCapableWeapon({
+      meleeId: code.slice("melee_".length),
+      heavyCleave: input.heavyCleave,
+      damage: input.damage
+    });
+  }
+  if (LIGHT_NON_GORE_WEAPONS.has(code)) return false;
+  if (code.includes("12ga") || code.includes("shotgun") || code.includes("trench") || code.includes("ksg") || code.includes("benelli") || code.includes("sniper") || code.includes("m24") || code.includes("barrett") || code.includes("50bmg") || code.includes("3006") || code.includes("308") || code.includes("300") || code.includes("762") || code.includes("3030") || code.includes("4570") || code.includes("44") || code.includes("357") || code.includes("scar") || code.includes("fal") || code.includes("m14") || code.includes("akm") || code.includes("mosin") || code.includes("dmr")) {
+    return true;
+  }
+  if ((input.kineticEnergyJ ?? 0) >= 1150) return true;
+  const cat = getCatalogItemByCode(code);
+  if (cat?.firearm) {
+    const f = cat.firearm;
+    const cal = (f.caliber ?? "").toLowerCase();
+    if (cal.includes("12ga") || cal.includes("20ga") || cal.includes(".308") || cal.includes(".30-06") || cal.includes(".300") || cal.includes("7.62") || cal.includes(".50") || cal.includes(".44") || cal.includes(".357") || cal.includes("45-70")) {
+      return true;
+    }
+    const muzzleJ = 0.5 * ((f.bulletMassG ?? 8) / 1e3) * (f.muzzleVelocityMs ?? 400) ** 2;
+    return muzzleJ >= 1150;
+  }
+  return false;
+}
+function pickWeightedWeapon(pool, rng = Math.random, fallback = "wpn_9mm_pistol") {
+  if (pool.length === 0) return fallback;
+  let total = 0;
+  for (let i = 0; i < pool.length; i++) total += Math.max(0.01, pool[i].weight);
+  let r = Math.max(0, Math.min(0.999999, rng())) * total;
+  for (let i = 0; i < pool.length; i++) {
+    r -= Math.max(0.01, pool[i].weight);
+    if (r <= 0) return pool[i].code;
+  }
+  return pool[pool.length - 1].code;
+}
+function getWeaponFireRateStats(weaponCode) {
+  const code = (weaponCode || "wpn_9mm_pistol").toLowerCase();
+  const cat = getCatalogItemByCode(code);
+  const f = cat?.firearm;
+  const isShotgun = code.includes("12ga") || code.includes("shotgun") || code.includes("trench") || code.includes("ksg") || code.includes("benelli") || code.includes("dbl") || code.includes("pump");
+  const isSniper = code.includes("sniper") || code.includes("m24") || code.includes("barrett") || code.includes("50bmg") || code.includes("mosin") || code.includes("300_mag") || code.includes("700_270");
+  const isSmg = code.includes("smg") || code.includes("mp5") || code.includes("uzi") || code.includes("vector") || code.includes("ump") || code.includes("mac10") || code.includes("p90");
+  const isPistol = code.includes("pistol") || code.includes("9mm") || code.includes("revolver") || code.includes("357") || code.includes("44") || code.includes("glock") || code.includes("1911") || code.includes("makarov") || code.includes("22");
+  const isLeverOrBolt = code.includes("lever") || code.includes("bolt") || code.includes("3030") || code.includes("3006") || f?.action === "bolt" || f?.action === "lever";
+  const fallbackRpm = isSniper ? 42 : isShotgun ? 72 : isLeverOrBolt ? 65 : isSmg ? 620 : isPistol ? 290 : 480;
+  const rpm = Math.max(25, Math.min(1150, f?.rpm ?? fallbackRpm));
+  const shotIntervalSec = 60 / rpm;
+  const burstMax = isSniper || isShotgun || isLeverOrBolt ? 1 : isSmg ? 4 : isPistol ? 2 : 3;
+  const baseDmg = isSniper ? 26 : isShotgun ? 6.5 : isLeverOrBolt ? 18 : isSmg ? 8.5 : isPistol ? 10 : 12.5;
+  const spreadRad = isSniper ? 0.028 : isShotgun ? 0.135 : isLeverOrBolt ? 0.048 : isSmg ? 0.095 : isPistol ? 0.072 : 0.068;
+  const pellets = isShotgun ? 4 : 1;
+  const penClass = isSniper || isLeverOrBolt || code.includes("akm") || code.includes("ar15") || code.includes("308") || code.includes("762") ? 2 : 1;
+  const energyJ = isSniper ? 3200 : isLeverOrBolt ? 2050 : isShotgun ? 680 : isSmg ? 560 : isPistol ? 480 : 1380;
+  const magSize = Math.max(1, f?.magCapacity ?? (isSniper ? 5 : isShotgun ? 5 : isLeverOrBolt ? 5 : isSmg ? 24 : isPistol ? 10 : 20));
+  const reloadSec = Math.max(1.2, isShotgun ? 2.6 : isSniper ? 2.7 : isLeverOrBolt ? 2.4 : isSmg ? 2 : isPistol ? 1.65 : 2.15);
+  const maxRangeM = isShotgun ? 16 : isSniper ? 54 : isLeverOrBolt ? 38 : isPistol ? 22 : isSmg ? 24 : 34;
+  return {
+    rpm,
+    shotIntervalSec,
+    burstMax,
+    baseDmg,
+    spreadRad,
+    pellets,
+    penClass,
+    energyJ,
+    magSize,
+    reloadSec,
+    maxRangeM
+  };
+}
+function computeRaiderAimError(input) {
+  const rng = input.rng ?? Math.random;
+  const distFactor = Math.min(1.65, 0.35 + input.distM / 28);
+  const moveFactor = 1 + Math.min(0.85, input.targetSpeedMs / 6);
+  const stanceFactor = input.targetStance === "prone" ? 1.48 : input.targetStance === "crouch" ? 1.22 : 1;
+  const stressFactor = (input.shooterSuppressed ? 1.55 : 1) * (input.shooterStumbling ? 1.7 : 1) * (input.shooterMoving ? 1.22 : 1);
+  const skillMult = input.shooterRole === "sniper" ? 0.52 : input.shooterRole === "lever" ? 0.72 : input.shooterRole === "smg" ? 1.18 : 1;
+  const recoilClimb = Math.min(0.06, Math.max(0, input.consecutiveShots) * 0.011);
+  const effectiveSpread = input.baseSpreadRad * distFactor * moveFactor * stanceFactor * stressFactor * skillMult;
+  const missChance = Math.min(0.78, 0.22 + (distFactor - 0.35) * 0.18 + (input.shooterSuppressed ? 0.24 : 0) + (input.targetSpeedMs > 3.2 ? 0.14 : 0) - (input.shooterRole === "sniper" ? 0.18 : 0));
+  const roll = rng();
+  if (roll < missChance * 0.52) {
+    const dir = rng() < 0.5 ? -1 : 1;
+    return {
+      yawErrRad: dir * effectiveSpread * (0.75 + rng() * 0.9),
+      pitchErrRad: effectiveSpread * (0.45 + rng() * 0.75) + recoilClimb,
+      biasKind: "overshoot"
+    };
+  }
+  if (roll < missChance) {
+    const dir = rng() < 0.5 ? -1 : 1;
+    return {
+      yawErrRad: dir * effectiveSpread * (0.65 + rng() * 0.85),
+      pitchErrRad: -(effectiveSpread * (0.42 + rng() * 0.7)),
+      biasKind: "undershoot"
+    };
+  }
+  return {
+    yawErrRad: (rng() - 0.5) * effectiveSpread * 1.15,
+    pitchErrRad: (rng() - 0.5) * effectiveSpread * 0.85 + recoilClimb * 0.4,
+    biasKind: "on_target"
+  };
+}
+
+// src/sim/raiders.ts
+var RAIDER_WEAPON_POOLS = {
+  pistol: [
+    { code: "wpn_22lr_trail", weight: 2.2 },
+    { code: "wpn_9mm_pistol", weight: 3 },
+    { code: "wpn_1911_45_acp", weight: 1.5 },
+    { code: "wpn_357_revolver", weight: 1.1 },
+    { code: "wpn_deagle_50_ae", weight: 0.25 }
+  ],
+  smg: [
+    { code: "wpn_pipe_smg", weight: 2.2 },
+    { code: "wpn_mac10_9mm_machine", weight: 1.7 },
+    { code: "wpn_uzi_micro_9mm", weight: 1.5 },
+    { code: "wpn_mp5_smg", weight: 1.3 },
+    { code: "wpn_ump45_smg", weight: 0.9 },
+    { code: "wpn_vector_45_smg", weight: 0.4 },
+    { code: "wpn_p90_pdw_57", weight: 0.25 }
+  ],
+  shotgunner: [
+    { code: "wpn_pipe_shotgun", weight: 2 },
+    { code: "wpn_dbl_12ga", weight: 1.8 },
+    { code: "wpn_12ga_pump", weight: 1.7 },
+    { code: "wpn_trench_1897", weight: 1.2 },
+    { code: "wpn_benelli_m4_12ga", weight: 0.45 },
+    { code: "wpn_ksg_12ga_bullpup", weight: 0.35 },
+    { code: "wpn_saiga_12ga_auto", weight: 0.22 }
+  ],
+  lever: [
+    { code: "wpn_3030_lever", weight: 2.4 },
+    { code: "wpn_sks_classic_762", weight: 1.5 },
+    { code: "wpn_ranch_3006_bolt", weight: 1.1 },
+    { code: "wpn_vault_carbine", weight: 0.5 }
+  ],
+  rifle: [
+    { code: "wpn_sks_classic_762", weight: 2 },
+    { code: "wpn_akm_762", weight: 1.5 },
+    { code: "wpn_ar15_556", weight: 1.3 },
+    { code: "wpn_galil_ace_762", weight: 0.7 },
+    { code: "wpn_famas_f1_556", weight: 0.55 },
+    { code: "wpn_aug_a3_556", weight: 0.4 },
+    { code: "wpn_300blk_suppressed", weight: 0.35 },
+    { code: "wpn_scar_h_308", weight: 0.22 }
+  ],
+  sniper: [
+    { code: "wpn_ranch_3006_bolt", weight: 2.2 },
+    { code: "wpn_m24_sniper_308", weight: 1.1 },
+    { code: "wpn_mk14_ebr_762", weight: 0.55 },
+    { code: "wpn_svd_dragunov_762", weight: 0.45 },
+    { code: "wpn_barrett_50_amr", weight: 0.14 }
+  ],
+  bat: [
+    { code: "melee_bat", weight: 3 },
+    { code: "melee_pipe", weight: 1 }
+  ],
+  machete: [
+    { code: "melee_machete", weight: 3 },
+    { code: "melee_knife", weight: 1.2 }
+  ],
+  pipe: [
+    { code: "melee_pipe", weight: 3 },
+    { code: "melee_crowbar", weight: 1.2 }
+  ],
+  axe: [
+    { code: "melee_axe", weight: 2.5 },
+    { code: "melee_hatchet", weight: 1.5 },
+    { code: "melee_fire_axe", weight: 0.6 }
+  ]
+};
+var RAIDER_ROLE_CONFIG = {
+  smg: { label: "SMG Flanker", weaponCode: "wpn_mp5_smg", hpMult: 0.92, burst: 3 },
+  shotgunner: { label: "Shotgun Breacher", weaponCode: "wpn_trench_1897", hpMult: 1.05, burst: 1 },
+  pistol: { label: "Pistol Lookout", weaponCode: "wpn_9mm_pistol", hpMult: 0.82, burst: 2 },
+  lever: { label: "Rifle Scout", weaponCode: "wpn_3030_lever", hpMult: 0.9, burst: 1 },
+  rifle: { label: "Rifleman", weaponCode: "wpn_akm_762", hpMult: 0.96, burst: 3 },
+  sniper: { label: "Marksman", weaponCode: "wpn_m24_sniper_308", hpMult: 0.86, burst: 1 },
+  bat: { label: "Bat Bruiser", weaponCode: "melee_bat", hpMult: 0.85, burst: 1, isMelee: true },
+  machete: { label: "Machete Stalker", weaponCode: "melee_machete", hpMult: 0.8, burst: 1, isMelee: true },
+  pipe: { label: "Pipe Scrapper", weaponCode: "melee_pipe", hpMult: 0.82, burst: 1, isMelee: true },
+  axe: { label: "Axe Raider", weaponCode: "melee_axe", hpMult: 0.9, burst: 1, isMelee: true }
+};
+var RANGED_ROLES = ["pistol", "smg", "shotgunner", "lever", "rifle", "sniper"];
+var MELEE_ROLES = ["bat", "machete", "pipe", "axe"];
+function isRaiderMeleeRole(role) {
+  return Boolean(RAIDER_ROLE_CONFIG[role]?.isMelee);
+}
+function pickRaiderWeaponForRole(role, rng = Math.random) {
+  const pool = RAIDER_WEAPON_POOLS[role];
+  const chosen = pickWeightedWeapon(pool, rng, RAIDER_ROLE_CONFIG[role].weaponCode);
+  if (isRaiderMeleeRole(role) && !chosen.startsWith("melee_")) {
+    return RAIDER_ROLE_CONFIG[role].weaponCode;
+  }
+  return chosen;
+}
+var RAIDER_NAMES = [
+  "Red-Rock",
+  "Highway",
+  "Silo",
+  "Canyon",
+  "Basin",
+  "Rust"
+];
+var nextRaiderId = 1;
+var raiderAiTick = 0;
+var raiderLastLosPlayer = /* @__PURE__ */ new Map();
+var raiderLastLosInfId = /* @__PURE__ */ new Map();
+var raiderLastLosInfVisible = /* @__PURE__ */ new Map();
+var raiderLastLosNpcId = /* @__PURE__ */ new Map();
+var raiderLastLosNpcVisible = /* @__PURE__ */ new Map();
+var raiderIdleGroundCache = /* @__PURE__ */ new Map();
+function resetRaiderAiCaches() {
+  raiderAiTick = 0;
+  raiderLastLosPlayer.clear();
+  raiderLastLosInfId.clear();
+  raiderLastLosInfVisible.clear();
+  raiderLastLosNpcId.clear();
+  raiderLastLosNpcVisible.clear();
+  raiderIdleGroundCache.clear();
+  sharedRaiderTrappedRegister.resetAll();
+  sharedRaiderPathCache.resetAll();
+}
+function spawnRaiderSquadAt(world, cx, cz, count, hpMult = 1, objective, playerHasGuns = true) {
+  const squad = [];
+  const meleeChance = playerHasGuns ? 0.34 : 0.78;
+  for (let i = 0; i < count; i++) {
+    const ang = i / Math.max(1, count) * Math.PI * 2 + Math.random() * 0.4;
+    const rx = cx + Math.cos(ang) * (2.2 + i * 1.4);
+    const rz = cz + Math.sin(ang) * (2.2 + i * 1.4);
+    world.ensureColumn(Math.floor(rx / 8), Math.floor(rz / 8));
+    const safeSpawn = findSafeTerrainSpawnY(world, rx, rz, 0.22, 1.72);
+    const id = nextRaiderId++;
+    const pickMelee = (id * 37 + i * 13) % 100 / 100 < meleeChance;
+    const role = pickMelee ? MELEE_ROLES[(id + i) % MELEE_ROLES.length] : RANGED_ROLES[(id + i) % RANGED_ROLES.length];
+    const rcfg = RAIDER_ROLE_CONFIG[role];
+    const scaledHp = Math.round(88 * hpMult * rcfg.hpMult);
+    const weaponCode = pickRaiderWeaponForRole(role);
+    const wStats = isRaiderMeleeRole(role) ? null : getWeaponFireRateStats(weaponCode);
+    squad.push({
+      id,
+      name: `${RAIDER_NAMES[id % RAIDER_NAMES.length]} ${rcfg.label}`,
+      role,
+      x: safeSpawn.x,
+      y: safeSpawn.y,
+      z: safeSpawn.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      yaw: ang,
+      hp: scaledHp,
+      maxHp: scaledHp,
+      alive: true,
+      koTimer: 0,
+      hitFlashTimer: 0,
+      state: objective ? "investigate" : "patrol",
+      detectionMeter: objective ? 0.4 : 0,
+      alertTimer: objective ? 45 : 0,
+      homeX: objective ? objective.x : cx,
+      homeZ: objective ? objective.z : cz,
+      targetX: objective ? objective.x : safeSpawn.x,
+      targetZ: objective ? objective.z : safeSpawn.z,
+      patrolTimer: 2 + id % 4,
+      fireCooldown: wStats ? Math.max(0.45, wStats.shotIntervalSec) : 0.65,
+      burstLeft: wStats ? wStats.burstMax : 1,
+      strafeDir: id % 2 === 0 ? 1 : -1,
+      stridePhase: 0,
+      inCover: false,
+      coverTimer: 0,
+      muzzleFlashTimer: 0,
+      weaponCode,
+      lootGrid: generateCorpseLootGrid("raider", id),
+      looted: false,
+      stumbleTimer: 0,
+      stumbleDirX: 0,
+      stumbleDirZ: 0,
+      stumbleZone: "none",
+      chatterCooldown: 2 + id % 5 * 1.4,
+      neutralUntilProvoked: !objective && isRaiderNeutralBySeed(id),
+      eventObjective: objective
+    });
+  }
+  return squad;
+}
+function spawnRaidersAtCamps(world, camps, hpMult = 1, playerHasGuns = true) {
+  const list = [];
+  for (let c = 0; c < camps.length; c++) {
+    const camp = camps[c];
+    const squad = spawnRaiderSquadAt(world, camp.x, camp.z, camp.count, hpMult, void 0, playerHasGuns);
+    list.push(...squad);
+  }
+  return list;
+}
+var RAIDER_LINES_PATROL = [
+  "Stay sharp out by the fence line.",
+  "Thought I heard gravel shifting west.",
+  "Quiet out here today... too quiet.",
+  "Check the barrels before dusk hits.",
+  "Keep the lantern low."
+];
+var RAIDER_LINES_SUSPICIOUS = [
+  "Hold up... somebody move over there?",
+  "Wait\u2014I saw motion by the brush!",
+  "Hey! Who is creeping on the ridge?"
+];
+var RAIDER_LINES_COMBAT = [
+  "Contact! Pin them down!",
+  "Open up! Don\u2019t let them flank!",
+  "Over there\u2014lights out!",
+  "Reloading\u2014cover the line!"
+];
+function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armorDamageReduction = 0, infected = [], npcs = [], damageMult = 1, detectMult = 1, extraPlayers = []) {
+  raiderAiTick = raiderAiTick + 1 | 0;
+  let maxDetectionMeter = 0;
+  const shots = [];
+  const detectionArcs = [];
+  const speechEvents = [];
+  const pEyeY = player.y + player.eyeHeight;
+  const allCandidatePlayers = extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
+  for (const r of raiders) {
+    if (r.hitFlashTimer > 0) r.hitFlashTimer = Math.max(0, r.hitFlashTimer - dt);
+    if (r.muzzleFlashTimer > 0) r.muzzleFlashTimer = Math.max(0, r.muzzleFlashTimer - dt);
+    if (r.stumbleTimer > 0) {
+      r.stumbleTimer = Math.max(0, r.stumbleTimer - dt);
+      if (r.stumbleTimer <= 0) r.stumbleZone = "none";
+    }
+    if (r.chatterCooldown > 0) r.chatterCooldown = Math.max(0, r.chatterCooldown - dt);
+    if (!r.alive) {
+      if (r.koTimer < 1) r.koTimer = Math.min(1, r.koTimer + dt * 2.1);
+      r.deadAgeSec = (r.deadAgeSec ?? 0) + dt;
+      if (raiderLastLosPlayer.has(r.id)) {
+        raiderLastLosPlayer.delete(r.id);
+        raiderLastLosInfId.delete(r.id);
+        raiderLastLosInfVisible.delete(r.id);
+      }
+      continue;
+    }
+    if (r.fireCooldown > 0) r.fireCooldown = Math.max(0, r.fireCooldown - dt);
+    if ((r.dodgeCooldown ?? 0) > 0) r.dodgeCooldown = Math.max(0, (r.dodgeCooldown ?? 0) - dt);
+    if ((r.dodgeTimer ?? 0) > 0) r.dodgeTimer = Math.max(0, (r.dodgeTimer ?? 0) - dt);
+    if (r.coverTimer > 0) {
+      r.coverTimer = Math.max(0, r.coverTimer - dt);
+      if (r.coverTimer <= 0) r.inCover = false;
+    }
+    let activePlayer = player;
+    if (allCandidatePlayers.length > 1) {
+      let bestPScore2 = Infinity;
+      for (const cp of allCandidatePlayers) {
+        if (!cp.bio.alive) continue;
+        const cdx = cp.x - r.x;
+        const cdz = cp.z - r.z;
+        const invVis = 1 / Math.max(0.4, cp.stealthVisibility || 1);
+        const eff2 = (cdx * cdx + cdz * cdz) * invVis * invVis;
+        if (eff2 < bestPScore2) {
+          bestPScore2 = eff2;
+          activePlayer = cp;
+        }
+      }
+    }
+    const dxP = activePlayer.x - r.x;
+    const dzP = activePlayer.z - r.z;
+    const distP2 = dxP * dxP + dzP * dzP;
+    const distP = Math.sqrt(distP2);
+    const dyP = activePlayer.y + activePlayer.eyeHeight - (r.y + 1.52);
+    let hasClearLosPlayer = false;
+    if (playerVulnerable && !r.neutralUntilProvoked && activePlayer.bio.alive && distP2 <= 484) {
+      const fwdX = Math.sin(r.yaw);
+      const fwdZ = Math.cos(r.yaw);
+      const cosFov = distP > 0.05 ? (dxP * fwdX + dzP * fwdZ) / distP : 1;
+      const proxRadius = activePlayer.stance === "prone" ? 2 : activePlayer.stance === "crouch" ? 2.8 : 4;
+      const inFov = cosFov >= 0.48 || distP < proxRadius || r.state === "combat" && cosFov >= -0.2;
+      if (inFov) {
+        const shouldCastPlayerLos = r.state === "combat" || distP <= 6 || (r.id + raiderAiTick & 1) === 0 || !raiderLastLosPlayer.has(r.id);
+        if (shouldCastPlayerLos) {
+          const len = Math.sqrt(dxP * dxP + dyP * dyP + dzP * dzP) || 1;
+          const losHit = world.raycast(
+            r.x,
+            r.y + 1.52,
+            r.z,
+            dxP / len,
+            dyP / len,
+            dzP / len,
+            Math.max(0.2, distP - 0.35),
+            true
+          );
+          hasClearLosPlayer = !losHit;
+          raiderLastLosPlayer.set(r.id, hasClearLosPlayer);
+        } else {
+          hasClearLosPlayer = raiderLastLosPlayer.get(r.id) ?? false;
+        }
+      } else {
+        raiderLastLosPlayer.set(r.id, false);
+      }
+      if (hasClearLosPlayer) {
+        const isMovingP = Math.hypot(activePlayer.vx, activePlayer.vz) > 0.35;
+        const rate = computeStealthDetectionRate({
+          distM: distP,
+          maxVisRangeM: 22 * Math.max(0.7, detectMult),
+          cosFov,
+          stance: activePlayer.stance,
+          hasLos: true,
+          isMoving: isMovingP,
+          alreadyAlerted: r.state === "combat"
+        });
+        r.detectionMeter = Math.max(0, Math.min(1, r.detectionMeter + rate * dt));
+        if (r.detectionMeter >= 1) {
+          r.state = "combat";
+          r.targetX = activePlayer.x;
+          r.targetZ = activePlayer.z;
+          r.alertTimer = 14;
+          for (const mate of raiders) {
+            if (!mate.alive || mate.id === r.id) continue;
+            const mdx = mate.x - r.x;
+            const mdz = mate.z - r.z;
+            if (mdx * mdx + mdz * mdz < 256) {
+              mate.detectionMeter = Math.max(mate.detectionMeter, 0.55);
+              mate.targetX = activePlayer.x;
+              mate.targetZ = activePlayer.z;
+              mate.alertTimer = Math.max(mate.alertTimer, 10);
+              if (mate.state === "patrol" || mate.state === "suspicious") mate.state = "investigate";
+            }
+          }
+        } else if (r.detectionMeter >= 0.3 && r.state === "patrol") {
+          r.state = "suspicious";
+          r.targetX = activePlayer.x;
+          r.targetZ = activePlayer.z;
+        }
+      } else {
+        r.detectionMeter = Math.max(0, r.detectionMeter - 0.32 * dt);
+      }
+    } else if (!playerVulnerable) {
+      r.detectionMeter = 0;
+      raiderLastLosPlayer.set(r.id, false);
+    } else {
+      r.detectionMeter = Math.max(0, r.detectionMeter - 0.36 * dt);
+      raiderLastLosPlayer.set(r.id, false);
+    }
+    const angleToRaider = Math.atan2(-(r.x - player.x), -(r.z - player.z));
+    let relRad = angleToRaider - player.yaw;
+    while (relRad > Math.PI) relRad -= Math.PI * 2;
+    while (relRad < -Math.PI) relRad += Math.PI * 2;
+    const bearingDeg = relRad * 180 / Math.PI;
+    if (playerVulnerable && distP < 28 && r.detectionMeter > 0.08) {
+      detectionArcs.push({
+        id: `raider_${r.id}`,
+        bearingDeg,
+        amount: r.detectionMeter,
+        state: r.state === "combat" || r.detectionMeter >= 0.92 ? "alert" : "suspicious",
+        distanceM: Math.round(distP)
+      });
+    }
+    if (distP < 26 && r.chatterCooldown <= 0) {
+      const bank = r.state === "combat" ? RAIDER_LINES_COMBAT : r.state === "suspicious" || r.state === "investigate" ? RAIDER_LINES_SUSPICIOUS : RAIDER_LINES_PATROL;
+      const line = bank[Math.floor((r.id * 7 + Math.random() * bank.length) % bank.length)];
+      speechEvents.push({
+        raiderId: r.id,
+        speaker: r.name,
+        text: line,
+        x: r.x,
+        y: r.y + 1.65,
+        z: r.z,
+        distanceM: distP,
+        bearingDeg
+      });
+      r.chatterCooldown = r.state === "combat" ? 4.8 + Math.random() * 3.2 : 8.5 + Math.random() * 6.5;
+    }
+    if (distP < 28 && r.detectionMeter > maxDetectionMeter) {
+      maxDetectionMeter = r.detectionMeter;
+    }
+    if (r.alertTimer > 0) {
+      r.alertTimer = Math.max(0, r.alertTimer - dt);
+      if (r.alertTimer <= 0 && !hasClearLosPlayer) {
+        r.state = "patrol";
+        r.inCover = false;
+      }
+    }
+    let nearestInf = null;
+    let nearestInfDist2 = 576;
+    for (const inf of infected) {
+      if (!inf.alive) continue;
+      const idx = inf.x - r.x;
+      const idz = inf.z - r.z;
+      const d2 = idx * idx + idz * idz;
+      if (d2 <= nearestInfDist2) {
+        nearestInfDist2 = d2;
+        nearestInf = inf;
+      }
+    }
+    let nearestInfDist = Infinity;
+    if (nearestInf) {
+      const candDist = Math.sqrt(nearestInfDist2);
+      const cachedInfId = raiderLastLosInfId.get(r.id);
+      const shouldCastInfLos = cachedInfId !== nearestInf.id || candDist < 9.5 || (r.id + raiderAiTick & 3) === 0;
+      let infVisible;
+      if (shouldCastInfLos) {
+        const eyeY = r.y + 1.48;
+        const tx2 = nearestInf.x - r.x;
+        const ty = nearestInf.y + (nearestInf.archetype === "crawler" ? 0.35 : 1.2) - eyeY;
+        const tz2 = nearestInf.z - r.z;
+        const len = Math.sqrt(tx2 * tx2 + ty * ty + tz2 * tz2) || 1;
+        const blk = world.raycast(r.x, eyeY, r.z, tx2 / len, ty / len, tz2 / len, Math.max(0.2, candDist - 0.35), true);
+        infVisible = !blk;
+        raiderLastLosInfId.set(r.id, nearestInf.id);
+        raiderLastLosInfVisible.set(r.id, infVisible);
+      } else {
+        infVisible = raiderLastLosInfVisible.get(r.id) ?? false;
+      }
+      if (infVisible) {
+        nearestInfDist = candDist;
+      } else {
+        nearestInf = null;
+      }
+    } else {
+      raiderLastLosInfId.delete(r.id);
+      raiderLastLosInfVisible.delete(r.id);
+    }
+    let nearestNpc = null;
+    let nearestNpcDist2 = 576;
+    for (const npc of npcs) {
+      if (npc.alive === false) continue;
+      const ndx = npc.x - r.x;
+      const ndz = npc.z - r.z;
+      const d2 = ndx * ndx + ndz * ndz;
+      if (d2 <= nearestNpcDist2) {
+        nearestNpcDist2 = d2;
+        nearestNpc = npc;
+      }
+    }
+    if (nearestNpc) {
+      const candDist = Math.sqrt(nearestNpcDist2);
+      const cachedNpcId = raiderLastLosNpcId.get(r.id);
+      const shouldCastNpcLos = cachedNpcId !== nearestNpc.id || candDist < 9.5 || (r.id + raiderAiTick & 3) === 0;
+      let npcVisible;
+      if (shouldCastNpcLos) {
+        const eyeY0 = r.y + 1.45;
+        const ndx = nearestNpc.x - r.x;
+        const dyN = nearestNpc.y + 1.25 - eyeY0;
+        const ndz = nearestNpc.z - r.z;
+        const lenN = Math.hypot(ndx, dyN, ndz) || 1;
+        npcVisible = !world.raycast(r.x, eyeY0, r.z, ndx / lenN, dyN / lenN, ndz / lenN, Math.max(0.2, candDist - 0.3), false);
+        raiderLastLosNpcId.set(r.id, nearestNpc.id);
+        raiderLastLosNpcVisible.set(r.id, npcVisible);
+      } else {
+        npcVisible = raiderLastLosNpcVisible.get(r.id) ?? false;
+      }
+      if (!npcVisible) {
+        nearestNpc = null;
+      }
+    } else {
+      raiderLastLosNpcId.delete(r.id);
+      raiderLastLosNpcVisible.delete(r.id);
+    }
+    const nearestNpcDist = nearestNpc ? Math.sqrt(nearestNpcDist2) : Infinity;
+    let aimTargetKind = "none";
+    let aimX = r.targetX;
+    let aimY = r.y + 1.25;
+    let aimZ = r.targetZ;
+    let aimDist = 999;
+    if (nearestInf && (nearestInfDist < 9.5 || !hasClearLosPlayer || r.state !== "combat")) {
+      aimTargetKind = "infected";
+      aimX = nearestInf.x;
+      aimY = nearestInf.y + (nearestInf.archetype === "crawler" ? 0.35 : 1.18);
+      aimZ = nearestInf.z;
+      aimDist = nearestInfDist;
+      r.state = "combat";
+      r.alertTimer = Math.max(r.alertTimer, 10);
+    } else if (r.state === "combat" && hasClearLosPlayer && playerVulnerable && activePlayer.bio.alive) {
+      aimTargetKind = "player";
+      aimX = activePlayer.x;
+      aimY = activePlayer.y + (activePlayer.stance === "prone" ? 0.35 : activePlayer.stance === "crouch" ? 0.92 : 1.22);
+      aimZ = activePlayer.z;
+      aimDist = distP;
+    } else if (nearestNpc && nearestNpcDist < 22) {
+      aimTargetKind = "npc";
+      aimX = nearestNpc.x;
+      aimY = nearestNpc.y + 1.25;
+      aimZ = nearestNpc.z;
+      aimDist = nearestNpcDist;
+      r.state = "combat";
+      r.alertTimer = Math.max(r.alertTimer, 10);
+    }
+    if (aimTargetKind !== "none") {
+      const targetYaw = Math.atan2(aimX - r.x, aimZ - r.z);
+      let dy = targetYaw - r.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      r.yaw += dy * Math.min(1, dt * 4.6);
+      const eyeY = r.y + 1.45;
+      const tdx = aimX - r.x;
+      const tdy = aimY - eyeY;
+      const tdz = aimZ - r.z;
+      const tLen = Math.hypot(tdx, tdy, tdz) || 1;
+      const targetPitch = Math.asin(Math.max(-0.85, Math.min(0.85, tdy / tLen)));
+      r.pitch = (r.pitch ?? 0) + (targetPitch - (r.pitch ?? 0)) * Math.min(1, dt * 6);
+      const isMeleeRaider = isRaiderMeleeRole(r.role) || (r.weaponCode ?? "").startsWith("melee_");
+      const wCode = isMeleeRaider ? (r.weaponCode ?? "").startsWith("melee_") ? r.weaponCode : RAIDER_ROLE_CONFIG[r.role]?.weaponCode ?? "melee_bat" : r.weaponCode || RAIDER_ROLE_CONFIG[r.role]?.weaponCode || "wpn_akm_762";
+      r.weaponCode = wCode;
+      if (r.meleeSwingTimer && r.meleeSwingTimer > 0) {
+        r.meleeSwingTimer = Math.max(0, r.meleeSwingTimer - dt);
+      }
+      let playerAimingAtRaider = false;
+      if (aimTargetKind === "player" && !isMeleeRaider && playerVulnerable) {
+        const toRx = r.x - activePlayer.x;
+        const toRz = r.z - activePlayer.z;
+        const toRLen = Math.hypot(toRx, toRz) || 1;
+        const pFwdX = -Math.sin(activePlayer.yaw);
+        const pFwdZ = -Math.cos(activePlayer.yaw);
+        const aimDot = (toRx * pFwdX + toRz * pFwdZ) / toRLen;
+        if (aimDot >= 0.945 && aimDist < 36 && hasClearLosPlayer) {
+          playerAimingAtRaider = true;
+          if ((r.dodgeCooldown ?? 0) <= 0 && r.stumbleTimer <= 0) {
+            r.strafeDir = Math.random() < 0.5 ? -1 : 1;
+            if (Math.random() < 0.45 && r.role !== "shotgunner") {
+              r.inCover = true;
+              r.coverTimer = 0.75 + Math.random() * 0.65;
+            } else {
+              r.dodgeTimer = 0.65 + Math.random() * 0.4;
+              r.inCover = false;
+            }
+            r.dodgeCooldown = 1.6 + Math.random() * 1.4;
+          }
+        }
+      }
+      if (isMeleeRaider) {
+        r.inCover = false;
+        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 2 && Math.abs(dy) < 0.9 && Math.abs(aimY - eyeY) <= 1.65) {
+          r.meleeSwingTimer = 0.34;
+          r.fireCooldown = 0.92 + Math.random() * 0.3;
+          const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
+          if (aimTargetKind === "player") {
+            const zone = Math.random() < 0.35 ? "leftArm" : "thorax";
+            applyPlayerTrauma(activePlayer, zone, mDmg, 0.22, 0);
+            shots.push({
+              fromX: r.x,
+              fromY: eyeY,
+              fromZ: r.z,
+              toX: aimX,
+              toY: aimY,
+              toZ: aimZ,
+              hitPlayer: true,
+              victimChar: activePlayer,
+              damage: mDmg,
+              zone,
+              raiderName: r.name,
+              isMelee: true
+            });
+          } else if (aimTargetKind === "infected" && nearestInf) {
+            const allowGore = isGoreCapableWeapon({ weaponCode: wCode, damage: mDmg });
+            const zRes = applyInfectedBallisticHit(nearestInf, "torso", 650, 1, tdx / tLen, tdz / tLen, r.x, r.z, infected, allowGore);
+            shots.push({
+              fromX: r.x,
+              fromY: eyeY,
+              fromZ: r.z,
+              toX: aimX,
+              toY: aimY,
+              toZ: aimZ,
+              hitPlayer: false,
+              hitInfectedId: nearestInf.id,
+              killedInfectedId: zRes.killed ? nearestInf.id : void 0,
+              damage: Math.round(zRes.damageDealt),
+              raiderName: r.name,
+              isMelee: true
+            });
+          } else if (aimTargetKind === "npc" && nearestNpc) {
+            const mutableNpc = nearestNpc;
+            if (typeof mutableNpc.hp === "number" && mutableNpc.alive !== false) {
+              mutableNpc.hp = Math.max(0, mutableNpc.hp - mDmg);
+              mutableNpc.hitFlashTimer = 0.14;
+              const killed = mutableNpc.hp <= 0;
+              if (killed) mutableNpc.alive = false;
+              shots.push({
+                fromX: r.x,
+                fromY: eyeY,
+                fromZ: r.z,
+                toX: aimX,
+                toY: aimY,
+                toZ: aimZ,
+                hitPlayer: false,
+                hitNpcId: nearestNpc.id,
+                killedNpcId: killed ? nearestNpc.id : void 0,
+                damage: mDmg,
+                raiderName: r.name,
+                isMelee: true
+              });
+            }
+          }
+        }
+      } else {
+        const wStats = getWeaponFireRateStats(wCode);
+        const isShotgun = wStats.pellets > 1;
+        const wBurstMax = wStats.burstMax;
+        const wShotDelay = wStats.shotIntervalSec;
+        const wBaseDmg = wStats.baseDmg;
+        const wSpread = wStats.spreadRad;
+        const wPenClass = wStats.penClass;
+        const wPellets = wStats.pellets;
+        const wEnergyJ = wStats.energyJ;
+        if ((r.reloadTimer ?? 0) > 0) {
+          r.reloadTimer = Math.max(0, (r.reloadTimer ?? 0) - dt);
+          if (r.reloadTimer === 0) r.roundsFired = 0;
+        } else if (!r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < wStats.maxRangeM && Math.abs(dy) < 0.42) {
+          if (r.burstLeft <= 0 && (r.aimDelayTimer ?? 0) <= 0) {
+            r.aimDelayTimer = r.role === "sniper" ? 0.55 : r.role === "lever" ? 0.36 : 0.22;
+          } else if ((r.aimDelayTimer ?? 0) > 0) {
+            r.aimDelayTimer = Math.max(0, (r.aimDelayTimer ?? 0) - dt);
+          }
+          if ((r.aimDelayTimer ?? 0) <= 0) {
+            r.muzzleFlashTimer = 0.08;
+            if (r.burstLeft <= 0) r.burstLeft = wBurstMax;
+            r.burstLeft -= 1;
+            r.roundsFired = (r.roundsFired ?? 0) + 1;
+            const magLimit = Math.max(1, Math.min(wStats.magSize, isShotgun ? 6 : r.role === "sniper" ? 5 : r.role === "lever" ? 5 : 18));
+            if (r.roundsFired >= magLimit) {
+              r.reloadTimer = wStats.reloadSec;
+              r.inCover = true;
+              r.coverTimer = r.reloadTimer;
+              r.fireCooldown = r.reloadTimer;
+            } else if (r.burstLeft === 0) {
+              r.inCover = true;
+              r.coverTimer = Math.max(wShotDelay, (r.role === "sniper" ? 1.8 : r.role === "lever" ? 1.2 : 1.35) + Math.random() * 0.75);
+              r.fireCooldown = r.coverTimer;
+            } else {
+              r.fireCooldown = Math.max(wShotDelay, wShotDelay * (1 + Math.random() * 0.22));
+            }
+            const targetSpeed = aimTargetKind === "player" ? Math.hypot(activePlayer.vx ?? 0, activePlayer.vz ?? 0) : 0.8;
+            const shooterSpeed = Math.hypot(r.vx ?? 0, r.vz ?? 0);
+            const aimStance = aimTargetKind === "player" ? activePlayer.stance : "stand";
+            for (let pel = 0; pel < wPellets; pel++) {
+              const err = computeRaiderAimError({
+                distM: aimDist,
+                baseSpreadRad: wSpread,
+                targetSpeedMs: targetSpeed,
+                targetStance: aimStance,
+                shooterSuppressed: playerAimingAtRaider || (r.dodgeTimer ?? 0) > 0,
+                shooterStumbling: r.stumbleTimer > 0,
+                shooterMoving: shooterSpeed > 1,
+                shooterRole: r.role,
+                consecutiveShots: Math.max(0, wBurstMax - r.burstLeft)
+              });
+              const yawErr = err.yawErrRad;
+              const pitchErr = err.pitchErrRad;
+              const baseAng = r.yaw + yawErr;
+              const flatCos = Math.cos(Math.asin(Math.max(-0.9, Math.min(0.9, tdy / tLen))) + pitchErr);
+              const rayX = Math.sin(baseAng) * flatCos;
+              const rayY = Math.max(-0.85, Math.min(0.85, tdy / tLen + pitchErr));
+              const rayZ = Math.cos(baseAng) * flatCos;
+              const rNorm = Math.hypot(rayX, rayY, rayZ) || 1;
+              const dirX = rayX / rNorm;
+              const dirY = rayY / rNorm;
+              const dirZ = rayZ / rNorm;
+              const voxStop = world.raycast(r.x, eyeY, r.z, dirX, dirY, dirZ, aimDist + 4, false);
+              const maxFlight = voxStop ? voxStop.distanceM : aimDist + 4;
+              let endX = r.x + dirX * maxFlight;
+              let endY = eyeY + dirY * maxFlight;
+              let endZ = r.z + dirZ * maxFlight;
+              let hitPlayer = false;
+              let dmg = 0;
+              let hitZone;
+              let hitInfectedId;
+              let killedInfectedId;
+              let hitNpcId;
+              let killedNpcId;
+              if (aimTargetKind === "player" && maxFlight >= aimDist - 0.25) {
+                const cx = r.x + dirX * aimDist;
+                const cy = eyeY + dirY * aimDist;
+                const cz = r.z + dirZ * aimDist;
+                const horizErr = Math.hypot(cx - activePlayer.x, cz - activePlayer.z);
+                const capRadius = activePlayer.stance === "prone" ? 0.34 : 0.32;
+                if (horizErr <= capRadius && cy >= activePlayer.y && cy <= activePlayer.y + activePlayer.eyeHeight + 0.22) {
+                  hitPlayer = true;
+                  endX = cx;
+                  endY = cy;
+                  endZ = cz;
+                  const zones = cy >= activePlayer.y + activePlayer.eyeHeight - 0.14 ? ["head", "thorax"] : ["thorax", "abdomen", "leftArm", "rightArm", "leftLeg", "rightLeg"];
+                  hitZone = zones[Math.floor(Math.random() * zones.length)];
+                  const zoneScale = hitZone === "head" ? 1.5 : hitZone === "thorax" ? 1 : 0.72;
+                  dmg = Math.max(2, Math.round(wBaseDmg * zoneScale * damageMult * (1 - Math.min(0.68, armorDamageReduction))));
+                  applyPlayerTrauma(activePlayer, hitZone, dmg, isShotgun ? 0.14 : 0.22, 0);
+                }
+              } else if (aimTargetKind === "infected" && nearestInf && nearestInf.alive && maxFlight >= nearestInfDist - 0.25) {
+                const cx = r.x + dirX * nearestInfDist;
+                const cy = eyeY + dirY * nearestInfDist;
+                const cz = r.z + dirZ * nearestInfDist;
+                const infH = nearestInf.archetype === "crawler" ? 0.65 : 1.8;
+                const headY = nearestInf.archetype === "crawler" ? 0.42 : 1.35;
+                if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
+                  const allowGore = isGoreCapableWeapon({ weaponCode: wCode, kineticEnergyJ: wEnergyJ });
+                  const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? "head" : "torso", wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected, allowGore);
+                  hitInfectedId = nearestInf.id;
+                  dmg = Math.round(zRes.damageDealt);
+                  if (zRes.killed) killedInfectedId = nearestInf.id;
+                  endX = cx;
+                  endY = cy;
+                  endZ = cz;
+                }
+              } else if (aimTargetKind === "npc" && nearestNpc && maxFlight >= nearestNpcDist - 0.25) {
+                const cx = r.x + dirX * nearestNpcDist;
+                const cy = eyeY + dirY * nearestNpcDist;
+                const cz = r.z + dirZ * nearestNpcDist;
+                if (Math.hypot(cx - nearestNpc.x, cz - nearestNpc.z) <= 0.42 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
+                  const mutableNpc = nearestNpc;
+                  if (typeof mutableNpc.hp === "number" && mutableNpc.alive !== false) {
+                    dmg = Math.round(wBaseDmg * damageMult);
+                    mutableNpc.hp = Math.max(0, mutableNpc.hp - dmg);
+                    mutableNpc.hitFlashTimer = 0.14;
+                    hitNpcId = nearestNpc.id;
+                    if (mutableNpc.hp <= 0) {
+                      mutableNpc.alive = false;
+                      killedNpcId = nearestNpc.id;
+                    }
+                  }
+                  endX = cx;
+                  endY = cy;
+                  endZ = cz;
+                }
+              }
+              shots.push({
+                fromX: r.x,
+                fromY: eyeY,
+                fromZ: r.z,
+                toX: endX,
+                toY: endY,
+                toZ: endZ,
+                hitPlayer,
+                victimChar: hitPlayer ? activePlayer : void 0,
+                hitInfectedId,
+                killedInfectedId,
+                hitNpcId,
+                killedNpcId,
+                damage: dmg,
+                zone: hitZone,
+                raiderName: r.name
+              });
+            }
+          }
+        }
+      }
+    }
+    const isMeleeRaiderMove = isRaiderMeleeRole(r.role) || (r.weaponCode ?? "").startsWith("melee_");
+    let moveSpeed = 1.2;
+    if (r.stumbleTimer > 0) {
+      moveSpeed = 0;
+    } else if (!isMeleeRaiderMove && nearestInf && nearestInfDist < 8) {
+      const awayYaw = Math.atan2(r.x - nearestInf.x, r.z - nearestInf.z);
+      r.targetX = r.x + Math.sin(awayYaw) * 5;
+      r.targetZ = r.z + Math.cos(awayYaw) * 5;
+      r.inCover = false;
+      moveSpeed = 2.55;
+    } else if (r.state === "patrol") {
+      r.patrolTimer -= dt;
+      if (r.patrolTimer <= 0) {
+        r.patrolTimer = 3.5 + Math.random() * 4.5;
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 2.5 + Math.random() * 6.5;
+        r.targetX = r.homeX + Math.cos(ang) * rad;
+        r.targetZ = r.homeZ + Math.sin(ang) * rad;
+      }
+      moveSpeed = 1.15;
+    } else if (r.state === "suspicious") {
+      moveSpeed = 0.4;
+      const lookYaw = Math.atan2(r.targetX - r.x, r.targetZ - r.z);
+      const rawDy = lookYaw - r.yaw;
+      const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+      r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 4.5);
+    } else if (r.state === "investigate") {
+      moveSpeed = 2.15;
+    } else if (r.state === "combat") {
+      if (isMeleeRaiderMove && aimTargetKind !== "none") {
+        r.targetX = aimX;
+        r.targetZ = aimZ;
+        moveSpeed = aimDist > 1.65 ? 3.65 : 0.9;
+      } else if ((r.dodgeTimer ?? 0) > 0 && aimTargetKind !== "none") {
+        const perpX = Math.cos(r.yaw) * r.strafeDir;
+        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+        r.targetX = r.x + perpX * 4.2;
+        r.targetZ = r.z + perpZ * 4.2;
+        moveSpeed = 3.05;
+      } else if (r.inCover) {
+        const perpX = Math.cos(r.yaw) * r.strafeDir;
+        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+        r.targetX = r.x + perpX * 2.1;
+        r.targetZ = r.z + perpZ * 2.1;
+        moveSpeed = 0.75;
+      } else if (aimTargetKind !== "none" && aimDist < (r.role === "sniper" ? 38 : 22) && aimDist > 7.5) {
+        const perpX = Math.cos(r.yaw) * r.strafeDir;
+        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+        r.targetX = r.x + perpX * 3.4;
+        r.targetZ = r.z + perpZ * 3.4;
+        if (Math.random() < dt * 0.55) r.strafeDir *= -1;
+        moveSpeed = 1.95;
+      } else if (aimTargetKind !== "none" && aimDist <= 7.5) {
+        const backAng = Math.atan2(r.x - aimX, r.z - aimZ);
+        r.targetX = r.x + Math.sin(backAng) * 4.2;
+        r.targetZ = r.z + Math.cos(backAng) * 4.2;
+        moveSpeed = 2.15;
+      } else {
+        moveSpeed = 2.45;
+      }
+    }
+    if (!playerVulnerable && aimTargetKind === "none" && r.state !== "patrol") {
+      r.state = "patrol";
+      r.inCover = false;
+      r.alertTimer = 0;
+    }
+    let sepX = 0;
+    let sepZ = 0;
+    for (let j = 0; j < raiders.length; j++) {
+      const other = raiders[j];
+      if (other.id === r.id || !other.alive || Math.abs(other.y - r.y) > 1.7) continue;
+      const sx = r.x - other.x;
+      const sz = r.z - other.z;
+      const sd2 = sx * sx + sz * sz;
+      if (sd2 > 1e-4 && sd2 < 1) {
+        const sd = Math.sqrt(sd2);
+        const push = 1 - sd;
+        sepX += sx / sd * push * 0.55;
+        sepZ += sz / sd * push * 0.55;
+      }
+    }
+    const raiderRadius = 0.21;
+    const tx = r.targetX - r.x;
+    const tz = r.targetZ - r.z;
+    const tDist = Math.hypot(tx, tz);
+    const applyRaiderIdleGravity = () => {
+      const pDistSq = (r.x - activePlayer.x) ** 2 + (r.z - activePlayer.z) ** 2;
+      let cached = raiderIdleGroundCache.get(r.id);
+      if (!cached || pDistSq <= 1600 || (r.id + raiderAiTick & 3) === 0) {
+        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+        const waterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
+        cached = { floorY, waterY };
+        raiderIdleGroundCache.set(r.id, cached);
+      }
+      const inW = cached.waterY > 0 && cached.waterY - cached.floorY > 0.62;
+      r.isSwimming = inW;
+      if (!inW || (r.vy ?? 0) <= 0.25) {
+        resolveEntityVerticalMove(r, inW ? Math.max(cached.floorY, cached.waterY - 0.94) : cached.floorY, 0.54, inW, dt);
+      } else {
+        resolveEntityVerticalMove(r, cached.floorY + 0.5, 0.54, false, dt);
+      }
+    };
+    if (tDist > 0.65 && moveSpeed > 0.45) {
+      const trapState = sharedRaiderTrappedRegister.get(r.id);
+      if (trapState?.trapped && trapState.relaxTimerSec > 0) {
+        sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
+        r.vx = 0;
+        r.vz = 0;
+        applyRaiderIdleGravity();
+        continue;
+      }
+      const effSpeed = trapState?.trapped ? Math.min(moveSpeed, 0.78) : moveSpeed;
+      const wp = trapState?.trapped ? { x: r.targetX, z: r.targetZ } : sharedRaiderPathCache.getNextWaypoint(r.id, world, r.x, r.y, r.z, r.targetX, r.targetZ, dt, {
+        radius: raiderRadius,
+        height: 1.72,
+        maxStepM: 0.54,
+        maxJumpM: 1.08,
+        maxDropM: 3.6,
+        allowWater: true,
+        avoidSludge: true,
+        maxExpansions: r.state === "combat" ? 140 : 90,
+        maxRadiusM: 15
+      });
+      const wpDx = wp.x - r.x;
+      const wpDz = wp.z - r.z;
+      const wpLen = Math.hypot(wpDx, wpDz) || 1;
+      const baseAng = trapState?.trapped ? trapState.paceAngleRad : Math.atan2(wpDx / wpLen + sepX * 0.3, wpDz / wpLen + sepZ * 0.3);
+      const steerAngles = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
+      let moved = false;
+      const curWaterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
+      const curInWater = Boolean(r.isSwimming) || curWaterY > 0 && curWaterY - r.y > -0.25;
+      const isRisingFromWater = curInWater && (r.vy ?? 0) > 0.15;
+      for (const off of steerAngles) {
+        const ang = baseAng + off;
+        const nx = r.x + Math.sin(ang) * effSpeed * dt;
+        const nz = r.z + Math.cos(ang) * effSpeed * dt;
+        if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
+        let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, curInWater || isRisingFromWater ? 1.72 : 1.08);
+        const solidFloor = floorY;
+        const waterY = world.getWaterSurfaceY(nx, r.y + 0.45, nz, 2.8, true);
+        const inWater = waterY > 0 && waterY - solidFloor > 0.62;
+        if (inWater) {
+          const swimFloor = waterY - 0.74;
+          if (swimFloor > floorY) floorY = swimFloor;
+        }
+        const climb = floorY - r.y;
+        const drop = r.y - floorY;
+        const exitingWater = (curInWater || isRisingFromWater) && !inWater;
+        const maxAllowedClimb = exitingWater ? 1.72 : 1.08;
+        if (climb > maxAllowedClimb || drop > 3.6 && !inWater) continue;
+        const destCheckY = climb > 0.54 ? floorY + 0.03 : Math.max(r.y, floorY) + 0.03;
+        if (!world.collidesBox(nx, destCheckY, nz, raiderRadius, 1.72)) {
+          const waterSpd = inWater ? effSpeed * 0.64 : effSpeed;
+          const vRes = resolveEntityVerticalMove(r, floorY, 0.54, curInWater && !exitingWater ? true : inWater && !isRisingFromWater, dt);
+          if (exitingWater && vRes.jumping) {
+            r.isSwimming = r.y < floorY - 0.18;
+          } else {
+            r.isSwimming = inWater;
+          }
+          if (vRes.horizontalAllowed) {
+            r.x = r.x + Math.sin(ang) * waterSpd * dt;
+            r.z = r.z + Math.cos(ang) * waterSpd * dt;
+            r.vx = Math.sin(ang) * waterSpd;
+            r.vz = Math.cos(ang) * waterSpd;
+          } else if (!vRes.jumping) {
+            r.vx = 0;
+            r.vz = 0;
+          }
+          if (r.state !== "combat") {
+            const rawDy = ang - r.yaw;
+            const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
+            r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 6.5);
+          }
+          r.stridePhase += (vRes.horizontalAllowed ? waterSpd : waterSpd * 0.3) * dt * (inWater ? 3.4 : 2.4);
+          moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
+          break;
+        }
+      }
+      const trRes = sharedRaiderTrappedRegister.update(r.id, r.x, r.z, true, moved, dt, 2.7);
+      if (!moved || trRes.trapped && trRes.relax) {
+        r.vx = 0;
+        r.vz = 0;
+        r.strafeDir *= -1;
+        sharedRaiderPathCache.clear(r.id);
+        if (!trRes.trapped && r.state === "patrol") r.patrolTimer = 0.2;
+        applyRaiderIdleGravity();
+      }
+    } else {
+      sharedRaiderTrappedRegister.update(r.id, r.x, r.z, false, false, dt, 2.7);
+      r.vx = 0;
+      r.vz = 0;
+      applyRaiderIdleGravity();
+    }
+  }
+  return { maxDetectionMeter, shots, detectionArcs, speechEvents };
+}
+
+// src/sim/structuralPhysics.ts
+var GRAVITY = 9.81;
+var DIRS = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+  [0, 0, 1],
+  [0, 0, -1]
+];
+var nextBodyId = 1;
+function key3(x, y, z) {
+  const ix = Math.max(0, Math.min(131071, x + 65536));
+  const iz = Math.max(0, Math.min(131071, z + 65536));
+  const iy = Math.max(0, Math.min(511, y + 64));
+  return (ix * 131072 + iz) * 512 + iy;
+}
+function deterministicFloat(seed) {
+  let h = seed | 0;
+  h = Math.imul(h ^ h >>> 16, 73244475);
+  h = Math.imul(h ^ h >>> 16, 73244475);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296 * 2 - 1;
+}
+function isAnchorBlock(world, vx, vy, vz) {
+  if (vy <= 1) return true;
+  const id = world.getBlock(vx, vy, vz);
+  if (id === BLOCK_IDS.AIR) return false;
+  const trait = getBlockTrait(id);
+  return Boolean(trait?.isBedrockAnchor);
+}
+var _visitedGlobal = /* @__PURE__ */ new Set();
+var _islandSet = /* @__PURE__ */ new Set();
+var _keyToIdx = /* @__PURE__ */ new Map();
+var _startCandidates = [];
+var _islandNodes = [];
+var _queue = [];
+var _anchoredNodes = [];
+var _relaxQueue = [];
+var _detachedIndices = [];
+var _sortIdx = [];
+var _supportBuf = new Float32Array(768);
+var _loadBuf = new Float32Array(768);
+var _inQueueBuf = new Uint8Array(768);
+function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
+  _visitedGlobal.clear();
+  const visitedGlobal = _visitedGlobal;
+  const detachedBodies = [];
+  let fracturedVoxels = 0;
+  _startCandidates.length = 0;
+  const startCandidates = _startCandidates;
+  for (const s of dirtySeeds) {
+    for (const [dx, dy, dz] of DIRS) {
+      const nx = s.vx + dx;
+      const ny = s.vy + dy;
+      const nz = s.vz + dz;
+      if (!world.inBounds(nx, ny, nz)) continue;
+      const bId = world.getBlock(nx, ny, nz);
+      if (bId === BLOCK_IDS.AIR) continue;
+      const tr = getBlockTrait(bId);
+      if (!tr || !tr.isSolid || tr.isBedrockAnchor || tr.isFoliage) continue;
+      startCandidates.push([nx, ny, nz]);
+    }
+  }
+  for (const [sx, sy, sz] of startCandidates) {
+    const sk = key3(sx, sy, sz);
+    if (visitedGlobal.has(sk)) continue;
+    _islandNodes.length = 0;
+    const islandNodes = _islandNodes;
+    _islandSet.clear();
+    const islandSet = _islandSet;
+    _queue.length = 0;
+    const queue = _queue;
+    queue.push([sx, sy, sz]);
+    islandSet.add(sk);
+    _anchoredNodes.length = 0;
+    const anchoredNodes = _anchoredNodes;
+    let qHead = 0;
+    let capped = false;
+    while (qHead < queue.length) {
+      if (islandNodes.length >= maxIslandNodes) {
+        capped = true;
+        break;
+      }
+      const [x, y, z] = queue[qHead++];
+      const blockId = world.getBlock(x, y, z);
+      const nodeIdx = islandNodes.length;
+      islandNodes.push({ vx: x, vy: y, vz: z, blockId });
+      if (isAnchorBlock(world, x, y - 1, z)) {
+        anchoredNodes.push(nodeIdx);
+      }
+      for (const [dx, dy, dz] of DIRS) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const nz = z + dz;
+        if (!world.inBounds(nx, ny, nz)) continue;
+        const nk = key3(nx, ny, nz);
+        if (islandSet.has(nk)) continue;
+        const nb = world.getBlock(nx, ny, nz);
+        if (nb === BLOCK_IDS.AIR) continue;
+        const tr = getBlockTrait(nb);
+        if (!tr || !tr.isSolid || tr.isFoliage) continue;
+        if (tr.isBedrockAnchor) {
+          if (dy === -1) anchoredNodes.push(nodeIdx);
+          continue;
+        }
+        islandSet.add(nk);
+        queue.push([nx, ny, nz]);
+      }
+    }
+    if (capped || islandNodes.length === 0) continue;
+    for (const k of islandSet) visitedGlobal.add(k);
+    _keyToIdx.clear();
+    const keyToIdx = _keyToIdx;
+    for (let i = 0; i < islandNodes.length; i++) {
+      const n = islandNodes[i];
+      keyToIdx.set(key3(n.vx, n.vy, n.vz), i);
+    }
+    if (_supportBuf.length < islandNodes.length) {
+      _supportBuf = new Float32Array(islandNodes.length * 2);
+      _loadBuf = new Float32Array(islandNodes.length * 2);
+      _inQueueBuf = new Uint8Array(islandNodes.length * 2);
+    }
+    const support = _supportBuf.subarray(0, islandNodes.length);
+    const inQueue = _inQueueBuf.subarray(0, islandNodes.length);
+    support.fill(0);
+    inQueue.fill(0);
+    _relaxQueue.length = 0;
+    const relaxQueue = _relaxQueue;
+    for (const aIdx of anchoredNodes) {
+      if (support[aIdx] < 1) {
+        support[aIdx] = 1;
+        if (!inQueue[aIdx]) {
+          inQueue[aIdx] = 1;
+          relaxQueue.push(aIdx);
+        }
+      }
+    }
+    let rHead = 0;
+    const maxRelaxIters = islandNodes.length * 8;
+    while (rHead < relaxQueue.length && rHead < maxRelaxIters) {
+      const curIdx = relaxQueue[rHead++];
+      inQueue[curIdx] = 0;
+      const curNode = islandNodes[curIdx];
+      const curSup = support[curIdx];
+      if (curSup <= 0.08) continue;
+      const curTrait = getBlockTrait(curNode.blockId);
+      const latDecay = curTrait ? 0.14 + (1 - curTrait.tensileTransferRatio) * 0.24 : 0.25;
+      for (const [dx, dy, dz] of DIRS) {
+        const nIdx = keyToIdx.get(key3(curNode.vx + dx, curNode.vy + dy, curNode.vz + dz));
+        if (nIdx === void 0) continue;
+        const nextSup = dy === 1 ? curSup - 0.015 : dy === -1 ? curSup - 0.18 : curSup - latDecay;
+        if (nextSup > support[nIdx] + 5e-3) {
+          support[nIdx] = nextSup;
+          if (!inQueue[nIdx]) {
+            inQueue[nIdx] = 1;
+            relaxQueue.push(nIdx);
+          }
+        }
+      }
+    }
+    _sortIdx.length = islandNodes.length;
+    for (let i = 0; i < islandNodes.length; i++) _sortIdx[i] = i;
+    _sortIdx.sort((a, b) => islandNodes[b].vy - islandNodes[a].vy);
+    const loadN = _loadBuf.subarray(0, islandNodes.length);
+    loadN.fill(0);
+    for (let s = 0; s < _sortIdx.length; s++) {
+      const i = _sortIdx[s];
+      const n = islandNodes[i];
+      const tr = getBlockTrait(n.blockId);
+      const selfWeightN = (tr ? tr.densityKgM3 : 500) * 0.125 * GRAVITY;
+      loadN[i] += selfWeightN;
+      const belowIdx = keyToIdx.get(key3(n.vx, n.vy - 1, n.vz));
+      if (belowIdx !== void 0 && support[belowIdx] >= 0.09) {
+        loadN[belowIdx] += loadN[i];
+      }
+    }
+    _detachedIndices.length = 0;
+    const detachedIndices = _detachedIndices;
+    for (let i = 0; i < islandNodes.length; i++) {
+      const n = islandNodes[i];
+      const tr = getBlockTrait(n.blockId);
+      const areaM2 = VOXEL_SIZE * VOXEL_SIZE;
+      const stressKpa = loadN[i] / areaM2 / 1e3;
+      const crushed = tr ? stressKpa > tr.compressiveLimitKpa : false;
+      if (support[i] < 0.09 || crushed) {
+        detachedIndices.push(i);
+      }
+    }
+    if (detachedIndices.length === 0) continue;
+    let totalMass = 0;
+    let sumX = 0;
+    let sumY = 0;
+    let sumZ = 0;
+    for (const i of detachedIndices) {
+      const n = islandNodes[i];
+      const tr = getBlockTrait(n.blockId);
+      const m = (tr ? tr.densityKgM3 : 500) * 0.125;
+      totalMass += m;
+      sumX += (n.vx + 0.5) * VOXEL_SIZE * m;
+      sumY += (n.vy + 0.5) * VOXEL_SIZE * m;
+      sumZ += (n.vz + 0.5) * VOXEL_SIZE * m;
+    }
+    const cx = sumX / Math.max(1, totalMass);
+    const cy = sumY / Math.max(1, totalMass);
+    const cz = sumZ / Math.max(1, totalMass);
+    const cells = [];
+    for (const i of detachedIndices) {
+      const n = islandNodes[i];
+      world.setBlock(n.vx, n.vy, n.vz, BLOCK_IDS.AIR, true);
+      cells.push({
+        rx: (n.vx + 0.5) * VOXEL_SIZE - cx,
+        ry: (n.vy + 0.5) * VOXEL_SIZE - cy,
+        rz: (n.vz + 0.5) * VOXEL_SIZE - cz,
+        blockId: n.blockId
+      });
+      fracturedVoxels++;
+    }
+    const baseSeed = Math.round(cx * 2) * 73856093 ^ Math.round(cy * 2) * 19349663 ^ Math.round(cz * 2) * 83492791 ^ detachedBodies.length * 49979687;
+    detachedBodies.push({
+      id: nextBodyId++,
+      cx,
+      cy,
+      cz,
+      vx: deterministicFloat(baseSeed + 1) * 0.35,
+      vy: -0.25,
+      vz: deterministicFloat(baseSeed + 2) * 0.35,
+      rotX: 0,
+      rotY: 0,
+      rotZ: 0,
+      angVx: deterministicFloat(baseSeed + 3) * 0.7,
+      angVy: deterministicFloat(baseSeed + 4) * 0.3,
+      angVz: deterministicFloat(baseSeed + 5) * 0.7,
+      totalMassKg: totalMass,
+      cells,
+      age: 0,
+      impacted: false
+    });
+  }
+  return { detachedBodies, fracturedVoxels };
+}
+
 // src/sim/wildlife.ts
 var ANIMAL_SPECS = {
   elk: {
@@ -44174,8 +47217,8 @@ var ANIMAL_SPECS = {
     label: "Rocky Mountain Elk",
     biomes: ["conifer_forest", "river_meadow"],
     maxHp: 170,
-    walkSpeedMs: 1.05,
-    fleeSpeedMs: 5.4,
+    walkSpeedMs: 1.08,
+    fleeSpeedMs: 6.4,
     bodyRadius: 0.52,
     bodyHeight: 1.55,
     bodyLength: 1.75,
@@ -44185,15 +47228,15 @@ var ANIMAL_SPECS = {
     accentColor: 4929576,
     yieldVenison: 4,
     yieldHide: 3,
-    spookRangeM: 22
+    spookRangeM: 28
   },
   mule_deer: {
     species: "mule_deer",
     label: "Mule Deer",
     biomes: ["conifer_forest", "sage_plains", "river_meadow"],
     maxHp: 110,
-    walkSpeedMs: 0.92,
-    fleeSpeedMs: 5.8,
+    walkSpeedMs: 0.96,
+    fleeSpeedMs: 6.9,
     bodyRadius: 0.38,
     bodyHeight: 1.18,
     bodyLength: 1.25,
@@ -44203,15 +47246,15 @@ var ANIMAL_SPECS = {
     accentColor: 14209216,
     yieldVenison: 3,
     yieldHide: 2,
-    spookRangeM: 20
+    spookRangeM: 26
   },
   deer: {
     species: "deer",
     label: "Whitetail Deer",
     biomes: ["conifer_forest", "river_meadow", "sage_plains"],
     maxHp: 105,
-    walkSpeedMs: 0.96,
-    fleeSpeedMs: 6.2,
+    walkSpeedMs: 1.02,
+    fleeSpeedMs: 7.2,
     bodyRadius: 0.36,
     bodyHeight: 1.14,
     bodyLength: 1.24,
@@ -44221,15 +47264,15 @@ var ANIMAL_SPECS = {
     accentColor: 15130834,
     yieldVenison: 3,
     yieldHide: 2,
-    spookRangeM: 21
+    spookRangeM: 27
   },
   pronghorn: {
     species: "pronghorn",
     label: "Basin Pronghorn",
     biomes: ["sage_plains", "red_badlands"],
     maxHp: 95,
-    walkSpeedMs: 1.08,
-    fleeSpeedMs: 6.8,
+    walkSpeedMs: 1.12,
+    fleeSpeedMs: 7.9,
     bodyRadius: 0.35,
     bodyHeight: 1.1,
     bodyLength: 1.18,
@@ -44239,15 +47282,15 @@ var ANIMAL_SPECS = {
     accentColor: 15459542,
     yieldVenison: 2,
     yieldHide: 2,
-    spookRangeM: 26
+    spookRangeM: 32
   },
   bighorn_sheep: {
     species: "bighorn_sheep",
     label: "Cragback Ram",
     biomes: ["alpine_ridge", "red_badlands"],
     maxHp: 135,
-    walkSpeedMs: 0.85,
-    fleeSpeedMs: 4.8,
+    walkSpeedMs: 0.88,
+    fleeSpeedMs: 5.7,
     bodyRadius: 0.4,
     bodyHeight: 1.12,
     bodyLength: 1.2,
@@ -44257,15 +47300,15 @@ var ANIMAL_SPECS = {
     accentColor: 14077890,
     yieldVenison: 3,
     yieldHide: 2,
-    spookRangeM: 18
+    spookRangeM: 24
   },
   snowshoe_hare: {
     species: "snowshoe_hare",
     label: "Snowshoe Hare",
     biomes: ["conifer_forest", "alpine_ridge", "river_meadow"],
     maxHp: 28,
-    walkSpeedMs: 0.78,
-    fleeSpeedMs: 4.6,
+    walkSpeedMs: 0.84,
+    fleeSpeedMs: 5.9,
     bodyRadius: 0.22,
     bodyHeight: 0.38,
     bodyLength: 0.46,
@@ -44275,15 +47318,15 @@ var ANIMAL_SPECS = {
     accentColor: 15131612,
     yieldVenison: 1,
     yieldHide: 1,
-    spookRangeM: 12
+    spookRangeM: 18
   },
   rabbit: {
     species: "rabbit",
     label: "Cottontail Rabbit",
     biomes: ["conifer_forest", "river_meadow", "sage_plains"],
     maxHp: 24,
-    walkSpeedMs: 0.82,
-    fleeSpeedMs: 4.8,
+    walkSpeedMs: 0.88,
+    fleeSpeedMs: 6.1,
     bodyRadius: 0.18,
     bodyHeight: 0.34,
     bodyLength: 0.42,
@@ -44293,15 +47336,15 @@ var ANIMAL_SPECS = {
     accentColor: 15262421,
     yieldVenison: 1,
     yieldHide: 1,
-    spookRangeM: 13
+    spookRangeM: 19
   },
   squirrel: {
     species: "squirrel",
     label: "Pine Squirrel",
     biomes: ["conifer_forest", "river_meadow", "alpine_ridge"],
     maxHp: 16,
-    walkSpeedMs: 0.92,
-    fleeSpeedMs: 4.4,
+    walkSpeedMs: 0.98,
+    fleeSpeedMs: 5.6,
     bodyRadius: 0.14,
     bodyHeight: 0.24,
     bodyLength: 0.34,
@@ -44311,7 +47354,7 @@ var ANIMAL_SPECS = {
     accentColor: 6042392,
     yieldVenison: 1,
     yieldHide: 1,
-    spookRangeM: 10
+    spookRangeM: 16
   },
   fox: {
     species: "fox",
@@ -44384,6 +47427,24 @@ var ANIMAL_SPECS = {
     yieldVenison: 2,
     yieldHide: 2,
     spookRangeM: 14
+  },
+  black_bear: {
+    species: "black_bear",
+    label: "Black Bear",
+    biomes: ["conifer_forest", "alpine_ridge", "peat_bog_mire", "river_meadow"],
+    maxHp: 240,
+    walkSpeedMs: 1.25,
+    fleeSpeedMs: 4.15,
+    bodyRadius: 0.52,
+    bodyHeight: 1.22,
+    bodyLength: 1.72,
+    hasAntlers: false,
+    hasCurvedHorns: false,
+    coatColor: 1776153,
+    accentColor: 6047540,
+    yieldVenison: 5,
+    yieldHide: 4,
+    spookRangeM: 12
   },
   giant_spider: {
     species: "giant_spider",
@@ -44522,24 +47583,44 @@ function mulberry32(seed) {
   };
 }
 var SPECIES_BY_BIOME = {
-  conifer_forest: ["deer", "elk", "mule_deer", "rabbit", "squirrel", "fox", "snowshoe_hare", "timber_wolf", "giant_spider", "darkling_beetle"],
+  conifer_forest: ["deer", "elk", "mule_deer", "rabbit", "squirrel", "fox", "snowshoe_hare", "timber_wolf", "black_bear", "giant_spider", "darkling_beetle"],
   sage_plains: ["pronghorn", "deer", "mule_deer", "rabbit", "fox", "cow", "coyote", "bark_scorpion", "darkling_beetle", "rattlesnake"],
-  river_meadow: ["deer", "rabbit", "squirrel", "fox", "cow", "elk", "mule_deer", "snowshoe_hare", "dragonfly"],
+  river_meadow: ["deer", "rabbit", "squirrel", "fox", "cow", "elk", "mule_deer", "snowshoe_hare", "black_bear", "dragonfly"],
   red_badlands: ["bighorn_sheep", "pronghorn", "rabbit", "coyote", "bark_scorpion", "darkling_beetle", "rattlesnake"],
-  alpine_ridge: ["bighorn_sheep", "squirrel", "fox", "snowshoe_hare", "timber_wolf"],
+  alpine_ridge: ["bighorn_sheep", "squirrel", "fox", "snowshoe_hare", "timber_wolf", "black_bear"],
   frontier_town: ["cow", "rabbit", "fox", "coyote", "deer"],
   scorched_timber_burn: ["coyote", "bark_scorpion", "darkling_beetle", "rabbit", "rattlesnake"],
   alkali_salt_flats: ["pronghorn", "coyote", "bark_scorpion", "darkling_beetle", "rattlesnake"],
-  peat_bog_mire: ["deer", "rabbit", "fox", "dragonfly", "giant_spider"],
+  peat_bog_mire: ["deer", "rabbit", "fox", "black_bear", "dragonfly", "giant_spider"],
   alpine_talus_ridge: ["bighorn_sheep", "snowshoe_hare", "timber_wolf", "squirrel"],
   ashfall_exclusion_zone: ["coyote", "darkling_beetle", "giant_spider", "bark_scorpion"],
   flooded_quarry_flats: ["deer", "dragonfly", "rabbit", "fox", "coyote"]
 };
 var wildlifeNextId = 1;
+function isNuclearAreaForWildlife(world, x, z, radBufferM = 20) {
+  const vx = Math.floor(x / VOXEL_SIZE);
+  const vz = Math.floor(z / VOXEL_SIZE);
+  if (getBiomeAt(vx, vz) === "ashfall_exclusion_zone") return true;
+  const srcs = world.radiationSources;
+  if (srcs && srcs.length > 0) {
+    const r2 = radBufferM * radBufferM;
+    for (let i = 0; i < srcs.length; i++) {
+      const s = srcs[i];
+      if (s.msvH < 0.08) continue;
+      const dx = s.vx * VOXEL_SIZE - x;
+      const dz = s.vz * VOXEL_SIZE - z;
+      if (dx * dx + dz * dz <= r2) return true;
+    }
+  }
+  return false;
+}
 function isValidNaturalAnimalSpawn(world, x, z, radius, height) {
   const vx = Math.floor(x / VOXEL_SIZE);
   const vz = Math.floor(z / VOXEL_SIZE);
   const groundY = world.getGroundHeightAt(x, z);
+  if (isNuclearAreaForWildlife(world, x, z, 22)) {
+    return { ok: false, groundY };
+  }
   const belowVy = Math.floor((groundY - 0.08) / VOXEL_SIZE);
   const belowBlock = world.getBlock(vx, belowVy, vz);
   if (belowBlock === BLOCK_IDS.AIR || belowBlock === BLOCK_IDS.SNOWMELT_WATER) {
@@ -44564,6 +47645,7 @@ function spawnWyomingWildlife(world, seed, playerSpawnX, playerSpawnZ) {
   const animals = [];
   const birds = [];
   let wolfCount = 0;
+  let bearCount = 0;
   for (let attempt = 0; attempt < 320 && animals.length < 11; attempt++) {
     const angle = rng() * Math.PI * 2;
     const dist = 20 + rng() * 68;
@@ -44573,19 +47655,25 @@ function spawnWyomingWildlife(world, seed, playerSpawnX, playerSpawnZ) {
     const vx = Math.floor(x / VOXEL_SIZE);
     const vz = Math.floor(z / VOXEL_SIZE);
     const biome = getBiomeAt(vx, vz);
-    const pool = dist < 65 ? SPECIES_BY_BIOME[biome].filter((sp) => sp !== "timber_wolf" && sp !== "giant_spider") : SPECIES_BY_BIOME[biome];
+    const pool = dist < 65 ? SPECIES_BY_BIOME[biome].filter((sp) => sp !== "timber_wolf" && sp !== "black_bear" && sp !== "giant_spider") : SPECIES_BY_BIOME[biome];
     const safePool = pool.length > 0 ? pool : ["mule_deer"];
     let species = safePool[Math.floor(rng() * safePool.length)];
     if (species === "timber_wolf" && (wolfCount >= 1 || rng() > 0.25)) {
-      const nonWolf = safePool.filter((sp) => sp !== "timber_wolf");
+      const nonWolf = safePool.filter((sp) => sp !== "timber_wolf" && sp !== "black_bear");
       if (nonWolf.length === 0) continue;
       species = nonWolf[Math.floor(rng() * nonWolf.length)];
+    }
+    if (species === "black_bear" && (bearCount >= 1 || rng() > 0.14)) {
+      const nonBear = safePool.filter((sp) => sp !== "black_bear");
+      if (nonBear.length === 0) continue;
+      species = nonBear[Math.floor(rng() * nonBear.length)];
     }
     const spec = ANIMAL_SPECS[species];
     const spawnCheck = isValidNaturalAnimalSpawn(world, x, z, spec.bodyRadius, spec.bodyHeight);
     if (!spawnCheck.ok) continue;
     const groundY = spawnCheck.groundY;
     if (species === "timber_wolf") wolfCount++;
+    if (species === "black_bear") bearCount++;
     animals.push({
       id: wildlifeNextId++,
       species,
@@ -44607,7 +47695,7 @@ function spawnWyomingWildlife(world, seed, playerSpawnX, playerSpawnZ) {
       fallTimer: 0,
       targetX: x,
       targetZ: z,
-      howlTimer: species === "timber_wolf" ? 10 + rng() * 18 : void 0,
+      howlTimer: species === "timber_wolf" ? 55 + rng() * 55 : void 0,
       rattleTimer: species === "rattlesnake" ? 4 + rng() * 6 : void 0
     });
   }
@@ -44666,7 +47754,7 @@ function spawnWyomingWildlife(world, seed, playerSpawnX, playerSpawnZ) {
         fallTimer: 0,
         targetX: nx,
         targetZ: nz,
-        howlTimer: sp === "timber_wolf" ? 12 + rng() * 16 : void 0,
+        howlTimer: sp === "timber_wolf" ? 60 + rng() * 55 : void 0,
         pattyTimer: sp === "cow" ? 14 + rng() * 16 : void 0,
         attackCooldown: 0
       });
@@ -44721,10 +47809,15 @@ function applyAnimalHit(animal, energyJ, hitX, hitZ) {
     animal.hp = 0;
     animal.alive = false;
     animal.fallTimer = 0;
+    const dx = animal.x - hitX;
+    const dz = animal.z - hitZ;
+    const dLen = Math.hypot(dx, dz) || 1;
+    animal.deathImpulseX = dx / dLen * 2.2;
+    animal.deathImpulseZ = dz / dLen * 2.2;
     sharedWildlifePathCache.clear(animal.id);
     return { killed: true };
   }
-  const isPredator = animal.species === "timber_wolf" || animal.species === "giant_spider" || animal.species === "bark_scorpion";
+  const isPredator = animal.species === "timber_wolf" || animal.species === "black_bear" || animal.species === "giant_spider" || animal.species === "bark_scorpion";
   if (isPredator && animal.hp > animal.maxHp * 0.18) {
     animal.state = "hunt";
     animal.stateTimer = 10;
@@ -44741,6 +47834,7 @@ function applyAnimalHit(animal, energyJ, hitX, hitZ) {
   }
   return { killed: false };
 }
+var wildlifeGroundCache = /* @__PURE__ */ new Map();
 function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNight = false, isFullMoon = false, playerVulnerable = true, armorDamageReduction = 0, damageMult = 1, predatorWardMult = 1, detectMult = 1) {
   let predatorHit;
   let wolfTelegraph;
@@ -44804,17 +47898,56 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     const toPlayerZ = player.z - a.z;
     const playerDist = Math.hypot(toPlayerX, toPlayerZ);
     const isWolf = a.species === "timber_wolf";
+    const isBear = a.species === "black_bear";
     const isCoyote = a.species === "coyote";
     const isFox = a.species === "fox";
     const isBug = a.species === "giant_spider" || a.species === "bark_scorpion" || a.species === "rattlesnake";
-    const isPredator = isWolf || isBug;
+    const isPredator = isWolf || isBear || isBug;
     if (isWolf) {
-      a.howlTimer = (a.howlTimer ?? 18) - dt;
+      a.howlTimer = (a.howlTimer ?? 65) - dt;
       if (a.howlTimer <= 0) {
-        a.howlTimer = (isFullMoon ? 16 : isNight ? 24 : 38) + Math.random() * 20;
+        a.howlTimer = (isFullMoon ? 58 : isNight ? 90 : 140) + Math.random() * 55;
         if (playerDist < 72 && (wolfHowlDistM === void 0 || playerDist < wolfHowlDistM)) {
           wolfHowlDistM = playerDist;
         }
+      }
+    }
+    if (isNuclearAreaForWildlife(world, a.x, a.z, 18)) {
+      let awayX = 0;
+      let awayZ = 0;
+      const srcs = world.radiationSources;
+      if (srcs && srcs.length > 0) {
+        for (let i = 0; i < srcs.length; i++) {
+          const s = srcs[i];
+          if (s.msvH < 0.08) continue;
+          const dx = a.x - s.vx * VOXEL_SIZE;
+          const dz = a.z - s.vz * VOXEL_SIZE;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < 625 && d2 > 0.01) {
+            const d = Math.sqrt(d2);
+            awayX += dx / d;
+            awayZ += dz / d;
+          }
+        }
+      }
+      if (Math.hypot(awayX, awayZ) < 0.1) {
+        for (let k = 0; k < 8; k++) {
+          const ang = k / 8 * Math.PI * 2;
+          const tx = a.x + Math.cos(ang) * 24;
+          const tz = a.z + Math.sin(ang) * 24;
+          if (!isNuclearAreaForWildlife(world, tx, tz, 18)) {
+            awayX = Math.cos(ang);
+            awayZ = Math.sin(ang);
+            break;
+          }
+        }
+      }
+      const al = Math.hypot(awayX, awayZ);
+      if (al > 0.01) {
+        a.state = "flee";
+        a.stateTimer = Math.max(a.stateTimer, 4.5);
+        a.targetX = a.x + awayX / al * 28;
+        a.targetZ = a.z + awayZ / al * 28;
       }
     }
     let huntingPrey = false;
@@ -44854,9 +47987,9 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             bestPrey = other;
           }
         }
-        const fearedByThisPrey = other.species === "timber_wolf" || other.species === "coyote" || other.species === "fox" && isFoxPrey(a.species);
+        const fearedByThisPrey = other.species === "timber_wolf" || other.species === "black_bear" || other.species === "coyote" || other.species === "fox" && isFoxPrey(a.species);
         if (isPrey && fearedByThisPrey) {
-          const fearDist2 = other.species === "timber_wolf" ? 324 : other.species === "coyote" ? 121 : 100;
+          const fearDist2 = other.species === "black_bear" ? 361 : other.species === "timber_wolf" ? 324 : other.species === "coyote" ? 121 : 100;
           if (od2 < fearDist2 && od2 < fleePredDist2) {
             fleePred = other;
             fleePredDx = -odx;
@@ -44895,7 +48028,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
               const finalDmg = Math.max(2, Math.round(baseDmg * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
               const zone = Math.random() < 0.5 ? "leftLeg" : "rightLeg";
               applyPlayerTrauma(player, zone, finalDmg, 0.28, 0.08);
-              predatorHit = { label: spec.label, damage: finalDmg, zone };
+              predatorHit = { label: spec.label, damage: finalDmg, zone, attackerX: a.x, attackerZ: a.z };
             }
           }
         } else if (playerDist < 2.35 && Math.abs(player.y - a.y) < 1.4 && (a.attackCooldown ?? 0) <= 0 && hasWildlifeLos(a.x, a.y + 0.55, a.z, player.x, player.y + Math.min(1, player.eyeHeight), player.z)) {
@@ -44940,7 +48073,9 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             predatorHit = {
               label: a.species === "rattlesnake" ? "Rattlesnake Venom Bite" : spec.label,
               damage: finalDmg,
-              zone
+              zone,
+              attackerX: a.x,
+              attackerZ: a.z
             };
           }
         } else if (playerDist < 1.2 && Math.abs(player.y - a.y) < 1.1 && (a.attackCooldown ?? 0) <= 0) {
@@ -44949,24 +48084,57 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
       } else {
         a.attackWindupTimer = 0;
       }
+    } else if (isBear && playerVulnerable && player.bio.alive) {
+      const provoked = a.state === "hunt" && a.stateTimer > 0 && playerDist < 34;
+      const closeThreat = playerDist < 7.5 * (0.6 + player.stealthVisibility * 0.5) * Math.max(0.6, predatorWardMult);
+      if ((provoked || closeThreat) && hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)) {
+        a.state = "hunt";
+        a.stateTimer = Math.max(a.stateTimer, provoked ? 7 : 5.5);
+        a.targetX = player.x;
+        a.targetZ = player.z;
+        if ((a.attackWindupTimer ?? 0) > 0) {
+          a.attackWindupTimer = (a.attackWindupTimer ?? 0) - dt;
+          if (playerDist > 0.9) {
+            const dxB = (player.x - a.x) / playerDist;
+            const dzB = (player.z - a.z) / playerDist;
+            a.vx += dxB * 3.8 * dt;
+            a.vz += dzB * 3.8 * dt;
+          }
+          if ((a.attackWindupTimer ?? 0) <= 0) {
+            if (playerDist < 2.65 && Math.abs(player.y - a.y) < 1.8 && hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1, player.eyeHeight), player.z)) {
+              a.attackCooldown = 1.45;
+              const baseDmg = isFullMoon ? 32 : 26;
+              const finalDmg = Math.max(4, Math.round(baseDmg * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
+              const zone = Math.random() < 0.5 ? "thorax" : Math.random() < 0.5 ? "leftArm" : "rightArm";
+              applyPlayerTrauma(player, zone, finalDmg, 0.42, 0.14);
+              predatorHit = { label: spec.label, damage: finalDmg, zone, attackerX: a.x, attackerZ: a.z };
+            }
+          }
+        } else if (playerDist < 2.55 && Math.abs(player.y - a.y) < 1.8 && (a.attackCooldown ?? 0) <= 0 && hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1, player.eyeHeight), player.z)) {
+          a.attackWindupTimer = 0.44;
+          wolfTelegraph = { label: spec.label, distanceM: playerDist };
+        }
+      } else {
+        a.attackWindupTimer = 0;
+      }
     }
-    if (!isWolf && !isBug && !huntingPrey) {
+    if (!isWolf && !isBear && !isBug && !huntingPrey) {
       if (fleePred && hasWildlifeLos(a.x, a.y + 0.5, a.z, fleePred.x, fleePred.y + 0.5, fleePred.z)) {
         a.state = "flee";
-        a.stateTimer = 5.5;
-        const len = Math.max(0.1, Math.sqrt(fleePredDist2));
-        a.targetX = a.x + fleePredDx / len * 24;
-        a.targetZ = a.z + fleePredDz / len * 24;
+        a.stateTimer = 6.2;
+        const ft = computePreyFleeTarget(a.x, a.z, fleePred.x, fleePred.z, a.id, a.stridePhase * 0.4, 30);
+        a.targetX = ft.x;
+        a.targetZ = ft.z;
       }
       if (playerVulnerable && a.state !== "flee") {
-        const effectiveSpookRange = spec.spookRangeM * (0.28 + player.stealthVisibility * 0.85);
-        const playerSprintNoise = player.isSprinting ? 1.35 : 1;
+        const effectiveSpookRange = spec.spookRangeM * (0.34 + player.stealthVisibility * 0.9);
+        const playerSprintNoise = player.isSprinting ? 1.45 : 1;
         if (playerDist < effectiveSpookRange * playerSprintNoise && hasWildlifeLos(a.x, a.y + 0.5, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)) {
           a.state = "flee";
-          a.stateTimer = 5.5;
-          const len = Math.max(0.1, playerDist);
-          a.targetX = a.x - toPlayerX / len * 26;
-          a.targetZ = a.z - toPlayerZ / len * 26;
+          a.stateTimer = 6.4;
+          const ft = computePreyFleeTarget(a.x, a.z, player.x, player.z, a.id, a.stridePhase * 0.4, 32);
+          a.targetX = ft.x;
+          a.targetZ = ft.z;
         }
       }
       if (a.state !== "flee") {
@@ -44976,12 +48144,12 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           const idx = a.x - inf.x;
           const idz = a.z - inf.z;
           const idist2 = idx * idx + idz * idz;
-          if (idist2 < 306.25 && Math.abs(inf.y - a.y) < 4.5 && hasWildlifeLos(a.x, a.y + 0.5, a.z, inf.x, inf.y + 1, inf.z)) {
+          if (idist2 < 400 && Math.abs(inf.y - a.y) < 5 && hasWildlifeLos(a.x, a.y + 0.5, a.z, inf.x, inf.y + 1, inf.z)) {
             a.state = "flee";
-            a.stateTimer = 5.2;
-            const len = Math.max(0.1, Math.sqrt(idist2));
-            a.targetX = a.x + idx / len * 26;
-            a.targetZ = a.z + idz / len * 26;
+            a.stateTimer = 6;
+            const ft = computePreyFleeTarget(a.x, a.z, inf.x, inf.z, a.id, a.stridePhase * 0.4, 30);
+            a.targetX = ft.x;
+            a.targetZ = ft.z;
             break;
           }
         }
@@ -45000,8 +48168,15 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           a.stateTimer = 3.2 + Math.random() * 4.2;
           const angle = a.yaw + (Math.random() - 0.5) * 2.1;
           const dist = 4.5 + Math.random() * 7.5;
-          a.targetX = a.x + Math.cos(angle) * dist;
-          a.targetZ = a.z + Math.sin(angle) * dist;
+          const tx = a.x + Math.cos(angle) * dist;
+          const tz = a.z + Math.sin(angle) * dist;
+          if (isNuclearAreaForWildlife(world, tx, tz, 20)) {
+            a.targetX = a.x - Math.cos(angle) * dist;
+            a.targetZ = a.z - Math.sin(angle) * dist;
+          } else {
+            a.targetX = tx;
+            a.targetZ = tz;
+          }
         }
       }
     }
@@ -45009,7 +48184,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     if (a.state === "wander") speed = spec.walkSpeedMs;
     else if (a.state === "flee") speed = spec.fleeSpeedMs;
     else if (a.state === "hunt") {
-      speed = isWolf ? isFullMoon ? 5.2 : 4.5 : isCoyote ? 4.4 : 3.15;
+      speed = isWolf ? isFullMoon ? 5.2 : 4.5 : isBear ? 4.25 : isCoyote ? 4.4 : 3.15;
     }
     const maxStepUp = spec.bodyHeight < 0.45 ? 0.58 : 0.66;
     const collideRad = Math.min(0.24, spec.bodyRadius * 0.72);
@@ -45044,6 +48219,8 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           -2.1 * bias
         ];
         let moved = false;
+        const curWaterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        const curInWater = Boolean(a.isSwimming) || curWaterY > 0 && curWaterY - a.y > -0.15;
         for (let pass = 0; pass < 2 && !moved; pass++) {
           for (const off of steerOffsets) {
             const tryYaw = baseYaw + off;
@@ -45051,32 +48228,34 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             const stepZ = Math.cos(tryYaw) * speed * dt;
             const candX = a.x + stepX;
             const candZ = a.z + stepZ;
-            world.ensureColumn(Math.floor(candX / (16 * VOXEL_SIZE)), Math.floor(candZ / (16 * VOXEL_SIZE)));
+            if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(candX / (16 * VOXEL_SIZE)), Math.floor(candZ / (16 * VOXEL_SIZE)))) continue;
+            const probeJumpTol = curInWater ? Math.max(maxStepUp + 0.1, 1.72) : maxStepUp + 0.1;
             let floorY = world.getSupportFloorY(
               candX,
               a.y + 0.14,
               candZ,
               Math.min(0.18, collideRad * 0.72),
-              maxStepUp + 0.1
+              probeJumpTol
             );
             const waterY = world.getWaterSurfaceY(candX, a.y + 0.45, candZ, 2.8, true);
             const solidFloor = floorY;
             const inWater = waterY > 0 && waterY - solidFloor > Math.max(0.28, spec.bodyHeight * 0.32);
             if (inWater) {
-              const swimDepth = Math.min(0.65, spec.bodyHeight * 0.56);
+              const swimDepth = Math.min(0.55, spec.bodyHeight * 0.48);
               const swimFloor = waterY - swimDepth;
               if (swimFloor > floorY) floorY = swimFloor;
             }
             const climb = floorY - a.y;
             const drop = a.y - floorY;
-            if (inWater && (a.state === "wander" || a.state === "graze") && pass === 0) continue;
+            if (inWater && (curInWater || a.state === "wander" || a.state === "graze") && pass === 0) continue;
             const clearanceY = Math.max(a.y, floorY) + 0.06;
-            const effSpd = inWater ? speed * 0.62 : speed;
+            const effSpd = inWater ? speed * 0.65 : speed;
             const adjStepX = Math.sin(tryYaw) * effSpd * dt;
             const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
             const checkX = a.x + adjStepX;
             const checkZ = a.z + adjStepZ;
-            if (climb <= maxStepUp + 0.08 && (drop <= 3 || inWater) && !world.collidesBox(checkX, clearanceY, checkZ, collideRad, spec.bodyHeight)) {
+            const maxClimbHere = curInWater && !inWater ? Math.max(maxStepUp + 0.08, 1.72) : maxStepUp + 0.08;
+            if (climb <= maxClimbHere && (drop <= 3 || inWater) && !world.collidesBox(checkX, clearanceY, checkZ, collideRad, spec.bodyHeight)) {
               const vRes = resolveEntityVerticalMove(a, floorY, maxStepUp, inWater, dt);
               a.isSwimming = inWater;
               if (vRes.horizontalAllowed) {
@@ -45084,7 +48263,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
                 a.z = checkZ;
                 a.vx = adjStepX / Math.max(1e-3, dt);
                 a.vz = adjStepZ / Math.max(1e-3, dt);
-              } else {
+              } else if (!vRes.jumping) {
                 a.vx *= 0.35;
                 a.vz *= 0.35;
               }
@@ -45092,17 +48271,24 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
               const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
               a.yaw = (Number.isFinite(a.yaw) ? a.yaw : 0) + dyaw * Math.min(1, dt * (isSquirrel ? 10.5 : 6.2));
               a.stridePhase += (inWater ? effSpd * 3.6 : effSpd * (isSquirrel ? 4.2 : 2.6)) * dt;
-              moved = true;
+              moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
               break;
             }
           }
         }
         const applyWildlifeIdleGravity = () => {
-          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-          const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-          const inW = waterY > 0 && waterY - floorY > 0.35;
+          let gCache = wildlifeGroundCache.get(a.id);
+          const dxC = gCache ? a.x - gCache.x : 99;
+          const dzC = gCache ? a.z - gCache.z : 99;
+          if (!gCache || dxC * dxC + dzC * dzC > 0.04) {
+            const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+            const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+            gCache = { x: a.x, z: a.z, floorY, waterY };
+            wildlifeGroundCache.set(a.id, gCache);
+          }
+          const inW = gCache.waterY > 0 && gCache.waterY - gCache.floorY > 0.35;
           a.isSwimming = inW;
-          resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+          resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
         };
         if (!moved) {
           sharedWildlifePathCache.clear(a.id);
@@ -45118,11 +48304,18 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           applyWildlifeIdleGravity();
         }
       } else {
-        const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-        const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-        const inW = waterY > 0 && waterY - floorY > 0.35;
+        let gCache = wildlifeGroundCache.get(a.id);
+        const dxC = gCache ? a.x - gCache.x : 99;
+        const dzC = gCache ? a.z - gCache.z : 99;
+        if (!gCache || dxC * dxC + dzC * dzC > 0.04) {
+          const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+          const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+          gCache = { x: a.x, z: a.z, floorY, waterY };
+          wildlifeGroundCache.set(a.id, gCache);
+        }
+        const inW = gCache.waterY > 0 && gCache.waterY - gCache.floorY > 0.35;
         a.isSwimming = inW;
-        resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+        resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
         if (a.state !== "flee" && a.state !== "hunt") {
           a.state = "graze";
           a.stateTimer = isSquirrel ? 1.8 + Math.random() * 2.2 : 2.8 + Math.random() * 3.6;
@@ -45131,11 +48324,18 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     } else {
       a.vx = 0;
       a.vz = 0;
-      const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
-      const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-      const inW = waterY > 0 && waterY - floorY > 0.35;
+      let gCache = wildlifeGroundCache.get(a.id);
+      const dxC = gCache ? a.x - gCache.x : 99;
+      const dzC = gCache ? a.z - gCache.z : 99;
+      if (!gCache || dxC * dxC + dzC * dzC > 0.04) {
+        const floorY = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, collideRad * 0.7), maxStepUp);
+        const waterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        gCache = { x: a.x, z: a.z, floorY, waterY };
+        wildlifeGroundCache.set(a.id, gCache);
+      }
+      const inW = gCache.waterY > 0 && gCache.waterY - gCache.floorY > 0.35;
       a.isSwimming = inW;
-      resolveEntityVerticalMove(a, inW ? Math.max(floorY, waterY - 0.38) : floorY, maxStepUp, inW, dt);
+      resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
     }
   }
   for (const b of birds) {
@@ -45230,9 +48430,46 @@ var ALLOWED_ORIGINS = new Set(
 );
 var MP_ADMIN_TOKEN = process.env.MP_ADMIN_TOKEN || "";
 var MAX_CONNS_PER_IP = Math.max(2, Number(process.env.MP_MAX_PER_IP || 6));
+var AUTH_TIMEOUT_MS = 1e4;
 var MAX_VOXEL_DELTAS = 8e3;
+var MAX_BLOCK_FACINGS = 4e3;
+var MAX_DOORS = 2e3;
+var MAX_COOKING_STATIONS = 500;
 var MAX_WORLD_DROPS = 300;
 var MAX_PICKED_LOOT = 1e4;
+var MAX_BIKE_STATES = 128;
+var MAX_CONTAINER_SLOTS = 64;
+function timingSafeTokenEqual(provided, expected) {
+  if (!provided || !expected) return false;
+  const hA = import_node_crypto.default.createHash("sha256").update(provided, "utf8").digest();
+  const hB = import_node_crypto.default.createHash("sha256").update(expected, "utf8").digest();
+  return import_node_crypto.default.timingSafeEqual(hA, hB);
+}
+function setMapCapped(map, key, val, max) {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== void 0) map.delete(oldest);
+  }
+  map.set(key, val);
+}
+function addSetFifo(set, id, max) {
+  if (set.has(id)) return;
+  if (set.size >= max) {
+    const oldest = set.values().next().value;
+    if (oldest !== void 0) set.delete(oldest);
+  }
+  set.add(id);
+}
+function hasWorldLos(world, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.75) return true;
+  return !world.raycast(ax, ay, az, dx / len, dy / len, dz / len, Math.max(0.25, len - 0.5), false);
+}
 function isLoopbackIp(ip) {
   return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
 }
@@ -45303,14 +48540,27 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
   let raiders = [];
   let wildlife = [];
   let birds = [];
+  const infectedById = /* @__PURE__ */ new Map();
+  const raidersById = /* @__PURE__ */ new Map();
+  const wildlifeById = /* @__PURE__ */ new Map();
+  const rebuildAiIndexMaps = () => {
+    infectedById.clear();
+    for (let i = 0; i < infected.length; i++) infectedById.set(infected[i].id, infected[i]);
+    raidersById.clear();
+    for (let i = 0; i < raiders.length; i++) raidersById.set(raiders[i].id, raiders[i]);
+    wildlifeById.clear();
+    for (let i = 0; i < wildlife.length; i++) wildlifeById.set(wildlife[i].id, wildlife[i]);
+  };
   const voxelDeltas = /* @__PURE__ */ new Map();
   const blockFacings = /* @__PURE__ */ new Map();
   const doors = /* @__PURE__ */ new Map();
   const pickedLootIds = /* @__PURE__ */ new Set();
   const worldDrops = /* @__PURE__ */ new Map();
   const cookingStations = /* @__PURE__ */ new Map();
+  const cookingStationPositions = /* @__PURE__ */ new Map();
   const containerStates = /* @__PURE__ */ new Map();
   const containerPositions = /* @__PURE__ */ new Map();
+  const bikeStates = /* @__PURE__ */ new Map();
   const lockManager = new ContainerLockManager();
   const clients = /* @__PURE__ */ new Map();
   let nextPlayerNum = 1;
@@ -45319,16 +48569,24 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
   let sleepFastForwarding = false;
   const initWorld = (nextCfg) => {
     config = nextCfg;
-    genWorld = generateWyomingWorld(config.seed, config.weatherPreset, config.startingBiome);
+    const resolvedBiome = resolveStartingBiome(config.startingBiome);
+    const resolvedWeather = resolveStartingWeather(config.weatherPreset);
+    const resolvedTime = resolveStartingTime(config.startingTime);
+    config = { ...config, startingBiome: resolvedBiome, weatherPreset: resolvedWeather, startingTime: resolvedTime };
+    genWorld = generateWyomingWorld(config.seed, resolvedWeather, resolvedBiome);
     climate = genWorld.climate;
+    applyWeatherPreset(climate, resolvedWeather, true, true);
+    applyTimeOfDayPreset(climate, resolvedTime);
     voxelDeltas.clear();
     blockFacings.clear();
     doors.clear();
     pickedLootIds.clear();
     worldDrops.clear();
     cookingStations.clear();
+    cookingStationPositions.clear();
     containerStates.clear();
     containerPositions.clear();
+    bikeStates.clear();
     lockManager.clear();
     for (const c of genWorld.containers) {
       containerPositions.set(c.id, { x: c.x, y: c.y, z: c.z });
@@ -45351,6 +48609,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     const wSpawn = spawnWyomingWildlife(genWorld.world, config.seed, genWorld.spawn.x, genWorld.spawn.z);
     wildlife = wSpawn.animals;
     birds = wSpawn.birds;
+    rebuildAiIndexMaps();
     sleepFastForwarding = false;
   };
   initWorld(config);
@@ -45367,10 +48626,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       }
     }
   };
-  const getSleepStatus = () => {
-    const list = Array.from(clients.values()).filter((c) => c.joined).map((c) => c.state);
-    return computeSleepConsensus(list);
-  };
+  const getSleepStatus = () => computeSleepConsensus(joinedClients.map((c) => c.state));
   const canDoAction = (client, action, minIntervalMs) => {
     const now = Date.now();
     const last = client.lastActionMs[action] ?? 0;
@@ -45378,15 +48634,44 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     client.lastActionMs[action] = now;
     return true;
   };
+  let joinedClients = [];
+  const rebuildJoinedClients = () => {
+    joinedClients = [];
+    for (const c of clients.values()) {
+      if (c.joined) joinedClients.push(c);
+    }
+  };
   const disconnectClient = (client, reason = "left") => {
     if (!clients.has(client.id)) return;
+    const wasOwner = client.isOwner;
     clients.delete(client.id);
+    if (client.joined) rebuildJoinedClients();
+    for (const b of bikeStates.values()) {
+      if (b.riderId === client.id) {
+        b.riderId = null;
+        b.mounted = false;
+        b.speed = 0;
+      }
+    }
     const released = lockManager.releaseAllForPlayer(client.id);
     for (const cid of released) {
       broadcast({ type: "container_lock", containerId: cid, byPlayerId: null });
     }
     if (client.joined) {
       broadcast({ type: "player_leave", playerId: client.id, name: client.state.name });
+      if (wasOwner && joinedClients.length > 0) {
+        let nextOwner = joinedClients[0];
+        for (let i = 1; i < joinedClients.length; i++) {
+          if (joinedClients[i].joinedAtMs < nextOwner.joinedAtMs) nextOwner = joinedClients[i];
+        }
+        nextOwner.isOwner = true;
+        broadcast({
+          type: "chat",
+          speaker: "SERVER",
+          text: `${nextOwner.state.name} is now the room host.`,
+          colorHex: 13935193
+        });
+      }
       const status = getSleepStatus();
       sleepFastForwarding = status.fastForwarding;
       broadcast({ type: "sleep_state", status });
@@ -45436,15 +48721,24 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     const ip = getClientIp(req);
     const defaultOutfit = PLAYER_OUTFIT_COLORS[(nextPlayerNum - 1) % PLAYER_OUTFIT_COLORS.length].hex;
     const sp = genWorld.spawn;
+    const nowConn = Date.now();
     const client = {
       id,
       ip,
       ws,
       joined: false,
-      lastHeartbeatMs: Date.now(),
-      msgWindowStartMs: Date.now(),
+      joinedAtMs: 0,
+      connectedAtMs: nowConn,
+      authInFlight: false,
+      lastHelloAttemptMs: 0,
+      lastInputTimeMs: nowConn,
+      lastPingSentMs: 0,
+      isOwner: false,
+      lastHeartbeatMs: nowConn,
+      msgWindowStartMs: nowConn,
       msgCountInWindow: 0,
       lastActionMs: {},
+      recentShots: [],
       activeLockedContainerId: null,
       visiblePlayerIds: /* @__PURE__ */ new Set(),
       authSalt: generateSaltHex(16),
@@ -45454,6 +48748,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         id,
         name: `Survivor ${nextPlayerNum - 1}`,
         outfitHex: defaultOutfit,
+        team: null,
         x: sp.x,
         y: sp.y,
         z: sp.z,
@@ -45468,6 +48763,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         hp: 100,
         alive: true,
         sleeping: false,
+        godMode: false,
+        invisible: false,
         playMode: config.playMode,
         lastSeq: 0,
         pingMs: 0
@@ -45480,24 +48777,39 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       requiresPassword: serverPassword.length > 0
     });
     ws.on("pong", () => {
-      client.lastHeartbeatMs = Date.now();
+      const t = Date.now();
+      client.lastHeartbeatMs = t;
+      if (client.lastPingSentMs > 0) {
+        const rtt = t - client.lastPingSentMs;
+        if (rtt >= 0 && rtt < 5e3) {
+          client.state.pingMs = client.state.pingMs === 0 ? rtt : Math.round(client.state.pingMs * 0.7 + rtt * 0.3);
+        }
+        client.lastPingSentMs = 0;
+      }
     });
     ws.on("message", (data) => {
       try {
         let finishJoin = function() {
           if (!clients.has(client.id) || client.joined) return;
           const curMsg = msg;
-          const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
+          const joinedCount = joinedClients.length;
           client.state.name = sanitizePlayerName(curMsg.name);
           client.state.outfitHex = sanitizeOutfitHex(curMsg.outfitHex);
+          client.state.team = sanitizeTeamId(curMsg.team);
           client.state.playMode = config.playMode;
+          client.state.godMode = false;
+          client.state.invisible = false;
+          client.isOwner = !joinedClients.some((existing) => existing.isOwner);
           if (curMsg.gear) client.state.gear = curMsg.gear;
           client.joined = true;
+          client.joinedAtMs = Date.now();
+          client.lastInputTimeMs = client.joinedAtMs;
+          rebuildJoinedClients();
           const offsetAng = (nextPlayerNum - 2) % 8 * (Math.PI / 4);
           const ox = sp.x + Math.cos(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const oz = sp.z + Math.sin(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
-          const oy = Number.isFinite(rawGroundY) && rawGroundY > 0 ? rawGroundY : sp.y;
+          const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : sp.y;
           client.state.x = ox;
           client.state.y = oy;
           client.state.z = oz;
@@ -45507,6 +48819,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           sendJson(ws, {
             type: "welcome",
             playerId: id,
+            isOwner: client.isOwner,
             serverTimeMs: now,
             tickHz: MP_TICK_HZ,
             config,
@@ -45514,8 +48827,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             dayCount: climate.dayCount,
             weatherPreset: climate.preset,
             spawn: { x: ox, y: oy, z: oz, yaw: sp.yaw },
-            players: Array.from(clients.values()).filter((c) => c.joined).map((c) => quantizePlayerState(c.state)),
-            voxelDeltas: Array.from(voxelDeltas.values()).slice(-4e3),
+            players: joinedClients.map((c) => quantizePlayerState(c.state)),
+            voxelDeltas: Array.from(voxelDeltas.values()),
             blockFacings: Array.from(blockFacings.values()),
             doors: Array.from(doors.values()),
             pickedLootIds: Array.from(pickedLootIds).slice(-2e3),
@@ -45552,9 +48865,10 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           return;
         }
         if (msg.type === "hello") {
-          if (client.joined) return;
-          const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
-          if (joinedCount >= config.maxPlayers) {
+          if (client.joined || client.authInFlight) return;
+          if (now - client.lastHelloAttemptMs < 500) return;
+          client.lastHelloAttemptMs = now;
+          if (joinedClients.length >= config.maxPlayers) {
             sendJson(ws, { type: "error", code: "server_full", message: "Server is full." });
             ws.close();
             return;
@@ -45569,22 +48883,28 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             return;
           }
           if (serverPassword.length > 0) {
+            client.authInFlight = true;
             void (async () => {
-              const expected = await derivePasswordProof(serverPassword, client.authSalt);
-              const ok = await verifyPasswordProof(msg.passwordProof || "", expected);
-              if (!ok) {
-                client.failedAuthAttempts++;
-                sendJson(ws, {
-                  type: "error",
-                  code: "auth_failed",
-                  message: msg.passwordProof ? "Incorrect server password." : "This server requires a password."
-                });
-                if (client.failedAuthAttempts >= 2 || !msg.passwordProof) {
-                  ws.close();
+              try {
+                const expected = await derivePasswordProof(serverPassword, client.authSalt);
+                const ok = await verifyPasswordProof(msg.passwordProof || "", expected);
+                if (!clients.has(client.id) || client.joined) return;
+                if (!ok) {
+                  client.failedAuthAttempts++;
+                  sendJson(ws, {
+                    type: "error",
+                    code: "auth_failed",
+                    message: msg.passwordProof ? "Incorrect server password." : "This server requires a password."
+                  });
+                  if (client.failedAuthAttempts >= 3 || !msg.passwordProof) {
+                    ws.close();
+                  }
+                  return;
                 }
-                return;
+                finishJoin();
+              } finally {
+                client.authInFlight = false;
               }
-              finishJoin();
             })();
             return;
           }
@@ -45595,12 +48915,17 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         switch (msg.type) {
           case "input": {
             if (!client.state.alive) return;
-            const maxStep = client.state.playMode === "creative" ? 28 : 12;
+            const dtSec = Math.max(0.01, Math.min(0.25, (now - client.lastInputTimeMs) / 1e3));
+            client.lastInputTimeMs = now;
+            const vehicleKind = msg.vehicle ?? "none";
+            const maxHorizSpeed = client.state.playMode === "creative" ? 48 : vehicleKind === "moped" ? 22 : vehicleKind === "bike" ? 15 : vehicleKind === "kayak" ? 11 : msg.sprinting ? 10.5 : 7.5;
+            const maxHorizStep = maxHorizSpeed * dtSec + 2.5;
+            const maxVertStep = (client.state.playMode === "creative" ? 32 : 24) * dtSec + 3;
             const dStep = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStep <= maxStep && dY <= 16) {
+            if (dStep <= maxHorizStep && dY <= maxVertStep) {
               client.state.x = msg.x;
-              client.state.y = Math.max(-10, Math.min(64, msg.y));
+              client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
             }
             client.state.vx = msg.vx;
@@ -45613,18 +48938,28 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             client.state.heldItem = msg.heldItem;
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
-            if (client.state.godMode || client.state.playMode === "creative") {
+            client.state.lean = msg.lean ?? 0;
+            client.state.vehicle = vehicleKind;
+            client.state.vehicleSeat = msg.vehicleSeat === 1 ? 1 : 0;
+            client.state.vehicleLean = msg.vehicleLean ?? 0;
+            client.state.pedalPhase = msg.pedalPhase ?? 0;
+            client.state.bodyYaw = msg.bodyYaw;
+            client.state.headYaw = msg.headYaw ?? 0;
+            client.state.reloading = Boolean(msg.reloading);
+            client.state.reloadPhase = msg.reloadPhase ?? 0;
+            client.state.swingPhase = msg.swingPhase ?? 0;
+            client.state.shovePhase = msg.shovePhase ?? 0;
+            client.state.eatPhase = msg.eatPhase ?? 0;
+            client.state.landing = Boolean(msg.landing);
+            client.state.hitTwitch = msg.hitTwitch ?? 0;
+            client.state.sprinting = Boolean(msg.sprinting);
+            client.state.isSwimming = Boolean(msg.isSwimming);
+            client.state.onLadder = Boolean(msg.onLadder);
+            client.state.aiming = Boolean(msg.aiming);
+            client.state.shooting = Boolean(msg.shooting);
+            if (client.state.godMode) {
               client.state.hp = 100;
               client.state.alive = true;
-            } else {
-              const clampedHp = Math.min(client.state.hp + 2, msg.hp);
-              if (msg.hp < client.state.hp) client.state.hp = Math.max(0, msg.hp);
-              else if (client.state.hp < 100 && canDoAction(client, "hp_regen", 450)) client.state.hp = Math.min(100, clampedHp);
-              if (client.state.hp <= 0) {
-                client.state.alive = false;
-                client.state.anim = "dead";
-                client.state.sleeping = false;
-              }
             }
             if (msg.gear) client.state.gear = msg.gear;
             client.state.lastSeq = msg.seq;
@@ -45673,6 +49008,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
                     vy: Math.floor((body.cy + cell.ry) / VOXEL_SIZE),
                     vz: Math.floor((body.cz + cell.rz) / VOXEL_SIZE)
                   };
+                  if (rv.vy > 1 && rv.vy <= 127) {
+                    genWorld.world.setBlock(rv.vx, rv.vy, rv.vz, BLOCK_IDS.AIR, false);
+                  }
                   removedVoxels.push(rv);
                   setVoxelDeltaCapped(`${rv.vx},${rv.vy},${rv.vz}`, { vx: rv.vx, vy: rv.vy, vz: rv.vz, blockId: BLOCK_IDS.AIR });
                 }
@@ -45688,7 +49026,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
             if (d > 16) return;
             const facing = { vx: msg.vx, vy: msg.vy, vz: msg.vz, yaw: msg.yaw };
-            blockFacings.set(`${msg.vx},${msg.vy},${msg.vz}`, facing);
+            setMapCapped(blockFacings, `${msg.vx},${msg.vy},${msg.vz}`, facing, MAX_BLOCK_FACINGS);
             broadcast({ type: "block_facing", facing, byPlayerId: id }, id);
             break;
           }
@@ -45698,14 +49036,17 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             if (d > 10) return;
             const key = `${msg.vx},${msg.vy},${msg.vz}`;
             const door = { vx: msg.vx, vy: msg.vy, vz: msg.vz, open: msg.open };
-            doors.set(key, door);
+            setMapCapped(doors, key, door, MAX_DOORS);
             broadcast({ type: "door_toggle", door, byPlayerId: id });
             break;
           }
           case "container_open": {
             if (!client.state.alive) return;
             const pos = containerPositions.get(msg.containerId);
-            if (pos && Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) {
+              sendJson(ws, { type: "container_lock", containerId: msg.containerId, byPlayerId: null, denied: true });
+              return;
+            }
             if (client.activeLockedContainerId && client.activeLockedContainerId !== msg.containerId) {
               if (lockManager.release(client.activeLockedContainerId, id)) {
                 broadcast({ type: "container_lock", containerId: client.activeLockedContainerId, byPlayerId: null });
@@ -45737,6 +49078,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           case "container_transfer": {
             if (!client.state.alive || !lockManager.isLockedBy(msg.containerId, id)) return;
             if (!canDoAction(client, "container_tx", 40)) return;
+            const pos = containerPositions.get(msg.containerId);
+            if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            if (msg.slotIndex < 0 || msg.slotIndex >= MAX_CONTAINER_SLOTS) return;
             const cur = containerStates.get(msg.containerId) ?? [];
             const next = [...cur];
             while (next.length <= msg.slotIndex) next.push(null);
@@ -45748,13 +49092,28 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           case "container_sync": {
             if (!client.state.alive || !lockManager.isLockedBy(msg.containerId, id)) return;
             if (!canDoAction(client, "container_sync", 60)) return;
-            containerStates.set(msg.containerId, [...msg.slots]);
-            broadcast({ type: "container_update", containerId: msg.containerId, slots: msg.slots });
+            const pos = containerPositions.get(msg.containerId);
+            if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            if (msg.slots.length > MAX_CONTAINER_SLOTS) return;
+            const boundedSlots = msg.slots.slice(0, MAX_CONTAINER_SLOTS).map((s) => s ? { ...s } : null);
+            containerStates.set(msg.containerId, boundedSlots);
+            broadcast({ type: "container_update", containerId: msg.containerId, slots: boundedSlots });
             break;
           }
           case "cooking_sync": {
             if (!client.state.alive || !canDoAction(client, "cooking_sync", 120)) return;
-            cookingStations.set(msg.station.stationKey, msg.station);
+            const sk = msg.station.stationKey;
+            const existingPos = cookingStationPositions.get(sk);
+            if (existingPos && Math.hypot(existingPos.x - client.state.x, existingPos.z - client.state.z) > 14) return;
+            if (!existingPos) {
+              setMapCapped(
+                cookingStationPositions,
+                sk,
+                { x: client.state.x, y: client.state.y, z: client.state.z },
+                MAX_COOKING_STATIONS
+              );
+            }
+            setMapCapped(cookingStations, sk, msg.station, MAX_COOKING_STATIONS);
             broadcast({ type: "cooking_sync", station: msg.station, byPlayerId: id }, id);
             break;
           }
@@ -45764,25 +49123,31 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               sendJson(ws, { type: "loot_picked", lootId: msg.lootId, byPlayerId: id, accepted: false });
               return;
             }
-            if (pickedLootIds.size < MAX_PICKED_LOOT) pickedLootIds.add(msg.lootId);
+            const drop = worldDrops.get(msg.lootId);
+            if (drop && Math.hypot(drop.x - client.state.x, drop.z - client.state.z) > 10) {
+              sendJson(ws, { type: "loot_picked", lootId: msg.lootId, byPlayerId: id, accepted: false });
+              return;
+            }
+            addSetFifo(pickedLootIds, msg.lootId, MAX_PICKED_LOOT);
             worldDrops.delete(msg.lootId);
             broadcast({ type: "loot_picked", lootId: msg.lootId, byPlayerId: id, accepted: true });
             break;
           }
           case "world_drop": {
             if (!client.state.alive || !canDoAction(client, "world_drop", 100)) return;
+            if (worldDrops.has(msg.drop.lootId)) return;
             const d = Math.hypot(msg.drop.x - client.state.x, msg.drop.z - client.state.z);
             if (d > 10) return;
-            if (worldDrops.size >= MAX_WORLD_DROPS) {
-              const oldest = worldDrops.keys().next().value;
-              if (oldest) worldDrops.delete(oldest);
-            }
-            worldDrops.set(msg.drop.lootId, msg.drop);
+            setMapCapped(worldDrops, msg.drop.lootId, msg.drop, MAX_WORLD_DROPS);
             broadcast({ type: "world_drop", drop: msg.drop, byPlayerId: id }, id);
             break;
           }
           case "projectile_fire": {
             if (!client.state.alive || !canDoAction(client, "fire", 55)) return;
+            const pd = Math.hypot(msg.proj.x - client.state.x, msg.proj.z - client.state.z);
+            if (pd > 6) return;
+            client.recentShots.push({ atMs: now, x: client.state.x, y: client.state.y + 1.5, z: client.state.z });
+            if (client.recentShots.length > 8) client.recentShots.shift();
             const p = { ...msg.proj, ownerId: id };
             broadcast({ type: "projectile", proj: p }, id);
             break;
@@ -45790,10 +49155,18 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           case "player_hit": {
             if (!client.state.alive || !canDoAction(client, "pvp_hit", 70)) return;
             const target = clients.get(msg.targetId);
-            if (!target || !target.joined || !target.state.alive || target.id === id || target.state.playMode === "creative" || target.state.godMode) return;
+            if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
+            if (client.state.team && target.state.team && client.state.team === target.state.team) return;
             const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
-            if (dist > 140) return;
-            const dmg = Math.max(1, Math.min(85, Math.round(msg.damage)));
+            if (dist > 120) return;
+            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
+            if (dist > 4.5 && !hasRecentShot) return;
+            if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.state.x, target.state.y + 1.2, target.state.z)) {
+              return;
+            }
+            const zoneCap = msg.zone === "head" ? 65 : msg.zone === "neck" ? 50 : msg.zone === "thorax" ? 38 : msg.zone === "abdomen" || msg.zone === "pelvis" ? 32 : 24;
+            const meleeCap = dist <= 4.5 && !hasRecentShot ? 28 : zoneCap;
+            const dmg = Math.max(1, Math.min(meleeCap, Math.round(msg.damage)));
             const nextHp = Math.max(0, target.state.hp - dmg);
             target.state.hp = nextHp;
             if (nextHp <= 0) {
@@ -45805,33 +49178,106 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             break;
           }
           case "ai_damage": {
-            if (!client.state.alive || !canDoAction(client, "ai_hit", 40)) return;
-            const dmg = Math.max(1, Math.min(250, msg.damage));
-            if (msg.kind === "infected") {
-              const target = infected.find((inf) => inf.id === msg.id);
-              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
-                target.hp = Math.max(0, target.hp - dmg);
-                if (target.hp <= 0) target.alive = false;
-              }
-            } else if (msg.kind === "raider") {
-              const target = raiders.find((r) => r.id === msg.id);
-              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
-                target.hp = Math.max(0, target.hp - dmg);
-                if (target.hp <= 0) target.alive = false;
-              }
-            } else if (msg.kind === "wildlife") {
-              const target = wildlife.find((w) => w.id === msg.id);
-              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
-                target.hp = Math.max(0, target.hp - dmg);
-                if (target.hp <= 0) target.alive = false;
-              }
+            if (!client.state.alive || !canDoAction(client, "ai_hit", 45)) return;
+            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
+            const target = msg.kind === "infected" ? infectedById.get(msg.id) : msg.kind === "raider" ? raidersById.get(msg.id) : msg.kind === "wildlife" ? wildlifeById.get(msg.id) : void 0;
+            if (!target || !target.alive) return;
+            const dist = Math.hypot(target.x - client.state.x, target.z - client.state.z);
+            if (dist > 120) return;
+            if (dist > 4.5 && !hasRecentShot) return;
+            if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.x, target.y + 1, target.z)) {
+              return;
             }
+            const maxAiDmg = dist <= 4.5 && !hasRecentShot ? 65 : 160;
+            const dmg = Math.max(1, Math.min(maxAiDmg, msg.damage));
+            target.hp = Math.max(0, target.hp - dmg);
+            if (target.hp <= 0) target.alive = false;
             break;
           }
           case "explosion": {
             if (!client.state.alive || !canDoAction(client, "explosion", 250)) return;
             if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 100) return;
             broadcast({ type: "explosion", x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
+            break;
+          }
+          case "car_alarm": {
+            if (!canDoAction(client, "car_alarm", 600)) return;
+            if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 120) return;
+            broadcast(
+              {
+                type: "car_alarm",
+                propId: msg.propId,
+                x: msg.x,
+                y: msg.y,
+                z: msg.z,
+                remaining: msg.remaining,
+                byPlayerId: id
+              },
+              id
+            );
+            break;
+          }
+          case "town_event": {
+            if (!canDoAction(client, "town_event", 1500)) return;
+            broadcast(
+              {
+                type: "town_event",
+                townName: msg.townName,
+                status: msg.status,
+                threatKind: msg.threatKind,
+                repDelta: 0,
+                scripDelta: 0,
+                byPlayerId: id
+              },
+              id
+            );
+            break;
+          }
+          case "bike_sync": {
+            if (!client.state.alive || !canDoAction(client, "bike_sync", 45)) return;
+            const prevBike = bikeStates.get(msg.id);
+            if (prevBike && prevBike.riderId && prevBike.riderId !== id) return;
+            const bikeDist = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            if (bikeDist > (msg.mounted ? 12 : 18)) return;
+            setMapCapped(
+              bikeStates,
+              msg.id,
+              {
+                id: msg.id,
+                kind: msg.kind,
+                x: msg.x,
+                y: msg.y,
+                z: msg.z,
+                yaw: msg.yaw,
+                speed: msg.speed,
+                leanRoll: msg.leanRoll,
+                steerInput: msg.steerInput,
+                mounted: msg.mounted,
+                passengerMounted: msg.passengerMounted,
+                hasCrate: msg.hasCrate,
+                riderId: msg.mounted ? id : null
+              },
+              MAX_BIKE_STATES
+            );
+            broadcast(
+              {
+                type: "bike_sync",
+                id: msg.id,
+                kind: msg.kind,
+                x: msg.x,
+                y: msg.y,
+                z: msg.z,
+                yaw: msg.yaw,
+                speed: msg.speed,
+                leanRoll: msg.leanRoll,
+                steerInput: msg.steerInput,
+                mounted: msg.mounted,
+                passengerMounted: msg.passengerMounted,
+                hasCrate: msg.hasCrate,
+                byPlayerId: id
+              },
+              id
+            );
             break;
           }
           case "sleep_set": {
@@ -45861,7 +49307,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             if (client.state.alive) return;
             const ox = genWorld.spawn.x + (Math.random() - 0.5) * 3;
             const oz = genWorld.spawn.z + (Math.random() - 0.5) * 3;
-            const oy = genWorld.world.getGroundHeightAt(ox, oz) || genWorld.spawn.y;
+            const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
+            const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : genWorld.spawn.y;
             client.state.x = ox;
             client.state.y = oy;
             client.state.z = oz;
@@ -45885,16 +49332,20 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             break;
           }
           case "admin_cmd": {
-            if (client.state.playMode !== "creative") return;
+            if (!client.isOwner && client.state.playMode !== "creative") return;
             if (!canDoAction(client, "admin_cmd", 120)) return;
             if (msg.cmd === "set_time" && typeof msg.hours === "number" && Number.isFinite(msg.hours)) {
+              if (!client.isOwner) return;
               climate.timeOfDayHours = (msg.hours % 24 + 24) % 24;
               broadcast({ type: "admin_effect", cmd: "set_time", hours: climate.timeOfDayHours });
             } else if (msg.cmd === "set_weather" && msg.weather) {
-              applyWeatherPreset(climate, msg.weather, true);
+              if (!client.isOwner) return;
+              applyWeatherPreset(climate, msg.weather, true, true);
               broadcast({ type: "admin_effect", cmd: "set_weather", weather: msg.weather });
             } else if (msg.cmd === "set_godmode") {
-              const target = clients.get(msg.targetId || id);
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
               if (target && target.joined) {
                 target.state.godMode = Boolean(msg.enabled);
                 if (target.state.godMode) {
@@ -45904,7 +49355,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
                 broadcast({ type: "admin_effect", cmd: "set_godmode", targetId: target.state.id, enabled: target.state.godMode });
               }
             } else if (msg.cmd === "set_invisible") {
-              const target = clients.get(msg.targetId || id);
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
               if (target && target.joined) {
                 target.state.invisible = Boolean(msg.enabled);
                 target.simChar.stealthVisibility = target.state.invisible ? 0 : 1;
@@ -45929,6 +49382,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
                 });
               }
             } else if (msg.cmd === "tp_player_to_me" && msg.targetId) {
+              if (!client.isOwner) return;
               const target = clients.get(msg.targetId);
               if (target && target.joined) {
                 target.state.x = client.state.x + 1.2;
@@ -45964,37 +49418,45 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       tick++;
       const now = Date.now();
       for (const c of Array.from(clients.values())) {
-        if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
+        if (!c.joined && now - c.connectedAtMs > AUTH_TIMEOUT_MS) {
+          disconnectClient(c, "auth timeout");
+        } else if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
           disconnectClient(c, "timed out");
         } else if (tick % 40 === 0 && c.ws.readyState === import_websocket.default.OPEN) {
+          c.lastPingSentMs = now;
           try {
             c.ws.ping();
           } catch {
           }
         }
       }
-      const activeClients = Array.from(clients.values()).filter((c) => c.joined);
+      const activeClients = joinedClients;
       if (activeClients.length === 0) return;
       stepClimate(climate, dt * (sleepFastForwarding ? 20 : 1));
       if (tick % 4 === 0 && cookingStations.size > 0) {
         for (const st of cookingStations.values()) {
           stepCookingStation(st, dt * 4, climate.ambientTempC);
+          if (tick % 20 === 0) {
+            broadcast({ type: "cooking_sync", station: st, byPlayerId: "server" });
+          }
         }
       }
       const isClientVulnerable = (c) => c.joined && c.state.alive && c.state.playMode !== "creative" && !c.state.godMode && !c.state.invisible;
-      const primaryClient = activeClients.find(isClientVulnerable) ?? activeClients[0];
+      const vulnerableClients = [];
+      for (const c of activeClients) {
+        if (isClientVulnerable(c)) vulnerableClients.push(c);
+      }
+      const primaryClient = vulnerableClients[0] ?? activeClients[0];
       const primary = primaryClient.simChar;
       const extras = [];
-      let anyVulnerable = false;
-      for (const c of activeClients) {
-        if (isClientVulnerable(c)) {
-          anyVulnerable = true;
-          if (c.simChar !== primary) extras.push(c.simChar);
-        }
+      const anyVulnerable = vulnerableClients.length > 0;
+      for (const c of vulnerableClients) {
+        if (c.simChar !== primary) extras.push(c.simChar);
       }
       if (tick % 60 === 0) {
         const diffHpMult = config.difficulty === "scavenger" ? 0.8 : config.difficulty === "hardcore" ? 1.25 : 1;
         maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, config.seed + tick, diffHpMult);
+        rebuildAiIndexMaps();
       }
       const infRes = stepInfectedAI(
         infected,
@@ -46068,11 +49530,12 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           });
         }
       }
+      const wildlifeTargetClient = vulnerableClients.length > 0 ? vulnerableClients[Math.floor(tick / 10) % vulnerableClients.length] : primaryClient;
       const wildRes = stepWildlifeAndBirds(
         wildlife,
         birds,
         genWorld.world,
-        primary,
+        wildlifeTargetClient.simChar,
         infected,
         dt,
         climate.timeOfDayHours < 6 || climate.timeOfDayHours >= 20,
@@ -46083,51 +49546,30 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         1,
         1
       );
-      if (wildRes.predatorHit && isClientVulnerable(primaryClient)) {
+      if (wildRes.predatorHit && isClientVulnerable(wildlifeTargetClient)) {
         const dmg = Math.max(2, Math.round(wildRes.predatorHit.damage));
-        primaryClient.state.hp = Math.max(0, primaryClient.state.hp - dmg);
-        if (primaryClient.state.hp <= 0) primaryClient.state.alive = false;
+        wildlifeTargetClient.state.hp = Math.max(0, wildlifeTargetClient.state.hp - dmg);
+        if (wildlifeTargetClient.state.hp <= 0) wildlifeTargetClient.state.alive = false;
         broadcast({
           type: "player_damage",
-          targetId: primaryClient.id,
+          targetId: wildlifeTargetClient.id,
           attackerId: `wildlife:${wildRes.predatorHit.label}`,
           damage: dmg,
-          hp: primaryClient.state.hp,
+          hp: wildlifeTargetClient.state.hp,
           zone: wildRes.predatorHit.zone
         });
       }
       const sleepStatus = getSleepStatus();
       const quantizedPlayers = activeClients.map((c) => quantizePlayerState(c.state));
-      for (let ri = 0; ri < activeClients.length; ri++) {
-        const recipient = activeClients[ri];
-        if (recipient.ws.readyState !== import_websocket.default.OPEN) continue;
-        const rx = recipient.state.x;
-        const rz = recipient.state.z;
-        const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
-        const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
-        const playersOut = [];
-        const nextVisible = /* @__PURE__ */ new Set();
-        for (let pi = 0; pi < activeClients.length; pi++) {
-          const p = activeClients[pi];
-          if (p.id === recipient.id) continue;
-          const dx = p.state.x - rx;
-          const dz = p.state.z - rz;
-          if (dx * dx + dz * dz <= rSq) {
-            nextVisible.add(p.id);
-            playersOut.push(quantizedPlayers[pi]);
-          }
-        }
-        const removedPlayerIds = [];
-        for (const prevId of recipient.visiblePlayerIds) {
-          if (!nextVisible.has(prevId)) removedPlayerIds.push(prevId);
-        }
-        recipient.visiblePlayerIds = nextVisible;
-        const aiOut = [];
-        for (const inf of infected) {
-          const dx = inf.x - rx;
-          const dz = inf.z - rz;
-          if (dx * dx + dz * dz <= aiRSq) {
-            aiOut.push({
+      const sendAiThisTick = (tick & 1) === 0;
+      const quantizedAi = [];
+      if (sendAiThisTick) {
+        for (let i = 0; i < infected.length; i++) {
+          const inf = infected[i];
+          quantizedAi.push({
+            x: inf.x,
+            z: inf.z,
+            snap: {
               id: inf.id,
               kind: "infected",
               x: round2(inf.x),
@@ -46143,14 +49585,15 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               deathImpulseX: inf.deathImpulseX,
               deathImpulseZ: inf.deathImpulseZ,
               deathZone: inf.deathZone
-            });
-          }
+            }
+          });
         }
-        for (const r of raiders) {
-          const dx = r.x - rx;
-          const dz = r.z - rz;
-          if (dx * dx + dz * dz <= aiRSq) {
-            aiOut.push({
+        for (let i = 0; i < raiders.length; i++) {
+          const r = raiders[i];
+          quantizedAi.push({
+            x: r.x,
+            z: r.z,
+            snap: {
               id: r.id,
               kind: "raider",
               x: round2(r.x),
@@ -46165,14 +49608,15 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               role: r.role,
               isSwimming: Boolean(r.isSwimming),
               meleeSwingTimer: r.meleeSwingTimer
-            });
-          }
+            }
+          });
         }
-        for (const w of wildlife) {
-          const dx = w.x - rx;
-          const dz = w.z - rz;
-          if (dx * dx + dz * dz <= aiRSq) {
-            aiOut.push({
+        for (let i = 0; i < wildlife.length; i++) {
+          const w = wildlife[i];
+          quantizedAi.push({
+            x: w.x,
+            z: w.z,
+            snap: {
               id: w.id,
               kind: "wildlife",
               x: round2(w.x),
@@ -46184,7 +49628,45 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               state: w.state,
               species: w.species,
               isSwimming: Boolean(w.isSwimming)
-            });
+            }
+          });
+        }
+      }
+      for (let ri = 0; ri < activeClients.length; ri++) {
+        const recipient = activeClients[ri];
+        if (recipient.ws.readyState !== import_websocket.default.OPEN) continue;
+        const rx = recipient.state.x;
+        const rz = recipient.state.z;
+        const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
+        const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
+        const playersOut = [];
+        const nextVisible = recipient._scratchVisibleIds ?? (recipient._scratchVisibleIds = /* @__PURE__ */ new Set());
+        nextVisible.clear();
+        for (let pi = 0; pi < activeClients.length; pi++) {
+          const p = activeClients[pi];
+          if (p.id === recipient.id) continue;
+          const dx = p.state.x - rx;
+          const dz = p.state.z - rz;
+          if (dx * dx + dz * dz <= rSq) {
+            nextVisible.add(p.id);
+            playersOut.push(quantizedPlayers[pi]);
+          }
+        }
+        const removedPlayerIds = [];
+        for (const prevId of recipient.visiblePlayerIds) {
+          if (!nextVisible.has(prevId)) removedPlayerIds.push(prevId);
+        }
+        recipient._scratchVisibleIds = recipient.visiblePlayerIds;
+        recipient.visiblePlayerIds = nextVisible;
+        const aiOut = [];
+        if (sendAiThisTick) {
+          for (let i = 0; i < quantizedAi.length; i++) {
+            const q = quantizedAi[i];
+            const dx = q.x - rx;
+            const dz = q.z - rz;
+            if (dx * dx + dz * dz <= aiRSq) {
+              aiOut.push(q.snap);
+            }
           }
         }
         sendJson(recipient.ws, {
@@ -46194,6 +49676,11 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           timeOfDayHours: round3(climate.timeOfDayHours),
           dayCount: climate.dayCount,
           weatherPreset: climate.preset,
+          rainIntensity: round2(climate.rainIntensity),
+          snowIntensity: round2(climate.snowIntensity),
+          windSpeedMs: round2(climate.windSpeedMs),
+          visibilityM: Math.round(climate.visibilityM),
+          ambientTempC: round2(climate.ambientTempC),
           players: playersOut,
           removedPlayerIds,
           ai: aiOut,
@@ -46215,7 +49702,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       wsUrl: `ws://${lan}${wsPath}`,
       lanAddress: lan,
       joinAddress: lan,
-      playerCount: Array.from(clients.values()).filter((c) => c.joined).length,
+      playerCount: joinedClients.length,
       maxPlayers: config.maxPlayers,
       seed: config.seed,
       worldName: config.worldName,
@@ -46234,18 +49721,27 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     }
     const nextCfg = {
       seed: typeof opts.seed === "number" && Number.isFinite(opts.seed) ? Math.floor(clampFinite(opts.seed, 1, 99999999, config.seed)) : config.seed,
-      weatherPreset: opts.weatherPreset && VALID_WEATHER.has(opts.weatherPreset) ? opts.weatherPreset : config.weatherPreset,
-      startingBiome: opts.startingBiome && VALID_BIOMES.has(opts.startingBiome) ? opts.startingBiome : config.startingBiome,
+      weatherPreset: opts.weatherPreset === "random" ? resolveStartingWeather("random") : opts.weatherPreset && VALID_WEATHER.has(opts.weatherPreset) ? opts.weatherPreset : config.weatherPreset,
+      startingBiome: opts.startingBiome === "random" ? resolveStartingBiome("random") : opts.startingBiome && VALID_BIOMES.has(opts.startingBiome) ? opts.startingBiome : config.startingBiome,
+      startingTime: typeof opts.startingTime === "string" ? opts.startingTime : config.startingTime ?? "random",
       playMode: opts.playMode === "creative" ? "creative" : "survival",
       difficulty: opts.difficulty === "scavenger" || opts.difficulty === "hardcore" ? opts.difficulty : "frontier",
       lootDifficulty: opts.lootDifficulty && VALID_LOOT_DIFF.has(opts.lootDifficulty) ? opts.lootDifficulty : config.lootDifficulty ?? "scarce",
       worldName: typeof opts.worldName === "string" && opts.worldName.trim() ? opts.worldName.trim().slice(0, 32) : config.worldName,
       maxPlayers: Math.max(2, Math.min(32, Math.floor(clampFinite(opts.maxPlayers, 2, 32, config.maxPlayers))))
     };
-    const activeJoined = Array.from(clients.values()).filter((c) => c.joined);
+    const activeJoined = joinedClients;
     if (activeJoined.length === 0) {
       initWorld(nextCfg);
     } else {
+      const ignoredFields = [];
+      if (nextCfg.seed !== config.seed) ignoredFields.push("seed");
+      if (nextCfg.startingBiome !== config.startingBiome) ignoredFields.push("startingBiome");
+      if (nextCfg.playMode !== config.playMode) ignoredFields.push("playMode");
+      if (nextCfg.difficulty !== config.difficulty) ignoredFields.push("difficulty");
+      if (ignoredFields.length > 0) {
+        console.warn(`[MP configureWorld] Ignored locked fields while players are connected: ${ignoredFields.join(", ")}`);
+      }
       config.maxPlayers = nextCfg.maxPlayers;
       config.worldName = nextCfg.worldName;
       config.lootDifficulty = nextCfg.lootDifficulty;
@@ -46258,7 +49754,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
   app.post("/api/mp/host", (req, res) => {
     const ip = getClientIp(req);
     const provided = String(req.headers["x-mp-admin-token"] || "");
-    const authorized = MP_ADMIN_TOKEN ? provided === MP_ADMIN_TOKEN : isLoopbackIp(ip);
+    const authorized = MP_ADMIN_TOKEN ? timingSafeTokenEqual(provided, MP_ADMIN_TOKEN) : isLoopbackIp(ip);
     if (!authorized || !isOriginAllowed(req)) {
       res.status(403).json({ error: "forbidden", message: "Host reconfiguration requires admin token or localhost." });
       return;

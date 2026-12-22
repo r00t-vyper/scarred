@@ -17,10 +17,21 @@ export interface ActiveBloodDecal {
 }
 
 interface ActiveImpactDecal {
-  mesh: THREE.Mesh;
+  poolIdx: number;
+  instIdx: number;
+  x: number;
+  y: number;
+  z: number;
+  px: number;
+  py: number;
+  pz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  baseScale: number;
   age: number;
   maxAge: number;
-  baseOpacity: number;
+  active: boolean;
 }
 
 const MAX_BLOOD_DECALS = 64;
@@ -388,7 +399,12 @@ export class WorldDecalManager {
     active: boolean;
   }> = [];
   private readonly bloodTexCursors: number[] = [];
+  private readonly bloodDirty: boolean[] = [];
   private readonly impactPool: ActiveImpactDecal[] = [];
+  private readonly impactInstanced: THREE.InstancedMesh[] = [];
+  private readonly impactInstMats: THREE.MeshLambertMaterial[] = [];
+  private readonly impactTexCursors: number[] = [];
+  private readonly impactDirty: boolean[] = [];
   private readonly footInstanced: THREE.InstancedMesh;
   private readonly pawInstanced: THREE.InstancedMesh;
   private readonly footMat: THREE.MeshLambertMaterial;
@@ -503,6 +519,36 @@ export class WorldDecalManager {
       this.bloodInstMats.push(mat);
       this.bloodInstanced.push(inst);
       this.bloodTexCursors.push(0);
+      this.bloodDirty.push(false);
+    }
+
+    // Batched InstancedMesh pools for bullet (0..2) and melee (3..4) impact decals (5 draw calls vs 96)
+    const allImpactTextures = [...this.bulletDecalTextures, ...this.meleeDecalTextures];
+    for (let i = 0; i < allImpactTextures.length; i++) {
+      const mat = new THREE.MeshLambertMaterial({
+        map: allImpactTextures[i],
+        transparent: true,
+        opacity: 0.88,
+        alphaTest: 0.12,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const inst = new THREE.InstancedMesh(this.impactGeo, mat, MAX_IMPACT_DECALS);
+      inst.count = MAX_IMPACT_DECALS;
+      inst.frustumCulled = false;
+      for (let j = 0; j < MAX_IMPACT_DECALS; j++) {
+        inst.setMatrixAt(j, this.hiddenMatrix);
+        inst.setColorAt(j, this.tmpColor.setHex(0xffffff));
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      this.bloodGroup.add(inst);
+      this.impactInstMats.push(mat);
+      this.impactInstanced.push(inst);
+      this.impactTexCursors.push(0);
+      this.impactDirty.push(false);
     }
 
     this.footMat = new THREE.MeshLambertMaterial({
@@ -523,6 +569,7 @@ export class WorldDecalManager {
       this.footInstanced.setColorAt(j, this.tmpColor.setHex(0xffffff));
     }
     this.footInstanced.instanceMatrix.needsUpdate = true;
+    if (this.footInstanced.instanceColor) this.footInstanced.instanceColor.needsUpdate = true;
     this.bloodGroup.add(this.footInstanced);
 
     this.pawMat = new THREE.MeshLambertMaterial({
@@ -543,6 +590,7 @@ export class WorldDecalManager {
       this.pawInstanced.setColorAt(j, this.tmpColor.setHex(0xffffff));
     }
     this.pawInstanced.instanceMatrix.needsUpdate = true;
+    if (this.pawInstanced.instanceColor) this.pawInstanced.instanceColor.needsUpdate = true;
     this.bloodGroup.add(this.pawInstanced);
 
     this.tireTrackMat = new THREE.MeshLambertMaterial({
@@ -553,6 +601,7 @@ export class WorldDecalManager {
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     this.tireTrackInstanced = new THREE.InstancedMesh(this.tireTrackGeo, this.tireTrackMat, 96);
     this.tireTrackInstanced.count = 96;
@@ -562,6 +611,7 @@ export class WorldDecalManager {
       this.tireTrackInstanced.setColorAt(j, this.tmpColor.setHex(0xffffff));
     }
     this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
+    if (this.tireTrackInstanced.instanceColor) this.tireTrackInstanced.instanceColor.needsUpdate = true;
     this.bloodGroup.add(this.tireTrackInstanced);
 
     this.group.add(this.wallGroup);
@@ -680,60 +730,74 @@ export class WorldDecalManager {
     isMelee = false,
   ): void {
     const spec = MATERIAL_IMPACT_SPECS[kind];
-    const texList = isMelee ? this.meleeDecalTextures : this.bulletDecalTextures;
-    const tex = texList[Math.floor(Math.random() * texList.length)];
+    const bulletCount = this.bulletDecalTextures.length;
+    const poolIdx = isMelee
+      ? bulletCount + Math.floor(Math.random() * this.meleeDecalTextures.length)
+      : Math.floor(Math.random() * bulletCount);
+    if (poolIdx < 0 || poolIdx >= this.impactInstanced.length) return;
     const maxAge = isMelee ? 30 : 38;
-    const baseOpacity = isMelee ? Math.min(0.95, spec.decalOpacity + 0.06) : spec.decalOpacity;
-
-    let slot: ActiveImpactDecal;
-    if (this.impactPool.length < MAX_IMPACT_DECALS) {
-      const mat = new THREE.MeshLambertMaterial({
-        map: tex,
-        color: spec.decalTint,
-        transparent: true,
-        opacity: baseOpacity,
-        alphaTest: 0.12,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
-      });
-      const mesh = new THREE.Mesh(this.impactGeo, mat);
-      this.bloodGroup.add(mesh);
-      slot = { mesh, age: 0, maxAge, baseOpacity };
-      this.impactPool.push(slot);
-    } else {
-      slot = this.impactPool[this.impactCursor];
-      this.impactCursor = (this.impactCursor + 1) % MAX_IMPACT_DECALS;
-      slot.age = 0;
-      slot.maxAge = maxAge;
-      slot.baseOpacity = baseOpacity;
-      const mat = slot.mesh.material as THREE.MeshLambertMaterial;
-      mat.map = tex;
-      mat.color.setHex(spec.decalTint);
-      mat.opacity = baseOpacity;
-    }
 
     const nLen = Math.hypot(nx, ny, nz) || 1;
     const ux = nx / nLen;
     const uy = ny / nLen;
     const uz = nz / nLen;
-    const mesh = slot.mesh;
-    mesh.position.set(x + ux * 0.011, y + uy * 0.011, z + uz * 0.011);
+    const d = this.dummyObj;
+    d.position.set(x + ux * 0.011, y + uy * 0.011, z + uz * 0.011);
 
     if (uy > 0.72) {
-      mesh.rotation.set(-Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
+      d.rotation.set(-Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
     } else if (uy < -0.72) {
-      mesh.rotation.set(Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
+      d.rotation.set(Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
     } else {
-      mesh.lookAt(x + ux * 2, y + uy * 2, z + uz * 2);
-      mesh.rotation.z = isMelee ? (Math.random() - 0.5) * 0.9 : Math.random() * Math.PI * 2;
+      d.lookAt(x + ux * 2, y + uy * 2, z + uz * 2);
+      d.rotation.z = isMelee ? (Math.random() - 0.5) * 0.9 : Math.random() * Math.PI * 2;
     }
 
     const baseScale = isMelee ? spec.meleeDecalScale : spec.decalScale;
     const s = baseScale * (0.85 + Math.random() * 0.3);
-    mesh.scale.set(s, s, 1);
-    mesh.visible = true;
+    d.scale.set(s, s, 1);
+    d.updateMatrix();
+
+    let slot: ActiveImpactDecal;
+    const instIdx = this.impactTexCursors[poolIdx] % MAX_IMPACT_DECALS;
+    this.impactTexCursors[poolIdx] = (instIdx + 1) % MAX_IMPACT_DECALS;
+    if (this.impactPool.length < MAX_IMPACT_DECALS) {
+      slot = {
+        poolIdx,
+        instIdx,
+        x, y, z,
+        px: d.position.x, py: d.position.y, pz: d.position.z,
+        rx: d.rotation.x, ry: d.rotation.y, rz: d.rotation.z,
+        baseScale: s,
+        age: 0,
+        maxAge,
+        active: true,
+      };
+      this.impactPool.push(slot);
+    } else {
+      slot = this.impactPool[this.impactCursor];
+      this.impactCursor = (this.impactCursor + 1) % MAX_IMPACT_DECALS;
+      if (slot.active) {
+        const oldInst = this.impactInstanced[slot.poolIdx];
+        oldInst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        oldInst.instanceMatrix.needsUpdate = true;
+      }
+      slot.poolIdx = poolIdx;
+      slot.instIdx = instIdx;
+      slot.x = x; slot.y = y; slot.z = z;
+      slot.px = d.position.x; slot.py = d.position.y; slot.pz = d.position.z;
+      slot.rx = d.rotation.x; slot.ry = d.rotation.y; slot.rz = d.rotation.z;
+      slot.baseScale = s;
+      slot.age = 0;
+      slot.maxAge = maxAge;
+      slot.active = true;
+    }
+
+    const inst = this.impactInstanced[poolIdx];
+    inst.setMatrixAt(instIdx, d.matrix);
+    inst.setColorAt(instIdx, this.tmpColor.setHex(spec.decalTint));
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   }
 
   spawnFootprint(
@@ -846,22 +910,37 @@ export class WorldDecalManager {
     }
     if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
     if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
+    const impactDirty = this.impactDirty;
+    for (let i = 0; i < impactDirty.length; i++) impactDirty[i] = false;
     for (let i = 0; i < this.impactPool.length; i++) {
       const slot = this.impactPool[i];
-      if (!slot.mesh.visible) continue;
+      if (!slot.active) continue;
       slot.age += dt;
+      const inst = this.impactInstanced[slot.poolIdx];
       if (slot.age >= slot.maxAge) {
-        slot.mesh.visible = false;
+        slot.active = false;
+        inst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        impactDirty[slot.poolIdx] = true;
         continue;
       }
       const fadeStart = slot.maxAge * 0.62;
       if (slot.age > fadeStart) {
         const t = 1 - (slot.age - fadeStart) / (slot.maxAge - fadeStart);
-        (slot.mesh.material as THREE.MeshLambertMaterial).opacity = slot.baseOpacity * t;
+        const s = Math.max(0.01, slot.baseScale * t);
+        d.position.set(slot.px, slot.py, slot.pz);
+        d.rotation.set(slot.rx, slot.ry, slot.rz);
+        d.scale.set(s, s, 1);
+        d.updateMatrix();
+        inst.setMatrixAt(slot.instIdx, d.matrix);
+        impactDirty[slot.poolIdx] = true;
       }
     }
-    // Clean up blood splatters over time for performance
-    const bloodDirty: boolean[] = new Array(this.bloodInstanced.length).fill(false);
+    for (let i = 0; i < impactDirty.length; i++) {
+      if (impactDirty[i]) this.impactInstanced[i].instanceMatrix.needsUpdate = true;
+    }
+    // Clean up blood splatters over time for performance (reuse persistent dirty flags)
+    const bloodDirty = this.bloodDirty;
+    for (let i = 0; i < bloodDirty.length; i++) bloodDirty[i] = false;
     for (let i = 0; i < this.bloodSlots.length; i++) {
       const slot = this.bloodSlots[i];
       if (!slot.active) continue;
@@ -948,13 +1027,6 @@ export class WorldDecalManager {
     const minZ = vz * 0.5 - 0.05;
     const maxZ = (vz + 1) * 0.5 + 0.05;
 
-    const checkMesh = (mesh: THREE.Mesh) => {
-      const p = mesh.position;
-      if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY && p.z >= minZ && p.z <= maxZ) {
-        mesh.visible = false;
-      }
-    };
-
     for (const b of this.bloodSlots) {
       if (b.active && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY && b.z >= minZ && b.z <= maxZ) {
         b.active = false;
@@ -963,7 +1035,18 @@ export class WorldDecalManager {
         inst.instanceMatrix.needsUpdate = true;
       }
     }
-    for (const imp of this.impactPool) checkMesh(imp.mesh);
+    const impactDirty = this.impactDirty;
+    for (let i = 0; i < impactDirty.length; i++) impactDirty[i] = false;
+    for (const imp of this.impactPool) {
+      if (imp.active && imp.x >= minX && imp.x <= maxX && imp.y >= minY && imp.y <= maxY && imp.z >= minZ && imp.z <= maxZ) {
+        imp.active = false;
+        this.impactInstanced[imp.poolIdx].setMatrixAt(imp.instIdx, this.hiddenMatrix);
+        impactDirty[imp.poolIdx] = true;
+      }
+    }
+    for (let i = 0; i < impactDirty.length; i++) {
+      if (impactDirty[i]) this.impactInstanced[i].instanceMatrix.needsUpdate = true;
+    }
     let footDirty = false;
     let pawDirty = false;
     for (const f of this.footSlots) {
@@ -1000,8 +1083,14 @@ export class WorldDecalManager {
       this.bloodTexCursors[i] = 0;
     }
     for (const imp of this.impactPool) {
-      imp.mesh.visible = false;
+      imp.active = false;
       imp.age = 0;
+    }
+    for (let i = 0; i < this.impactInstanced.length; i++) {
+      const inst = this.impactInstanced[i];
+      for (let j = 0; j < MAX_IMPACT_DECALS; j++) inst.setMatrixAt(j, this.hiddenMatrix);
+      inst.instanceMatrix.needsUpdate = true;
+      this.impactTexCursors[i] = 0;
     }
     for (const f of this.footSlots) {
       f.active = false;
@@ -1043,15 +1132,19 @@ export class WorldDecalManager {
     for (const m of Object.values(this.wallMats)) m.dispose();
     for (const t of Object.values(this.wallTextures)) t.dispose();
     for (const m of this.bloodInstMats) m.dispose();
+    for (const inst of this.bloodInstanced) inst.dispose();
+    for (const m of this.impactInstMats) m.dispose();
+    for (const inst of this.impactInstanced) inst.dispose();
     this.footMat.dispose();
     this.pawMat.dispose();
     this.tireTrackMat.dispose();
-    for (const imp of this.impactPool) {
-      (imp.mesh.material as THREE.Material).dispose();
-    }
+    this.footInstanced.dispose();
+    this.pawInstanced.dispose();
+    this.tireTrackInstanced.dispose();
     while (this.wallGroup.children.length > 0) {
       this.wallGroup.remove(this.wallGroup.children[0]);
     }
+    if (this.group.parent) this.group.parent.remove(this.group);
     this.seenWallKeys.clear();
   }
 }

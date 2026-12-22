@@ -470,72 +470,79 @@ export async function connectScarredP2pClient(opts: {
 
   let sendChain: Promise<void> = Promise.resolve();
   let recvChain: Promise<void> = Promise.resolve();
+  let recvDepth = 0;
 
   peer.on('open', () => {
     if (closed) return;
     conn = peer.connect(targetPeerId, { reliable: true, serialization: 'binary' });
     conn.on('data', (rawData) => {
-      if (closed) return;
-      recvChain = recvChain.then(async () => {
-        if (closed) return;
-        try {
-          if (!authenticated) {
-            const ctrl = rawData as Partial<P2pControlFrame>;
-            if (!ctrl || typeof ctrl.kind !== 'string') return;
-            if (ctrl.kind === 'auth_challenge' && typeof ctrl.salt === 'string') {
-              if (ctrl.requiresPassword && !password) {
-                opts.onError('This room requires a password.');
+      if (closed || recvDepth >= 64) return;
+      recvDepth++;
+      recvChain = recvChain
+        .then(async () => {
+          if (closed) return;
+          try {
+            if (!authenticated) {
+              const ctrl = rawData as Partial<P2pControlFrame>;
+              if (!ctrl || typeof ctrl.kind !== 'string') return;
+              if (ctrl.kind === 'auth_challenge' && typeof ctrl.salt === 'string') {
+                if (ctrl.requiresPassword && !password) {
+                  opts.onError('This room requires a password.');
+                  cleanup();
+                  return;
+                }
+                const proof = await derivePasswordProof(password, ctrl.salt);
+                if (closed || !conn) return;
+                conn.send({ kind: 'auth_response', proof } satisfies P2pControlFrame);
+                return;
+              }
+              if (ctrl.kind === 'auth_ok') {
+                window.clearTimeout(timer);
+                authenticated = true;
+                // Open fast unreliable channel strictly after auth completes
+                fastConn = peer.connect(targetPeerId, {
+                  reliable: false,
+                  serialization: 'binary',
+                  metadata: { channel: 'fast' },
+                });
+                fastConn.on('data', (fastRaw) => {
+                  if (closed || !authenticated || !isEncryptedEnvelope(fastRaw)) return;
+                  void decryptNetPacket(cipherKey, fastRaw)
+                    .then((json) => {
+                      if (!closed) opts.onMessage(json);
+                    })
+                    .catch(() => { /* drop invalid ciphertext */ });
+                });
+                fastConn.on('error', () => {
+                  fastConn = null;
+                });
+                fastConn.on('close', () => {
+                  fastConn = null;
+                });
+                opts.onOpen();
+                return;
+              }
+              if (ctrl.kind === 'auth_fail') {
+                opts.onError(ctrl.message || 'Invalid room password.');
                 cleanup();
                 return;
               }
-              const proof = await derivePasswordProof(password, ctrl.salt);
-              conn?.send({ kind: 'auth_response', proof } satisfies P2pControlFrame);
               return;
             }
-            if (ctrl.kind === 'auth_ok') {
-              window.clearTimeout(timer);
-              authenticated = true;
-              // Open fast unreliable channel strictly after auth completes
-              fastConn = peer.connect(targetPeerId, {
-                reliable: false,
-                serialization: 'binary',
-                metadata: { channel: 'fast' },
-              });
-              fastConn.on('data', (fastRaw) => {
-                if (closed || !authenticated || !isEncryptedEnvelope(fastRaw)) return;
-                void decryptNetPacket(cipherKey, fastRaw)
-                  .then((json) => {
-                    if (!closed) opts.onMessage(json);
-                  })
-                  .catch(() => { /* drop invalid ciphertext */ });
-              });
-              fastConn.on('error', () => {
-                fastConn = null;
-              });
-              fastConn.on('close', () => {
-                fastConn = null;
-              });
-              opts.onOpen();
-              return;
-            }
-            if (ctrl.kind === 'auth_fail') {
-              opts.onError(ctrl.message || 'Invalid room password.');
-              cleanup();
-              return;
-            }
-            return;
-          }
 
-          if (!isEncryptedEnvelope(rawData)) return;
-          const json = await decryptNetPacket(cipherKey, rawData);
-          if (!closed) opts.onMessage(json);
-        } catch {
-          if (!authenticated) {
-            opts.onError('Failed to verify encrypted room handshake.');
-            cleanup();
+            if (!isEncryptedEnvelope(rawData)) return;
+            const json = await decryptNetPacket(cipherKey, rawData);
+            if (!closed) opts.onMessage(json);
+          } catch {
+            if (!authenticated) {
+              opts.onError('Failed to verify encrypted room handshake.');
+              cleanup();
+            }
           }
-        }
-      });
+        })
+        .finally(() => {
+          recvDepth = Math.max(0, recvDepth - 1);
+        });
     });
 
     conn.on('close', () => {

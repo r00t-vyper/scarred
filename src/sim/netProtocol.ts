@@ -475,7 +475,7 @@ export function clampFinite(val: unknown, min: number, max: number, fallback: nu
 const TEXT_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
 const VALID_ANIMS: ReadonlySet<PlayerAnimState> = new Set([
-  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'shoot', 'reload', 'interact', 'loot', 'swing', 'hurt', 'dead', 'sleep', 'jump', 'shove', 'eat',
+  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'shoot', 'reload', 'interact', 'loot', 'swing', 'hurt', 'dead', 'sleep', 'jump', 'land', 'slide', 'shove', 'eat',
 ]);
 
 const VALID_ADMIN_CMDS: ReadonlySet<string> = new Set([

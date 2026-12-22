@@ -143,6 +143,7 @@ export class ScarredMpClient {
   private readonly lockedContainers = new Map<string, string>();
   private readonly pendingInputs: Array<{ seq: number; x: number; y: number; z: number }> = [];
   private sleepStatus: NetSleepStatus | null = null;
+  private connectGeneration = 0;
 
   constructor(callbacks: MpClientCallbacks) {
     this.callbacks = callbacks;
@@ -183,11 +184,13 @@ export class ScarredMpClient {
     this.lastConnectOpts = opts;
     this.activePassword = String(opts.password || '');
     this.helloSent = false;
+    const gen = ++this.connectGeneration;
     if (!isReconnect) {
       this.reconnectAttempts = 0;
       this.wasConnected = false;
     }
     window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = 0;
     this.cleanupSocket();
 
     // Zero-port-forwarding word-code room (e.g. "key-brown-max-zero")
@@ -202,23 +205,38 @@ export class ScarredMpClient {
         password: this.activePassword,
         timeoutMs: opts.timeoutMs ?? 12_000,
         onOpen: () => {
+          if (this.connectGeneration !== gen) return;
           this.reconnectAttempts = 0;
           this.setStatus('connecting', `Authenticated with ${code}. Entering world...`);
         },
         onMessage: (jsonText) => {
-          this.handleRawMessage(jsonText);
+          if (this.connectGeneration !== gen) return;
+          this.handleRawMessage(jsonText, gen);
         },
         onError: (msg) => {
+          if (this.connectGeneration !== gen) return;
           this.manualDisconnect = true;
           this.setStatus('error', msg);
           this.cleanupSocket();
         },
         onClose: () => {
+          if (this.connectGeneration !== gen) return;
           window.clearTimeout(this.connectTimer);
+          this.connectTimer = 0;
           window.clearInterval(this.pingTimer);
+          this.pingTimer = 0;
           this.p2p = null;
           if (!this.manualDisconnect) {
-            if (this.status === 'connected') {
+            if (this.wasConnected && this.reconnectAttempts < 5 && this.lastConnectOpts) {
+              this.reconnectAttempts++;
+              const delay = Math.min(8000, 1000 * Math.pow(1.6, this.reconnectAttempts - 1));
+              this.setStatus('disconnected', `Lost connection — retrying (${this.reconnectAttempts}/5) in ${Math.round(delay / 1000)}s...`);
+              this.reconnectTimer = window.setTimeout(() => {
+                if (!this.manualDisconnect && this.connectGeneration === gen && this.lastConnectOpts) {
+                  this.connect(this.lastConnectOpts, true);
+                }
+              }, delay);
+            } else if (this.status === 'connected') {
               this.setStatus('disconnected', `Disconnected from room ${code}.`);
             } else if (this.status === 'connecting') {
               this.setStatus('error', `Connection to room ${code} closed before entering world.`);
@@ -227,13 +245,14 @@ export class ScarredMpClient {
         },
       })
         .then((sock) => {
-          if (this.manualDisconnect) {
+          if (this.manualDisconnect || this.connectGeneration !== gen) {
             sock.close();
             return;
           }
           this.p2p = sock;
         })
         .catch((err) => {
+          if (this.connectGeneration !== gen) return;
           this.setStatus('error', err instanceof Error ? err.message : 'Unable to join room.');
         });
       return;
@@ -286,21 +305,30 @@ export class ScarredMpClient {
       };
 
       ws.onmessage = (evt) => {
-        if (this.ws !== ws) return;
-        if (typeof evt.data === 'string') this.handleRawMessage(evt.data);
+        if (this.ws !== ws || this.connectGeneration !== gen) return;
+        if (typeof evt.data === 'string') this.handleRawMessage(evt.data, gen);
       };
 
       ws.onerror = () => {
-        if (this.ws !== ws) return;
+        if (this.ws !== ws || this.connectGeneration !== gen) return;
         window.clearTimeout(this.connectTimer);
-        if (this.status !== 'error') {
+        window.clearTimeout(this.helloFallbackTimer);
+        this.connectTimer = 0;
+        this.helloFallbackTimer = 0;
+        // Avoid flickering status to 'error' if onclose is about to trigger auto-reconnect
+        if (!this.wasConnected && this.status !== 'error') {
           this.setStatus('error', `Unable to reach ${this.joinAddressLabel}. Is the server running?`);
         }
       };
 
       ws.onclose = () => {
+        if (this.connectGeneration !== gen) return;
         window.clearTimeout(this.connectTimer);
+        window.clearTimeout(this.helloFallbackTimer);
         window.clearInterval(this.pingTimer);
+        this.connectTimer = 0;
+        this.helloFallbackTimer = 0;
+        this.pingTimer = 0;
         if (this.ws === ws) {
           this.ws = null;
           if (!this.manualDisconnect && this.wasConnected && this.reconnectAttempts < 5 && this.lastConnectOpts) {
@@ -308,7 +336,7 @@ export class ScarredMpClient {
             const delay = Math.min(8000, 1000 * Math.pow(1.6, this.reconnectAttempts - 1));
             this.setStatus('disconnected', `Lost connection — retrying (${this.reconnectAttempts}/5) in ${Math.round(delay / 1000)}s...`);
             this.reconnectTimer = window.setTimeout(() => {
-              if (!this.manualDisconnect && this.lastConnectOpts) {
+              if (!this.manualDisconnect && this.connectGeneration === gen && this.lastConnectOpts) {
                 this.connect(this.lastConnectOpts, true);
               }
             }, delay);
@@ -339,7 +367,7 @@ export class ScarredMpClient {
     });
   }
 
-  private handleRawMessage(raw: string): void {
+  private handleRawMessage(raw: string, gen: number): void {
     if (!raw || raw.length > 2_000_000) return;
     let msg: ServerNetMessage;
     try {
@@ -354,8 +382,11 @@ export class ScarredMpClient {
 
     switch (msg.type) {
       case 'auth_challenge': {
-        if (this.helloSent || !this.lastConnectOpts) return;
+        window.clearTimeout(this.helloFallbackTimer);
+        this.helloFallbackTimer = 0;
+        if (this.helloSent || !this.lastConnectOpts || this.connectGeneration !== gen) return;
         const opts = this.lastConnectOpts;
+        const wsRef = this.ws;
         if (msg.requiresPassword) {
           if (!this.activePassword) {
             this.manualDisconnect = true;
@@ -363,9 +394,17 @@ export class ScarredMpClient {
             this.cleanupSocket();
             return;
           }
-          void derivePasswordProof(this.activePassword, msg.salt).then((proof) => {
-            if (!this.helloSent) this.sendHello(opts, proof);
-          });
+          void derivePasswordProof(this.activePassword, msg.salt)
+            .then((proof) => {
+              if (this.connectGeneration !== gen || this.ws !== wsRef || this.helloSent) return;
+              this.sendHello(opts, proof);
+            })
+            .catch(() => {
+              if (this.connectGeneration !== gen) return;
+              this.manualDisconnect = true;
+              this.setStatus('error', 'Failed to compute authentication proof.');
+              this.cleanupSocket();
+            });
         } else {
           this.sendHello(opts);
         }
@@ -374,6 +413,9 @@ export class ScarredMpClient {
       case 'welcome': {
         if (typeof msg.playerId !== 'string' || !Array.isArray(msg.players)) return;
         window.clearTimeout(this.connectTimer);
+        window.clearTimeout(this.helloFallbackTimer);
+        this.connectTimer = 0;
+        this.helloFallbackTimer = 0;
         this.playerId = msg.playerId;
         this.isOwner = Boolean(msg.isOwner);
         this.remotePlayers.clear();
@@ -445,6 +487,7 @@ export class ScarredMpClient {
         this.callbacks.onDoorToggle?.(msg.door, msg.byPlayerId);
         break;
       case 'container_lock':
+        if (typeof msg.containerId !== 'string' || !msg.containerId) break;
         if (msg.byPlayerId) this.lockedContainers.set(msg.containerId, msg.byPlayerId);
         else this.lockedContainers.delete(msg.containerId);
         this.callbacks.onContainerLock?.(msg.containerId, msg.byPlayerId, msg.denied);
@@ -503,7 +546,7 @@ export class ScarredMpClient {
   send(msg: ClientNetMessage): void {
     try {
       const encoded = JSON.stringify(msg);
-      if (msg.type !== 'input' && msg.type !== 'ping' && utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
+      if (utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
       if (this.p2p) {
         this.p2p.send(encoded);
         return;
@@ -542,9 +585,19 @@ export class ScarredMpClient {
 
   disconnect(emitStatus = true): void {
     this.manualDisconnect = true;
+    this.connectGeneration++;
     window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = 0;
     this.cleanupSocket();
     this.playerId = null;
+    this.isOwner = false;
+    this.activePassword = '';
+    this.serverUrl = '';
+    this.joinAddressLabel = '';
+    this.wasConnected = false;
+    this.reconnectAttempts = 0;
+    this.seq = 0;
+    this.helloSent = false;
     this.remotePlayers.clear();
     this.lockedContainers.clear();
     this.pendingInputs.length = 0;

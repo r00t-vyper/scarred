@@ -305,9 +305,9 @@ export function attachMultiplayerServer(
   const cookingStationPositions = new Map<string, { x: number; y: number; z: number }>();
   const containerStates = new Map<string, Array<InventorySlotItem | null>>();
   const containerPositions = new Map<string, { x: number; y: number; z: number }>();
-  const bikeStates = new Map<string, {
-    id: string;
-    kind: 'bike' | 'moped';
+  const bikeStates = new Map<number, {
+    id: number;
+    kind: 'bicycle' | 'moped';
     x: number;
     y: number;
     z: number;

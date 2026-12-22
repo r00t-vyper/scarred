@@ -111,6 +111,10 @@ export function renderWytexTileDataUrl(
   octx.imageSmoothingEnabled = false;
   octx.drawImage(srcCanvas, 0, 0, displaySize, displaySize);
   const url = outCanvas.toDataURL('image/png');
+  if (iconCache.size >= 256) {
+    const oldest = iconCache.keys().next().value;
+    if (oldest !== undefined) iconCache.delete(oldest);
+  }
   iconCache.set(key, url);
   return url;
 }
@@ -693,29 +697,26 @@ float wyValueNoise(vec2 p) {
     }
   };
 
+  const updateTexFilter = (tex: THREE.Texture, mag: THREE.MagnificationTextureFilter, min: THREE.MinificationTextureFilter, aniso: number) => {
+    if (tex.magFilter === mag && tex.minFilter === min && tex.anisotropy === aniso) return;
+    tex.magFilter = mag;
+    tex.minFilter = min;
+    tex.anisotropy = aniso;
+    tex.needsUpdate = true;
+  };
+
   const applyTextureFiltering = (mode: TextureFilteringMode, maxDevAniso: number) => {
     const spec = resolveTextureFilterSpec(mode, maxDevAniso);
     const atlasMag = spec.albedoMagLinear ? THREE.LinearFilter : THREE.NearestFilter;
     const atlasMin = toMinFilter(spec.albedoMinMode);
     const auxAniso = Math.min(2, spec.anisotropy);
-    albedoTexture.magFilter = atlasMag;
-    albedoTexture.minFilter = atlasMin;
-    albedoTexture.anisotropy = spec.anisotropy;
-    albedoTexture.needsUpdate = true;
-    for (const tex of [normalTexture, roughnessTexture]) {
-      tex.magFilter = atlasMag;
-      tex.minFilter = atlasMin;
-      tex.anisotropy = auxAniso;
-      tex.needsUpdate = true;
-    }
+    updateTexFilter(albedoTexture, atlasMag, atlasMin, spec.anisotropy);
+    updateTexFilter(normalTexture, atlasMag, atlasMin, auxAniso);
+    updateTexFilter(roughnessTexture, atlasMag, atlasMin, auxAniso);
     const detailMag = spec.detailMagLinear ? THREE.LinearFilter : THREE.NearestFilter;
     const detailMin = toMinFilter(spec.detailMinMode);
-    for (const tex of [waterNormalTexture, waterRoughnessTexture]) {
-      tex.magFilter = detailMag;
-      tex.minFilter = detailMin;
-      tex.anisotropy = auxAniso;
-      tex.needsUpdate = true;
-    }
+    updateTexFilter(waterNormalTexture, detailMag, detailMin, auxAniso);
+    updateTexFilter(waterRoughnessTexture, detailMag, detailMin, auxAniso);
   };
 
   return {
@@ -2545,6 +2546,9 @@ export function buildLodTerrainRing(
     }
   }
   const sampleCached = (sx: number, sz: number) => {
+    if (Math.abs(sx) >= 2097152 || Math.abs(sz) >= 2097152) {
+      return sampleHeightAndTile(sx, sz);
+    }
     const key = (sx + 2097152) * 4194304 + (sz + 2097152);
     let hit = sampleCache.get(key);
     if (!hit) {
@@ -2707,13 +2711,25 @@ export function buildLodTerrainRing(
       // Downward skirts where neighbor drops below OR crosses a ring/LOD0 boundary.
       // Match ordinary soil/loam skirts to the surface tile (eliminates stark speckled floating gray slabs!)
       // and reserve soft cliff rock ONLY for genuine tall vertical drops (>= 2.4m).
-      const sideDefs: ReadonlyArray<[number, number, number, number, number, number, number, number, number]> = [
-        [0, step, wx, wz + spanM, wx + spanM, wz + spanM, 0, 0, 1],
-        [0, -step, wx + spanM, wz, wx, wz, 0, 0, -1],
-        [step, 0, wx + spanM, wz + spanM, wx + spanM, wz, 1, 0, 0],
-        [-step, 0, wx, wz, wx, wz + spanM, -1, 0, 0],
-      ];
-      for (const [ox, oz, x0, z0, x1, z1, nx, ny, nz] of sideDefs) {
+      for (let sideIdx = 0; sideIdx < 4; sideIdx++) {
+        let ox = 0;
+        let oz = 0;
+        let x0 = wx;
+        let z0 = wz;
+        let x1 = wx;
+        let z1 = wz;
+        let nx = 0;
+        const ny = 0;
+        let nz = 0;
+        if (sideIdx === 0) {
+          oz = step; z0 = wz + spanM; x1 = wx + spanM; z1 = wz + spanM; nz = 1;
+        } else if (sideIdx === 1) {
+          oz = -step; x0 = wx + spanM; nz = -1;
+        } else if (sideIdx === 2) {
+          ox = step; x0 = wx + spanM; z0 = wz + spanM; x1 = wx + spanM; nx = 1;
+        } else {
+          ox = -step; z1 = wz + spanM; nx = -1;
+        }
         const nbActive = isCellActive(dx + ox, dz + oz);
         const nb = sampleCached(vx + ox + (step >> 1), vzLocal + oz + (step >> 1));
         const nbEffVy = nb.vy < waterLevelVy ? waterLevelVy : nb.vy;
