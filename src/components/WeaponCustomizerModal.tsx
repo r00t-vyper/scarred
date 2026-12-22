@@ -48,9 +48,9 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
     });
 
   const statRow = (label: string, val: string, deltaGood?: boolean, deltaText?: string) => (
-    <div className="flex items-center justify-between border-b border-[#252d35] py-1 font-mono text-[11px]">
-      <span className="text-[#8e9aa4]">{label}</span>
-      <span className="flex items-center gap-1.5 font-bold text-[#efe6d8]">
+    <div className="flex items-center justify-between gap-2 border-b border-[#252d35] py-1 font-mono text-[10px]">
+      <span className="shrink-0 text-[#8e9aa4]">{label}</span>
+      <span className="flex items-center gap-1 whitespace-nowrap font-bold text-[#efe6d8]">
         <span>{val}</span>
         {deltaText && (
           <span className={`text-[9px] ${deltaGood ? 'text-[#7fd184]' : 'text-[#e37d62]'}`}>
@@ -265,9 +265,9 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
               )}
               {statRow(
                 'Acoustic',
-                effectiveStats.suppressed ? `Suppressed (${effectiveStats.soundDbDelta} dB)` : 'Standard',
+                effectiveStats.suppressed ? 'Suppressed' : 'Standard',
                 effectiveStats.suppressed || effectiveStats.soundDbDelta < 0,
-                !effectiveStats.suppressed && effectiveStats.soundDbDelta !== 0
+                effectiveStats.soundDbDelta !== 0
                   ? `${effectiveStats.soundDbDelta > 0 ? '+' : ''}${effectiveStats.soundDbDelta} dB`
                   : undefined,
               )}

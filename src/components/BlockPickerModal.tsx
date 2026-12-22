@@ -660,41 +660,30 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
             <div className="grid flex-1 grid-cols-9 gap-[3px] border border-[#382e28] bg-[#100d0c] p-[3px]">
               {Array.from({ length: 9 }).map((_, idx) => {
                 const hSlot = hud.hotbar[idx];
-                const invSlot = hud.inventorySlots[idx];
                 const isActiveHot = idx === hud.activeHotbarIndex;
                 const isHand = Boolean(
-                  (hSlot && (hSlot.kind === 'empty_hand' || hSlot.id === 'slot_empty_hand')) ||
-                    (!hSlot && invSlot && (invSlot.meleeId === 'empty_hand' || invSlot.code === 'empty_hand')),
+                  hSlot && (hSlot.kind === 'empty_hand' || hSlot.id === 'slot_empty_hand'),
                 );
-                const hasItem = Boolean(hSlot || invSlot);
-                const canRemoveHot = Boolean(hasItem && !isHand && ((hSlot && onRemoveHotbarItem) || (!hSlot && invSlot && onRemoveInventorySlot)));
+                const hasItem = Boolean(hSlot);
+                const canRemoveHot = Boolean(hasItem && !isHand && onRemoveHotbarItem);
                 const imgSrc = hSlot
                   ? hSlot.expansionItemId
                     ? getExpansionIconDataUrl(hSlot.expansionItemId)
                     : hSlot.wytexTileId !== undefined && tilePreviews[hSlot.wytexTileId]
                       ? tilePreviews[hSlot.wytexTileId]
                       : getItemIconUrl(hSlot)
-                  : invSlot
-                    ? invSlot.expansionItemId
-                      ? getExpansionIconDataUrl(invSlot.expansionItemId)
-                      : getItemIconUrl(invSlot)
-                    : '';
-                const label = hSlot?.label ?? invSlot?.name ?? '';
-                const count = hSlot?.count ?? invSlot?.quantity ?? 0;
+                  : '';
+                const label = hSlot?.label ?? '';
+                const count = hSlot?.count ?? 0;
                 return (
                   <button
                     key={`hot_${idx}`}
                     type="button"
                     disabled={!canRemoveHot}
                     onClick={() => {
-                      if (!canRemoveHot) return;
-                      if (hSlot && onRemoveHotbarItem) {
-                        onRemoveHotbarItem(idx);
-                        setLastActionBanner(`Removed ${hSlot.label}`);
-                      } else if (!hSlot && invSlot && onRemoveInventorySlot) {
-                        onRemoveInventorySlot(idx);
-                        setLastActionBanner(`Removed ${invSlot.name}`);
-                      }
+                      if (!canRemoveHot || !hSlot || !onRemoveHotbarItem) return;
+                      onRemoveHotbarItem(idx);
+                      setLastActionBanner(`Removed ${hSlot.label}`);
                     }}
                     onMouseMove={(e) => {
                       if (label) {

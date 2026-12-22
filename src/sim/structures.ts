@@ -1047,9 +1047,12 @@ export function stampVaultBunker(
         world.setBlockFacing(x, y, doorZ, 0);
       }
     }
-    // Concrete bulkhead arch collar around the circular vault door
-    for (let x = entryVx - 2; x <= entryVx + 2; x++) {
-      world.setBlock(x, hub.floorY + 4, doorZ, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    // Concrete bulkhead arch collar around the circular vault door, sealed cleanly up to hub ceiling
+    const collarTop = Math.max(hub.floorY + 4, hub.ceilY);
+    for (let y = hub.floorY + 4; y <= collarTop; y++) {
+      for (let x = entryVx - 2; x <= entryVx + 2; x++) {
+        world.setBlock(x, y, doorZ, BLOCK_IDS.REINFORCED_CONCRETE, false);
+      }
     }
   }
 
@@ -1100,6 +1103,16 @@ export function stampVaultBunker(
           for (let z = dzMin; z <= dzMax; z++) {
             world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
             world.setBlockFacing(x, y, z, doorFace);
+          }
+        }
+      }
+      // Seal the lintel above interior vault blast doors up to ceiling (fills 1-block jump-over gap)
+      for (let y = rm.floorY + 4; y <= Math.max(rm.ceilY, rm.floorY + 5); y++) {
+        for (let x = dxMin; x <= dxMax; x++) {
+          for (let z = dzMin; z <= dzMax; z++) {
+            if (world.getBlock(x, y, z) === BLOCK_IDS.AIR) {
+              world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            }
           }
         }
       }
@@ -1241,8 +1254,8 @@ export function stampUraniumSludgeCave(ctx: StructureContext, mX: number, mZ: nu
           world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
           continue;
         }
-        // Symmetrical 3-wide blast doorway (doorRenderer renders 2 wide 0.75m blast leaves!)
-        if (z === vz1 && Math.abs(x - mX) <= 1 && y >= vaultY && y <= vaultY + 4) {
+        // Symmetrical 3-wide x 4-tall blast doorway with sealed steel lintel above (no jump-over gap)
+        if (z === vz1 && Math.abs(x - mX) <= 1 && y >= vaultY && y <= vaultY + 3) {
           world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
           continue;
         }

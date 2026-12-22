@@ -1,26 +1,41 @@
 {
-  "version": "0.9",
-  "scripSources": {
-    "corpse": { "min": 12, "max": 90 },
-    "car_console_trunk": { "min": 5, "max": 140 },
-    "crate": { "min": 10, "max": 60 },
-    "safe": { "min": 150, "max": 600 },
-    "gas_quest": { "min": 45, "max": 180 }
+  "trees": {
+    "live_oak_pine": { "trunkMin": 5, "trunkMax": 9, "leafLayers": 3, "densityMin": 0.9, "densityMax": 1.4 },
+    "dead_tree": { "trunkMin": 4, "trunkMax": 7, "stubBranchesMax": 2, "densityMin": 0.3, "densityMax": 0.6, "extraDrop": "bark_peel" },
+    "snag_stump": { "trunkMin": 1, "trunkMax": 3, "densityMin": 0.25, "densityMax": 0.5 }
   },
-  "targetHourlyScavenge": { "min": 250, "max": 400 },
-  "abandonedTowns": {
-    "lootMultiplier": 2.2,
-    "npcDensity": 0,
-    "decayTiers": [
-      { "decay": 0.3, "features": ["boarded_windows", "stalled_vehicles", "rats_only"] },
-      { "decay": 0.6, "features": ["collapsed_roofs", "rain_entering", "overgrowth", "cellar_snakes", "higher_loot"] },
-      { "decay": 1.0, "features": ["burned_shells", "hollow_cult_presence", "best_loot"] }
-    ]
+  "bushes": {
+    "berry": { "slowMult": 0.88, "contactDamage": 0, "drop": "wild_berries" },
+    "thorn": { "slowMult": 0.72, "contactDamage": 1, "drop": "fiber" },
+    "fern": { "slowMult": 0.92, "contactDamage": 0, "drop": "fiber" },
+    "reed": { "slowMult": 0.85, "contactDamage": 0, "drop": "reeds" },
+    "dead_scrub": { "slowMult": 0.9, "contactDamage": 0, "drop": "twigs" },
+    "bramble": { "slowMult": 0.62, "contactDamage": 2, "drop": "bark_peel" }
   },
-  "assassinationDrops": {
-    "mechanic_officer": { "itemId": "machinists_wrench", "effect": "2x vehicle repair speed" },
-    "faction_officer": { "itemId": "officers_coat", "effect": "+8 faction rep worn, -12 rivals" },
-    "smuggler_boss": { "itemId": "smugglers_ledger", "effect": "reveals 3 stashes on map" },
-    "watch_captain": { "itemId": "watch_captains_keyring", "effect": "opens all tower gates in district" }
+  "vaultLocker": {
+    "weaponChance": 0.42,
+    "ammoMin": 4,
+    "ammoMax": 9,
+    "armorChance": 0.28,
+    "attachmentChance": 0.35,
+    "tier": "mid_security"
+  },
+  "silencer": {
+    "noiseReduction": 36,
+    "damagePenaltyPct": 0.15,
+    "durabilityShots": 40
+  },
+  "boltCutters": {
+    "costScrip": 120,
+    "uses": 12,
+    "holdSec": 2.0,
+    "noiseRadiusBlocks": 18
+  },
+  "stealthKillDrops": {
+    "vendor": ["scrip_bundle_small", "ledger_note"],
+    "guard": ["dog_tag", "ammo_9mm_12"],
+    "officer": ["dispatch_badge", "key_tag"],
+    "courier": ["sealed_parcel", "scrip_bundle_small"],
+    "default": ["scrip_note_1", "cloth_scrap"]
   }
 }

@@ -998,6 +998,37 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               />
             </div>
 
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">Optic Sight Mode</span>
+                <span className="text-[9.5px] text-[#8f8479]">
+                  {(settings.scopeRenderMode ?? 'pip') === 'pip' ? '3D PiP + Collimated Dots' : '2D Overlays'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([
+                  ['pip', 'PiP Optics'],
+                  ['overlay', 'Scope Overlays'],
+                ] as const).map(([modeId, label]) => {
+                  const active = (settings.scopeRenderMode ?? 'pip') === modeId;
+                  return (
+                    <button
+                      key={modeId}
+                      type="button"
+                      onClick={() => onUpdateSettings({ scopeRenderMode: modeId })}
+                      className={`rounded-[2px] border py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                        active
+                          ? 'border-[#e0a858] bg-[#2b1b13] text-[#f8ecd6]'
+                          : btnIdle
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {onSetCombatDifficulty && combatDifficulty && (
               <div>
                 <div className="mb-1 flex justify-between text-[11px]">

@@ -128,6 +128,10 @@ export interface FrontierNpc {
   investigateZ?: number;
   investigateTimer?: number;
   investigateReason?: 'witness_kill' | 'foliage_spot' | 'sound';
+  /** Remaining duration of active melee swing animation (seconds). */
+  meleeSwingTimer?: number;
+  /** Remaining duration of active melee-only guard/block stance (seconds). */
+  blockingTimer?: number;
   /** Severed gore limbs (hidden on rig & excluded from raycasts). */
   severedLimbs?: {
     head?: boolean;
@@ -1496,9 +1500,22 @@ export function stepTownNpcsCombat(
       const tz = threatKind === 'player' ? playerZ! : threatKind === 'raider' ? targetRaider!.z : targetInf!.z;
 
       const hpRatio = npc.hp / Math.max(1, npc.maxHp);
+      const isMeleeNpc = Boolean(npc.weaponCode && npc.weaponCode.startsWith('melee_'));
       const tactic = selectAiTactic(npc.mind, hpRatio, bestD, true, true);
-      const shouldRetreat = tactic === 'retreat' || tactic === 'flee' || bestD < 4.5;
-      const shouldAdvance = tactic === 'engage_melee' && bestD > 1.9 || (tactic === 'engage_ranged' && bestD > 16.5 && threatKind === 'player');
+      // Melee NPCs press in aggressively and block between swings; ranged NPCs only fall back if critically wounded or jammed tight.
+      const shouldRetreat =
+        !isMeleeNpc && (tactic === 'flee' || (tactic === 'retreat' && hpRatio < 0.35));
+      const shouldAdvance =
+        (isMeleeNpc && bestD > 1.65) ||
+        (!isMeleeNpc && tactic === 'engage_ranged' && bestD > 16.5 && threatKind === 'player');
+      // Tick melee swing & guard/block timers
+      if ((npc.meleeSwingTimer ?? 0) > 0) npc.meleeSwingTimer = Math.max(0, (npc.meleeSwingTimer ?? 0) - dt);
+      if ((npc.blockingTimer ?? 0) > 0) npc.blockingTimer = Math.max(0, (npc.blockingTimer ?? 0) - dt);
+      if (isMeleeNpc && bestD <= 2.6 && npc.fireCooldown > 0.25 && (npc.blockingTimer ?? 0) <= 0 && Math.random() < dt * 1.4) {
+        npc.blockingTimer = 0.52 + Math.random() * 0.35;
+      } else if (!isMeleeNpc && bestD <= 2.4 && (npc.blockingTimer ?? 0) <= 0 && Math.random() < dt * 1.1) {
+        npc.blockingTimer = 0.42 + Math.random() * 0.25;
+      }
 
       if (shouldRetreat || shouldAdvance) {
         const streetBaseY = npc.streetY ?? npc.y;
@@ -1561,18 +1578,21 @@ export function stepTownNpcsCombat(
       npc.headYaw = hb.headYaw;
       npc.yaw = (Number.isFinite(npc.yaw) ? npc.yaw : 0) + dyaw * Math.min(1, dt * 7.2);
 
-      const isMeleeNpc = Boolean(npc.weaponCode && npc.weaponCode.startsWith('melee_'));
-      const maxAttackDist = isMeleeNpc ? 2.2 : 28;
+      const maxAttackDist = isMeleeNpc ? 2.25 : 28;
 
-      if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.35 && bestD <= maxAttackDist) {
+      if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.42 && bestD <= maxAttackDist) {
         // Re-verify LOS right before attacking
         const sdx = tx - npc.x;
         const sdy = ty - eyeY;
         const sdz = tz - npc.z;
         const sLen = Math.hypot(sdx, sdy, sdz) || 1;
         if (isMeleeNpc || !world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
-          npc.fireCooldown = isMeleeNpc ? 0.92 + Math.random() * 0.25 : 0.68 + Math.random() * 0.45;
+          npc.fireCooldown = isMeleeNpc ? 0.78 + Math.random() * 0.24 : 0.68 + Math.random() * 0.45;
           npc.muzzleFlashTimer = isMeleeNpc ? 0 : 0.08;
+          if (isMeleeNpc) {
+            npc.meleeSwingTimer = 0.42;
+            npc.blockingTimer = 0;
+          }
           const hitRoll = isMeleeNpc ? Math.abs(sdy) <= 1.7 : Math.random() < (threatKind === 'player' ? 0.48 : 0.62);
           const shot: TownNpcShotEvent = {
             fromX: npc.x,

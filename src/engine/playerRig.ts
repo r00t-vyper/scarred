@@ -18,6 +18,7 @@ import {
 } from '../sim/gearRegistry';
 import { DEFAULT_OUTFIT_HEX } from '../sim/netProtocol';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
+import { instantiateSharedHeldModel } from './sharedHeldModels';
 
 function createSeededRng(seed: number): () => number {
   let s = (seed ^ 0x9e3779b9) >>> 0;
@@ -488,6 +489,7 @@ export interface PlayerRigAnimOptions {
   landStrength?: number; // 0..1 landing compression impulse
   hitTwitch?: number;    // 0..1 subtle damage twitch
   horizSpeed?: number;
+  isBlocking?: boolean;  // Defensive melee-only guard pose (fists or melee weapon)
 }
 
 export class PlayerRig {
@@ -1070,14 +1072,6 @@ export class PlayerRig {
 
     const darkMat = this.staticMats[3] ?? new THREE.MeshStandardMaterial({ color: 0x222529 });
     if (isGun) {
-      const lower = heldItem.toLowerCase();
-      const isPistol = lower.includes('pistol') || lower.includes('revolver') || lower.includes('9mm') || lower.includes('1911') || lower.includes('deagle') || lower.includes('22lr');
-      const isSmg = lower.includes('smg') || lower.includes('mp5') || lower.includes('uzi') || lower.includes('mac10') || lower.includes('ump') || lower.includes('vector') || lower.includes('p90');
-      const isSniper = lower.includes('sniper') || lower.includes('m24') || lower.includes('barrett') || lower.includes('svd') || lower.includes('mk14');
-      const isShotgun = lower.includes('12ga') || lower.includes('shotgun') || lower.includes('trench') || lower.includes('ksg') || lower.includes('benelli') || lower.includes('saiga');
-      const scaleZ = isPistol ? 0.46 : isSmg ? 0.68 : isSniper ? 1.32 : isShotgun ? 1.14 : 1.0;
-      const scaleY = isPistol ? 0.86 : isShotgun ? 1.06 : 1.0;
-      this.heldGun.scale.set(isPistol ? 0.82 : 1, scaleY, scaleZ);
       let attGrp = this.remoteAttsGroup;
       if (!attGrp) {
         attGrp = new THREE.Group();
@@ -1085,31 +1079,33 @@ export class PlayerRig {
         this.heldGun.add(attGrp);
         this.remoteAttsGroup = attGrp;
       }
-      const key = `${heldItem}|${attachments ? `${attachments.optic ?? ''}|${attachments.muzzle ?? ''}|${attachments.grip ?? ''}|${attachments.mag ?? ''}|${attachments.rail ?? ''}|${attachments.stock ?? ''}` : ''}`;
+      const key = `${heldItem}|${attachments ? `${attachments.optic ?? ''}|${attachments.muzzle ?? ''}|${attachments.underbarrel ?? ''}|${attachments.grip ?? ''}|${attachments.mag ?? ''}|${attachments.rail ?? ''}|${attachments.stock ?? ''}` : ''}`;
       if (attGrp.userData.lastKey !== key) {
         attGrp.userData.lastKey = key;
         while (attGrp.children.length > 0) {
-          const ch = attGrp.children[0];
-          if (ch instanceof THREE.Mesh) ch.geometry.dispose();
-          attGrp.remove(ch);
+          attGrp.remove(attGrp.children[0]);
         }
-        if (attachments?.optic || isSniper) {
-          const longScope = isSniper || Boolean(attachments?.optic?.includes('8x') || attachments?.optic?.includes('6x'));
-          const sc = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.038, longScope ? 0.24 : 0.1), darkMat);
-          sc.position.set(0, 0.044, 0.14);
-          attGrp.add(sc);
-        }
-        if (attachments?.muzzle?.includes('supp')) {
-          const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), darkMat);
-          sp.rotation.x = Math.PI / 2;
-          sp.position.set(0, -0.02, 0.52);
-          attGrp.add(sp);
-        }
-        if (attachments?.mag === 'mag_drum') {
-          const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), darkMat);
-          dr.rotation.x = Math.PI / 2;
-          dr.position.set(0, -0.10, 0.12);
-          attGrp.add(dr);
+        const shared = instantiateSharedHeldModel(heldItem, attachments);
+        if (shared) {
+          // Hide legacy 2-box placeholder children inside heldGun while keeping the detailed shared gun visible
+          for (const ch of this.heldGun.children) {
+            if (ch !== attGrp) ch.visible = false;
+          }
+          this.heldGun.scale.set(1, 1, 1);
+          shared.position.set(0, 0.0, 0.14);
+          attGrp.add(shared);
+        } else {
+          for (const ch of this.heldGun.children) {
+            if (ch !== attGrp) ch.visible = true;
+          }
+          const lower = heldItem.toLowerCase();
+          const isPistol = lower.includes('pistol') || lower.includes('revolver') || lower.includes('9mm') || lower.includes('1911') || lower.includes('deagle') || lower.includes('22lr');
+          const isSmg = lower.includes('smg') || lower.includes('mp5') || lower.includes('uzi') || lower.includes('mac10') || lower.includes('ump') || lower.includes('vector') || lower.includes('p90');
+          const isSniper = lower.includes('sniper') || lower.includes('m24') || lower.includes('barrett') || lower.includes('svd') || lower.includes('mk14');
+          const isShotgun = lower.includes('12ga') || lower.includes('shotgun') || lower.includes('trench') || lower.includes('ksg') || lower.includes('benelli') || lower.includes('saiga');
+          const scaleZ = isPistol ? 0.46 : isSmg ? 0.68 : isSniper ? 1.32 : isShotgun ? 1.14 : 1.0;
+          const scaleY = isPistol ? 0.86 : isShotgun ? 1.06 : 1.0;
+          this.heldGun.scale.set(isPistol ? 0.82 : 1, scaleY, scaleZ);
         }
       }
     }
@@ -1125,43 +1121,23 @@ export class PlayerRig {
       if (mGrp.userData.lastKey !== heldItem) {
         mGrp.userData.lastKey = heldItem;
         while (mGrp.children.length > 0) {
-          const ch = mGrp.children[0];
-          if (ch instanceof THREE.Mesh) {
-            ch.geometry.dispose();
-            const m = ch.material;
-            if (Array.isArray(m)) m.forEach((x) => x.dispose());
-            else if (m && m !== darkMat) (m as THREE.Material).dispose();
-          }
-          mGrp.remove(ch);
+          mGrp.remove(mGrp.children[0]);
         }
-        const mId = heldItem.toLowerCase();
-        const steelMat = new THREE.MeshStandardMaterial({ color: 0x9fa7ad, roughness: 0.35, metalness: 0.8 });
-        if (mId.includes('axe') || mId.includes('hatchet')) {
-          const head = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.14), mId.includes('fire') ? new THREE.MeshStandardMaterial({ color: 0xaa2e25, roughness: 0.5, metalness: 0.3 }) : steelMat);
-          head.position.set(0, 0.02, 0.42);
-          mGrp.add(head);
-          this.heldMelee.scale.set(1, 1, mId.includes('hatchet') ? 0.68 : 1.05);
-        } else if (mId.includes('machete') || mId.includes('knife')) {
-          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.06, mId.includes('knife') ? 0.22 : 0.46), steelMat);
-          blade.position.set(0, 0, mId.includes('knife') ? 0.20 : 0.34);
-          mGrp.add(blade);
-          this.heldMelee.scale.set(0.75, 0.75, mId.includes('knife') ? 0.55 : 0.85);
-        } else if (mId.includes('shovel')) {
-          const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.24), steelMat);
-          scoop.position.set(0, 0, 0.50);
-          mGrp.add(scoop);
-          this.heldMelee.scale.set(1, 1, 1.15);
-        } else if (mId.includes('pickaxe')) {
-          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.045, 0.06), steelMat);
-          bar.position.set(0, 0, 0.46);
-          mGrp.add(bar);
-          this.heldMelee.scale.set(1, 1, 1.05);
-        } else if (mId.includes('bat')) {
-          this.heldMelee.scale.set(1.25, 1.25, 1.08);
-          steelMat.dispose();
+        const sharedMelee = instantiateSharedHeldModel(heldItem);
+        if (sharedMelee) {
+          for (const ch of this.heldMelee.children) {
+            if (ch !== mGrp) ch.visible = false;
+          }
+          this.heldMelee.scale.set(1, 1, 1);
+          sharedMelee.rotation.x = Math.PI * 0.5;
+          sharedMelee.position.set(0, 0, 0.16);
+          mGrp.add(sharedMelee);
         } else {
+          for (const ch of this.heldMelee.children) {
+            if (ch !== mGrp) ch.visible = true;
+          }
           this.heldMelee.scale.set(0.95, 0.95, 0.92);
-          steelMat.dispose();
+          void darkMat;
         }
       }
     }
@@ -1686,6 +1662,21 @@ export class PlayerRig {
         tLE = hasRanged ? -0.68 : -0.48;
         targetBodyX = Math.max(targetBodyX, 0.08 + reachP * 0.06);
         targetBodyZ += -reachP * 0.08;
+      }
+
+      if (opts.isBlocking && !hasRanged && !this.heldBow.visible) {
+        // Boxing / melee guard stance: both forearms raised high framing head & upper chest
+        const guardBob = Math.sin(opts.timeSec * 3.2) * 0.03;
+        tRA = -1.62 + guardBob;
+        tRE = -1.32;
+        tRAY = -0.34;
+        tRAZ = 0.28;
+        tLA = -1.56 - guardBob;
+        tLE = -1.36;
+        tLAY = 0.34;
+        tLAZ = -0.24;
+        targetBodyX = Math.max(targetBodyX, 0.14);
+        targetBodyZ += -0.06;
       }
 
       if (opts.anim === 'swing' && typeof opts.swingPhase === 'number') {

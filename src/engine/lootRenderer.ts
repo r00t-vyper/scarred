@@ -11,6 +11,8 @@
 
 import * as THREE from 'three';
 import { WorldLootItem } from '../sim/worldLoot';
+import { resolveConsumableVisualKey } from '../sim/consumablesMeta';
+import { buildConsumableModelBank, ConsumableModelBank } from './consumableModels';
 
 interface LootNode {
   root: THREE.Group;
@@ -37,6 +39,7 @@ export class WorldLootRenderer {
   private readonly parentGroup = new THREE.Group();
   private readonly nodes = new Map<number, LootNode>();
   private readonly activeIdsScratch = new Set<number>();
+  private readonly consumableBank: ConsumableModelBank = buildConsumableModelBank();
 
   // Shared primitive geometries (unit-ish scales reused cleanly)
   private readonly stockGeo = new THREE.BoxGeometry(0.06, 0.08, 0.34);
@@ -66,6 +69,7 @@ export class WorldLootRenderer {
   private readonly shaftGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.56, 7);
   private readonly helmetGeo = new THREE.SphereGeometry(0.125, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.6);
   private readonly drumGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.052, 12);
+  private readonly torusGeo = new THREE.TorusGeometry(0.036, 0.008, 6, 14);
   private readonly ringGeo = new THREE.RingGeometry(0.24, 0.3, 18);
 
   private readonly textures: THREE.CanvasTexture[] = [];
@@ -99,6 +103,15 @@ export class WorldLootRenderer {
   private readonly fdeTan: THREE.MeshStandardMaterial;
   private readonly olivePoly: THREE.MeshStandardMaterial;
   private readonly lensMat: THREE.MeshStandardMaterial;
+  private readonly leatherMat: THREE.MeshStandardMaterial;
+  private readonly denimMat: THREE.MeshStandardMaterial;
+  private readonly copperMat: THREE.MeshStandardMaterial;
+  private readonly boneMat: THREE.MeshStandardMaterial;
+  private readonly flannelRedMat: THREE.MeshStandardMaterial;
+  private readonly flannelGreenMat: THREE.MeshStandardMaterial;
+  private readonly furTanMat: THREE.MeshStandardMaterial;
+  private readonly leadGrayMat: THREE.MeshStandardMaterial;
+  private readonly geigerYellowMat: THREE.MeshStandardMaterial;
   private readonly ringMat: THREE.MeshBasicMaterial;
 
   constructor(scene: THREE.Scene) {
@@ -200,6 +213,15 @@ export class WorldLootRenderer {
     this.fdeTan = track(new THREE.MeshStandardMaterial({ color: 0xaa926a, roughness: 0.72, metalness: 0.1 }));
     this.olivePoly = track(new THREE.MeshStandardMaterial({ color: 0x4b563a, roughness: 0.74, metalness: 0.08 }));
     this.lensMat = track(new THREE.MeshStandardMaterial({ color: 0x3b7699, roughness: 0.12, metalness: 0.55 }));
+    this.leatherMat = track(new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.78, metalness: 0.06 }));
+    this.denimMat = track(new THREE.MeshStandardMaterial({ color: 0x354d69, roughness: 0.88, metalness: 0.02 }));
+    this.copperMat = track(new THREE.MeshStandardMaterial({ color: 0xc27143, roughness: 0.3, metalness: 0.86 }));
+    this.boneMat = track(new THREE.MeshStandardMaterial({ color: 0xd9cfb8, roughness: 0.72, metalness: 0.04 }));
+    this.flannelRedMat = track(new THREE.MeshStandardMaterial({ color: 0x872c26, roughness: 0.9, metalness: 0.02 }));
+    this.flannelGreenMat = track(new THREE.MeshStandardMaterial({ color: 0x344d36, roughness: 0.9, metalness: 0.02 }));
+    this.furTanMat = track(new THREE.MeshStandardMaterial({ color: 0xbfa888, roughness: 0.95, metalness: 0.01 }));
+    this.leadGrayMat = track(new THREE.MeshStandardMaterial({ color: 0x535a63, roughness: 0.52, metalness: 0.68 }));
+    this.geigerYellowMat = track(new THREE.MeshStandardMaterial({ color: 0xc99f30, roughness: 0.48, metalness: 0.18 }));
     this.ringMat = track(new THREE.MeshBasicMaterial({
       color: 0xd99b4e,
       transparent: true,
@@ -529,28 +551,62 @@ export class WorldLootRenderer {
         const h2 = h1.clone(); h2.position.x = 0.13;
         visual.add(pot, rim, h1, h2);
       }
-    } else if (item.kind === 'meat' || item.foodItemKey === 'raw_venison' || item.foodItemKey === 'raw_poultry' || lbl.includes('steak') || lbl.includes('venison') || lbl.includes('meat')) {
-      const m = item.foodDoneness === 'burnt' ? this.meatBurnt : item.foodDoneness === 'raw' || lbl.includes('raw') ? this.meatRaw : this.meatCooked;
-      const steak = new THREE.Mesh(this.steakGeo, m);
-      steak.position.y = 0.025;
-      visual.add(steak);
-    } else if (item.kind === 'drink' || item.foodItemKey === 'murky_water' || lbl.includes('water') || lbl.includes('tea')) {
-      const mat = lbl.includes('murky') || lbl.includes('dirty') ? this.murkyGreen : this.waterBlue;
-      const body = new THREE.Mesh(this.bottleGeo, mat);
-      body.position.y = 0.105;
-      const neck = new THREE.Mesh(this.bottleNeckGeo, mat);
-      neck.position.y = 0.22;
-      const cap = new THREE.Mesh(this.canRimGeo, this.tinSteel);
-      cap.scale.set(0.35, 1.2, 0.35); cap.position.y = 0.26;
-      visual.add(body, neck, cap);
-    } else if (item.kind === 'medkit') {
-      if (lbl.includes('pill') || lbl.includes('antibiotic') || lbl.includes('pain') || lbl.includes('charcoal') || lbl.includes('ki')) {
-        const bottle = new THREE.Mesh(this.canGeo, this.pillOrange);
-        bottle.scale.set(0.75, 1.15, 0.75); bottle.position.y = 0.07;
-        const cap = new THREE.Mesh(this.canRimGeo, this.clothWhite);
-        cap.scale.set(0.75, 1.2, 0.75); cap.position.y = 0.14;
-        visual.add(bottle, cap);
-      } else {
+    } else if (
+      item.kind === 'meat' ||
+      item.kind === 'drink' ||
+      item.kind === 'ration' ||
+      item.kind === 'medkit' ||
+      item.kind === 'bandage' ||
+      Boolean(item.foodItemKey) ||
+      lbl.includes('apple') ||
+      lbl.includes('berr') ||
+      lbl.includes('stew') ||
+      lbl.includes('steak') ||
+      lbl.includes('venison') ||
+      lbl.includes('meat') ||
+      lbl.includes('rabbit') ||
+      lbl.includes('poultry') ||
+      lbl.includes('water') ||
+      lbl.includes('tea') ||
+      lbl.includes('mushroom') ||
+      lbl.includes('amanita') ||
+      lbl.includes('reishi') ||
+      lbl.includes('lion') ||
+      lbl.includes('electrolyte') ||
+      lbl.includes('bandage') ||
+      lbl.includes('splint') ||
+      lbl.includes('pill') ||
+      lbl.includes('painkill') ||
+      lbl.includes('antibiotic') ||
+      lbl.includes('charcoal') ||
+      lbl.includes('antiseptic') ||
+      lbl.includes('suture') ||
+      lbl.includes('injector') ||
+      lbl.includes('cbd') ||
+      lbl.includes('joint') ||
+      lbl.includes('ki ')
+    ) {
+      const cKey = resolveConsumableVisualKey({
+        foodItemKey: item.foodItemKey ?? null,
+        effectKind: item.kind === 'bandage' ? 'bandage' : item.foodItemKey ?? null,
+        name: item.label,
+        category: item.kind,
+      });
+      const template = cKey !== 'none' ? this.consumableBank.models[cKey] : undefined;
+      if (template) {
+        const clone = template.clone(true);
+        // Slightly larger world-scale readability while keeping identical bespoke 1P geometry!
+        clone.scale.setScalar(1.38);
+        clone.position.set(0, 0.085, 0);
+        // Rest flat/natural on the ground based on item type
+        if (cKey === 'bandage' || cKey === 'splint' || cKey === 'suture_kit' || cKey === 'cooked_meat' || cKey === 'roast_elk_steak' || cKey === 'bear_medallion' || cKey === 'smoked_rabbit' || cKey === 'raw_venison' || cKey === 'raw_poultry') {
+          clone.position.y = 0.048;
+        } else if (cKey === 'rolled_joint') {
+          clone.rotation.set(0, 0.4, Math.PI / 2);
+          clone.position.y = 0.025;
+        }
+        visual.add(clone);
+      } else if (item.kind === 'medkit') {
         const bag = new THREE.Mesh(this.medkitGeo, this.medRed);
         bag.position.y = 0.055;
         const strapL = new THREE.Mesh(this.medStrapGeo, this.tacticPolymer);
@@ -559,56 +615,12 @@ export class WorldLootRenderer {
         const handle = new THREE.Mesh(this.handleGeo, this.tacticPolymer);
         handle.position.set(0, 0.12, 0);
         visual.add(bag, strapL, strapR, handle);
-      }
-    } else if (item.kind === 'bandage') {
-      const roll = new THREE.Mesh(this.bandageGeo, this.clothWhite);
-      roll.position.set(0, 0.062, 0);
-      const core = new THREE.Mesh(this.bandageCoreGeo, this.rationTan);
-      core.position.set(0, 0.062, 0);
-      visual.add(roll, core);
-    } else if (item.kind === 'ration') {
-      if (lbl.includes('lion')) {
-        const puff = new THREE.Mesh(this.helmetGeo, this.clothWhite);
-        puff.scale.set(0.65, 0.9, 0.65); puff.position.set(0, 0.02, 0);
-        const tuft = new THREE.Mesh(this.helmetGeo, this.rationTan);
-        tuft.scale.set(0.4, 0.55, 0.4); tuft.position.set(0.05, 0.04, 0.02);
-        visual.add(puff, tuft);
-      } else if (lbl.includes('reishi')) {
-        const fan = new THREE.Mesh(this.drumGeo, this.medRed);
-        fan.rotation.x = Math.PI / 2; fan.scale.set(1.5, 0.45, 1.15); fan.position.set(0, 0.06, 0);
-        const rim = new THREE.Mesh(this.canRimGeo, this.pillOrange);
-        rim.scale.set(1.3, 0.8, 1.0); rim.position.set(0.01, 0.055, 0);
-        const stem = new THREE.Mesh(this.boltGeo, this.bakeliteRed);
-        stem.position.set(-0.04, 0.03, 0);
-        visual.add(fan, rim, stem);
-      } else if (lbl.includes('amanita')) {
-        const stem = new THREE.Mesh(this.boltGeo, this.clothWhite);
-        stem.scale.set(1.3, 1.6, 1.3); stem.position.set(0, 0.04, 0);
-        const cap = new THREE.Mesh(this.helmetGeo, this.medRed);
-        cap.scale.set(0.75, 0.6, 0.75); cap.position.set(0, 0.075, 0);
-        const spot = new THREE.Mesh(this.boltGeo, this.clothWhite);
-        spot.scale.set(0.55, 0.35, 0.55); spot.position.set(0.03, 0.135, 0.02);
-        visual.add(stem, cap, spot);
-      } else if (lbl.includes('mushroom') || lbl.includes('cap')) {
-        const stem = new THREE.Mesh(this.boltGeo, this.rationTan);
-        stem.scale.set(0.9, 1.5, 0.9); stem.position.set(0, 0.04, 0);
-        const cap = new THREE.Mesh(this.helmetGeo, this.brassMat);
-        cap.scale.set(0.55, 0.45, 0.55); cap.position.set(0, 0.072, 0);
-        visual.add(stem, cap);
-      } else if (lbl.includes('berr')) {
-        const pouch = new THREE.Mesh(this.rationPackGeo, this.berryMat);
-        pouch.scale.set(0.7, 1.2, 0.85); pouch.position.y = 0.04;
-        visual.add(pouch);
       } else {
         const can = new THREE.Mesh(this.canGeo, this.rationLabel);
-        can.position.set(-0.05, 0.06, 0.02);
+        can.position.set(0, 0.06, 0);
         const rimTop = new THREE.Mesh(this.canRimGeo, this.tinSteel);
-        rimTop.position.set(-0.05, 0.118, 0.02);
-        const rimBot = new THREE.Mesh(this.canRimGeo, this.tinSteel);
-        rimBot.position.set(-0.05, 0.008, 0.02);
-        const pack = new THREE.Mesh(this.rationPackGeo, this.rationTan);
-        pack.scale.set(0.66, 0.9, 0.8); pack.position.set(0.075, 0.03, -0.02); pack.rotation.y = 0.32;
-        visual.add(can, rimTop, rimBot, pack);
+        rimTop.position.set(0, 0.118, 0);
+        visual.add(can, rimTop);
       }
     } else if (item.kind === 'melee' || item.kind === 'tool' || item.meleeId) {
       const mId = item.meleeId ?? '';
@@ -700,25 +712,285 @@ export class WorldLootRenderer {
       const bezel = new THREE.Mesh(this.canRimGeo, this.tinSteel);
       bezel.rotation.x = Math.PI / 2; bezel.scale.set(0.45, 0.85, 0.45); bezel.position.set(0, 0.03, 0.11);
       visual.add(body, bezel);
-    } else if (item.kind === 'gear' || lbl.includes('bedroll') || lbl.includes('suit') || lbl.includes('pack') || lbl.includes('liner') || lbl.includes('helmet')) {
-      if (lbl.includes('helmet') || lbl.includes('hat')) {
-        const dome = new THREE.Mesh(this.helmetGeo, lbl.includes('hard') ? this.pillOrange : this.ammoOlive);
+    } else if (
+      item.expansionItemId?.includes('geiger') || lbl.includes('geiger')
+    ) {
+      const box = new THREE.Mesh(this.rationPackGeo, this.geigerYellowMat);
+      box.scale.set(0.92, 1.15, 0.72); box.position.set(0, 0.042, 0.02);
+      const handle = new THREE.Mesh(this.handleGeo, this.castIron);
+      handle.scale.set(0.75, 1.5, 1.6); handle.position.set(0, 0.095, 0.02); handle.rotation.y = Math.PI / 2;
+      const dial = new THREE.Mesh(this.canGeo, this.clothWhite);
+      dial.scale.set(0.65, 0.16, 0.65); dial.position.set(0, 0.084, 0.02);
+      const bezel = new THREE.Mesh(this.canRimGeo, this.castIron);
+      bezel.scale.set(0.68, 0.65, 0.68); bezel.position.set(0, 0.082, 0.02);
+      const probe = new THREE.Mesh(this.scopeGeo, this.tinSteel);
+      probe.scale.set(0.9, 0.9, 0.95); probe.position.set(0.095, 0.028, -0.02);
+      const cord = new THREE.Mesh(this.torusGeo, this.castIron);
+      cord.rotation.x = Math.PI / 2; cord.scale.set(0.85, 0.85, 0.7); cord.position.set(0.055, 0.015, -0.08);
+      visual.add(box, handle, bezel, dial, probe, cord);
+    } else if (
+      item.expansionItemId?.includes('compass') || lbl.includes('compass')
+    ) {
+      const caseBody = new THREE.Mesh(this.canGeo, this.brassMat);
+      caseBody.scale.set(0.95, 0.34, 0.95); caseBody.position.set(0, 0.024, 0);
+      const dial = new THREE.Mesh(this.canGeo, this.clothWhite);
+      dial.scale.set(0.82, 0.14, 0.82); dial.position.set(0, 0.044, 0);
+      const needle = new THREE.Mesh(this.scrapGeo, this.medRed);
+      needle.scale.set(0.06, 0.25, 0.56); needle.position.set(0, 0.056, 0); needle.rotation.y = 0.42;
+      const lid = new THREE.Mesh(this.canGeo, this.brassMat);
+      lid.scale.set(0.95, 0.12, 0.95); lid.position.set(0, 0.066, -0.068); lid.rotation.x = -1.1;
+      const loop = new THREE.Mesh(this.torusGeo, this.brassMat);
+      loop.rotation.x = Math.PI / 2; loop.scale.set(0.55, 0.55, 0.65); loop.position.set(0, 0.024, 0.068);
+      visual.add(caseBody, dial, needle, lid, loop);
+    } else if (lbl.includes('elk') && (lbl.includes('talisman') || lbl.includes('antler') || lbl.includes('charm'))) {
+      const cord = new THREE.Mesh(this.torusGeo, this.leatherMat);
+      cord.rotation.x = Math.PI / 2; cord.scale.set(1.35, 1.35, 0.85); cord.position.set(0, 0.018, 0.045);
+      const base = new THREE.Mesh(this.scrapGeo, this.boneMat);
+      base.scale.set(0.16, 0.62, 0.85); base.position.set(0, 0.028, -0.01);
+      const tineL = new THREE.Mesh(this.boltGeo, this.boneMat);
+      tineL.scale.set(0.45, 2.1, 0.45); tineL.position.set(-0.032, 0.032, -0.048); tineL.rotation.set(0.35, 0, 0.62);
+      const tineR = tineL.clone(); tineR.position.x = 0.032; tineR.rotation.z = -0.62;
+      const wrap = new THREE.Mesh(this.canRimGeo, this.copperMat);
+      wrap.scale.set(0.35, 1.1, 0.35); wrap.position.set(0, 0.032, 0.025);
+      visual.add(cord, base, tineL, tineR, wrap);
+    } else if (lbl.includes('miner') && lbl.includes('charm')) {
+      const base = new THREE.Mesh(this.canGeo, this.brassMat);
+      base.scale.set(0.68, 0.35, 0.68); base.position.set(0, 0.025, 0);
+      const globe = new THREE.Mesh(this.bottleGeo, this.geigerYellowMat);
+      globe.scale.set(0.62, 0.42, 0.62); globe.position.set(0, 0.088, 0);
+      const cap = new THREE.Mesh(this.canRimGeo, this.brassMat);
+      cap.scale.set(0.7, 1.25, 0.7); cap.position.set(0, 0.142, 0);
+      const bail = new THREE.Mesh(this.torusGeo, this.brassMat);
+      bail.scale.set(0.85, 0.85, 0.65); bail.position.set(0, 0.165, 0);
+      visual.add(base, globe, cap, bail);
+    } else if (lbl.includes('lead') && lbl.includes('locket')) {
+      const body = new THREE.Mesh(this.canGeo, this.leadGrayMat);
+      body.scale.set(0.78, 0.28, 0.92); body.position.set(0, 0.022, 0);
+      const lid = new THREE.Mesh(this.canRimGeo, this.leadGrayMat);
+      lid.scale.set(0.76, 0.8, 0.9); lid.position.set(0.038, 0.038, 0); lid.rotation.z = -0.75;
+      const clasp = new THREE.Mesh(this.boltGeo, this.brassMat);
+      clasp.scale.set(0.55, 0.55, 0.55); clasp.position.set(-0.044, 0.025, 0);
+      const chain = new THREE.Mesh(this.torusGeo, this.tinSteel);
+      chain.rotation.x = Math.PI / 2; chain.scale.set(1.2, 1.2, 0.65); chain.position.set(0, 0.015, 0.068);
+      visual.add(body, lid, clasp, chain);
+    } else if (lbl.includes('rabbit') && (lbl.includes('foot') || lbl.includes('charm'))) {
+      const cap = new THREE.Mesh(this.canGeo, this.brassMat);
+      cap.scale.set(0.45, 0.34, 0.45); cap.position.set(0, 0.028, 0.042); cap.rotation.x = Math.PI / 2;
+      const foot = new THREE.Mesh(this.bottleGeo, this.furTanMat);
+      foot.scale.set(0.52, 0.55, 0.42); foot.position.set(0, 0.026, -0.028); foot.rotation.x = Math.PI / 2;
+      const ring = new THREE.Mesh(this.torusGeo, this.brassMat);
+      ring.rotation.x = Math.PI / 2; ring.scale.set(0.58, 0.58, 0.58); ring.position.set(0, 0.02, 0.072);
+      visual.add(cap, foot, ring);
+    } else if (lbl.includes('bone') && lbl.includes('whistle')) {
+      const tube = new THREE.Mesh(this.scopeGeo, this.boneMat);
+      tube.scale.set(0.88, 0.72, 0.68); tube.position.set(0, 0.024, 0);
+      const slot = new THREE.Mesh(this.scrapGeo, this.castIron);
+      slot.scale.set(0.11, 0.2, 0.22); slot.position.set(0, 0.036, -0.018);
+      const lip = new THREE.Mesh(this.canRimGeo, this.boneMat);
+      lip.rotation.x = Math.PI / 2; lip.scale.set(0.32, 0.7, 0.24); lip.position.set(0, 0.024, 0.068);
+      const cord = new THREE.Mesh(this.torusGeo, this.leatherMat);
+      cord.rotation.x = Math.PI / 2; cord.scale.set(1.05, 1.05, 0.72); cord.position.set(0, 0.014, -0.085);
+      visual.add(tube, slot, lip, cord);
+    } else if (lbl.includes('copper') && (lbl.includes('strap') || lbl.includes('ground') || lbl.includes('band'))) {
+      const band = new THREE.Mesh(this.torusGeo, this.copperMat);
+      band.rotation.x = Math.PI / 2; band.scale.set(1.5, 1.5, 1.85); band.position.set(0, 0.024, 0);
+      const inner = new THREE.Mesh(this.torusGeo, this.copperMat);
+      inner.rotation.x = Math.PI / 2; inner.scale.set(1.22, 1.22, 1.4); inner.position.set(0, 0.038, 0);
+      const lug = new THREE.Mesh(this.scrapGeo, this.brassMat);
+      lug.scale.set(0.18, 0.35, 0.28); lug.position.set(0.06, 0.022, 0);
+      visual.add(band, inner, lug);
+    } else if (lbl.includes('dog tag') || lbl.includes('triage')) {
+      const tag = new THREE.Mesh(this.scrapGeo, this.tinSteel);
+      tag.scale.set(0.32, 0.26, 0.62); tag.position.set(0, 0.018, 0);
+      const crossH = new THREE.Mesh(this.scrapGeo, this.medRed);
+      crossH.scale.set(0.18, 0.14, 0.08); crossH.position.set(0, 0.026, -0.004);
+      const crossV = new THREE.Mesh(this.scrapGeo, this.medRed);
+      crossV.scale.set(0.06, 0.14, 0.26); crossV.position.set(0, 0.0268, -0.004);
+      const chain = new THREE.Mesh(this.torusGeo, this.tinSteel);
+      chain.rotation.x = Math.PI / 2; chain.scale.set(1.15, 1.15, 0.55); chain.position.set(0, 0.014, 0.068);
+      visual.add(tag, crossH, crossV, chain);
+    } else if (lbl.includes('flint') || lbl.includes('striker')) {
+      const rod = new THREE.Mesh(this.scopeGeo, this.castIron);
+      rod.scale.set(0.62, 0.62, 0.62); rod.position.set(-0.022, 0.02, 0); rod.rotation.y = 0.22;
+      const striker = new THREE.Mesh(this.scrapGeo, this.brassMat);
+      striker.scale.set(0.14, 0.32, 0.65); striker.position.set(0.024, 0.02, 0.006); striker.rotation.y = -0.24;
+      const cap = new THREE.Mesh(this.boltGeo, this.pillOrange);
+      cap.rotation.x = Math.PI / 2; cap.scale.set(0.65, 0.72, 0.65); cap.position.set(-0.036, 0.02, 0.06);
+      const ring = new THREE.Mesh(this.torusGeo, this.brassMat);
+      ring.rotation.x = Math.PI / 2; ring.scale.set(0.65, 0.65, 0.65); ring.position.set(0, 0.018, 0.078);
+      visual.add(rod, striker, cap, ring);
+    } else if (lbl.includes('loupe') || lbl.includes('watchmaker')) {
+      const cup = new THREE.Mesh(this.bottleNeckGeo, this.brassMat);
+      cup.scale.set(1.38, 0.95, 1.38); cup.position.set(0, 0.036, 0);
+      const rim = new THREE.Mesh(this.canRimGeo, this.castIron);
+      rim.scale.set(0.92, 0.95, 0.92); rim.position.set(0, 0.068, 0);
+      const glass = new THREE.Mesh(this.canGeo, this.lensMat);
+      glass.scale.set(0.7, 0.14, 0.7); glass.position.set(0, 0.066, 0);
+      const ear = new THREE.Mesh(this.torusGeo, this.brassMat);
+      ear.rotation.x = Math.PI / 2; ear.scale.set(0.42, 0.42, 0.62); ear.position.set(0.056, 0.036, 0);
+      visual.add(cup, rim, glass, ear);
+    } else if (lbl.includes('watch') || lbl.includes('wristwatch')) {
+      const strap = new THREE.Mesh(this.torusGeo, this.leatherMat);
+      strap.scale.set(1.35, 1.05, 1.65); strap.position.set(0, 0.036, 0); strap.rotation.x = Math.PI / 2;
+      const bezel = new THREE.Mesh(this.canGeo, this.tinSteel);
+      bezel.scale.set(0.64, 0.24, 0.64); bezel.position.set(0, 0.054, 0);
+      const face = new THREE.Mesh(this.canGeo, this.clothWhite);
+      face.scale.set(0.5, 0.12, 0.5); face.position.set(0, 0.066, 0);
+      const crown = new THREE.Mesh(this.boltGeo, this.brassMat);
+      crown.rotation.z = Math.PI / 2; crown.scale.set(0.42, 0.45, 0.42); crown.position.set(0.042, 0.054, 0);
+      visual.add(strap, bezel, face, crown);
+    } else if (
+      item.kind === 'gear' || lbl.includes('bedroll') || lbl.includes('suit') || lbl.includes('pack') ||
+      lbl.includes('liner') || lbl.includes('helmet') || lbl.includes('vest') || lbl.includes('jacket') ||
+      lbl.includes('shirt') || lbl.includes('flannel') || lbl.includes('duster') || lbl.includes('parka') ||
+      lbl.includes('poncho') || lbl.includes('pants') || lbl.includes('jeans') || lbl.includes('chaps') ||
+      lbl.includes('boots') || lbl.includes('mask') || lbl.includes('respirator') || lbl.includes('beanie') ||
+      lbl.includes('cap') || lbl.includes('glove') || lbl.includes('gauntlet') || lbl.includes('mitten') ||
+      lbl.includes('cuirass') || lbl.includes('plate') || lbl.includes('rig') || lbl.includes('bandolier') ||
+      lbl.includes('satchel') || lbl.includes('rucksack') || lbl.includes('hazmat')
+    ) {
+      if (lbl.includes('helmet') || lbl.includes('hard hat') || lbl.includes('kettle')) {
+        const domeMat = lbl.includes('hard') ? this.pillOrange : lbl.includes('kettle') ? this.tinSteel : this.ammoOlive;
+        const dome = new THREE.Mesh(this.helmetGeo, domeMat);
         dome.position.y = 0.015;
-        visual.add(dome);
+        const brim = new THREE.Mesh(this.canRimGeo, domeMat);
+        brim.scale.set(2.15, 0.9, 2.25); brim.position.y = 0.022;
+        visual.add(dome, brim);
+        if (lbl.includes('ballistic') || lbl.includes('highcut')) {
+          const nvg = new THREE.Mesh(this.scrapGeo, this.castIron);
+          nvg.scale.set(0.24, 0.95, 0.25); nvg.position.set(0, 0.092, -0.115);
+          visual.add(nvg);
+        }
+      } else if (lbl.includes('beanie') || lbl.includes('cap') || lbl.includes('hat')) {
+        const domeMat = lbl.includes('beanie') ? this.flannelRedMat : this.olivePoly;
+        const dome = new THREE.Mesh(this.helmetGeo, domeMat);
+        dome.scale.set(0.92, 0.78, 0.92); dome.position.y = 0.015;
+        const cuff = new THREE.Mesh(this.canRimGeo, domeMat);
+        cuff.scale.set(1.88, 1.8, 1.88); cuff.position.y = 0.028;
+        visual.add(dome, cuff);
+        if (lbl.includes('cap')) {
+          const visor = new THREE.Mesh(this.scrapGeo, domeMat);
+          visor.scale.set(0.62, 0.35, 0.65); visor.position.set(0, 0.02, -0.13);
+          visual.add(visor);
+        }
+      } else if (lbl.includes('respirator') || lbl.includes('welding mask') || lbl.includes('bandana') || lbl.includes('mask')) {
+        if (lbl.includes('bandana')) {
+          const cloth = new THREE.Mesh(this.rationPackGeo, this.flannelRedMat);
+          cloth.scale.set(0.85, 0.45, 0.72); cloth.position.y = 0.022; cloth.rotation.y = 0.38;
+          visual.add(cloth);
+        } else {
+          const shell = new THREE.Mesh(this.helmetGeo, this.tacticPolymer);
+          shell.scale.set(0.75, 0.62, 0.78); shell.position.set(0, 0.03, 0); shell.rotation.x = Math.PI * 0.45;
+          const fL = new THREE.Mesh(this.canGeo, this.castIron);
+          fL.scale.set(0.62, 0.42, 0.62); fL.position.set(-0.078, 0.036, -0.055); fL.rotation.z = 0.52;
+          const fR = fL.clone(); fR.position.x = 0.078; fR.rotation.z = -0.52;
+          const visor = new THREE.Mesh(this.scrapGeo, this.lensMat);
+          visor.scale.set(0.55, 0.32, 0.42); visor.position.set(0, 0.075, -0.032);
+          visual.add(shell, fL, fR, visor);
+        }
+      } else if (lbl.includes('boots') || lbl.includes('footwear')) {
+        const bMat = lbl.includes('combat') || lbl.includes('steel') ? this.castIron : lbl.includes('marsh') ? this.olivePoly : this.leatherMat;
+        for (const side of [-1, 1]) {
+          const shaft = new THREE.Mesh(this.bottleGeo, bMat);
+          shaft.scale.set(0.95, 0.78, 0.95); shaft.position.set(side * 0.072, 0.09, 0.035);
+          const toe = new THREE.Mesh(this.rationPackGeo, bMat);
+          toe.scale.set(0.46, 1.05, 1.08); toe.position.set(side * 0.072, 0.044, -0.048);
+          const sole = new THREE.Mesh(this.scrapGeo, this.tacticPolymer);
+          sole.scale.set(0.48, 0.48, 1.25); sole.position.set(side * 0.072, 0.012, -0.036);
+          visual.add(shaft, toe, sole);
+        }
+      } else if (lbl.includes('pants') || lbl.includes('jeans') || lbl.includes('chaps')) {
+        const pMat = lbl.includes('jeans') ? this.denimMat : lbl.includes('chaps') ? this.leatherMat : this.olivePoly;
+        const waist = new THREE.Mesh(this.rationPackGeo, pMat);
+        waist.scale.set(1.22, 0.92, 0.65); waist.position.set(0, 0.042, 0.075);
+        const legL = new THREE.Mesh(this.rationPackGeo, pMat);
+        legL.scale.set(0.56, 0.85, 1.25); legL.position.set(-0.072, 0.038, -0.065);
+        const legR = legL.clone(); legR.position.x = 0.072;
+        const belt = new THREE.Mesh(this.medStrapGeo, this.leatherMat);
+        belt.scale.set(7.2, 0.25, 0.22); belt.position.set(0, 0.054, 0.115);
+        visual.add(waist, legL, legR, belt);
+      } else if (lbl.includes('glove') || lbl.includes('gauntlet') || lbl.includes('mitten')) {
+        const gMat = lbl.includes('gauntlet') ? this.leatherMat : lbl.includes('mitten') ? this.flannelRedMat : this.rationTan;
+        for (const side of [-1, 1]) {
+          const palm = new THREE.Mesh(this.rationPackGeo, gMat);
+          palm.scale.set(0.45, 0.48, 0.95); palm.position.set(side * 0.07, 0.02, 0); palm.rotation.y = side * -0.18;
+          const cuff = new THREE.Mesh(this.canRimGeo, this.castIron);
+          cuff.scale.set(0.65, 1.2, 0.65); cuff.position.set(side * 0.072, 0.022, 0.072); cuff.rotation.x = Math.PI / 2;
+          visual.add(palm, cuff);
+        }
+      } else if (lbl.includes('bedroll') || lbl.includes('sleeping bag') || lbl.includes('sleep mat')) {
+        // Rolled canvas camping bedroll with spiral endcaps, twin leather cinch straps & brass buckles
+        const outerRoll = new THREE.Mesh(this.bandageGeo, this.ammoOlive);
+        outerRoll.rotation.z = Math.PI / 2;
+        outerRoll.scale.set(1.42, 3.25, 1.42);
+        outerRoll.position.set(0, 0.088, 0);
+        const innerSpiral = new THREE.Mesh(this.bandageCoreGeo, this.rationTan);
+        innerSpiral.rotation.z = Math.PI / 2;
+        innerSpiral.scale.set(1.65, 3.18, 1.65);
+        innerSpiral.position.set(0, 0.088, 0);
+        const strapL = new THREE.Mesh(this.canRimGeo, this.leatherMat);
+        strapL.rotation.z = Math.PI / 2;
+        strapL.scale.set(1.48, 1.45, 1.48);
+        strapL.position.set(-0.115, 0.088, 0);
+        const strapR = strapL.clone();
+        strapR.position.x = 0.115;
+        const buckleL = new THREE.Mesh(this.boltGeo, this.brassMat);
+        buckleL.scale.set(0.65, 0.52, 0.52);
+        buckleL.position.set(-0.115, 0.178, 0.025);
+        const buckleR = buckleL.clone();
+        buckleR.position.x = 0.115;
+        visual.add(outerRoll, innerSpiral, strapL, strapR, buckleL, buckleR);
+      } else if (lbl.includes('backpack') || lbl.includes('pack') || lbl.includes('rucksack') || lbl.includes('satchel')) {
+        // Rounded canvas rucksack silhouette (distinct from rigid ammo boxes!)
+        const pMat = lbl.includes('alpine') ? this.flannelGreenMat : lbl.includes('tactical') ? this.tacticPolymer : lbl.includes('satchel') || lbl.includes('hemp') ? this.rationTan : this.ammoOlive;
+        const body = new THREE.Mesh(this.bottleGeo, pMat);
+        body.scale.set(2.45, 1.05, 1.48); body.position.set(0, 0.115, 0);
+        const topDome = new THREE.Mesh(this.helmetGeo, pMat);
+        topDome.scale.set(1.02, 0.62, 0.68); topDome.position.set(0, 0.215, 0);
+        const pocket = new THREE.Mesh(this.rationPackGeo, this.leatherMat);
+        pocket.scale.set(0.72, 1.45, 0.42); pocket.position.set(0, 0.092, 0.082);
+        const sideL = new THREE.Mesh(this.canGeo, this.rationTan);
+        sideL.scale.set(0.62, 1.1, 0.62); sideL.position.set(-0.125, 0.088, 0);
+        const sideR = sideL.clone(); sideR.position.x = 0.125;
+        const sL = new THREE.Mesh(this.medStrapGeo, this.leatherMat);
+        sL.scale.set(0.75, 1.55, 0.15); sL.position.set(-0.068, 0.12, -0.078);
+        const sR = sL.clone(); sR.position.x = 0.068;
+        visual.add(body, topDome, pocket, sideL, sideR, sL, sR);
+      } else if (lbl.includes('vest') || lbl.includes('cuirass') || lbl.includes('plate') || lbl.includes('rig') || lbl.includes('brigandine') || lbl.includes('bandolier') || lbl.includes('armor')) {
+        const vMat = lbl.includes('steel') || lbl.includes('plate') || lbl.includes('composite') ? this.leadGrayMat : lbl.includes('kevlar') || lbl.includes('riot') ? this.tacticPolymer : lbl.includes('leather') || lbl.includes('rawhide') ? this.leatherMat : this.ammoOlive;
+        const front = new THREE.Mesh(this.rationPackGeo, vMat);
+        front.scale.set(1.18, 0.95, 1.38); front.position.set(0, 0.04, 0);
+        const plate = new THREE.Mesh(this.scrapGeo, this.castIron);
+        plate.scale.set(0.86, 0.85, 1.02); plate.position.set(0, 0.076, -0.008);
+        const sL = new THREE.Mesh(this.medStrapGeo, this.tacticPolymer);
+        sL.scale.set(1.0, 0.36, 0.55); sL.position.set(-0.082, 0.064, 0.115);
+        const sR = sL.clone(); sR.position.x = 0.082;
+        const pouch = new THREE.Mesh(this.rationPackGeo, this.fdeTan);
+        pouch.scale.set(0.45, 0.55, 0.38); pouch.position.set(0, 0.082, 0.064);
+        visual.add(front, plate, sL, sR, pouch);
+      } else if (lbl.includes('hazmat') || lbl.includes('undersuit') || lbl.includes('longjohns') || lbl.includes('liner') || lbl.includes('scrub')) {
+        const sMat = lbl.includes('lead') ? this.leadGrayMat : lbl.includes('hazmat') ? this.pillOrange : lbl.includes('dive') ? this.tacticPolymer : lbl.includes('biomesh') ? this.olivePoly : this.clothWhite;
+        const torso = new THREE.Mesh(this.rationPackGeo, sMat);
+        torso.scale.set(1.22, 1.15, 1.18); torso.position.set(0, 0.048, 0);
+        const stripe = new THREE.Mesh(this.medStrapGeo, lbl.includes('lead') ? this.brassMat : this.castIron);
+        stripe.scale.set(1.05, 1.05, 1.02); stripe.position.set(0, 0.052, 0);
+        const hood = new THREE.Mesh(this.helmetGeo, sMat);
+        hood.scale.set(0.68, 0.52, 0.68); hood.position.set(0, 0.086, -0.065);
+        visual.add(torso, stripe, hood);
       } else {
-        const bundle = new THREE.Mesh(this.rationPackGeo, lbl.includes('hazmat') ? this.pillOrange : this.ammoOlive);
-        bundle.scale.set(1.25, 1.35, 1.1); bundle.position.set(0, 0.05, 0);
-        const strap1 = new THREE.Mesh(this.medStrapGeo, this.walnutWood);
-        strap1.position.set(-0.08, 0.05, 0);
-        const strap2 = strap1.clone(); strap2.position.x = 0.08;
-        visual.add(bundle, strap1, strap2);
+        // Folded jacket / shirt / flannel / duster / bedroll
+        const jMat = lbl.includes('red') ? this.flannelRedMat : lbl.includes('forest') || lbl.includes('hemp') || lbl.includes('ghillie') ? this.flannelGreenMat : lbl.includes('duster') || lbl.includes('leather') || lbl.includes('parka') ? this.leatherMat : lbl.includes('flight') ? this.denimMat : this.ammoOlive;
+        const body = new THREE.Mesh(this.rationPackGeo, jMat);
+        body.scale.set(1.28, 1.08, 1.12); body.position.set(0, 0.042, 0);
+        const sleeveL = new THREE.Mesh(this.rationPackGeo, jMat);
+        sleeveL.scale.set(0.42, 0.72, 1.05); sleeveL.position.set(-0.145, 0.032, 0.015); sleeveL.rotation.y = 0.25;
+        const sleeveR = sleeveL.clone(); sleeveR.position.x = 0.145; sleeveR.rotation.y = -0.25;
+        const collar = new THREE.Mesh(this.canRimGeo, this.castIron);
+        collar.scale.set(0.95, 1.2, 0.65); collar.position.set(0, 0.078, -0.082);
+        const placket = new THREE.Mesh(this.scrapGeo, this.rationTan);
+        placket.scale.set(0.14, 0.3, 1.08); placket.position.set(0, 0.078, 0.008);
+        visual.add(body, sleeveL, sleeveR, collar, placket);
       }
-    } else if (item.expansionItemId?.includes('compass') || item.expansionItemId?.includes('geiger') || lbl.includes('compass') || lbl.includes('charm') || lbl.includes('locket') || lbl.includes('watch')) {
-      const disc = new THREE.Mesh(this.canGeo, this.brassMat);
-      disc.scale.set(0.75, 0.35, 0.75); disc.position.set(0, 0.03, 0);
-      const dial = new THREE.Mesh(this.canRimGeo, this.tinSteel);
-      dial.scale.set(0.68, 0.5, 0.68); dial.position.set(0, 0.05, 0);
-      visual.add(disc, dial);
     } else if (item.kind === 'block') {
       const mat =
         lbl.includes('log') || lbl.includes('pine') || lbl.includes('plank') || lbl.includes('wood') || lbl.includes('cedar') || lbl.includes('birch') || lbl.includes('spruce') || lbl.includes('lumber') || lbl.includes('aspen')
@@ -874,7 +1146,8 @@ export class WorldLootRenderer {
     this.bandageCoreGeo.dispose(); this.canGeo.dispose(); this.canRimGeo.dispose(); this.bottleGeo.dispose();
     this.bottleNeckGeo.dispose(); this.rationPackGeo.dispose(); this.steakGeo.dispose(); this.potGeo.dispose();
     this.panGeo.dispose(); this.panHandleGeo.dispose(); this.scrapGeo.dispose(); this.boltGeo.dispose();
-    this.shaftGeo.dispose(); this.helmetGeo.dispose(); this.drumGeo.dispose(); this.ringGeo.dispose();
+    this.shaftGeo.dispose(); this.helmetGeo.dispose(); this.drumGeo.dispose(); this.torusGeo.dispose(); this.ringGeo.dispose();
+    this.consumableBank.dispose();
     for (const t of this.textures) t.dispose();
     for (const m of this.mats) m.dispose();
     this.nodes.clear();

@@ -313,6 +313,8 @@ export type CloudQualitySetting = 'off' | 'flat' | 'low' | 'medium' | 'high';
 
 export type LeafQuality = 'low' | 'medium' | 'high' | 'ultra';
 
+export type ScopeRenderMode = 'pip' | 'overlay';
+
 export type UpscalerMode = 'off' | 'fsr' | 'dlss';
 
 export type UpscalerQuality =
@@ -426,6 +428,7 @@ export interface GameSettings {
   crosshairDynamic: boolean;
   crosshairCenterDot: boolean;
   crosshairOutline: boolean;
+  scopeRenderMode?: ScopeRenderMode;
 
   // Controls
   mouseSensitivity: number; // 0.35..2.4
@@ -507,6 +510,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   crosshairDynamic: true,
   crosshairCenterDot: true,
   crosshairOutline: true,
+  scopeRenderMode: 'pip',
 
   // Controls
   mouseSensitivity: 1.0,
@@ -588,6 +592,8 @@ export interface WorldMapSnapshot {
   factionHexes?: MapFactionHex[];
   factionLegend?: Array<{ id: string; name: string; colorCss: string; count: number }>;
   currentFactionName?: string | null;
+  loadedLodRadiusM?: number;
+  loadedActiveRadiusM?: number;
   waypoint: MapWaypoint | null;
 }
 
@@ -655,6 +661,7 @@ export interface HudSnapshot {
   activeMeleeId: MeleeWeaponId;
   scopeType: ScopeType;
   scopeVisual?: 'none' | 'red_dot' | 'holo' | 'reflex_green' | 'prism_2x' | 'acog_4x' | 'hunting_6x' | 'sniper_8x' | 'nv_ranger' | 'thermal_ir';
+  pipScopeActive?: boolean;
   scopeSwayX?: number;
   scopeSwayY?: number;
   activeAttachments?: Record<string, string>;
@@ -680,6 +687,8 @@ export interface HudSnapshot {
   eatLabel?: string | null;
   discoveryBanner?: { title: string; role: string; kind: string; alpha: number } | null;
   buildWallScale?: number;
+  buildUndoCount?: number;
+  buildRedoCount?: number;
   creativeFlying: boolean;
   creativeNoclip: boolean;
   buildMode: boolean;
@@ -749,6 +758,7 @@ export interface HudSnapshot {
   damageFlashTimer: number;
   shotVignetteTimer?: number;
   shotVignetteIntensity?: number;
+  adsFireVignette?: number;
   interactPrompt: string | null; // STRICT crosshair-only prompt
   activeBanner: string | null;
   feedLog: string[];

@@ -111,51 +111,42 @@ export class FurnitureRenderer {
       }
     }, { roughness: 0.48, metalness: 0.42, repeat: true, nearest: false });
 
-    const vaultFrontMat = makeStenciledCanvasMat(64, 128, (ctx, w, h) => {
+    const vaultFrontMat = makeStenciledCanvasMat(16, 32, (ctx, w, h) => {
+      // Chunky 16x32 pixel-art steel locker door matching .wytex block style
       ctx.fillStyle = '#566068';
       ctx.fillRect(0, 0, w, h);
-      // Heavy riveted frame border
+      // Flat frame border (1-2px chunky pixels)
       ctx.fillStyle = '#363e45';
-      ctx.fillRect(0, 0, w, 6);
-      ctx.fillRect(0, h - 6, w, 6);
-      ctx.fillRect(0, 0, 5, h);
-      ctx.fillRect(w - 5, 0, 5, h);
-      // Hazard stripe header
+      ctx.fillRect(0, 0, w, 2);
+      ctx.fillRect(0, h - 2, w, 2);
+      ctx.fillRect(0, 0, 2, h);
+      ctx.fillRect(w - 2, 0, 2, h);
+      // Simple hazard stripe band
       ctx.fillStyle = '#c2922c';
-      ctx.fillRect(8, 10, w - 16, 10);
+      ctx.fillRect(2, 3, w - 4, 2);
       ctx.fillStyle = '#1e2124';
-      for (let x = 8; x < w - 10; x += 12) {
-        ctx.fillRect(x, 10, 6, 10);
+      for (let x = 2; x < w - 2; x += 4) {
+        ctx.fillRect(x, 3, 2, 2);
       }
-      // Upper louver ventilation slits
-      for (let y = 26; y <= 46; y += 5) {
-        ctx.fillStyle = '#252b30';
-        ctx.fillRect(12, y, w - 24, 3);
-        ctx.fillStyle = '#6c7782';
-        ctx.fillRect(12, y + 3, w - 24, 1);
-      }
-      // Lower louver slits
-      for (let y = 96; y <= 112; y += 5) {
-        ctx.fillStyle = '#252b30';
-        ctx.fillRect(12, y, w - 24, 3);
-        ctx.fillStyle = '#6c7782';
-        ctx.fillRect(12, y + 3, w - 24, 1);
-      }
-      // Subtle rivets
+      // Blocky upper/lower louver slits
+      ctx.fillStyle = '#252b30';
+      ctx.fillRect(4, 8, w - 8, 1);
+      ctx.fillRect(4, 10, w - 8, 1);
+      ctx.fillRect(4, 23, w - 8, 1);
+      ctx.fillRect(4, 25, w - 8, 1);
+      // Corner rivets
       ctx.fillStyle = '#8b959e';
-      for (const rx of [9, w - 11]) {
-        for (const ry of [22, 62, 92, 118]) {
-          ctx.fillRect(rx, ry, 2, 2);
-        }
-      }
-      // Stencil plate
+      ctx.fillRect(3, 6, 1, 1);
+      ctx.fillRect(w - 4, 6, 1, 1);
+      ctx.fillRect(3, 28, 1, 1);
+      ctx.fillRect(w - 4, 28, 1, 1);
+      // Chunky label plate
       ctx.fillStyle = '#d4cab5';
-      ctx.fillRect(16, 56, 32, 8);
+      ctx.fillRect(4, 14, 8, 2);
       ctx.fillStyle = '#23282d';
-      ctx.fillRect(19, 59, 6, 2);
-      ctx.fillRect(28, 59, 10, 2);
-      ctx.fillRect(41, 59, 4, 2);
-    }, { roughness: 0.44, metalness: 0.62 });
+      ctx.fillRect(5, 14, 2, 1);
+      ctx.fillRect(8, 14, 3, 1);
+    }, { roughness: 0.72, metalness: 0.28 });
 
     const crateStencilMat = makeStenciledCanvasMat(64, 64, (ctx, w, h) => {
       ctx.fillStyle = '#7e5c3b';
@@ -598,18 +589,18 @@ export class FurnitureRenderer {
       box(0.045, 0.08, 0.03, 0.38, this.mats.darkSteel, 0.32, 0.268);
     } else if (c.kind === 'vault_locker') {
       addShadow(1.12, 0.85);
-      // Heavy riveted steel Continuity locker
+      // Chunky voxel-style riveted steel locker
       box(0.86, 1.72, 0.58, 0.86, this.mats.steel);
-      box(0.90, 0.07, 0.62, 1.74, this.mats.darkSteel);
-      box(0.90, 0.06, 0.62, 0.03, this.mats.darkSteel);
-      // Front stenciled louvered blast door panel
-      const door = box(0.76, 1.56, 0.03, 0.88, this.mats.vaultFront, 0, 0.295);
+      box(0.90, 0.08, 0.62, 1.74, this.mats.darkSteel);
+      box(0.90, 0.08, 0.62, 0.04, this.mats.darkSteel);
+      // Front 16x32 pixel-art door panel
+      const door = box(0.76, 1.54, 0.04, 0.88, this.mats.vaultFront, 0, 0.295);
       door.castShadow = false;
-      // Brass combination dial wheel + heavy steel L-latch handle
-      cyl(0.068, 0.068, 0.036, 12, 0.96, this.mats.brass, 0.16, 0.325, Math.PI / 2);
-      cyl(0.032, 0.032, 0.055, 10, 0.96, this.mats.darkSteel, 0.16, 0.335, Math.PI / 2);
-      box(0.036, 0.20, 0.045, 0.96, this.mats.darkSteel, 0.29, 0.33);
-      box(0.09, 0.034, 0.034, 0.88, this.mats.hazardYellow, 0.27, 0.335);
+      // Blocky brass combination dial + simple square latch handle (matches voxel style)
+      box(0.14, 0.14, 0.04, 0.96, this.mats.brass, 0.15, 0.325);
+      box(0.06, 0.06, 0.06, 0.96, this.mats.darkSteel, 0.15, 0.335);
+      box(0.05, 0.18, 0.05, 0.96, this.mats.darkSteel, 0.29, 0.33);
+      box(0.09, 0.04, 0.04, 0.88, this.mats.hazardYellow, 0.27, 0.335);
     } else if (c.kind === 'rad_barrel') {
       addShadow(0.88, 0.88);
       // Authentic 12-sided ribbed yellow steel radioactive waste drum!

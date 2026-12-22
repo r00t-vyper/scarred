@@ -22,6 +22,7 @@ import { BLOCK_IDS } from '../src/sim/catalog';
 import { createInitialCharacter, type CharacterState } from '../src/sim/character';
 import { stepCookingStation, type CookingStationState } from '../src/sim/cooking';
 import { VOXEL_SIZE } from '../src/sim/voxelWorld';
+import { areSameJoinedTeam } from '../src/sim/buildHistory';
 import {
   maintainInfiniteInfected,
   resetInfectedAiCaches,
@@ -973,8 +974,8 @@ export function attachMultiplayerServer(
             if (!client.state.alive || !canDoAction(client, 'pvp_hit', 70)) return;
             const target = clients.get(msg.targetId);
             if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
-            // Reject friendly fire between matching teams
-            if (client.state.team && target.state.team && client.state.team === target.state.team) return;
+            // Reject friendly fire ONLY between players sharing a real joined team (pre-team PvP allowed!)
+            if (areSameJoinedTeam(client.state.team, target.state.team)) return;
             const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
             if (dist > 120) return;
             const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);

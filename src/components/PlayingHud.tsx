@@ -231,6 +231,22 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         />
       )}
 
+      {/* Building ADS Sustained-Fire Vignette (pure visual stamina-like tunnel, zero bars/text) */}
+      {(hud.adsFireVignette ?? 0) > 0.008 && (() => {
+        const av = Math.min(0.62, Math.max(0, hud.adsFireVignette ?? 0));
+        const innerPct = (58 - av * 26).toFixed(1);
+        const edgeAlpha = (av * 0.92).toFixed(3);
+        const midAlpha = (av * 0.26).toFixed(3);
+        return (
+          <div
+            className="pointer-events-none fixed inset-0"
+            style={{
+              background: `radial-gradient(ellipse at center, rgba(0,0,0,0) ${innerPct}%, rgba(6,8,11,${midAlpha}) 78%, rgba(4,5,8,${edgeAlpha}) 100%)`,
+            }}
+          />
+        );
+      })()}
+
       {/* Subtle Chromatic Aberration RGB Edge Shift (impacts & nearby gunfire, zero backdrop-filter!) */}
       {(hud.chromaticAberration ?? 0) > 0.015 && (() => {
         const ca = Math.min(1, hud.chromaticAberration ?? 0);

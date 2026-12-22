@@ -74,6 +74,7 @@ export interface RaiderEntity {
   roundsFired?: number;
   isSwimming?: boolean;
   meleeSwingTimer?: number;
+  blockingTimer?: number;
   neutralUntilProvoked?: boolean;
   eventObjective?: { x: number; z: number; kind: 'airdrop' | 'ambush' };
   /** Seconds since death (used for corpse cleanup TTL). */
@@ -457,16 +458,23 @@ export function applyRaiderHit(
   hitDirX = 0,
   hitDirZ = 0,
   world?: HalfVoxelWorld,
-): { damageDealt: number; killed: boolean } {
+  opts?: { isMelee?: boolean },
+): { damageDealt: number; killed: boolean; blocked?: boolean } {
   if (!raider.alive) return { damageDealt: 0, killed: false };
   const mult = zone === 'head' ? 2.6 : zone === 'torso' ? 1.1 : 0.72;
-  const dmg = Math.min(220, Math.max(12, energyJ * 0.052 * mult));
+  const blocked = Boolean(opts?.isMelee && (raider.blockingTimer ?? 0) > 0 && zone !== 'head');
+  const rawDmg = Math.min(220, Math.max(12, energyJ * 0.052 * mult));
+  const dmg = blocked ? Math.max(4, Math.round(rawDmg * 0.36)) : rawDmg;
   raider.hp = Math.max(0, raider.hp - dmg);
-  raider.hitFlashTimer = 0.14;
+  raider.hitFlashTimer = blocked ? 0.08 : 0.14;
   raider.neutralUntilProvoked = false;
   raider.detectionMeter = 1.0;
   raider.state = 'combat';
   raider.alertTimer = 18;
+  // After taking a melee strike, raise guard briefly so AI fighters react tactically instead of standing still
+  if (opts?.isMelee && raider.hp > 0 && !blocked && Math.random() < 0.48) {
+    raider.blockingTimer = 0.55 + Math.random() * 0.32;
+  }
   raider.stumbleTimer = zone === 'head' ? 0.52 : zone === 'limbs' ? 0.42 : 0.3;
   raider.stumbleDirX = hitDirX || -Math.sin(raider.yaw);
   raider.stumbleDirZ = hitDirZ || -Math.cos(raider.yaw);
@@ -495,7 +503,7 @@ export function applyRaiderHit(
     sharedRaiderPathCache.clear(raider.id);
     return { damageDealt: dmg, killed: true };
   }
-  return { damageDealt: dmg, killed: false };
+  return { damageDealt: dmg, killed: false, blocked };
 }
 
 export interface RaiderShotEvent {
@@ -515,6 +523,7 @@ export interface RaiderShotEvent {
   zone?: HitZoneId;
   raiderName: string;
   isMelee?: boolean;
+  blocked?: boolean;
 }
 
 export interface RaiderNpcTarget {
@@ -574,6 +583,7 @@ export function stepRaidersAI(
   damageMult = 1.0,
   detectMult = 1.0,
   extraPlayers: CharacterState[] = [],
+  playerBlockingMelee = false,
 ): {
   maxDetectionMeter: number;
   shots: RaiderShotEvent[];
@@ -947,11 +957,13 @@ export function stepRaidersAI(
           const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
           if (aimTargetKind === 'player') {
             const zone: HitZoneId = Math.random() < 0.35 ? 'leftArm' : 'thorax';
-            applyPlayerTrauma(activePlayer, zone, mDmg, 0.22, 0);
+            const blocked = Boolean(playerBlockingMelee);
+            const appliedDmg = blocked ? Math.max(1, Math.round(mDmg * 0.35)) : mDmg;
+            applyPlayerTrauma(activePlayer, zone, appliedDmg, blocked ? 0.04 : 0.22, 0);
             shots.push({
               fromX: r.x, fromY: eyeY, fromZ: r.z,
               toX: aimX, toY: aimY, toZ: aimZ,
-              hitPlayer: true, victimChar: activePlayer, damage: mDmg, zone, raiderName: r.name, isMelee: true,
+              hitPlayer: true, victimChar: activePlayer, damage: appliedDmg, zone, raiderName: r.name, isMelee: true, blocked,
             });
           } else if (aimTargetKind === 'infected' && nearestInf) {
             const allowGore = isGoreCapableWeapon({ weaponCode: wCode, damage: mDmg });

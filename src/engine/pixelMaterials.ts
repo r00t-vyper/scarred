@@ -30,7 +30,7 @@ export function makePixelatedRoughnessMapFromCanvas(
   out.width = w;
   out.height = h;
   const octx = out.getContext('2d');
-  const sctx = source.getContext('2d');
+  const sctx = source.getContext('2d', { willReadFrequently: true });
 
   if (octx) {
     let srcData: Uint8ClampedArray | null = null;

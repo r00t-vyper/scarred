@@ -533,6 +533,8 @@ export default function App() {
           swayOffsetX={hud.scopeSwayX}
           swayOffsetY={hud.scopeSwayY}
           rangefinderDistM={hud.hasRangefinder ? hud.rangefinderDistM ?? null : null}
+          pipActive={Boolean(hud.pipScopeActive)}
+          scopeRenderMode={settings.scopeRenderMode ?? 'pip'}
         />
       )}
 
@@ -569,6 +571,10 @@ export default function App() {
           activeMode={buildRadial.mode}
           hoverIndex={buildRadial.hoverIndex}
           wallScale={buildRadial.wallScale}
+          undoCount={hud.buildUndoCount ?? 0}
+          redoCount={hud.buildRedoCount ?? 0}
+          onUndo={() => engineRef.current?.undoBuildEdit()}
+          onRedo={() => engineRef.current?.redoBuildEdit()}
         />
       )}
 

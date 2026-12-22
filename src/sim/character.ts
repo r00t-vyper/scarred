@@ -421,7 +421,7 @@ export function stepCharacterPhysics(
     char.isSliding = true;
     char.slideDirX = dirX;
     char.slideDirZ = dirZ;
-    char.slideSpeed = Math.max(7.6, Math.min(9.8, hSpeedNow * 1.24));
+    char.slideSpeed = Math.max(5.8, Math.min(7.4, hSpeedNow * 1.04));
     char.slideTimer = 0.0;
     char.slideIntoProne = Boolean(input.slideToProne);
     char.bio.stamina = Math.max(0, char.bio.stamina - 8);

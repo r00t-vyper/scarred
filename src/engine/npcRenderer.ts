@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { FrontierNpc, FrontierQuest } from '../sim/npcs';
 import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
+import { instantiateSharedHeldModel } from './sharedHeldModels';
 import {
   HumanoidRagdollState,
   RigHitResult,
@@ -523,61 +524,26 @@ export class NpcSceneRenderer {
     weaponMount.userData.ignoreRaycast = true;
     rightElbow.add(weaponMount);
 
-    const mkPart = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
-      const m = makeWorldBox(w, h, d, mat, false, geoCache);
-      m.position.set(x, y, z);
-      return m;
-    };
-    const mkGrp = (parts: THREE.Mesh[]) => {
+    const mkUnified = (key: keyof NpcVisualNode['weaponGroups']) => {
+      const shared = instantiateSharedHeldModel(key);
+      if (shared) {
+        shared.visible = false;
+        return shared;
+      }
       const g = new THREE.Group();
-      for (const p of parts) g.add(p);
       g.visible = false;
       return g;
     };
 
-    const leverGroup = mkGrp([
-      mkPart(0.056, 0.08, 0.22, gunMetalMat, 0, 0.03, 0.10),
-      mkPart(0.036, 0.04, 0.56, gunMetalMat, 0, 0.04, 0.44),
-      mkPart(0.048, 0.055, 0.26, woodMat, 0, 0.015, 0.28),
-      mkPart(0.052, 0.10, 0.26, woodMat, 0, 0.0, -0.12),
-    ]);
-    const shotgunGroup = mkGrp([
-      mkPart(0.062, 0.085, 0.22, gunMetalMat, 0, 0.03, 0.10),
-      mkPart(0.046, 0.048, 0.54, gunMetalMat, 0, 0.045, 0.44),
-      mkPart(0.058, 0.062, 0.22, woodMat, 0, 0.01, 0.34),
-      mkPart(0.056, 0.105, 0.26, woodMat, 0, 0.0, -0.12),
-    ]);
-    const smgGroup = mkGrp([
-      mkPart(0.058, 0.088, 0.24, gunMetalMat, 0, 0.03, 0.10),
-      mkPart(0.038, 0.04, 0.22, gunMetalMat, 0, 0.04, 0.30),
-      mkPart(0.034, 0.15, 0.05, gunMetalMat, 0, -0.06, 0.17),
-    ]);
-    const rifleGroup = mkGrp([
-      mkPart(0.054, 0.085, 0.26, gunMetalMat, 0, 0.03, 0.12),
-      mkPart(0.034, 0.038, 0.52, gunMetalMat, 0, 0.042, 0.46),
-      mkPart(0.038, 0.15, 0.06, gunMetalMat, 0, -0.06, 0.18),
-      mkPart(0.048, 0.095, 0.24, gunMetalMat, 0, 0.005, -0.10),
-    ]);
-    const pistolGroup = mkGrp([
-      mkPart(0.038, 0.055, 0.18, gunMetalMat, 0, 0.045, 0.12),
-      mkPart(0.034, 0.10, 0.05, woodMat, 0, -0.02, 0.02),
-    ]);
-    const batGroup = mkGrp([
-      mkPart(0.045, 0.045, 0.26, woodMat, 0, 0, 0.10),
-      mkPart(0.068, 0.068, 0.44, woodMat, 0, 0, 0.44),
-    ]);
-    const macheteGroup = mkGrp([
-      mkPart(0.036, 0.052, 0.15, woodMat, 0, 0, 0.04),
-      mkPart(0.018, 0.072, 0.48, gunMetalMat, 0, 0.01, 0.34),
-    ]);
-    const pipeGroup = mkGrp([
-      mkPart(0.042, 0.042, 0.62, gunMetalMat, 0, 0, 0.26),
-      mkPart(0.075, 0.075, 0.08, gunMetalMat, 0, 0, 0.56),
-    ]);
-    const axeGroup = mkGrp([
-      mkPart(0.042, 0.052, 0.68, woodMat, 0, 0, 0.28),
-      mkPart(0.03, 0.18, 0.14, gunMetalMat, 0, 0.07, 0.56),
-    ]);
+    const leverGroup = mkUnified('lever');
+    const shotgunGroup = mkUnified('shotgun');
+    const smgGroup = mkUnified('smg');
+    const rifleGroup = mkUnified('rifle');
+    const pistolGroup = mkUnified('pistol');
+    const batGroup = mkUnified('bat');
+    const macheteGroup = mkUnified('machete');
+    const pipeGroup = mkUnified('pipe');
+    const axeGroup = mkUnified('axe');
 
     const weaponGroups = {
       lever: leverGroup, shotgun: shotgunGroup, smg: smgGroup, rifle: rifleGroup, pistol: pistolGroup,
@@ -931,20 +897,50 @@ export class NpcSceneRenderer {
           node.muzzleFlash.sprite.visible = false;
         }
         node.lastMuzzleActive = firingFlash;
-        if (ext.isAiming && !isMeleeWpn) {
-          node.rightArm.rotation.set(-1.25 + (firingFlash ? -0.12 : 0), -0.04, 0);
-          node.rightElbow.rotation.set(-0.18, 0, 0);
-          node.weaponMount.rotation.set(1.43, 0, 0);
+        const npcSwingT = (ext as { meleeSwingTimer?: number }).meleeSwingTimer ?? 0;
+        const npcBlockT = (ext as { blockingTimer?: number }).blockingTimer ?? 0;
+        if (npcBlockT > 0 && (isMeleeWpn || !ext.isAiming)) {
+          // Defensive melee guard stance (weapon angled across chest / forearms raised)
+          node.bodyGroup.rotation.x += 0.14;
+          node.rightArm.rotation.set(-1.38, -0.36, 0.34);
+          node.rightElbow.rotation.set(-1.12, 0, 0);
+          node.weaponMount.rotation.set(0.42, -0.22, -0.58);
+          node.leftArm.rotation.set(-1.42, 0.32, -0.22);
+          node.leftElbow.rotation.set(-1.18, 0, 0);
+        } else if (npcSwingT > 0 && isMeleeWpn) {
+          // Crisp 3-stage melee windup -> diagonal slash -> follow-through
+          const p = Math.max(0, Math.min(1, 1 - npcSwingT / 0.42));
+          if (p < 0.32) {
+            const w = p / 0.32;
+            node.rightArm.rotation.set(-0.9 - w * 1.45, -0.18 - w * 0.25, -0.18 * w);
+            node.rightElbow.rotation.set(-0.45 - w * 0.35, 0, 0);
+            node.bodyGroup.rotation.y = -w * 0.22;
+          } else {
+            const s = (p - 0.32) / 0.68;
+            node.rightArm.rotation.set(-2.35 + s * 2.55, -0.43 + s * 0.72, -0.18 + s * 0.34);
+            node.rightElbow.rotation.set(-0.8 + s * 0.62, 0, 0);
+            node.bodyGroup.rotation.y = -0.22 + s * 0.46;
+            node.bodyGroup.rotation.x += Math.sin(s * Math.PI) * 0.18;
+          }
+          node.weaponMount.rotation.set(0.55, 0, 0);
+          node.leftArm.rotation.set(-0.62, 0.18, 0.18);
+          node.leftElbow.rotation.set(-0.68, 0, 0);
+        } else if (ext.isAiming && !isMeleeWpn) {
+          const kick = firingFlash ? -0.22 : 0;
+          node.rightArm.rotation.set(-1.25 + kick, -0.04, 0);
+          node.rightElbow.rotation.set(-0.18 + kick * 0.45, 0, 0);
+          node.weaponMount.rotation.set(1.43 - kick * 0.25, 0, 0);
           const isTwoHand = wKey !== 'pistol';
-          node.leftArm.rotation.set(isTwoHand ? -1.16 : -0.42, isTwoHand ? -0.32 : 0, isTwoHand ? 0.3 : 0.12);
+          node.leftArm.rotation.set(isTwoHand ? -1.16 + kick * 0.65 : -0.42, isTwoHand ? -0.32 : 0, isTwoHand ? 0.3 : 0.12);
           node.leftElbow.rotation.set(isTwoHand ? -0.28 : -0.42, 0, 0);
+          node.bodyGroup.rotation.x += firingFlash ? -0.06 : 0;
         } else if (ext.isAiming && isMeleeWpn) {
           const sw = Math.sin(timeSec * 12) * 0.9;
           node.rightArm.rotation.set(-1.25 + sw, 0, 0);
           node.rightElbow.rotation.set(-0.32, 0, 0);
           node.weaponMount.rotation.set(0.65, 0, 0);
-          node.leftArm.rotation.set(-0.2 + stride * 0.28, 0, 0.1);
-          node.leftElbow.rotation.set(-0.32, 0, 0);
+          node.leftArm.rotation.set(-0.48 + stride * 0.22, 0.12, 0.16);
+          node.leftElbow.rotation.set(-0.62, 0, 0);
         } else if (isChatting) {
           const g = Math.sin(timeSec * 3.4 + npc.z * 2.1);
           const g2 = Math.cos(timeSec * 2.1 + npc.x * 1.9);

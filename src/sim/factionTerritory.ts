@@ -117,8 +117,8 @@ function pickPoiAnchorForFaction(
   originZ: number,
   existingCenters: ReadonlyArray<{ x: number; z: number }>,
 ): { x: number; z: number } {
-  const MIN_DIST_FROM_SPAWN_M = 165;
-  const MIN_DIST_BETWEEN_FACTIONS_M = 135;
+  const MIN_DIST_FROM_SPAWN_M = 210;
+  const MIN_DIST_BETWEEN_FACTIONS_M = 195;
 
   const isWellSpaced = (x: number, z: number): boolean => {
     if (Math.hypot(x - originX, z - originZ) < MIN_DIST_FROM_SPAWN_M) return false;
@@ -148,12 +148,12 @@ function pickPoiAnchorForFaction(
     return { x: picked.x, z: picked.z };
   }
 
-  // Fallback radial ring well outside spawn (195–290m) spread evenly around origin
+  // Fallback radial ring well outside spawn (240–360m) spread evenly around origin
   for (let attempt = 0; attempt < 12; attempt++) {
     const angle =
       ((idx + attempt * 0.25) / FACTIONS.length) * Math.PI * 2 +
-      (hashSeed(seed, idx * 31 + attempt * 7) - 0.5) * 0.35;
-    const dist = 195 + hashSeed(seed, idx * 53 + attempt * 13) * 95;
+      (hashSeed(seed, idx * 31 + attempt * 7) - 0.5) * 0.32;
+    const dist = 240 + hashSeed(seed, idx * 53 + attempt * 13) * 120;
     const x = originX + Math.cos(angle) * dist;
     const z = originZ + Math.sin(angle) * dist;
     if (isWellSpaced(x, z)) {
@@ -161,7 +161,7 @@ function pickPoiAnchorForFaction(
     }
   }
   const fallbackAng = (idx / FACTIONS.length) * Math.PI * 2;
-  const fallbackDist = 235 + (idx % 2) * 40;
+  const fallbackDist = 275 + (idx % 2) * 55;
   return {
     x: originX + Math.cos(fallbackAng) * fallbackDist,
     z: originZ + Math.sin(fallbackAng) * fallbackDist,
@@ -356,4 +356,90 @@ export function getFactionHexCounts(state: FactionTerritoryState): Record<Factio
     counts[h.factionId] = (counts[h.factionId] ?? 0) + 1;
   }
   return counts;
+}
+
+const FRONTIER_REGION_SIZE_M = 460;
+
+/**
+ * Dynamically seeds spaced-out faction territory clusters across the infinite world
+ * as the player ventures beyond the starting map. Safe to call throttled by player grid cell.
+ */
+export function ensureTerritoriesAroundPlayer(
+  state: FactionTerritoryState,
+  playerX: number,
+  playerZ: number,
+  radiusRegions = 1,
+): number {
+  const rcx = Math.floor(playerX / FRONTIER_REGION_SIZE_M);
+  const rcz = Math.floor(playerZ / FRONTIER_REGION_SIZE_M);
+  let seededClusters = 0;
+
+  for (let dx = -radiusRegions; dx <= radiusRegions; dx++) {
+    for (let dz = -radiusRegions; dz <= radiusRegions; dz++) {
+      const rx = rcx + dx;
+      const rz = rcz + dz;
+      // Leave origin region to initial spawn seeding
+      if (Math.abs(rx) <= 0 && Math.abs(rz) <= 0) continue;
+
+      const stepKey = rx * 73856093 ^ rz * 19349663;
+      const spawnRoll = hashSeed(state.seed, stepKey + 17);
+      if (spawnRoll > 0.62) continue;
+
+      const cx = rx * FRONTIER_REGION_SIZE_M + 110 + hashSeed(state.seed, stepKey + 31) * 240;
+      const cz = rz * FRONTIER_REGION_SIZE_M + 110 + hashSeed(state.seed, stepKey + 47) * 240;
+      const center = worldToTerritoryHex(cx, cz);
+      const ck = hexKey(center.q, center.r);
+      if (state.hexes.has(ck)) continue;
+
+      // Ensure generous spacing from any existing stronghold center
+      let tooClose = false;
+      for (const h of state.hexes.values()) {
+        if (h.level < 3) continue;
+        const hw = territoryHexToWorld(h.q, h.r);
+        if (Math.hypot(hw.x - cx, hw.z - cz) < 230) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      // Pick consistently among the 3 core lore faction representatives
+      const coreRepFactionIds: readonly FactionId[] = ['town_watch', 'rail_co', 'scrappers'];
+      const factionId = coreRepFactionIds[Math.floor(hashSeed(state.seed, stepKey + 71) * coreRepFactionIds.length)];
+
+      state.hexes.set(ck, {
+        q: center.q,
+        r: center.r,
+        factionId,
+        level: 3,
+        contested: false,
+        claimedDay: Math.max(1, state.lastExpansionDay),
+      });
+
+      const wantNeighbors = 1 + Math.floor(hashSeed(state.seed, stepKey + 89) * 3);
+      const startDir = Math.floor(hashSeed(state.seed, stepKey + 101) * 6);
+      let claimed = 0;
+      for (let i = 0; i < 6 && claimed < wantNeighbors; i++) {
+        const d = AXIAL_DIRS[(startDir + i) % 6];
+        const nk = hexKey(center.q + d.q, center.r + d.r);
+        if (!state.hexes.has(nk)) {
+          state.hexes.set(nk, {
+            q: center.q + d.q,
+            r: center.r + d.r,
+            factionId,
+            level: 2,
+            contested: false,
+            claimedDay: Math.max(1, state.lastExpansionDay),
+          });
+          claimed++;
+        }
+      }
+      seededClusters++;
+    }
+  }
+
+  if (seededClusters > 0) {
+    recomputeContestedBorders(state.hexes);
+  }
+  return seededClusters;
 }

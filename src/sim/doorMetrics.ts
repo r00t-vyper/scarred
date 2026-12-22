@@ -148,3 +148,100 @@ export function computeVaultDoorGeometryMetrics(
     maxOuterX: centerX + outerHalfR,
   };
 }
+
+export interface DoorGapSealWorld {
+  sizeY: number;
+  getBlock(x: number, y: number, z: number): number;
+  setBlock(x: number, y: number, z: number, id: number, markDirty?: boolean): void;
+  getBlockFacing?(x: number, y: number, z: number): number | undefined;
+  setBlockFacing?(x: number, y: number, z: number, facing: number): void;
+}
+
+export interface DoorGapSealBlockLookup {
+  airId: number;
+  isDoor(id: number): boolean;
+  isSolidWall(id: number): boolean;
+  defaultLintelId: number;
+  vaultLintelId: number;
+  isVaultDoor(id: number): boolean;
+}
+
+/**
+ * Scans a bounded voxel volume for any door column that has an unintended AIR gap
+ * directly above its top door voxel (when enclosed by a doorway header or flanking walls)
+ * and seals that gap with a matching solid lintel block so players can't jump over doors.
+ * Returns the number of filled gap blocks.
+ */
+export function sealDoorTopGaps(
+  world: DoorGapSealWorld,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  lookup: DoorGapSealBlockLookup,
+): number {
+  let filled = 0;
+  const minY = Math.max(0, y0);
+  const maxY = Math.min(world.sizeY - 2, y1);
+  for (let z = z0; z <= z1; z++) {
+    for (let x = x0; x <= x1; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        const id = world.getBlock(x, y, z);
+        if (!lookup.isDoor(id)) continue;
+        // Skip interior voxels of a multi-block-tall door column
+        if (lookup.isDoor(world.getBlock(x, y + 1, z))) continue;
+
+        const aboveY = y + 1;
+        if (aboveY >= world.sizeY) continue;
+        if (world.getBlock(x, aboveY, z) !== lookup.airId) continue;
+
+        // Only seal when the gap sits inside a doorway frame (flanked by solid walls or sibling door columns on E/W or N/S,
+        // or capped by a solid ceiling/wall within 2 voxels above so we never build random floating pillars above open gates)
+        const w = world.getBlock(x - 1, aboveY, z);
+        const e = world.getBlock(x + 1, aboveY, z);
+        const n = world.getBlock(x, aboveY, z - 1);
+        const s = world.getBlock(x, aboveY, z + 1);
+        const flankedEW = lookup.isSolidWall(w) || lookup.isSolidWall(e);
+        const flankedNS = lookup.isSolidWall(n) || lookup.isSolidWall(s);
+        const hasCap =
+          (aboveY + 1 < world.sizeY && lookup.isSolidWall(world.getBlock(x, aboveY + 1, z))) ||
+          (aboveY + 2 < world.sizeY && lookup.isSolidWall(world.getBlock(x, aboveY + 2, z)));
+        const flankedByWallLower =
+          lookup.isSolidWall(world.getBlock(x - 1, y, z)) ||
+          lookup.isSolidWall(world.getBlock(x + 1, y, z)) ||
+          lookup.isSolidWall(world.getBlock(x, y, z - 1)) ||
+          lookup.isSolidWall(world.getBlock(x, y, z + 1));
+
+        if (!((flankedEW || flankedNS) || (hasCap && (flankedByWallLower || lookup.isVaultDoor(id))))) {
+          continue;
+        }
+
+        // Choose matching lintel block from flanking wall blocks or vault concrete/steel
+        let lintelId = lookup.isVaultDoor(id) ? lookup.vaultLintelId : lookup.defaultLintelId;
+        if (!lookup.isVaultDoor(id)) {
+          const candidates = [w, e, n, s, aboveY + 1 < world.sizeY ? world.getBlock(x, aboveY + 1, z) : lookup.airId];
+          for (const c of candidates) {
+            if (lookup.isSolidWall(c) && !lookup.isDoor(c)) {
+              lintelId = c;
+              break;
+            }
+          }
+        }
+
+        // Fill contiguous gap up to 2 blocks high if capped by ceiling/wall (prevents 1-block jump-over holes)
+        let cy = aboveY;
+        const capSearch = lookup.isVaultDoor(id) ? 2 : 1;
+        while (cy < world.sizeY && cy - aboveY < capSearch && world.getBlock(x, cy, z) === lookup.airId) {
+          world.setBlock(x, cy, z, lintelId, false);
+          filled++;
+          cy++;
+          if (!hasCap && cy > aboveY) break;
+        }
+      }
+    }
+  }
+  return filled;
+}
+

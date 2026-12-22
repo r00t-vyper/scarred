@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { RaiderEntity } from '../sim/raiders';
 import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
+import { instantiateSharedHeldModel } from './sharedHeldModels';
 import {
   HumanoidRagdollState,
   RigHitResult,
@@ -386,88 +387,27 @@ export class RaiderSceneRenderer {
     weaponMount.userData.ignoreRaycast = true;
     rightElbow.add(weaponMount);
 
-    const makeGun = (parts: THREE.Mesh[]) => {
+    const buildUnifiedWeapon = (key: RaiderWeaponKey, fallbackParts: THREE.Mesh[]) => {
+      const shared = instantiateSharedHeldModel(key);
+      if (shared) {
+        shared.visible = false;
+        return shared;
+      }
       const g = new THREE.Group();
-      for (const p of parts) g.add(p);
+      for (const p of fallbackParts) g.add(p);
       g.visible = false;
       return g;
     };
 
-    const akRec = makeWorldBox(0.056, 0.085, 0.24, gunMat, false, geoCache);
-    akRec.position.set(0, 0.03, 0.12);
-    const akBar = makeWorldBox(0.036, 0.04, 0.48, gunMat, false, geoCache);
-    akBar.position.set(0, 0.04, 0.44);
-    const akHand = makeWorldBox(0.05, 0.06, 0.22, woodMat, false, geoCache);
-    akHand.position.set(0, 0.025, 0.30);
-    const akMag = makeWorldBox(0.038, 0.16, 0.065, gunMat, false, geoCache);
-    akMag.position.set(0, -0.07, 0.18);
-    akMag.rotation.x = 0.22;
-    const akStock = makeWorldBox(0.052, 0.10, 0.25, woodMat, false, geoCache);
-    akStock.position.set(0, 0.0, -0.10);
-    const akmGroup = makeGun([akRec, akBar, akHand, akMag, akStock]);
-
-    const lvRec = makeWorldBox(0.052, 0.075, 0.20, gunMat, false, geoCache);
-    lvRec.position.set(0, 0.03, 0.10);
-    const lvBar = makeWorldBox(0.03, 0.032, 0.56, gunMat, false, geoCache);
-    lvBar.position.set(0, 0.04, 0.44);
-    const lvTube = makeWorldBox(0.026, 0.026, 0.46, gunMat, false, geoCache);
-    lvTube.position.set(0, 0.015, 0.38);
-    const lvLoop = makeWorldBox(0.025, 0.07, 0.10, brassMat, false, geoCache);
-    lvLoop.position.set(0, -0.03, 0.04);
-    const lvStock = makeWorldBox(0.048, 0.095, 0.27, woodMat, false, geoCache);
-    lvStock.position.set(0, 0.0, -0.12);
-    const leverGroup = makeGun([lvRec, lvBar, lvTube, lvLoop, lvStock]);
-
-    const smgRec = makeWorldBox(0.058, 0.09, 0.24, gunMat, false, geoCache);
-    smgRec.position.set(0, 0.03, 0.10);
-    const smgBar = makeWorldBox(0.038, 0.04, 0.22, gunMat, false, geoCache);
-    smgBar.position.set(0, 0.04, 0.30);
-    const smgMag = makeWorldBox(0.034, 0.15, 0.05, gunMat, false, geoCache);
-    smgMag.position.set(0, -0.06, 0.17);
-    const smgStock = makeWorldBox(0.036, 0.06, 0.18, gunMat, false, geoCache);
-    smgStock.position.set(0, 0.02, -0.08);
-    const smgGroup = makeGun([smgRec, smgBar, smgMag, smgStock]);
-
-    const sgRec = makeWorldBox(0.06, 0.085, 0.22, gunMat, false, geoCache);
-    sgRec.position.set(0, 0.03, 0.10);
-    const sgBar = makeWorldBox(0.044, 0.046, 0.56, gunMat, false, geoCache);
-    sgBar.position.set(0, 0.045, 0.45);
-    const sgPump = makeWorldBox(0.058, 0.062, 0.22, woodMat, false, geoCache);
-    sgPump.position.set(0, 0.01, 0.34);
-    const sgStock = makeWorldBox(0.056, 0.105, 0.26, woodMat, false, geoCache);
-    sgStock.position.set(0, 0.0, -0.11);
-    const shotgunGroup = makeGun([sgRec, sgBar, sgPump, sgStock]);
-
-    const pSlide = makeWorldBox(0.038, 0.055, 0.18, gunMat, false, geoCache);
-    pSlide.position.set(0, 0.045, 0.12);
-    const pGrip = makeWorldBox(0.034, 0.10, 0.05, woodMat, false, geoCache);
-    pGrip.position.set(0, -0.02, 0.02);
-    const pistolGroup = makeGun([pSlide, pGrip]);
-
-    // Melee Weapons anchored along +Z outward from fist
-    const batShaft = makeWorldBox(0.045, 0.045, 0.26, woodMat, false, geoCache);
-    batShaft.position.set(0, 0, 0.10);
-    const batBarrel = makeWorldBox(0.068, 0.068, 0.44, woodMat, false, geoCache);
-    batBarrel.position.set(0, 0, 0.44);
-    const batGroup = makeGun([batShaft, batBarrel]);
-
-    const machHilt = makeWorldBox(0.036, 0.052, 0.15, woodMat, false, geoCache);
-    machHilt.position.set(0, 0, 0.04);
-    const machBlade = makeWorldBox(0.018, 0.072, 0.48, bladeMat, false, geoCache);
-    machBlade.position.set(0, 0.01, 0.34);
-    const macheteGroup = makeGun([machHilt, machBlade]);
-
-    const pipeShaft = makeWorldBox(0.042, 0.042, 0.62, rustMat, false, geoCache);
-    pipeShaft.position.set(0, 0, 0.26);
-    const pipeValve = makeWorldBox(0.075, 0.075, 0.08, rustMat, false, geoCache);
-    pipeValve.position.set(0, 0, 0.56);
-    const pipeGroup = makeGun([pipeShaft, pipeValve]);
-
-    const axeHandle = makeWorldBox(0.042, 0.052, 0.68, woodMat, false, geoCache);
-    axeHandle.position.set(0, 0, 0.28);
-    const axeHead = makeWorldBox(0.03, 0.18, 0.14, bladeMat, false, geoCache);
-    axeHead.position.set(0, 0.07, 0.56);
-    const axeGroup = makeGun([axeHandle, axeHead]);
+    const akmGroup = buildUnifiedWeapon('akm', []);
+    const leverGroup = buildUnifiedWeapon('lever', []);
+    const smgGroup = buildUnifiedWeapon('smg', []);
+    const shotgunGroup = buildUnifiedWeapon('shotgun', []);
+    const pistolGroup = buildUnifiedWeapon('pistol', []);
+    const batGroup = buildUnifiedWeapon('bat', []);
+    const macheteGroup = buildUnifiedWeapon('machete', []);
+    const pipeGroup = buildUnifiedWeapon('pipe', []);
+    const axeGroup = buildUnifiedWeapon('axe', []);
 
     const weaponGroups: Record<RaiderWeaponKey, THREE.Group> = {
       akm: akmGroup, lever: leverGroup, smg: smgGroup, shotgun: shotgunGroup,
@@ -784,28 +724,48 @@ export class RaiderSceneRenderer {
         node.rightLeg.rotation.set((inCover ? -0.48 : 0) - s * legAmp, 0, 0);
         node.rightKnee.rotation.set((inCover ? 0.84 : 0.08) + liftR * (isSprint ? 1.02 : 0.64), 0, 0);
 
-        if (isMelee) {
+        const blockT = r.blockingTimer ?? 0;
+        if (blockT > 0 && isMelee) {
+          node.bodyGroup.rotation.x += 0.15;
+          node.rightArm.rotation.set(-1.42, -0.38, 0.36);
+          node.rightElbow.rotation.set(-1.14, 0, 0);
+          node.weaponMount.rotation.set(0.4, -0.22, -0.58);
+          node.leftArm.rotation.set(-1.46, 0.32, -0.22);
+          node.leftElbow.rotation.set(-1.2, 0, 0);
+        } else if (isMelee) {
           if (swingT > 0) {
-            const p = 1 - swingT / 0.34;
-            const arc = p < 0.35 ? -2.25 : -2.25 + ((p - 0.35) / 0.65) * 2.15;
-            node.rightArm.rotation.set(arc, -0.1, 0);
-            node.rightElbow.rotation.set(-0.25, 0, 0);
+            const p = Math.max(0, Math.min(1, 1 - swingT / 0.34));
+            if (p < 0.32) {
+              const w = p / 0.32;
+              node.rightArm.rotation.set(-0.9 - w * 1.48, -0.16 - w * 0.24, -0.18 * w);
+              node.rightElbow.rotation.set(-0.4 - w * 0.38, 0, 0);
+              node.bodyGroup.rotation.y = -w * 0.22;
+            } else {
+              const f = (p - 0.32) / 0.68;
+              node.rightArm.rotation.set(-2.38 + f * 2.58, -0.4 + f * 0.68, -0.18 + f * 0.32);
+              node.rightElbow.rotation.set(-0.78 + f * 0.58, 0, 0);
+              node.bodyGroup.rotation.y = -0.22 + f * 0.44;
+              node.bodyGroup.rotation.x += Math.sin(f * Math.PI) * 0.2;
+            }
             node.weaponMount.rotation.set(0.55, 0, 0);
+            node.leftArm.rotation.set(-0.62, 0.16, 0.16);
+            node.leftElbow.rotation.set(-0.64, 0, 0);
           } else {
-            node.rightArm.rotation.set(-0.32 - s * (isSprint ? 0.42 : 0.24), 0, -0.06);
-            node.rightElbow.rotation.set(isSprint ? -0.74 : -0.48, 0, 0);
+            node.rightArm.rotation.set(-0.44 - s * (isSprint ? 0.42 : 0.24), 0, -0.06);
+            node.rightElbow.rotation.set(isSprint ? -0.78 : -0.58, 0, 0);
             node.weaponMount.rotation.set(0.75, 0, 0);
+            node.leftArm.rotation.set(s * (isSprint ? 0.72 : 0.34) - 0.25, 0.12, 0.14);
+            node.leftElbow.rotation.set((isSprint ? -0.78 : -0.52) - Math.abs(s) * 0.16, 0, 0);
           }
-          node.leftArm.rotation.set(s * (isSprint ? 0.76 : 0.42), 0, 0.08);
-          node.leftElbow.rotation.set((isSprint ? -0.78 : -0.32) - Math.abs(s) * 0.2, 0, 0);
         } else if (aiming) {
-          const recoilLift = fireFlash ? -0.12 : 0;
+          const recoilLift = fireFlash ? -0.22 : 0;
           node.rightArm.rotation.set(-1.25 - aimPitch + recoilLift, -0.04, 0);
-          node.rightElbow.rotation.set(-0.18, 0, 0);
-          node.weaponMount.rotation.set(1.43, 0, 0);
+          node.rightElbow.rotation.set(-0.18 + (fireFlash ? -0.08 : 0), 0, 0);
+          node.weaponMount.rotation.set(1.43 + (fireFlash ? 0.06 : 0), 0, 0);
+          node.bodyGroup.rotation.x += fireFlash ? -0.06 : 0;
 
           const isTwoHand = wKey !== 'pistol';
-          node.leftArm.rotation.set(isTwoHand ? -1.16 - aimPitch + recoilLift * 0.6 : -0.45, isTwoHand ? -0.34 : 0, isTwoHand ? 0.32 : 0.14);
+          node.leftArm.rotation.set(isTwoHand ? -1.16 - aimPitch + recoilLift * 0.65 : -0.45, isTwoHand ? -0.34 : 0, isTwoHand ? 0.32 : 0.14);
           node.leftElbow.rotation.set(isTwoHand ? -0.28 : -0.45, 0, 0);
         } else {
           node.rightArm.rotation.set(-0.24 - s * (isSprint ? 0.24 : 0.10), -0.12, -0.04);

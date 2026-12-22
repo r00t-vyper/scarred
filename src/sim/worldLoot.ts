@@ -232,6 +232,11 @@ export const FIREARM_DISPLAY_LABELS: Record<string, string> = {
   wpn_deagle_50_ae: 'Desert Eagle .50 AE Pistol',
   wpn_mac10_9mm_machine: 'MAC-10 9mm Machine Pistol',
   wpn_crossbow_tactical: 'Compound Tactical Crossbow',
+  wpn_pipe_shotgun: 'Scrap 12ga Pipe Shotgun',
+  wpn_pipe_smg: 'Scrap 9mm Pipe SMG',
+  wpn_vault_carbine: 'Vault 5.56mm Carbine',
+  wpn_vault_pdw: 'Vault 5.7mm PDW',
+  wpn_slingshot_pro: 'Pro Hunter Slingshot',
 };
 
 export const FIREARM_HOTBAR_LABELS: Record<string, string> = {
@@ -291,6 +296,11 @@ export const FIREARM_HOTBAR_LABELS: Record<string, string> = {
   wpn_deagle_50_ae: 'Deagle .50',
   wpn_mac10_9mm_machine: 'MAC-10',
   wpn_crossbow_tactical: 'Crossbow',
+  wpn_pipe_shotgun: 'Pipe 12ga',
+  wpn_pipe_smg: 'Pipe SMG',
+  wpn_vault_carbine: 'Vault 5.56',
+  wpn_vault_pdw: 'Vault PDW',
+  wpn_slingshot_pro: 'Pro Sling',
 };
 
 function seededRand(seed: number): () => number {
@@ -486,55 +496,37 @@ export function generateContainerLootGrid(
   }
 
   if (tier === 'vault_locker') {
-    const highWeapons = [
-      'wpn_akm_762',
-      'wpn_mp5_smg',
-      'wpn_ar15_556',
-      'wpn_300blk_suppressed',
+    const midTierWeapons = [
+      'wpn_3030_lever',
+      'wpn_12ga_pump',
+      'wpn_9mm_pistol',
+      'wpn_357_revolver',
+      'wpn_1911_45_acp',
+      'wpn_ranch_3006_bolt',
       'wpn_trench_1897',
-      'wpn_guard_dmr_7_62_std',
-      'wpn_apex_t3_308_bolt_std',
-      'wpn_summit_mk5_300_mag_std',
-      'wpn_marshal_12ga_riot_std',
-      'wpn_m24_sniper_308',
-      'wpn_barrett_50_amr',
-      'wpn_svd_dragunov_762',
-      'wpn_mk14_ebr_762',
-      'wpn_scar_h_308',
-      'wpn_aug_a3_556',
-      'wpn_famas_f1_556',
-      'wpn_galil_ace_762',
-      'wpn_p90_pdw_57',
-      'wpn_vector_45_smg',
-      'wpn_saiga_12ga_auto',
-      'wpn_benelli_m4_12ga',
-      'wpn_ksg_12ga_bullpup',
-      'wpn_deagle_50_ae',
+      'wpn_mp5_smg',
+      'wpn_akm_762',
     ];
-    // Rare vaults guarantee strong military/continuity loot!
-    if (roll(0.78, true)) {
-      const wpn = pick(highWeapons);
-      const validCode = FIREARM_DISPLAY_LABELS[wpn] ? wpn : pick(['wpn_akm_762', 'wpn_mp5_smg', 'wpn_ar15_556', 'wpn_300blk_suppressed', 'wpn_trench_1897']);
+    // Balanced security locker loot: useful mid-tier firearms & modest supplies instead of endgame arsenal dumps
+    if (roll(0.42, true)) {
+      const wpn = pick(midTierWeapons);
+      const validCode = FIREARM_DISPLAY_LABELS[wpn] ? wpn : pick(['wpn_12ga_pump', 'wpn_9mm_pistol', 'wpn_3030_lever']);
       addItemToGrid(grid, makeWeaponInventoryItem(validCode, FIREARM_DISPLAY_LABELS[validCode] ?? validCode));
     }
-    addItemToGrid(grid, makeAmmoInventoryItem(pick(['rifle3006', 'carbine300blk', 'shotgun12ga']), scaledQty(10 + Math.floor(rng() * 14))));
-    if (roll(0.72)) addItemToGrid(grid, makeAmmoInventoryItem(pick(['pistol9mm', 'rifle3006', 'carbine300blk']), scaledQty(8 + Math.floor(rng() * 10))));
-    if (roll(0.72, true)) {
-      addItemToGrid(grid, makeGearInventoryItem(pick(['guard_plate', 'vault_hazmat', 'hazmat_undersuit_lead', 'biomesh_liner'])));
+    addItemToGrid(grid, makeAmmoInventoryItem(pick(['pistol9mm', 'shotgun12ga', 'rifle3006']), scaledQty(4 + Math.floor(rng() * 6))));
+    if (roll(0.32)) addItemToGrid(grid, makeAmmoInventoryItem(pick(['pistol9mm', 'shotgun12ga']), scaledQty(3 + Math.floor(rng() * 4))));
+    if (roll(0.28, true)) {
+      addItemToGrid(grid, makeGearInventoryItem(pick(['hazmat_undersuit_lead', 'respirator_mask', 'combat_boots', 'cargo_pants'])));
     }
-    if (roll(0.55, true)) addItemToGrid(grid, makeGearInventoryItem(rng() < 0.5 ? 'alpine_pack' : 'tactical_pack'));
-    if (roll(0.62, true)) addItemToGrid(grid, makeGearInventoryItem(pick(['ballistic_helmet', 'respirator_mask', 'combat_boots', 'cargo_pants'])));
-    // Up to 2 high-tier universal attachments per rare vault locker
-    const att1 = makeAttachmentInventoryItem(rollLootAttachmentId('military', rng));
-    if (att1) addItemToGrid(grid, att1);
-    if (roll(0.62, true)) {
-      const att2 = makeAttachmentInventoryItem(rollLootAttachmentId('rare', rng));
-      if (att2) addItemToGrid(grid, att2);
+    if (roll(0.22, true)) addItemToGrid(grid, makeGearInventoryItem('tactical_pack'));
+    if (roll(0.35, true)) {
+      const att1 = makeAttachmentInventoryItem(rollLootAttachmentId('uncommon', rng));
+      if (att1) addItemToGrid(grid, att1);
     }
-    if (roll(0.45, true)) addItemToGrid(grid, makeGearInventoryItem(pick(['lead_locket', 'miners_charm', 'watchmakers_loupe'])));
-    addItemToGrid(grid, makeMedicalInventoryItem('ki_tablet', 2 + (roll(0.5) ? 1 : 0)));
-    if (roll(0.7)) addItemToGrid(grid, makeMedicalInventoryItem('painkillers', 1 + (roll(0.4) ? 1 : 0)));
-    if (roll(0.6)) addItemToGrid(grid, makeFoodInventoryItem('ration_can', 2));
+    if (roll(0.24, true)) addItemToGrid(grid, makeGearInventoryItem(pick(['lead_locket', 'miners_charm'])));
+    addItemToGrid(grid, makeMedicalInventoryItem('ki_tablet', 1 + (roll(0.35) ? 1 : 0)));
+    if (roll(0.45)) addItemToGrid(grid, makeMedicalInventoryItem('painkillers', 1));
+    if (roll(0.5)) addItemToGrid(grid, makeFoodInventoryItem('ration_can', 1));
     return grid;
   }
 

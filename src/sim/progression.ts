@@ -17,7 +17,9 @@ export type SkillId =
   | 'crafting'
   | 'woodcutting'
   | 'endurance'
-  | 'perception';
+  | 'perception'
+  | 'charisma'
+  | 'persuasion';
 
 export interface SkillProgress {
   level: number; // 0..10
@@ -72,6 +74,18 @@ export const SKILL_META: Record<
     shortLabel: 'PERC',
     description: 'Tighter weapon recoil control, steadier sway, and sharper frontier awareness.',
     color: '#a97cd8',
+  },
+  charisma: {
+    label: 'Charisma & Presence',
+    shortLabel: 'CHAR',
+    description: 'Better barter pricing, stronger faction standing gains, and cheaper squad hiring.',
+    color: '#e6b85c',
+  },
+  persuasion: {
+    label: 'Persuasion & Diplomacy',
+    shortLabel: 'PERS',
+    description: 'De-escalates standoffs, unlocks truce options in contracts, and softens rumor fallout.',
+    color: '#5ec2a6',
   },
 };
 
@@ -289,6 +303,8 @@ export function createInitialSkills(): SkillsState {
     woodcutting: mk(),
     endurance: mk(),
     perception: mk(),
+    charisma: mk(),
+    persuasion: mk(),
   };
 }
 
@@ -360,6 +376,28 @@ export function getPerceptionModifiers(
     recoilMult: Math.max(0.55, 1.0 - eff * 0.03),
     swayMult: Math.max(0.45, 1.0 - eff * 0.036),
     lootHighlightRadius: 8 + eff * 1.4,
+  };
+}
+
+export interface BarterModifiers {
+  /** Additional barter discount percentage from Charisma + Persuasion (0..28%) */
+  discountPct: number;
+  /** Multiplier applied to positive faction standing gains (1.0..1.55) */
+  repGainMult: number;
+  /** Chance/strength to soften negative rumor fallout & unlock contract diplomacy (0..0.65) */
+  deescalateFactor: number;
+  /** Discount multiplier on hiring fees (0.68..1.0) */
+  hireFeeMult: number;
+}
+
+export function getBarterModifiers(charismaLevel = 0, persuasionLevel = 0): BarterModifiers {
+  const ch = Math.max(0, Math.min(10, charismaLevel));
+  const pe = Math.max(0, Math.min(10, persuasionLevel));
+  return {
+    discountPct: Math.min(28, Math.round(ch * 1.8 + pe * 1.0)),
+    repGainMult: Number((1 + ch * 0.035 + pe * 0.02).toFixed(3)),
+    deescalateFactor: Number(Math.min(0.65, pe * 0.05 + ch * 0.015).toFixed(3)),
+    hireFeeMult: Number(Math.max(0.68, 1 - ch * 0.025 - pe * 0.007).toFixed(3)),
   };
 }
 

@@ -649,8 +649,57 @@ export interface InfectedEntity {
     leftLeg?: boolean;
     rightLeg?: boolean;
   };
+  /** Per-leg structural HP; hitting 0 converts the zombie in-place to a crawler on the same model. */
+  legHp?: { leftLeg: number; rightLeg: number };
+  /** True when a walking zombie has been crippled into a prone crawler (retains exact same mesh/model). */
+  isCrawler?: boolean;
+  /** Stepped 8fps crawler animation state for renderer driver. */
+  crawlerAnimState?: 'crawl_idle' | 'crawl_move' | 'crawl_hit' | 'crawl_death' | 'crawl_attack_ankle';
+  /** Remaining timer for stepped crawl_hit reaction pose. */
+  crawlerHitTimer?: number;
+  /** Brief ankle-attack slow applied to player on hit (handled by gameEngine if desired). */
+  lastAnkleAttackAt?: number;
   /** Seconds since death (used for corpse cleanup TTL). */
   deadAgeSec?: number;
+}
+
+export function isInfectedCrawling(inf: Pick<InfectedEntity, 'archetype' | 'isCrawler' | 'severedLimbs'>): boolean {
+  return (
+    inf.archetype === 'crawler' ||
+    Boolean(inf.isCrawler) ||
+    Boolean(inf.severedLimbs?.leftLeg || inf.severedLimbs?.rightLeg)
+  );
+}
+
+/**
+ * Converts a walking zombie into a prone crawler on the EXACT SAME model/entity.
+ * Does NOT kill it or swap meshes; severs the damaged leg and lowers profile.
+ */
+export function convertInfectedToCrawler(
+  inf: InfectedEntity,
+  severedLeg: 'leftLeg' | 'rightLeg',
+): void {
+  const sev = (inf.severedLimbs ??= {});
+  sev[severedLeg] = true;
+  if (inf.legHp) {
+    inf.legHp[severedLeg] = 0;
+  } else {
+    inf.legHp = {
+      leftLeg: severedLeg === 'leftLeg' ? 0 : 28,
+      rightLeg: severedLeg === 'rightLeg' ? 0 : 28,
+    };
+  }
+  inf.isCrawler = true;
+  inf.crawlerAnimState = 'crawl_hit';
+  inf.crawlerHitTimer = 0.45;
+  inf.groundPitch = 0;
+  // Keep alive when crippled by leg loss so player faces a crawling threat
+  if (inf.alive && inf.hp <= 0) {
+    inf.hp = Math.max(12, Math.round(inf.maxHp * 0.35));
+  }
+  inf.staggerTimer = Math.max(inf.staggerTimer, 0.38);
+  inf.vx *= 0.25;
+  inf.vz *= 0.25;
 }
 
 let nextInfectedId = 1;
@@ -1338,12 +1387,14 @@ export function applyInfectedBallisticHit(
   attackerZ?: number,
   allInfected?: InfectedEntity[],
   allowGore = true,
+  specificLimb?: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg',
 ): {
   stoppedByArmor: boolean;
   damageDealt: number;
   killed: boolean;
   remainingEnergyJ: number;
   goreLimb?: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+  convertedToCrawler?: boolean;
 } {
   const spec = INFECTED_ARCHETYPES[inf.archetype];
   const zoneArmor = zone === 'head' ? spec.headArmorClass : zone === 'torso' ? spec.torsoArmorClass : 0;
@@ -1386,8 +1437,39 @@ export function applyInfectedBallisticHit(
     dmg = Math.max(dmg, inf.maxHp);
   }
 
-  inf.hp = Math.max(0, inf.hp - dmg);
+  // Per-leg HP tracking: hitting a leg depletes its HP and converts walker -> crawler in-place instead of killing
+  let convertedToCrawler = false;
+  let goreLimb: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg' | undefined;
+  const wasCrawling = isInfectedCrawling(inf);
+  const legTarget: 'leftLeg' | 'rightLeg' | null =
+    specificLimb === 'leftLeg' || specificLimb === 'rightLeg'
+      ? specificLimb
+      : null;
+
+  if (zone === 'limbs' && legTarget && inf.alive) {
+    inf.legHp ??= {
+      leftLeg: Math.max(20, Math.round(inf.maxHp * 0.34)),
+      rightLeg: Math.max(20, Math.round(inf.maxHp * 0.34)),
+    };
+    inf.legHp[legTarget] = Math.max(0, inf.legHp[legTarget] - dmg);
+    if (inf.legHp[legTarget] <= 0 && !(inf.severedLimbs?.[legTarget])) {
+      // Cripple into crawler on the exact same model rather than killing on a leg shot
+      inf.hp = Math.max(Math.min(inf.hp, Math.max(12, Math.round(inf.maxHp * 0.42))), inf.hp - dmg * 0.65);
+      convertInfectedToCrawler(inf, legTarget);
+      goreLimb = legTarget;
+      convertedToCrawler = true;
+    } else {
+      inf.hp = Math.max(0, inf.hp - dmg);
+    }
+  } else {
+    inf.hp = Math.max(0, inf.hp - dmg);
+  }
+
   inf.hitFlashTimer = 0.06;
+  if (isInfectedCrawling(inf)) {
+    inf.crawlerHitTimer = 0.38;
+    inf.crawlerAnimState = 'crawl_hit';
+  }
   inf.staggerTimer = Math.max(inf.staggerTimer, 0.22 * (1 - spec.staggerResistance));
   const stDur = zone === 'head' ? 0.36 : zone === 'limbs' ? 0.26 : 0.30;
   inf.stumbleTimer = stDur;
@@ -1405,6 +1487,7 @@ export function applyInfectedBallisticHit(
     inf.deathImpulseX = dirX;
     inf.deathImpulseZ = dirZ;
     inf.deathZone = zone === 'head' ? 'head' : zone === 'limbs' ? 'limb' : 'torso';
+    if (isInfectedCrawling(inf)) inf.crawlerAnimState = 'crawl_death';
     killed = true;
     // Alert nearby peers even on kill!
     alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
@@ -1413,8 +1496,7 @@ export function applyInfectedBallisticHit(
   }
 
   // Satisfying gore dismemberment ONLY when damage comes from a gore-capable weapon
-  let goreLimb: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg' | undefined;
-  if (allowGore) {
+  if (allowGore && !goreLimb) {
     const sev = (inf.severedLimbs ??= {});
     if (zone === 'head' && !sev.head && (killed || dmg >= 70)) {
       sev.head = true;
@@ -1426,10 +1508,24 @@ export function applyInfectedBallisticHit(
         'leftLeg',
         'rightLeg',
       ];
+      const preferred = specificLimb && specificLimb !== 'head' && !sev[specificLimb] ? specificLimb : null;
       const candidates = allLimbs.filter((k) => !sev[k]);
-      if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
+      if (preferred && (killed || Math.random() < 0.82)) {
+        goreLimb = preferred;
+        if ((preferred === 'leftLeg' || preferred === 'rightLeg') && !killed && !wasCrawling) {
+          convertInfectedToCrawler(inf, preferred);
+          convertedToCrawler = true;
+        } else {
+          sev[preferred] = true;
+        }
+      } else if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
         goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
-        sev[goreLimb] = true;
+        if ((goreLimb === 'leftLeg' || goreLimb === 'rightLeg') && !killed && !wasCrawling) {
+          convertInfectedToCrawler(inf, goreLimb);
+          convertedToCrawler = true;
+        } else {
+          sev[goreLimb] = true;
+        }
       }
     } else if (killed && dmg >= 42 && Math.random() < 0.58) {
       const armKeys: Array<'leftArm' | 'rightArm'> = ['leftArm', 'rightArm'];
@@ -1447,6 +1543,7 @@ export function applyInfectedBallisticHit(
     killed,
     remainingEnergyJ: Math.max(0, kineticEnergyJ - 950),
     goreLimb,
+    convertedToCrawler,
   };
 }
 
@@ -1509,8 +1606,9 @@ export function stepInfectedAI(
   wildlife: InfectedFoeWildlife[] = [],
   playerArmorRatio = 0,
   detectMult = 1.0,
+  playerBlockingMelee = false,
 ): {
-  playerHit?: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number };
+  playerHit?: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number; blocked?: boolean };
   raiderKilledId?: number;
   wildlifeKilledId?: number;
   npcKilledId?: string;
@@ -1521,7 +1619,7 @@ export function stepInfectedAI(
   doorBeatenList: Array<{ x: number; y: number; z: number; vx: number; vy: number; vz: number; isMetal: boolean; broken: boolean }>;
 } {
   infectedAiTick = (infectedAiTick + 1) | 0;
-  let playerHit: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number } | undefined;
+  let playerHit: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number; blocked?: boolean } | undefined;
   let raiderKilledId: number | undefined;
   let wildlifeKilledId: number | undefined;
   let npcKilledId: string | undefined;
@@ -1561,7 +1659,7 @@ export function stepInfectedAI(
       cached = { standFloor, waterY };
       infectedSimpleGroundCache.set(inf.id, cached);
     }
-    const swimFloor = cached.waterY > 0 ? cached.waterY - (inf.archetype === 'crawler' ? 0.35 : 1.0) : -1;
+    const swimFloor = cached.waterY > 0 ? cached.waterY - (isInfectedCrawling(inf) ? 0.35 : 1.0) : -1;
     const targetFloor = swimFloor > cached.standFloor ? swimFloor : cached.standFloor;
     resolveEntityVerticalMove(inf, targetFloor, 0.54, cached.waterY > 0 && swimFloor >= cached.standFloor, dt);
   };
@@ -1648,13 +1746,17 @@ export function stepInfectedAI(
           inf.alertTimer = 8.0;
         }
       } else {
-        applySimpleGravity(inf, inf.archetype === 'crawler' ? 0.24 : 0.21);
+        applySimpleGravity(inf, isInfectedCrawling(inf) ? 0.24 : 0.21);
         continue;
       }
     }
 
-    const npcRadius = inf.archetype === 'crawler' ? 0.24 : inf.archetype === 'ranch_heavy' ? 0.24 : 0.21;
-    const npcHeight = inf.archetype === 'crawler' ? 0.56 : 1.72;
+    const isCrawlingNow = isInfectedCrawling(inf);
+    if (inf.crawlerHitTimer && inf.crawlerHitTimer > 0) {
+      inf.crawlerHitTimer = Math.max(0, inf.crawlerHitTimer - dt);
+    }
+    const npcRadius = isCrawlingNow ? 0.24 : inf.archetype === 'ranch_heavy' ? 0.24 : 0.21;
+    const npcHeight = isCrawlingNow ? 0.56 : 1.72;
 
     // Find nearest living hostile non-player targets (Raider, Frontier NPC, or Wildlife prey)
     let nearestFoeRaider: InfectedFoeRaider | null = null;
@@ -1712,7 +1814,7 @@ export function stepInfectedAI(
     let chaseTargetKind: 'player' | 'raider' | 'npc' | 'wildlife' = 'player';
     let chaseTargetId: number | string | undefined;
 
-    const infEyeY = inf.y + (inf.archetype === 'crawler' ? 0.36 : 1.55);
+    const infEyeY = inf.y + (isCrawlingNow ? 0.36 : 1.55);
     const fwdX = Math.sin(inf.yaw);
     const fwdZ = Math.cos(inf.yaw);
 
@@ -1977,7 +2079,7 @@ export function stepInfectedAI(
           const lungeStep = (inf.archetype === 'fresh_sprinter' ? 3.2 : 2.15) * dt;
           const nx = inf.x + (dxL / dL) * lungeStep;
           const nz = inf.z + (dzL / dL) * lungeStep;
-          if (!world.collidesBox(nx, inf.y, nz, npcRadius, inf.archetype === 'crawler' ? 0.56 : 1.56)) {
+          if (!world.collidesBox(nx, inf.y, nz, npcRadius, isCrawlingNow ? 0.56 : 1.56)) {
             inf.x = nx;
             inf.z = nz;
           }
@@ -2004,7 +2106,7 @@ export function stepInfectedAI(
       inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
       if (inf.attackWindupTimer <= 0) {
         let enteredEat = false;
-        const vReach = inf.archetype === 'crawler' ? 0.95 : 1.35;
+        const vReach = isCrawlingNow ? 0.95 : 1.35;
         if (
           tgtKind === 'raider' &&
           lockedRaider &&
@@ -2083,30 +2185,40 @@ export function stepInfectedAI(
           hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)
         ) {
           const zones: HitZoneId[] =
-            inf.archetype === 'crawler'
-              ? ['leftLeg', 'rightLeg', 'pelvis']
+            isInfectedCrawling(inf)
+              ? ['leftLeg', 'rightLeg']
               : ['thorax', 'leftArm', 'rightArm', 'abdomen', 'head'];
           const hitZone = zones[Math.floor(Math.random() * zones.length)];
           const armorMult = 1 - Math.max(0, Math.min(0.78, playerArmorRatio));
-          const bleedChance = spec.bleedChance * (1 - Math.max(0, Math.min(0.6, playerArmorRatio * 0.65)));
-          const bleed = Math.random() < bleedChance ? 0.38 : 0;
-          const finalDmg = Math.max(2, Math.round(spec.meleeDamage * damageMult * armorMult));
-          const fracChance =
-            inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard' ? 0.16 : 0;
+          const bleedChance = (isInfectedCrawling(inf) ? Math.max(spec.bleedChance, 0.35) : spec.bleedChance) * (1 - Math.max(0, Math.min(0.6, playerArmorRatio * 0.65)));
+          const rawBleed = Math.random() < bleedChance ? 0.38 : 0;
+          const rawFinalDmg = Math.max(2, Math.round((isInfectedCrawling(inf) ? Math.min(spec.meleeDamage, 10) : spec.meleeDamage) * damageMult * armorMult));
+          const blocked = Boolean(playerBlockingMelee);
+          const finalDmg = blocked ? Math.max(1, Math.round(rawFinalDmg * 0.35)) : rawFinalDmg;
+          const bleed = blocked ? rawBleed * 0.2 : rawBleed;
+          const fracChance = blocked
+            ? 0
+            : inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard'
+              ? 0.16
+              : 0;
+          if (isInfectedCrawling(inf)) {
+            inf.crawlerAnimState = 'crawl_attack_ankle';
+            inf.lastAnkleAttackAt = Date.now();
+          }
           applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
-          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z };
+          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: isInfectedCrawling(inf) ? 'Crawler (Ankle Bite)' : spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z, blocked };
         }
         windupTargets.delete(inf.id);
         if (!enteredEat) {
           inf.state = 'recover';
         }
         inf.attackCooldown =
-          inf.archetype === 'fresh_sprinter' || inf.archetype === 'brisk_jogger'
-            ? 0.56
-            : inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard'
-              ? 1.04
-              : inf.archetype === 'crawler'
-                ? 0.72
+          isInfectedCrawling(inf)
+            ? 0.92
+            : inf.archetype === 'fresh_sprinter' || inf.archetype === 'brisk_jogger'
+              ? 0.56
+              : inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard'
+                ? 1.04
                 : 0.78;
         activeWindups = Math.max(0, activeWindups - 1);
       }
@@ -2163,7 +2275,7 @@ export function stepInfectedAI(
       playerVulnerable &&
       activePlayer.bio.alive &&
       distP < 1.68 &&
-      Math.abs(activePlayer.y - inf.y) <= (inf.archetype === 'crawler' ? 0.95 : 1.35) &&
+      Math.abs(activePlayer.y - inf.y) <= (isCrawlingNow ? 0.95 : 1.35) &&
       hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z),
     );
     if (
@@ -2174,14 +2286,14 @@ export function stepInfectedAI(
     ) {
       inf.state = 'windup';
       inf.attackWindupTimer =
-        inf.archetype === 'fresh_sprinter'
-          ? 0.21
-          : inf.archetype === 'brisk_jogger'
-            ? 0.25
-            : inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard'
-              ? 0.42
-              : inf.archetype === 'crawler'
-                ? 0.28
+        isCrawlingNow
+          ? 0.28
+          : inf.archetype === 'fresh_sprinter'
+            ? 0.21
+            : inf.archetype === 'brisk_jogger'
+              ? 0.25
+              : inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard'
+                ? 0.42
                 : 0.32;
       if (inRaiderReach && nearestFoeRaider) {
         windupTargets.set(inf.id, { kind: 'raider', id: nearestFoeRaider.id });
@@ -2205,10 +2317,10 @@ export function stepInfectedAI(
 
     let desiredX = inf.targetX;
     let desiredZ = inf.targetZ;
-    let moveSpeed = spec.baseSpeedMs * coldPenalty;
+    let moveSpeed = (isCrawlingNow ? Math.min(spec.baseSpeedMs, 0.92) : spec.baseSpeedMs) * coldPenalty;
 
     if (inf.state === 'chase') {
-      moveSpeed = spec.chaseSpeedMs * coldPenalty;
+      moveSpeed = (isCrawlingNow ? Math.min(spec.chaseSpeedMs, 1.45) : spec.chaseSpeedMs) * coldPenalty;
       if (inf.archetype === 'brisk_jogger' && distP < 10) moveSpeed *= 1.15;
       // Pack flanking slots so hordes surround rather than stacking in one line
       if (perceived && chaseTargetKind === 'player' && distP > 2.2 && distP < 12) {
@@ -2268,7 +2380,7 @@ export function stepInfectedAI(
 
     if (toDist > 0.55) {
       const maxStep = 0.54;
-      const maxJump = inf.archetype === 'crawler' ? 0.54 : 1.08;
+      const maxJump = isCrawlingNow ? 0.54 : 1.08;
       const infTrap = sharedInfectedTrappedRegister.get(inf.id);
       const isBreachingChase = spec.breachesWood && inf.state === 'chase';
       const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !isBreachingChase);
@@ -2387,8 +2499,8 @@ export function stepInfectedAI(
         let localFloor = world.getSupportFloorY(stepX, inf.y + 0.14, stepZ, npcRadius * 0.72, exitAllowedJump);
         const solidFloor = localFloor;
         const waterY = world.getWaterSurfaceY(stepX, inf.y + 0.45, stepZ, 2.8, true);
-        const swimDepth = inf.archetype === 'crawler' ? 0.28 : 0.74;
-        const inWater = waterY > 0 && waterY - solidFloor > (inf.archetype === 'crawler' ? 0.25 : 0.62);
+        const swimDepth = isCrawlingNow ? 0.28 : 0.74;
+        const inWater = waterY > 0 && waterY - solidFloor > (isCrawlingNow ? 0.25 : 0.62);
         if (inWater) {
           const swimFloor = waterY - swimDepth;
           if (swimFloor > localFloor) localFloor = swimFloor;
@@ -2407,7 +2519,7 @@ export function stepInfectedAI(
             const tryZ = inf.z + inf.vz * dt;
             let tryFloor = world.getSupportFloorY(tryX, inf.y + 0.12, tryZ, npcRadius * 0.72, exitAllowedJump);
             const tryWaterY = world.getWaterSurfaceY(tryX, inf.y + 0.45, tryZ, 2.8, true);
-            const tryInWater = tryWaterY > 0 && tryWaterY - tryFloor > (inf.archetype === 'crawler' ? 0.25 : 0.62);
+            const tryInWater = tryWaterY > 0 && tryWaterY - tryFloor > (isCrawlingNow ? 0.25 : 0.62);
             if (tryInWater) {
               const trySwimFloor = tryWaterY - swimDepth;
               if (trySwimFloor > tryFloor) tryFloor = trySwimFloor;
@@ -2469,7 +2581,7 @@ export function stepInfectedAI(
       sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
 
       // Smooth crawler terrain-slope pitch conformance
-      if (inf.archetype === 'crawler') {
+      if (isCrawlingNow) {
         const fwdX2 = inf.x + Math.sin(inf.yaw) * 0.42;
         const fwdZ2 = inf.z + Math.cos(inf.yaw) * 0.42;
         const bckX2 = inf.x - Math.sin(inf.yaw) * 0.42;

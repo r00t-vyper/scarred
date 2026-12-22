@@ -7,6 +7,13 @@
  * - Barter costs are steep at Stranger tier and gradually discount up to 35% at high reputation.
  */
 
+import { getBarterModifiers } from './progression';
+
+export type CoreFactionMerchantKey =
+  | 'ironward_compact'
+  | 'basin_directorate'
+  | 'ashroad_freeholders';
+
 export type PouchCurrencyKey =
   | 'wood'
   | 'lumber'
@@ -105,9 +112,16 @@ export function getReputationTier(rep: number): { label: string; discountPct: nu
   return { label: 'Outsider', discountPct: 0, color: '#a0a8b0' };
 }
 
-export function getEffectiveCost(baseAmount: number, rep: number): number {
-  const { discountPct } = getReputationTier(rep);
-  return Math.max(1, Math.round(baseAmount * (1 - discountPct / 100)));
+export function getEffectiveCost(
+  baseAmount: number,
+  rep: number,
+  charismaLevel = 0,
+  persuasionLevel = 0,
+): number {
+  const { discountPct: repDisc } = getReputationTier(rep);
+  const { discountPct: skillDisc } = getBarterModifiers(charismaLevel, persuasionLevel);
+  const totalDisc = Math.min(55, repDisc + skillDisc);
+  return Math.max(1, Math.round(baseAmount * (1 - totalDisc / 100)));
 }
 
 export const SHOP_OFFERS: readonly ShopOffer[] = [
@@ -466,14 +480,157 @@ export function isShopkeeperNpc(npcId: string): boolean {
   return SHOP_OFFERS.some((o) => o.npcId === npcId);
 }
 
+/** Faction-specific merchant inventories stocked at settlements & compounds */
+export const FACTION_MERCHANT_OFFERS: Record<CoreFactionMerchantKey, readonly ShopOffer[]> = {
+  ironward_compact: [
+    {
+      id: 'iw_civic_rations_meds',
+      npcId: 'faction_ironward_compact',
+      label: 'Compact Trauma Bundle (×3 Bandage)',
+      summary: 'Town infirmary stock kept for reliable locals and road guards.',
+      minRep: 0,
+      baseCosts: [{ key: 'dollars', amount: 22 }],
+      rewardKind: 'medical',
+      rewardCode: 'bandage',
+      medKind: 'bandage',
+      rewardQty: 3,
+    },
+    {
+      id: 'iw_civic_9mm',
+      npcId: 'faction_ironward_compact',
+      label: 'Watch Issue 9mm Box (×24)',
+      summary: 'Clean factory-reloaded patrol ammunition from the town vault.',
+      minRep: 15,
+      baseCosts: [{ key: 'dollars', amount: 34 }],
+      rewardKind: 'ammo',
+      rewardCode: 'pistol9mm',
+      ammoKind: 'pistol9mm',
+      rewardQty: 24,
+    },
+    {
+      id: 'iw_civic_deputy_p17',
+      npcId: 'faction_ironward_compact',
+      label: 'Deputy P17 9mm Sidearm',
+      summary: 'Issued patrol pistol sold only to residents in good standing.',
+      minRep: 35,
+      baseCosts: [
+        { key: 'dollars', amount: 110 },
+        { key: 'iron', amount: 12 },
+      ],
+      rewardKind: 'weapon',
+      rewardCode: 'wpn_deputy_p17_9mm_std',
+      rewardQty: 1,
+      unique: true,
+    },
+  ],
+  basin_directorate: [
+    {
+      id: 'bd_redoubt_12ga',
+      npcId: 'faction_basin_directorate',
+      label: 'Checkpoint 12ga Buck (×12)',
+      summary: 'Heavy brass shells allocated by the Redoubt quartermaster.',
+      minRep: 10,
+      baseCosts: [
+        { key: 'dollars', amount: 42 },
+        { key: 'brass', amount: 8 },
+      ],
+      rewardKind: 'ammo',
+      rewardCode: 'shotgun12ga',
+      ammoKind: 'shotgun12ga',
+      rewardQty: 12,
+    },
+    {
+      id: 'bd_redoubt_3006',
+      npcId: 'faction_basin_directorate',
+      label: 'Directorate .308/.30-06 Crate (×18)',
+      summary: 'Matched long-gun cartridges reserved for bonded contractors.',
+      minRep: 35,
+      baseCosts: [
+        { key: 'dollars', amount: 68 },
+        { key: 'lead', amount: 12 },
+      ],
+      rewardKind: 'ammo',
+      rewardCode: 'rifle3006',
+      ammoKind: 'rifle3006',
+      rewardQty: 18,
+    },
+    {
+      id: 'bd_redoubt_armor',
+      npcId: 'faction_basin_directorate',
+      label: 'Redoubt Ballistic Carrier',
+      summary: 'Surplus checkpoint armor cleared by the HQ officer.',
+      minRep: 55,
+      baseCosts: [
+        { key: 'dollars', amount: 160 },
+        { key: 'iron', amount: 28 },
+      ],
+      rewardKind: 'gear',
+      rewardCode: 'sheriff_kevlar',
+      rewardQty: 1,
+    },
+  ],
+  ashroad_freeholders: [
+    {
+      id: 'af_salvage_pipe_shotgun',
+      npcId: 'faction_ashroad_freeholders',
+      label: 'Scrap 12ga Pipe Shotgun',
+      summary: 'Workshop breech-loader welded from boiler tube and oak stock.',
+      minRep: 0,
+      baseCosts: [
+        { key: 'iron', amount: 14 },
+        { key: 'wood', amount: 10 },
+        { key: 'dollars', amount: 28 },
+      ],
+      rewardKind: 'weapon',
+      rewardCode: 'wpn_pipe_shotgun',
+      rewardQty: 1,
+      unique: true,
+    },
+    {
+      id: 'af_salvage_brass_swap',
+      npcId: 'faction_ashroad_freeholders',
+      label: 'Scavenged Brass Lot (×14)',
+      summary: 'Pulled highway casings traded cheap by Ashroad salvagers.',
+      minRep: 0,
+      baseCosts: [{ key: 'iron', amount: 8 }],
+      rewardKind: 'resource',
+      rewardCode: 'brass',
+      resourceKind: 'brass',
+      rewardQty: 14,
+    },
+    {
+      id: 'af_salvage_pipe_smg',
+      npcId: 'faction_ashroad_freeholders',
+      label: 'Scrap 9mm Pipe SMG',
+      summary: 'Open-bolt workshop carbine traded to trusted caravan hands.',
+      minRep: 30,
+      baseCosts: [
+        { key: 'iron', amount: 22 },
+        { key: 'brass', amount: 16 },
+        { key: 'dollars', amount: 55 },
+      ],
+      rewardKind: 'weapon',
+      rewardCode: 'wpn_pipe_smg',
+      rewardQty: 1,
+      unique: true,
+    },
+  ],
+};
+
 export function getShopOffersForNpc(
   npcId: string,
   rep: number,
   pouch: Record<string, number | undefined>,
+  charismaLevel = 0,
+  persuasionLevel = 0,
 ): ResolvedShopOfferView[] {
-  return SHOP_OFFERS.filter((o) => o.npcId === npcId).map((offer) => {
+  const factionPool = npcId.startsWith('faction_')
+    ? (FACTION_MERCHANT_OFFERS[npcId.slice(8) as CoreFactionMerchantKey] ?? [])
+    : [];
+  const source = factionPool.length > 0 ? factionPool : SHOP_OFFERS.filter((o) => o.npcId === npcId);
+  return source.map((offer) => {
     const costs = offer.baseCosts.map((c) => {
-      const req = getEffectiveCost(c.amount, rep);
+      const req = getEffectiveCost(c.amount, rep, charismaLevel, persuasionLevel);
       const have = pouch[c.key] ?? 0;
       return { key: c.key, label: CURRENCY_LABELS[c.key], required: req, have };
     });
@@ -490,4 +647,14 @@ export function getShopOffersForNpc(
       rewardSummary: `${offer.rewardQty > 1 ? `×${offer.rewardQty} ` : ''}${offer.label}`,
     };
   });
+}
+
+export function findShopOfferById(offerId: string): ShopOffer | undefined {
+  const base = SHOP_OFFERS.find((o) => o.id === offerId);
+  if (base) return base;
+  for (const list of Object.values(FACTION_MERCHANT_OFFERS)) {
+    const hit = list.find((o) => o.id === offerId);
+    if (hit) return hit;
+  }
+  return undefined;
 }

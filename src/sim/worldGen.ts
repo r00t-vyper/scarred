@@ -13,6 +13,7 @@
  */
 
 import { BLOCK_IDS, getBlockTrait } from './catalog';
+import { sealDoorTopGaps } from './doorMetrics';
 import {
   WorldContainer,
   WorldPropPlacement,
@@ -2340,6 +2341,28 @@ export function generateWyomingWorld(
     else if (lm.kind === 'vault_bunker') {
       stampVaultBunker(structCtx, lm.vx, lm.vz, lm.title, (lm.variant ?? 0) === 0 ? 'hidden_shed' : 'surface_hatch');
     }
+
+    // Universally seal any missing 1-block AIR gap directly above doors inside the stamped landmark bounds
+    sealDoorTopGaps(
+      world,
+      minCx * SUBCHUNK_SIZE,
+      0,
+      minCz * SUBCHUNK_SIZE,
+      (maxCx + 1) * SUBCHUNK_SIZE - 1,
+      world.sizeY - 1,
+      (maxCz + 1) * SUBCHUNK_SIZE - 1,
+      {
+        airId: BLOCK_IDS.AIR,
+        isDoor: (id) => Boolean(getBlockTrait(id)?.isDoor),
+        isSolidWall: (id) => {
+          const tr = getBlockTrait(id);
+          return Boolean(tr && tr.isSolid && !tr.isDoor && !tr.isFoliage && !tr.isLiquid && !tr.isGlass);
+        },
+        defaultLintelId: BLOCK_IDS.BARN_WOOD_WALL,
+        vaultLintelId: BLOCK_IDS.REINFORCED_CONCRETE,
+        isVaultDoor: (id) => id === BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED || id === BLOCK_IDS.VAULT_BLAST_DOOR_OPEN,
+      },
+    );
 
     // CRITICAL FIX: Pin every column overlapping the stamped landmark so distant chunk eviction
     // NEVER wipes buildings back to bare dirt while leaving furniture, NPCs & streetlamps behind!

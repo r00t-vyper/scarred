@@ -23,9 +23,14 @@ export function isVehiclePropKind(kind: string): kind is VehiclePropKind {
 }
 
 export function getVehicleMaxHp(kind: string): number {
-  if (kind === 'moving_truck') return 185;
-  if (kind === 'broken_ambulance') return 150;
-  return 120;
+  if (kind === 'moving_truck') return 820;
+  if (kind === 'broken_ambulance') return 640;
+  return 520;
+}
+
+/** Melee strikes dent doors and trigger alarms without blowing up vehicles immediately. */
+export function getVehicleMeleeDamageScale(): number {
+  return 0.28;
 }
 
 export function getVehicleHitHalfExtents(kind: string): { hx: number; hy: number; hz: number } {

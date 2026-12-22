@@ -6,6 +6,10 @@ interface BuildRadialWheelProps {
   activeMode: BuildWandMode;
   hoverIndex: number;
   wallScale?: number;
+  undoCount?: number;
+  redoCount?: number;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 const MODE_ICON_PATHS: Record<BuildWandMode, React.ReactNode> = {
@@ -87,6 +91,10 @@ export const BuildRadialWheel: React.FC<BuildRadialWheelProps> = ({
   activeMode,
   hoverIndex,
   wallScale = 3,
+  undoCount = 0,
+  redoCount = 0,
+  onUndo,
+  onRedo,
 }) => {
   if (!open) return null;
 
@@ -224,6 +232,36 @@ export const BuildRadialWheel: React.FC<BuildRadialWheelProps> = ({
             <br />
             Release Alt to Select
           </span>
+        </div>
+
+        {/* 10-Step Building Undo / Redo Action Strip (also bound to Ctrl+Z / Ctrl+Shift+Z) */}
+        <div className="pointer-events-auto absolute -bottom-12 left-1/2 flex -translate-x-1/2 items-center gap-2.5">
+          <button
+            type="button"
+            disabled={undoCount <= 0}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              onUndo?.();
+            }}
+            data-testid="build-undo-btn"
+            className="flex items-center gap-1.5 whitespace-nowrap border border-[#5a6c56] bg-[#161d17]/95 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d9f0d4] hover:border-[#9be88c] hover:bg-[#223123] disabled:cursor-not-allowed disabled:border-[#343834] disabled:bg-[#121412]/80 disabled:text-[#666d66] cursor-pointer"
+          >
+            <span>Undo</span>
+            <span className="text-[9px] text-emerald-300/80">Ctrl+Z · {undoCount}/10</span>
+          </button>
+          <button
+            type="button"
+            disabled={redoCount <= 0}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              onRedo?.();
+            }}
+            data-testid="build-redo-btn"
+            className="flex items-center gap-1.5 whitespace-nowrap border border-[#5a6c56] bg-[#161d17]/95 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d9f0d4] hover:border-[#9be88c] hover:bg-[#223123] disabled:cursor-not-allowed disabled:border-[#343834] disabled:bg-[#121412]/80 disabled:text-[#666d66] cursor-pointer"
+          >
+            <span>Redo</span>
+            <span className="text-[9px] text-emerald-300/80">Ctrl+Shift+Z · {redoCount}</span>
+          </button>
         </div>
       </div>
     </div>

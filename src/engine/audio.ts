@@ -1274,32 +1274,134 @@ export class HighlineAudio {
   playExplosionBoom(volume = 1.0, pan = 0): void {
     if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const v = Math.max(0, Math.min(2, volume));
+    const v = Math.max(0, Math.min(2.2, volume));
+
+    // 1. High-energy initial shockwave crack
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1650, now);
+    bp.frequency.exponentialRampToValueAtTime(220, now + 0.16);
+    bp.Q.value = 0.7;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.72 * v, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    crack.connect(bp).connect(cg);
+    this.routeSfx(cg, 0.9, crack, pan);
+    crack.start(now);
+    crack.stop(now + 0.21);
+
+    // 2. Heavy rolling blast roar & debris tail
     const n = this.ctx.createBufferSource();
     n.buffer = this.noiseBuffer;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(620, now);
-    lp.frequency.exponentialRampToValueAtTime(55, now + 0.95);
+    lp.frequency.setValueAtTime(840, now);
+    lp.frequency.exponentialRampToValueAtTime(42, now + 1.45);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.85 * v, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+    g.gain.setValueAtTime(0.95 * v, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
     n.connect(lp).connect(g);
-    this.routeSfx(g, 0.95, n, pan);
+    this.routeSfx(g, 0.98, n, pan);
     n.start(now);
-    n.stop(now + 1.1);
+    n.stop(now + 1.6);
 
+    // 3. Chest-thumping sub-bass drop
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(24, now + 0.45);
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(21, now + 0.65);
     const og = this.ctx.createGain();
-    og.gain.setValueAtTime(0.72 * v, now);
-    og.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    og.gain.setValueAtTime(0.88 * v, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
     osc.connect(og);
-    this.routeSfx(og, 0.65, osc, pan);
+    this.routeSfx(og, 0.72, osc, pan);
     osc.start(now);
-    osc.stop(now + 0.52);
+    osc.stop(now + 0.75);
+  }
+
+  /** Subtle airy cloth/breath takeoff whoosh on jump. */
+  playJumpWhoosh(): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(340, now);
+    bp.frequency.exponentialRampToValueAtTime(920, now + 0.11);
+    bp.Q.value = 1.1;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+    n.connect(bp).connect(g);
+    this.routeSfx(g, 0.15, n);
+    n.start(now);
+    n.stop(now + 0.14);
+  }
+
+  /** Subtle weighted boot-impact thud scaled to fall strength (0.2..1.0). */
+  playLandThud(intensity = 0.6): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const k = Math.max(0.2, Math.min(1.0, intensity));
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(92 + k * 28, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.11);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.095 * k, now);
+    og.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+    osc.connect(og);
+    this.routeSfx(og, 0.18, osc);
+    osc.start(now);
+    osc.stop(now + 0.14);
+
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520 + k * 420, now);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.068 * k, now);
+    ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+    n.connect(lp).connect(ng);
+    this.routeSfx(ng, 0.15, n);
+    n.start(now);
+    n.stop(now + 0.1);
+  }
+
+  /** Crisp metallic clang or damped forearm/guard thud when blocking a melee attack. */
+  playMeleeBlock(metallic = true): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = metallic ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(metallic ? 680 + Math.random() * 140 : 145, now);
+    osc.frequency.exponentialRampToValueAtTime(metallic ? 290 : 52, now + (metallic ? 0.13 : 0.09));
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(metallic ? 0.22 : 0.26, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + (metallic ? 0.15 : 0.1));
+    osc.connect(og);
+    this.routeSfx(og, 0.35, osc);
+    osc.start(now);
+    osc.stop(now + 0.16);
+
+    if (metallic) {
+      const over = this.ctx.createOscillator();
+      over.type = 'sine';
+      over.frequency.setValueAtTime(1420 + Math.random() * 240, now);
+      over.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+      const vg = this.ctx.createGain();
+      vg.gain.setValueAtTime(0.11, now);
+      vg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      over.connect(vg);
+      this.routeSfx(vg, 0.3, over);
+      over.start(now);
+      over.stop(now + 0.1);
+    }
   }
 
   playBowRelease(drawFactor = 1.0): void {
@@ -1527,6 +1629,7 @@ export class HighlineAudio {
     action: 'bolt' | 'semi' | 'pump' | 'lever' | 'revolver' | 'bow' = 'bolt',
     volume = 1.0,
     pan = 0,
+    caliberWeight = 1.0,
   ): void {
     if (action === 'bow') {
       this.playBowRelease();
@@ -1541,25 +1644,27 @@ export class HighlineAudio {
     const isRevolver = action === 'revolver';
     const isLever = action === 'lever';
     const v = Math.max(0, Math.min(2, volume));
+    const cw = Math.max(0.85, Math.min(1.8, Number.isFinite(caliberWeight) ? caliberWeight : 1.0));
+    const heavyExtra = Math.max(0, cw - 1.0); // >0 for .308/.30-06/7.62/.44/.50/12ga
 
-    // 1. Saturated Raw Chamber Bark (Waveshaper grit + bandpass punch)
+    // 1. Saturated Raw Chamber Bark (Waveshaper grit + bandpass punch, deeper for heavy calibers)
     const noise = this.ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = suppressed ? 'lowpass' : 'bandpass';
-    const baseFreq = suppressed ? 460 : shotgun ? 640 : isRevolver ? 1480 : isLever ? 1040 : 1180;
+    const baseFreq = (suppressed ? 460 : shotgun ? 640 : isRevolver ? 1480 : isLever ? 1040 : 1180) / (1 + heavyExtra * 0.36);
     filter.frequency.setValueAtTime(baseFreq * pitchJitter, now);
     filter.frequency.exponentialRampToValueAtTime(
-      suppressed ? 110 : 128,
-      now + (suppressed ? 0.12 : shotgun ? 0.42 : 0.31),
+      (suppressed ? 110 : 128) / (1 + heavyExtra * 0.28),
+      now + (suppressed ? 0.12 : shotgun ? 0.42 : 0.31) * (1 + heavyExtra * 0.28),
     );
-    filter.Q.value = suppressed ? 0.9 : 0.58;
+    filter.Q.value = suppressed ? 0.9 : 0.58 + heavyExtra * 0.14;
 
     const gain = this.ctx.createGain();
-    const peak = (suppressed ? 0.28 : shotgun ? 0.82 : isRevolver ? 0.64 : 0.72) * v;
+    const peak = (suppressed ? 0.28 : shotgun ? 0.82 : isRevolver ? 0.64 : 0.72) * v * (1 + heavyExtra * 0.18);
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.003);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.13 : shotgun ? 0.44 : 0.34));
+    gain.gain.linearRampToValueAtTime(Math.min(1.35, peak), now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.13 : shotgun ? 0.44 : 0.34) * (1 + heavyExtra * 0.25));
 
     if (this.gritShaperPool.length > 0 && !suppressed) {
       const idx = this.gritShaperCursor++ % this.gritShaperPool.length;
@@ -1613,18 +1718,34 @@ export class HighlineAudio {
       crunch.stop(now + 0.17);
     }
 
-    // 3. Heavy Chest-Thump Sub-Bass Kick + Pressure Wave
+    // 3. Heavy Chest-Thump Sub-Bass Kick + Pressure Wave (extra bassy punch on heavy calibers)
     const osc = this.ctx.createOscillator();
     osc.type = suppressed ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime((suppressed ? 115 : shotgun ? 154 : isRevolver ? 192 : 176) * pitchJitter, now);
-    osc.frequency.exponentialRampToValueAtTime(24, now + (shotgun ? 0.19 : 0.14));
+    osc.frequency.setValueAtTime(((suppressed ? 115 : shotgun ? 154 : isRevolver ? 192 : 176) / (1 + heavyExtra * 0.24)) * pitchJitter, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(18, 24 - heavyExtra * 5), now + (shotgun ? 0.19 : 0.14) * (1 + heavyExtra * 0.42));
     const oGain = this.ctx.createGain();
-    oGain.gain.setValueAtTime((suppressed ? 0.24 : shotgun ? 0.78 : 0.64) * v, now);
-    oGain.gain.exponentialRampToValueAtTime(0.001, now + (shotgun ? 0.21 : 0.15));
+    oGain.gain.setValueAtTime(Math.min(1.4, (suppressed ? 0.24 : shotgun ? 0.78 : 0.64) * v * (1 + heavyExtra * 0.52)), now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + (shotgun ? 0.21 : 0.15) * (1 + heavyExtra * 0.45));
     osc.connect(oGain);
-    this.routeSfx(oGain, 0.52, osc, pan);
+    this.routeSfx(oGain, 0.52 + heavyExtra * 0.22, osc, pan);
     osc.start(now);
-    osc.stop(now + 0.22);
+    osc.stop(now + 0.22 * (1 + heavyExtra * 0.5));
+
+    // 3b. Extra sub-octave boom layer strictly for heavy/magnum/AMR calibers (same timbre, more oomph)
+    if (!suppressed && heavyExtra > 0.12) {
+      const subOsc = this.ctx.createOscillator();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime((86 - Math.min(28, heavyExtra * 28)) * pitchJitter, now);
+      subOsc.frequency.exponentialRampToValueAtTime(22, now + 0.24 + heavyExtra * 0.16);
+      const subG = this.ctx.createGain();
+      subG.gain.setValueAtTime(0.001, now);
+      subG.gain.linearRampToValueAtTime(Math.min(0.62, 0.34 * heavyExtra * v), now + 0.006);
+      subG.gain.exponentialRampToValueAtTime(0.0005, now + 0.26 + heavyExtra * 0.18);
+      subOsc.connect(subG);
+      this.routeSfx(subG, 0.68, subOsc, pan);
+      subOsc.start(now);
+      subOsc.stop(now + 0.32 + heavyExtra * 0.22);
+    }
 
     // 4. Supersonic Whip Crack
     if (supersonicCrack) {
@@ -1643,7 +1764,7 @@ export class HighlineAudio {
       crack.stop(now + 0.105);
     }
 
-    // 5. Subtle Delayed Spent Brass Shell Tinkle on Semi-Auto
+    // 5. Subtle Delayed Spent Brass Shell Tinkle on Semi-Auto (never on revolvers)
     if (action === 'semi') {
       const tShell = now + 0.24 + Math.random() * 0.08;
       const shell = this.ctx.createOscillator();
@@ -1658,6 +1779,45 @@ export class HighlineAudio {
       this.routeSfx(sg, 0.25, shell, pan);
       shell.start(tShell);
       shell.stop(tShell + 0.048);
+    }
+  }
+
+  /**
+   * Cascading metallic brass casings hitting & bouncing on the ground during revolver reload dump.
+   */
+  playRevolverBrassDump(count = 6): void {
+    if (!this.canPlaySfx() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const n = Math.max(2, Math.min(8, count));
+    for (let i = 0; i < n; i++) {
+      const hitT = now + 0.14 + i * (0.042 + Math.random() * 0.038);
+      const baseHz = 3600 + Math.random() * 1400;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseHz, hitT);
+      osc.frequency.exponentialRampToValueAtTime(baseHz * 0.56, hitT + 0.036);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0005, hitT);
+      g.gain.linearRampToValueAtTime(0.045 + Math.random() * 0.022, hitT + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0005, hitT + 0.048);
+      osc.connect(g);
+      this.routeSfx(g, 0.22, osc, (Math.random() - 0.5) * 0.35);
+      osc.start(hitT);
+      osc.stop(hitT + 0.055);
+      // Tiny secondary bounce clink
+      const bT = hitT + 0.068 + Math.random() * 0.045;
+      const bOsc = this.ctx.createOscillator();
+      bOsc.type = 'sine';
+      bOsc.frequency.setValueAtTime(baseHz * 1.12, bT);
+      bOsc.frequency.exponentialRampToValueAtTime(baseHz * 0.72, bT + 0.022);
+      const bg = this.ctx.createGain();
+      bg.gain.setValueAtTime(0.0005, bT);
+      bg.gain.linearRampToValueAtTime(0.018, bT + 0.002);
+      bg.gain.exponentialRampToValueAtTime(0.0005, bT + 0.028);
+      bOsc.connect(bg);
+      this.routeSfx(bg, 0.16, bOsc, (Math.random() - 0.5) * 0.45);
+      bOsc.start(bT);
+      bOsc.stop(bT + 0.032);
     }
   }
 
@@ -1748,6 +1908,77 @@ export class HighlineAudio {
       this.routeSfx(g, 0.25, n);
       n.start(start);
       n.stop(start + s.dur + 0.015);
+    }
+  }
+
+  /**
+   * Subtle, mechanical per-stage reload foley clicks synced to gun animation phases.
+   */
+  playReloadStep(
+    stage:
+      | 'mag_out'
+      | 'mag_in'
+      | 'bolt_open'
+      | 'bolt_close'
+      | 'slide_rack'
+      | 'pump_back'
+      | 'pump_fwd'
+      | 'lever_down'
+      | 'lever_up'
+      | 'cyl_open'
+      | 'cyl_click'
+      | 'cyl_close'
+      | 'shell_in'
+      | 'bow_nock',
+  ): void {
+    if (!this.canPlaySfx() || !this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const spec: Record<typeof stage, { f: number; fEnd: number; q: number; dur: number; gain: number; tone?: number; toneGain?: number }> = {
+      mag_out: { f: 1680, fEnd: 980, q: 3.6, dur: 0.048, gain: 0.052, tone: 820, toneGain: 0.018 },
+      mag_in: { f: 1120, fEnd: 680, q: 2.8, dur: 0.062, gain: 0.068, tone: 410, toneGain: 0.028 },
+      bolt_open: { f: 2250, fEnd: 1580, q: 4.2, dur: 0.046, gain: 0.056, tone: 1420, toneGain: 0.022 },
+      bolt_close: { f: 2560, fEnd: 1240, q: 3.4, dur: 0.055, gain: 0.068, tone: 980, toneGain: 0.026 },
+      slide_rack: { f: 2420, fEnd: 1750, q: 3.8, dur: 0.052, gain: 0.062, tone: 1260, toneGain: 0.022 },
+      pump_back: { f: 1080, fEnd: 740, q: 2.4, dur: 0.068, gain: 0.072 },
+      pump_fwd: { f: 1480, fEnd: 960, q: 2.9, dur: 0.064, gain: 0.074, tone: 640, toneGain: 0.024 },
+      lever_down: { f: 1920, fEnd: 1280, q: 4.0, dur: 0.042, gain: 0.056, tone: 1140, toneGain: 0.02 },
+      lever_up: { f: 2380, fEnd: 1520, q: 4.2, dur: 0.046, gain: 0.062, tone: 1380, toneGain: 0.022 },
+      cyl_open: { f: 1540, fEnd: 1120, q: 4.8, dur: 0.04, gain: 0.054, tone: 1680, toneGain: 0.022 },
+      cyl_click: { f: 2950, fEnd: 2200, q: 6.0, dur: 0.022, gain: 0.048, tone: 2150, toneGain: 0.02 },
+      cyl_close: { f: 1780, fEnd: 920, q: 3.8, dur: 0.046, gain: 0.064, tone: 960, toneGain: 0.026 },
+      shell_in: { f: 1320, fEnd: 880, q: 3.2, dur: 0.038, gain: 0.048, tone: 540, toneGain: 0.018 },
+      bow_nock: { f: 960, fEnd: 640, q: 3.0, dur: 0.036, gain: 0.044 },
+    };
+    const s = spec[stage];
+    const jitter = 0.94 + Math.random() * 0.12;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.crunchBuffer ?? this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(s.f * jitter, now);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(240, s.fEnd * jitter), now + s.dur);
+    bp.Q.value = s.q;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(s.gain, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0006, now + s.dur);
+    src.connect(bp).connect(g);
+    this.routeSfx(g, 0.22, src);
+    src.start(now);
+    src.stop(now + s.dur + 0.015);
+
+    if (s.tone && s.toneGain) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(s.tone * jitter, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(140, s.tone * 0.56), now + s.dur * 0.8);
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(s.toneGain, now);
+      og.gain.exponentialRampToValueAtTime(0.0006, now + s.dur * 0.85);
+      osc.connect(og);
+      this.routeSfx(og, 0.2, osc);
+      osc.start(now);
+      osc.stop(now + s.dur + 0.01);
     }
   }
 

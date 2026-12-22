@@ -1138,7 +1138,7 @@ export class InfectedSceneRenderer {
       node.rLegStump.visible = !!sev?.rightLeg;
 
       if (!inf.alive) {
-        const isCrawler = inf.archetype === 'crawler';
+        const isCrawler = inf.archetype === 'crawler' || Boolean(inf.isCrawler) || Boolean(sev?.leftLeg || sev?.rightLeg);
         let rg = node.ragdoll;
         if (!rg) {
           const alreadyLongDead = inf.koTimer > 2.2;
@@ -1244,7 +1244,7 @@ export class InfectedSceneRenderer {
       if (node.ragdoll) node.ragdoll = undefined;
 
       // Soft feathered contact shadow grounded strictly upright beneath feet
-      const isCrawler = inf.archetype === 'crawler';
+      const isCrawler = inf.archetype === 'crawler' || Boolean(inf.isCrawler) || Boolean(sev?.leftLeg || sev?.rightLeg);
       snapShadowPlaneToGround(
         node.shadowDisc,
         inf.x, inf.y, inf.z, inf.yaw,
@@ -1262,24 +1262,70 @@ export class InfectedSceneRenderer {
       const c = Math.cos(p);
 
       if (isCrawler) {
-        // Properly elevated & centered prone crawler pose — ZERO limbs or torso sink below y = 0!
+        // Stepped 8 fps crawler animations on the EXACT SAME zombie rig (zero smooth interpolation!)
+        const horizSpeedC = Math.hypot(inf.vx, inf.vz);
+        const stepTick = Math.floor(p * 1.28); // quantized stepped ticks (~8fps feel)
+        const sStep = Math.sin(stepTick * 1.57); // discrete 4-frame pull cycle (-1, 0, 1, 0)
         const clampedSlope = Math.max(-0.32, Math.min(0.32, inf.groundPitch || 0));
+        const inHit = (inf.crawlerHitTimer ?? 0) > 0;
+        const inAnkleAttack = inf.state === 'windup' || inf.crawlerAnimState === 'crawl_attack_ankle';
+        const isMoving = horizSpeedC > 0.14;
+
+        // Clean ground-snapped prone pivot — no floating, no sinking into terrain
         node.bodyGroup.rotation.x = Math.PI / 2 - 0.10 + clampedSlope;
         node.bodyGroup.position.set(0, 0.28, -0.58);
         node.pelvis.position.y = 0.72;
-        node.pelvis.rotation.set(0, 0, s * 0.12);
-        node.torsoPivot.rotation.set(-0.22, 0, -s * 0.08);
-        // Forearms reach forward ALONG the surface (y >= 0.06m) pulling body forward
-        node.leftShoulder.rotation.x = -2.35 + s * 0.42;
-        node.rightShoulder.rotation.x = -2.35 - s * 0.42;
-        node.leftElbow.rotation.x = -0.32 - Math.max(0, s) * 0.28;
-        node.rightElbow.rotation.x = -0.32 - Math.max(0, -s) * 0.28;
-        // Legs trail cleanly above soil
-        node.leftHip.rotation.x = 0.06 + s * 0.08;
-        node.rightHip.rotation.x = 0.06 - s * 0.08;
+
+        if (inHit) {
+          // crawl_hit: snappy recoil arch quantized to 8fps
+          const hf = Math.floor(((inf.crawlerHitTimer ?? 0) * 8)) % 2;
+          node.pelvis.rotation.set(0, 0, hf === 0 ? 0.18 : -0.14);
+          node.torsoPivot.rotation.set(-0.36, hf === 0 ? 0.12 : -0.12, 0);
+          node.leftShoulder.rotation.x = -1.95;
+          node.rightShoulder.rotation.x = -1.85;
+          node.leftElbow.rotation.x = -0.62;
+          node.rightElbow.rotation.x = -0.58;
+          node.neckPivot.rotation.set(-1.12, hf === 0 ? -0.22 : 0.22, 0);
+          inf.crawlerAnimState = 'crawl_hit';
+        } else if (inAnkleAttack) {
+          // crawl_attack_ankle: clear stepped windup -> low ankle lunge -> recovery
+          const atkFrame = windup ? 0 : (Math.floor(p * 8) % 3);
+          const lungeFwd = atkFrame === 1 ? -0.18 : atkFrame === 2 ? -0.06 : 0.08;
+          node.bodyGroup.position.z = -0.58 + lungeFwd;
+          node.pelvis.rotation.set(0, 0, 0);
+          node.torsoPivot.rotation.set(atkFrame === 1 ? -0.32 : -0.16, 0, 0);
+          node.leftShoulder.rotation.x = atkFrame === 0 ? -2.65 : atkFrame === 1 ? -1.45 : -2.15;
+          node.rightShoulder.rotation.x = atkFrame === 0 ? -2.65 : atkFrame === 1 ? -1.35 : -2.15;
+          node.leftElbow.rotation.x = atkFrame === 1 ? -0.15 : -0.55;
+          node.rightElbow.rotation.x = atkFrame === 1 ? -0.15 : -0.55;
+          node.neckPivot.rotation.set(atkFrame === 1 ? -0.68 : -0.96, 0, 0);
+        } else if (isMoving) {
+          // crawl_move: stepped hand-over-hand drag (8fps)
+          node.pelvis.rotation.set(0, 0, sStep * 0.14);
+          node.torsoPivot.rotation.set(-0.22, 0, -sStep * 0.09);
+          node.leftShoulder.rotation.x = -2.35 + sStep * 0.48;
+          node.rightShoulder.rotation.x = -2.35 - sStep * 0.48;
+          node.leftElbow.rotation.x = sStep > 0 ? -0.60 : -0.28;
+          node.rightElbow.rotation.x = sStep < 0 ? -0.60 : -0.28;
+          node.neckPivot.rotation.set(-0.92, sStep * 0.16, 0);
+          inf.crawlerAnimState = 'crawl_move';
+        } else {
+          // crawl_idle: slow 2-frame stepped breathing twitch
+          const idleF = Math.floor(p * 2) % 2;
+          node.pelvis.rotation.set(0, 0, idleF === 0 ? 0.02 : -0.02);
+          node.torsoPivot.rotation.set(idleF === 0 ? -0.20 : -0.24, 0, 0);
+          node.leftShoulder.rotation.x = -2.28;
+          node.rightShoulder.rotation.x = -2.28;
+          node.leftElbow.rotation.x = -0.34;
+          node.rightElbow.rotation.x = -0.34;
+          node.neckPivot.rotation.set(-0.90, idleF === 0 ? -0.06 : 0.06, 0);
+          inf.crawlerAnimState = 'crawl_idle';
+        }
+        // Remaining intact leg(s) trail cleanly above ground
+        node.leftHip.rotation.x = 0.06 + (isMoving ? sStep * 0.08 : 0);
+        node.rightHip.rotation.x = 0.06 - (isMoving ? sStep * 0.08 : 0);
         node.leftKnee.rotation.x = 0.18;
         node.rightKnee.rotation.x = 0.22;
-        node.neckPivot.rotation.set(-0.92, s * 0.14, 0);
         continue;
       }
 

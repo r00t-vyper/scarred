@@ -891,6 +891,7 @@ export function stepBallistics(
         attackerZ,
         infectedList,
         goreCapable,
+        locLimb,
       );
       events.push({
         type: hitRes.killed ? 'infected_kill' : hitRes.stoppedByArmor ? 'infected_armor_stop' : 'infected_flesh',

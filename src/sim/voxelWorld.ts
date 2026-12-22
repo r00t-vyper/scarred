@@ -1017,21 +1017,26 @@ export class HalfVoxelWorld {
     cy: number,
     cz: number,
     radiusVoxels = 4,
+    preserveGroundBelowVy?: number,
   ): { destroyedCount: number; burntCrops: number; chainCenters: Array<{ vx: number; vy: number; vz: number }> } {
     let destroyedCount = 0;
     let burntCrops = 0;
     const chainCenters: Array<{ vx: number; vy: number; vz: number }> = [];
     const r2 = radiusVoxels * radiusVoxels;
     const scorchR = radiusVoxels + 3;
+    const scorchR2 = scorchR * scorchR;
+    const minGroundVy = preserveGroundBelowVy ?? -9999;
 
     for (let dy = -scorchR; dy <= scorchR; dy++) {
+      const vy = cy + dy;
+      if (vy <= 1 || vy >= this.sizeY) continue;
       for (let dz = -scorchR; dz <= scorchR; dz++) {
+        const vz = cz + dz;
         for (let dx = -scorchR; dx <= scorchR; dx++) {
-          const vx = cx + dx;
-          const vy = cy + dy;
-          const vz = cz + dz;
-          if (!this.inBounds(vx, vy, vz) || vy <= 1) continue;
           const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > scorchR2) continue;
+          const vx = cx + dx;
+          if (!this.inBounds(vx, vy, vz)) continue;
           const id = this.getBlock(vx, vy, vz);
           if (id === BLOCK_IDS.AIR) continue;
           const tr = getBlockTrait(id);
@@ -1046,14 +1051,20 @@ export class HalfVoxelWorld {
               chainCenters.push({ vx, vy, vz });
               destroyedCount++;
             } else if (
+              vy >= minGroundVy &&
+              vy > 1 &&
               id !== BLOCK_IDS.VAULT_STEEL_WALL &&
               id !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED &&
-              id !== BLOCK_IDS.LEAD_SHIELDING_BLOCK
+              id !== BLOCK_IDS.LEAD_SHIELDING_BLOCK &&
+              id !== BLOCK_IDS.TRONA_BEDROCK
             ) {
               this.setBlock(vx, vy, vz, BLOCK_IDS.AIR, true);
               destroyedCount++;
+            } else if (tr?.isSolid) {
+              const env = unpackEnvField(this.getEnvPacked(vx, vy, vz));
+              this.setEnvPacked(vx, vy, vz, packEnvField(Math.max(env.tempK, 680), 0, Math.min(1, env.char + 0.85), env.smoke, env.radiation));
             }
-          } else if (d2 <= scorchR * scorchR && tr?.isSolid) {
+          } else if (tr?.isSolid) {
             const env = unpackEnvField(this.getEnvPacked(vx, vy, vz));
             this.setEnvPacked(vx, vy, vz, packEnvField(Math.max(env.tempK, 620), 0, Math.min(1, env.char + 0.72), env.smoke, env.radiation));
           }

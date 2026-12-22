@@ -209,6 +209,20 @@ function makeDoorTex(
     }
   }
   const tex = new THREE.CanvasTexture(c);
+  // Downscale to crisp chunky voxel-block pixel density matching 16x16 .wytex blocks
+  if (typeof document !== 'undefined' && W > 8 && H > 16) {
+    const lowW = Math.max(8, Math.round(W * 0.5));
+    const lowH = Math.max(16, Math.round(H * 0.5));
+    const lowC = document.createElement('canvas');
+    lowC.width = lowW;
+    lowC.height = lowH;
+    const lowCtx = lowC.getContext('2d');
+    if (lowCtx) {
+      lowCtx.imageSmoothingEnabled = false;
+      lowCtx.drawImage(c, 0, 0, lowW, lowH);
+      tex.image = lowC;
+    }
+  }
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
@@ -264,7 +278,7 @@ export class DoorSceneRenderer {
   private readonly handleMat = new THREE.MeshStandardMaterial({ color: 0xcfa44e, roughnessMap: makePixelatedRoughnessMap(16, 0.36, 0.24, 53, 4), roughness: 1.0, metalness: 0.72 });
   private readonly vaultWheelMat = new THREE.MeshStandardMaterial({ color: 0xd08d47, roughnessMap: makePixelatedRoughnessMap(16, 0.48, 0.22, 67, 4), roughness: 1.0, metalness: 0.42 });
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
-  private readonly vaultWheelRingGeo = new THREE.TorusGeometry(0.095, 0.015, 6, 16);
+  private readonly vaultWheelRingGeo = new THREE.TorusGeometry(0.095, 0.017, 4, 8);
   private readonly leafGeoCache = new Map<string, THREE.BoxGeometry>();
   private readonly leafMatCache = new Map<string, THREE.MeshStandardMaterial>();
   private readonly trapGeoCache = new Map<string, THREE.BoxGeometry>();
@@ -387,6 +401,18 @@ export class DoorSceneRenderer {
       ctx.fillRect(23, 1, 3, 9);
     }
     const tex = new THREE.CanvasTexture(canvas);
+    // Match chunky 16x16 voxel block art style (half-res nearest-neighbor trapdoor lid)
+    if (typeof document !== 'undefined') {
+      const lowC = document.createElement('canvas');
+      lowC.width = 16;
+      lowC.height = 16;
+      const lowCtx = lowC.getContext('2d');
+      if (lowCtx) {
+        lowCtx.imageSmoothingEnabled = false;
+        lowCtx.drawImage(canvas, 0, 0, 16, 16);
+        tex.image = lowC;
+      }
+    }
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.wrapS = THREE.RepeatWrapping;
@@ -568,49 +594,51 @@ export class DoorSceneRenderer {
     pivot.add(panel);
 
     if (style === 'vault') {
-      // Strictly non-clipping, compact layered vault blast door mounted inside leaf bounds on BOTH faces
+      // Chunky voxel-style vault blast door hardware (low-segment blocky disc/ring/bolts matching .wytex blocks)
       const m = computeVaultDoorGeometryMetrics(leafW, heightM, thick);
       const discGeo = this.getCachedVaultGeo(
         `disc_${m.discRadius.toFixed(3)}_${m.discDepth.toFixed(3)}`,
-        () => new THREE.CylinderGeometry(m.discRadius, m.discRadius, m.discDepth, 20),
+        () => new THREE.CylinderGeometry(m.discRadius, m.discRadius, m.discDepth, 8),
       );
       const ringGeo = this.getCachedVaultGeo(
         `ring_${m.ringRadius.toFixed(3)}_${m.ringTube.toFixed(3)}`,
-        () => new THREE.TorusGeometry(m.ringRadius, m.ringTube, 8, 20),
+        () => new THREE.TorusGeometry(m.ringRadius, m.ringTube, 4, 8),
       );
       const wheelGeo = this.getCachedVaultGeo(
         `wheel_${m.wheelRadius.toFixed(3)}_${m.wheelTube.toFixed(3)}`,
-        () => new THREE.TorusGeometry(m.wheelRadius, m.wheelTube, 8, 18),
+        () => new THREE.TorusGeometry(m.wheelRadius, m.wheelTube, 4, 8),
       );
       const spindleGeo = this.getCachedVaultGeo(
         `spindle_${m.spindleRadius.toFixed(3)}_${m.spindleLen.toFixed(3)}`,
-        () => new THREE.CylinderGeometry(m.spindleRadius, m.spindleRadius, m.spindleLen, 10),
+        () => new THREE.BoxGeometry(m.spindleRadius * 1.8, m.spindleLen, m.spindleRadius * 1.8),
       );
 
       const wheelPivots: THREE.Group[] = [];
       for (const faceSign of [1, -1] as const) {
-        // Recessed beveled armor plate
+        // Chunky flat armor plate
         const plate = new THREE.Mesh(this.unitBox, this.sideMats.vault);
         plate.scale.set(m.plateW, m.plateH, m.plateDepth);
         plate.position.set(m.centerX, m.centerY, faceSign * m.plateZ);
         pivot.add(plate);
 
-        // Compact circular locking disc (strictly inside leaf width & height with clear margin)
+        // Octagonal chunky locking disc
         const disc = new THREE.Mesh(discGeo, this.mats.vault);
         disc.rotation.x = Math.PI * 0.5;
+        disc.rotation.y = Math.PI / 8;
         disc.position.set(m.centerX, m.centerY, faceSign * m.discZ);
         pivot.add(disc);
 
-        // Crisp steel pressure ring framing the disc perimeter
+        // Chunky 8-sided pressure collar
         const ring = new THREE.Mesh(ringGeo, this.sideMats.vault);
+        ring.rotation.z = Math.PI / 8;
         ring.position.set(m.centerX, m.centerY, faceSign * m.ringZ);
         pivot.add(ring);
 
-        // 8 radial steel locking bolts flush inside the pressure ring
-        for (let b = 0; b < 8; b++) {
-          const ang = (b / 8) * Math.PI * 2;
+        // 4 cardinal blocky steel locking bolts (cleaner voxel silhouette)
+        for (let b = 0; b < 4; b++) {
+          const ang = (b / 4) * Math.PI * 2;
           const bolt = new THREE.Mesh(this.unitBox, this.vaultWheelMat);
-          bolt.scale.set(m.boltSize * 0.85, m.boltSize * 1.15, m.boltDepth);
+          bolt.scale.set(m.boltSize * 1.05, m.boltSize * 1.25, m.boltDepth);
           bolt.position.set(
             m.centerX + Math.cos(ang) * m.boltRadius,
             m.centerY + Math.sin(ang) * m.boltRadius,
@@ -620,21 +648,21 @@ export class DoorSceneRenderer {
           pivot.add(bolt);
         }
 
-        // Spindle shaft connecting disc cleanly to compact spoked valve wheel
+        // Square spindle shaft connecting disc cleanly to blocky valve wheel
         const spindle = new THREE.Mesh(spindleGeo, this.sideMats.vault);
         spindle.rotation.x = Math.PI * 0.5;
         spindle.position.set(m.centerX, m.centerY, faceSign * m.spindleZ);
         pivot.add(spindle);
 
-        // Rotating compact brass-and-steel spoked valve wheel handle
+        // Rotating chunky brass-and-steel valve wheel handle
         const wPivot = new THREE.Group();
         wPivot.position.set(m.centerX, m.centerY, faceSign * m.wheelZ);
         const wRing = new THREE.Mesh(wheelGeo, this.vaultWheelMat);
         wPivot.add(wRing);
-        for (let s = 0; s < 4; s++) {
+        for (let s = 0; s < 2; s++) {
           const spoke = new THREE.Mesh(this.unitBox, this.vaultWheelMat);
-          spoke.scale.set(m.spokeLen, m.spokeThick, m.spokeThick);
-          spoke.rotation.z = (s / 4) * Math.PI;
+          spoke.scale.set(m.spokeLen, m.spokeThick * 1.2, m.spokeThick * 1.2);
+          spoke.rotation.z = (s / 2) * Math.PI;
           wPivot.add(spoke);
         }
         const hub = new THREE.Mesh(this.unitBox, this.sideMats.vault);

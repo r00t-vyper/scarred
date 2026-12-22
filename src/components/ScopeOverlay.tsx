@@ -1,5 +1,6 @@
 import React from 'react';
 import { ScopeType } from '../sim/catalog';
+import { isPipScopeVisual } from '../sim/gunplayMetrics';
 
 interface ScopeOverlayProps {
   scopeType: ScopeType;
@@ -19,12 +20,16 @@ interface ScopeOverlayProps {
   swayOffsetX?: number;
   swayOffsetY?: number;
   rangefinderDistM?: number | null;
+  pipActive?: boolean;
+  scopeRenderMode?: 'pip' | 'overlay';
 }
 
 /**
  * CoD-style Tactical Scope Overlays with matte-black blocked surroundings,
  * glass vignette, boxed stadia bars, stadiametric rangefinder, voxel grain,
  * coupled reticle/bullet sway, Night Vision phosphor tube, and Thermal/IR FLIR mode.
+ * When live 3D Picture-in-Picture scopes are active, defers lens/vignette/reticle
+ * directly to the 3D ocular glass shader and renders only the rangefinder pill.
  */
 export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   scopeType,
@@ -34,6 +39,8 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   swayOffsetX,
   swayOffsetY,
   rangefinderDistM = null,
+  pipActive = false,
+  scopeRenderMode = 'pip',
 }) => {
   const redDotRef = React.useRef<SVGSVGElement | null>(null);
   const reticleRef = React.useRef<SVGGElement | null>(null);
@@ -50,30 +57,20 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
             ? 'acog_4x'
             : 'none';
 
-  // Drive smooth coupled sway directly from engine (matching bullet ray!), with subtle fallback oscillation
+  // Apply authoritative coupled sway directly from ScopeSwayController (matching bullet ray!).
+  // Zero competing RAF oscillation, zero residual drift on exit.
   React.useEffect(() => {
-    if (!isAiming || visual === 'none') return;
-    if (typeof swayOffsetX === 'number' && typeof swayOffsetY === 'number') {
-      const tr = `translate(${swayOffsetX.toFixed(1)}px, ${swayOffsetY.toFixed(1)}px)`;
-      if (redDotRef.current) redDotRef.current.style.transform = tr;
-      if (reticleRef.current) reticleRef.current.style.transform = tr;
+    if (!isAiming || visual === 'none') {
+      if (redDotRef.current) redDotRef.current.style.transform = 'translate(0px, 0px)';
+      if (reticleRef.current) reticleRef.current.style.transform = 'translate(0px, 0px)';
       return;
     }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = (now - start) * 0.001;
-      const amp = Math.max(0.5, Math.min(14, swayFactor * 2.8));
-      const x = Math.sin(t * 1.37) * amp + Math.sin(t * 2.91) * amp * 0.25;
-      const y = Math.cos(t * 1.13) * amp * 0.8 + Math.sin(t * 3.43) * amp * 0.2;
-      const tr = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      if (redDotRef.current) redDotRef.current.style.transform = tr;
-      if (reticleRef.current) reticleRef.current.style.transform = tr;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [isAiming, visual, swayFactor, swayOffsetX, swayOffsetY]);
+    const sx = Number.isFinite(swayOffsetX) ? (swayOffsetX as number) : 0;
+    const sy = Number.isFinite(swayOffsetY) ? (swayOffsetY as number) : 0;
+    const tr = `translate(${sx.toFixed(2)}px, ${sy.toFixed(2)}px)`;
+    if (redDotRef.current) redDotRef.current.style.transform = tr;
+    if (reticleRef.current) reticleRef.current.style.transform = tr;
+  }, [isAiming, visual, swayOffsetX, swayOffsetY]);
 
   // Animate subtle blocky voxel grain on NV / Thermal optics
   React.useEffect(() => {
@@ -90,8 +87,41 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
 
   if (!isAiming || visual === 'none') return null;
 
-  // Non-magnified reflex/holo sights (clean open window + coupled sway)
+  // Live 3D Picture-in-Picture scope renders real magnified view, black vignette & reticle directly on the optic lens!
+  // Strictly enforce ONE or the OTHER: never fall through to the 2D overlay scope while pipActive ramps up.
+  if (scopeRenderMode === 'pip' && isPipScopeVisual(visual)) {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+        <div
+          className="fixed inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 50%, transparent 0%, transparent 32%, rgba(6,8,10,0.22) 54%, rgba(3,4,6,0.58) 100%)',
+          }}
+        />
+        {rangefinderDistM !== null && pipActive && (
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 border border-[#6e523a] bg-[#120f0d]/92 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.18em] text-[#e6be75]">
+            {rangefinderDistM.toFixed(1)}m
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Non-magnified reflex/holo sights:
+  // - In 'pip' mode, use the realistic 3D collimated reticle rendered right inside the weapon optic glass (no 2D overlay!).
+  // - In 'overlay' mode, render the classic 2D SVG sight overlay.
   if (visual === 'red_dot' || visual === 'holo' || visual === 'reflex_green') {
+    if (scopeRenderMode === 'pip') {
+      if (rangefinderDistM === null) return null;
+      return (
+        <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 border border-[#6e523a] bg-[#120f0d]/92 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.18em] text-[#e6be75]">
+            {rangefinderDistM.toFixed(1)}m
+          </div>
+        </div>
+      );
+    }
     const isHolo = visual === 'holo';
     const isGreen = visual === 'reflex_green';
     return (
