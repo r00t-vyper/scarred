@@ -13,7 +13,20 @@ import * as THREE from 'three';
 import { WorldPropPlacement } from '../sim/prefabs';
 import { pickVehiclePaintVariant } from '../sim/vehicleGeometry';
 import { makeStenciledCanvasMat } from './pbrMaterials';
+import { makePixelatedRoughnessMap, makePixelatedRoughnessMapFromCanvas } from './pixelMaterials';
 import { disposeBatchedGroup, mergeStaticGroupByMaterial } from './meshBatcher';
+import {
+  computeOctagonVertices,
+  HIGHWAY_SIGN_GLYPHS,
+  HIGHWAY_SIGN_PLATE,
+  HIGHWAY_SIGN_WEAR,
+  isInsideOctagonPixel,
+  isOctagonBorderPixel,
+  mapOctagonUV,
+  SHOP_SIGN_PLATE,
+  STOP_SIGN_GLYPHS,
+  STOP_SIGN_PLATE,
+} from '../sim/signMetrics';
 
 let sharedBloodPuddlePool: {
   geo: THREE.PlaneGeometry;
@@ -126,7 +139,8 @@ function makePropMat(hex: number, accentHex: number, roughness = 0.72, metalness
   tex.minFilter = THREE.NearestMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness, metalness });
+  const roughMap = makePixelatedRoughnessMapFromCanvas(c, roughness, Math.max(0.14, (1 - roughness) * 0.42), (hex ^ accentHex) & 255, 5);
+  return new THREE.MeshStandardMaterial({ map: tex, roughnessMap: roughMap, roughness: 1.0, metalness });
 }
 
 /** Clean weathered automotive paint texture without noisy tile-border rust grids. */
@@ -170,7 +184,8 @@ function makeAutoPaintMat(
   tex.minFilter = THREE.NearestMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness, metalness });
+  const roughMap = makePixelatedRoughnessMapFromCanvas(c, roughness, Math.max(0.18, (1 - roughness) * 0.56), (baseHex ^ grimeHex) & 255, 5);
+  return new THREE.MeshStandardMaterial({ map: tex, roughnessMap: roughMap, roughness: 1.0, metalness });
 }
 
 function makeTireMat(): THREE.MeshStandardMaterial {
@@ -216,7 +231,8 @@ function makeGrilleMat(): THREE.MeshStandardMaterial {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestMipmapLinearFilter;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.65 });
+  const roughMap = makePixelatedRoughnessMapFromCanvas(c, 0.46, 0.34, 71, 4);
+  return new THREE.MeshStandardMaterial({ map: tex, roughnessMap: roughMap, roughness: 1.0, metalness: 0.65 });
 }
 
 export class WorldPropsRenderer {
@@ -232,6 +248,9 @@ export class WorldPropsRenderer {
   private readonly lampBulbs = new Map<string, { mesh: THREE.Mesh; isNpcTown: boolean }>();
   private lastLampNight: boolean | null = null;
   private readonly boxGeoCache = new Map<string, THREE.BoxGeometry>();
+  private readonly unitBoxGeoCache = new Map<string, THREE.BoxGeometry>();
+  private readonly octagonBackGeoCache = new Map<string, THREE.ExtrudeGeometry>();
+  private readonly octagonFaceGeoCache = new Map<string, THREE.ShapeGeometry>();
   private readonly fireflies: THREE.Points;
   private readonly fireflyPos: Float32Array;
   private readonly fireflyCol: Float32Array;
@@ -266,6 +285,62 @@ export class WorldPropsRenderer {
     return geo;
   }
 
+  /** Un-tiled BoxGeometry with exact [0, 1] x [0, 1] UVs per face for stenciled signs. */
+  private getUnitBoxGeo(w: number, h: number, d: number): THREE.BoxGeometry {
+    const key = `${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)}`;
+    let geo = this.unitBoxGeoCache.get(key);
+    if (!geo) {
+      geo = new THREE.BoxGeometry(w, h, d);
+      this.unitBoxGeoCache.set(key, geo);
+    }
+    return geo;
+  }
+
+  /** Regular octagonal backing plate centered in Z (depth = depthM). */
+  private getOctagonBackGeo(sizeM: number, depthM: number): THREE.ExtrudeGeometry {
+    const key = `${sizeM.toFixed(3)},${depthM.toFixed(3)}`;
+    let geo = this.octagonBackGeoCache.get(key);
+    if (!geo) {
+      const verts = computeOctagonVertices(sizeM);
+      const shape = new THREE.Shape();
+      verts.forEach(([vx, vy], i) => {
+        if (i === 0) shape.moveTo(vx, vy);
+        else shape.lineTo(vx, vy);
+      });
+      shape.closePath();
+      geo = new THREE.ExtrudeGeometry(shape, { depth: depthM, bevelEnabled: false, curveSegments: 1 });
+      geo.translate(0, 0, -depthM * 0.5);
+      geo.computeVertexNormals();
+      this.octagonBackGeoCache.set(key, geo);
+    }
+    return geo;
+  }
+
+  /** Regular octagonal face plate with exact [0, 1] x [0, 1] planar UVs. */
+  private getOctagonFaceGeo(sizeM: number): THREE.ShapeGeometry {
+    const key = `${sizeM.toFixed(3)}`;
+    let geo = this.octagonFaceGeoCache.get(key);
+    if (!geo) {
+      const verts = computeOctagonVertices(sizeM);
+      const shape = new THREE.Shape();
+      verts.forEach(([vx, vy], i) => {
+        if (i === 0) shape.moveTo(vx, vy);
+        else shape.lineTo(vx, vy);
+      });
+      shape.closePath();
+      geo = new THREE.ShapeGeometry(shape);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const [u, v] = mapOctagonUV(pos.getX(i), pos.getY(i), sizeM);
+        uv.setXY(i, u, v);
+      }
+      uv.needsUpdate = true;
+      this.octagonFaceGeoCache.set(key, geo);
+    }
+    return geo;
+  }
+
   private getVehiclePaintMat(propId: string): THREE.MeshStandardMaterial {
     const v = pickVehiclePaintVariant(propId);
     let mat = this.paintMatCache.get(v.id);
@@ -277,10 +352,10 @@ export class WorldPropsRenderer {
   }
 
   private getShopSignMat(label: string): THREE.MeshStandardMaterial {
-    const clean = label.replace(/^SHOP_/, '').replace(/_/g, ' ').trim().toUpperCase().slice(0, 12) || 'SHOP';
+    const clean = label.replace(/^SHOP_/, '').replace(/_/g, ' ').trim().toUpperCase().slice(0, 16) || 'SHOP';
     let mat = this.shopSignMats.get(clean);
     if (!mat) {
-      mat = makeStenciledCanvasMat(96, 28, (ctx, w, h) => {
+      mat = makeStenciledCanvasMat(SHOP_SIGN_PLATE.texW, SHOP_SIGN_PLATE.texH, (ctx, w, h) => {
         ctx.imageSmoothingEnabled = false;
         // Dark weathered enamel/painted timber storefront sign board
         ctx.fillStyle = '#241d17';
@@ -296,12 +371,12 @@ export class WorldPropsRenderer {
         ctx.fillRect(2, h - 4, w - 4, 2);
         ctx.fillRect(2, 2, 2, h - 4);
         ctx.fillRect(w - 4, 2, 2, h - 4);
-        // Crisp bold signage text
+        // Crisp bold signage text scaled cleanly to fit inside the border frame
         ctx.fillStyle = '#f2e8cf';
-        ctx.font = 'bold 16px monospace';
+        ctx.font = 'bold 13px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(clean, w / 2, h / 2 + 1);
+        ctx.fillText(clean, w / 2, h / 2 + 1, w - 14);
       }, { roughness: 0.65, metalness: 0.12, nearest: true });
       this.shopSignMats.set(clean, mat);
     }
@@ -323,8 +398,8 @@ export class WorldPropsRenderer {
       sedan: makeAutoPaintMat(0x4d5f73, 0x5a4c40, 0.52, 0.38),
       ambulanceWhite: makeAutoPaintMat(0xdcded8, 0x8a877d, 0.48, 0.22),
       ambulanceRed: makeAutoPaintMat(0xb02e26, 0x6b1e1a, 0.50, 0.20),
-      ambulanceBlue: new THREE.MeshStandardMaterial({ color: 0x2a5ea8, emissive: 0x1a3c70, emissiveIntensity: 0.45, roughness: 0.28, metalness: 0.2 }),
-      chrome: new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 0.30, metalness: 0.82 }),
+      ambulanceBlue: new THREE.MeshStandardMaterial({ color: 0x2a5ea8, emissive: 0x1a3c70, emissiveIntensity: 0.45, roughnessMap: makePixelatedRoughnessMap(16, 0.36, 0.28, 93, 4), roughness: 1.0, metalness: 0.2 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughnessMap: makePixelatedRoughnessMap(16, 0.36, 0.28, 107, 4), roughness: 1.0, metalness: 0.82 }),
       chassisDark: new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.82, metalness: 0.42 }),
       tire: makeTireMat(),
       rim: new THREE.MeshStandardMaterial({ color: 0x7c848a, roughness: 0.38, metalness: 0.72 }),
@@ -335,9 +410,9 @@ export class WorldPropsRenderer {
       charredSteel: makePropMat(0x1b1a19, 0x3b281c, 0.96, 0.14),
       charredTrim: makePropMat(0x121110, 0x2c1d15, 0.98, 0.08),
       signYellow: makeAutoPaintMat(0xc4a438, 0x72562d, 0.58, 0.32),
-      signFace: makeStenciledCanvasMat(40, 14, (ctx, w, h) => {
+      signFace: makeStenciledCanvasMat(HIGHWAY_SIGN_PLATE.texW, HIGHWAY_SIGN_PLATE.texH, (ctx, w, h) => {
         ctx.imageSmoothingEnabled = false;
-        // Crisp weathered yellow enamel base with pixel border
+        // Weathered yellow enamel base with crisp inset dark border
         ctx.fillStyle = '#c8a332';
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = '#1b1d1c';
@@ -345,65 +420,54 @@ export class WorldPropsRenderer {
         ctx.fillRect(1, h - 2, w - 2, 1);
         ctx.fillRect(1, 1, 1, h - 2);
         ctx.fillRect(w - 2, 1, 1, h - 2);
-        // Subtle pixelated rust & wear flecks
-        ctx.fillStyle = '#6f4222';
-        ctx.fillRect(2, h - 3, 6, 1);
-        ctx.fillRect(18, h - 3, 8, 1);
-        ctx.fillRect(32, 2, 5, 1);
-        ctx.fillStyle = '#9e7f25';
-        ctx.fillRect(4, 2, 3, 2);
-        ctx.fillRect(28, h - 4, 4, 2);
-        // Hand-authored 3x5 / 4x5 pixel font for "RTE 28" + right arrow
-        const glyph = (cols: string[], ox: number, oy: number) => {
-          ctx.fillStyle = '#191b1a';
-          for (let r = 0; r < cols.length; r++) {
-            for (let c = 0; c < cols[r].length; c++) {
-              if (cols[r][c] === '#') ctx.fillRect(ox + c, oy + r, 1, 1);
-            }
-          }
-        };
-        glyph(['###', '#.#', '##.', '#.#', '#.#'], 4, 4);   // R
-        glyph(['###', '.#.', '.#.', '.#.', '.#.'], 8, 4);   // T
-        glyph(['###', '#..', '##.', '#..', '###'], 12, 4);  // E
-        glyph(['###', '..#', '###', '#..', '###'], 18, 4);  // 2
-        glyph(['###', '#.#', '###', '#.#', '###'], 22, 4);  // 8
-        // Route direction chevron arrow
-        glyph(['..#..', '...#.', '#####', '...#.', '..#..'], 29, 4);
-      }, { roughness: 0.62, metalness: 0.22, nearest: true }),
-      signStop: makeStenciledCanvasMat(24, 24, (ctx, w, h) => {
-        ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#96221c';
-        ctx.fillRect(0, 0, w, h);
-        // Pixel white octagon border
-        ctx.fillStyle = '#e5ded0';
-        ctx.fillRect(6, 1, 12, 1);
-        ctx.fillRect(6, h - 2, 12, 1);
-        ctx.fillRect(1, 6, 1, 12);
-        ctx.fillRect(w - 2, 6, 1, 12);
-        for (let i = 0; i < 5; i++) {
-          ctx.fillRect(1 + i, 6 - i, 1, 1);
-          ctx.fillRect(w - 2 - i, 6 - i, 1, 1);
-          ctx.fillRect(1 + i, h - 7 + i, 1, 1);
-          ctx.fillRect(w - 2 - i, h - 7 + i, 1, 1);
+        // Subtle corner/edge weathering kept clear of all text glyphs
+        for (const r of HIGHWAY_SIGN_WEAR) {
+          ctx.fillStyle = r.color;
+          ctx.fillRect(r.x, r.y, r.w, r.h);
         }
-        // Subtle lower rust pixel wear
-        ctx.fillStyle = '#5c2618';
-        ctx.fillRect(5, h - 5, 6, 2);
-        ctx.fillRect(14, h - 4, 4, 1);
-        // Crisp 3x5 pixel "STOP"
-        const g = (rows: string[], ox: number, oy: number) => {
-          ctx.fillStyle = '#ece6d8';
-          for (let r = 0; r < rows.length; r++) {
-            for (let c = 0; c < rows[r].length; c++) {
-              if (rows[r][c] === '#') ctx.fillRect(ox + c, oy + r, 1, 1);
+        // Symmetrically centered pixel font for "RTE 28 ->"
+        ctx.fillStyle = '#191b1a';
+        for (const g of HIGHWAY_SIGN_GLYPHS) {
+          for (let r = 0; r < g.rows.length; r++) {
+            for (let c = 0; c < g.rows[r].length; c++) {
+              if (g.rows[r][c] === '#') ctx.fillRect(g.ox + c, g.oy + r, 1, 1);
             }
           }
-        };
-        g(['###', '#..', '###', '..#', '###'], 4, 9);   // S
-        g(['###', '.#.', '.#.', '.#.', '.#.'], 8, 9);   // T
-        g(['###', '#.#', '#.#', '#.#', '###'], 12, 9);  // O
-        g(['###', '#.#', '###', '#..', '#..'], 16, 9);  // P
-      }, { roughness: 0.6, metalness: 0.18, nearest: true }),
+        }
+      }, { roughness: 0.62, metalness: 0.22, nearest: true }),
+      signStop: makeStenciledCanvasMat(STOP_SIGN_PLATE.texW, STOP_SIGN_PLATE.texH, (ctx, w, h) => {
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#a1231d';
+        ctx.fillRect(0, 0, w, h);
+        const chamfer = 7;
+        // True octagonal crimson enamel body + crisp inset reflective white border
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (!isInsideOctagonPixel(x, y, w, chamfer)) continue;
+            const isInsetBorder = isOctagonBorderPixel(x - 1, y - 1, w - 2, chamfer - 1);
+            if (isInsetBorder) {
+              ctx.fillStyle = '#efe9dc';
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+        // Subtle edge wear strictly near lower rim
+        ctx.fillStyle = '#622317';
+        ctx.fillRect(9, h - 3, 3, 1);
+        ctx.fillRect(15, h - 3, 2, 1);
+        ctx.fillStyle = '#7e1c17';
+        ctx.fillRect(2, 11, 1, 3);
+        ctx.fillRect(w - 3, 10, 1, 2);
+        // Symmetrically centered bold 3x7 pixel "STOP"
+        ctx.fillStyle = '#f2ece0';
+        for (const g of STOP_SIGN_GLYPHS) {
+          for (let r = 0; r < g.rows.length; r++) {
+            for (let c = 0; c < g.rows[r].length; c++) {
+              if (g.rows[r][c] === '#') ctx.fillRect(g.ox + c, g.oy + r, 1, 1);
+            }
+          }
+        }
+      }, { roughness: 0.56, metalness: 0.16, nearest: true }),
       smoke: new THREE.MeshBasicMaterial({ color: 0x3b3835, transparent: true, opacity: 0.22, depthWrite: false }),
       lampIron: makeAutoPaintMat(0x282d30, 0x3d332a, 0.46, 0.72),
       lampGlow: new THREE.MeshStandardMaterial({
@@ -962,8 +1026,8 @@ export class WorldPropsRenderer {
         }
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
         tex.magFilter = THREE.NearestFilter;
         tex.minFilter = THREE.NearestFilter;
         tex.generateMipmaps = false;
@@ -984,12 +1048,16 @@ export class WorldPropsRenderer {
         const uv = g.attributes.uv;
         const pos = g.attributes.position;
         const nrm = g.attributes.normal;
+        const safeW = Math.max(0.01, w);
+        const safeH = Math.max(0.01, h);
+        const safeD = Math.max(0.01, d);
         for (let i = 0; i < uv.count; i++) {
           const nx = Math.abs(nrm.getX(i));
           const ny = Math.abs(nrm.getY(i));
-          if (nx > 0.5) uv.setXY(i, (pos.getZ(i) + d * 0.5) * 0.85, (pos.getY(i) + h * 0.5) * 0.85);
-          else if (ny > 0.5) uv.setXY(i, (pos.getX(i) + w * 0.5) * 0.85, (pos.getZ(i) + d * 0.5) * 0.85);
-          else uv.setXY(i, (pos.getX(i) + w * 0.5) * 0.85, (pos.getY(i) + h * 0.5) * 0.85);
+          // Normalized 0..1 UV per face so worn canvas holes/stains never repeat 4x across a panel
+          if (nx > 0.5) uv.setXY(i, (pos.getZ(i) + d * 0.5) / safeD, (pos.getY(i) + h * 0.5) / safeH);
+          else if (ny > 0.5) uv.setXY(i, (pos.getX(i) + w * 0.5) / safeW, (pos.getZ(i) + d * 0.5) / safeD);
+          else uv.setXY(i, (pos.getX(i) + w * 0.5) / safeW, (pos.getY(i) + h * 0.5) / safeH);
         }
         uv.needsUpdate = true;
         const m = new THREE.Mesh(g, mat);
@@ -1021,7 +1089,7 @@ export class WorldPropsRenderer {
           box(0.025, 0.025, 0.86, sx * 1.12, 0.72, 1.32, this.mats.boneAged, 0.92, 0, 0).castShadow = false;
         }
       } else if (isPup) {
-        // Low-profile rounded pup/dome expedition tent with curved side walls
+        // Low-profile rounded pup/dome expedition tent with curved side walls & proper gable back
         box(0.07, 1.24, 0.07, 0, 0.62, -1.16, this.mats.tentPole);
         box(0.07, 1.24, 0.07, 0, 0.62, 1.16, this.mats.tentPole);
         box(0.08, 0.08, 2.44, 0, 1.22, 0, this.mats.tentPole);
@@ -1030,9 +1098,28 @@ export class WorldPropsRenderer {
         worldBox(0.06, 1.02, 2.38, 0.39, 1.02, 0, fabricMat, 0, 0, 1.02);
         worldBox(0.06, 0.88, 2.38, -0.92, 0.42, 0, fabricMat, 0, 0, -0.32);
         worldBox(0.06, 0.88, 2.38, 0.92, 0.42, 0, fabricMat, 0, 0, 0.32);
-        // Rear panel & ground sheet
-        worldBox(2.08, 0.72, 0.06, 0, 0.36, -1.19, fabricMat);
-        worldBox(1.36, 0.42, 0.06, 0, 0.92, -1.195, fabricMat);
+        // Flush polygonal rear tent gable (zero blocky overhangs!)
+        {
+          const shape = new THREE.Shape();
+          shape.moveTo(-1.02, 0);
+          shape.lineTo(1.02, 0);
+          shape.lineTo(0.76, 0.82);
+          shape.lineTo(0, 1.22);
+          shape.lineTo(-0.76, 0.82);
+          shape.closePath();
+          const gableGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
+          const gPos = gableGeo.getAttribute('position') as THREE.BufferAttribute;
+          const gUv = gableGeo.getAttribute('uv') as THREE.BufferAttribute;
+          for (let vi = 0; vi < gPos.count; vi++) {
+            gUv.setXY(vi, (gPos.getX(vi) + 1.02) / 2.04, gPos.getY(vi) / 1.22);
+          }
+          gUv.needsUpdate = true;
+          const gable = new THREE.Mesh(gableGeo, fabricMat);
+          gable.position.set(0, 0, -1.19);
+          gable.castShadow = true;
+          gable.receiveShadow = true;
+          root.add(gable);
+        }
         worldBox(2.08, 0.04, 2.36, 0, 0.02, 0, this.mats.tentTrim);
         box(0.16, 1.12, 0.12, -0.82, 0.56, 1.16, this.mats.tentTrim, 0, 0, -0.2);
         box(0.16, 1.12, 0.12, 0.82, 0.56, 1.16, this.mats.tentTrim, 0, 0, 0.2);
@@ -1041,13 +1128,33 @@ export class WorldPropsRenderer {
         box(0.08, 1.56, 0.08, 0, 0.78, -1.19, this.mats.tentPole);
         box(0.08, 1.56, 0.08, 0, 0.78, 1.25, this.mats.tentPole);
         box(0.09, 0.09, 2.66, 0, 1.54, 0, this.mats.tentPole);
-        // Non-stretched world-UV canvas walls
+        // Non-stretched world-UV canvas roof walls
         worldBox(0.07, 1.88, 2.62, -0.66, 0.80, 0, fabricMat, 0, 0, -0.64);
         worldBox(0.07, 1.88, 2.62, 0.66, 0.80, 0, fabricMat, 0, 0, 0.64);
-        // Closed rear canvas panels (also alpha-cutout on torn variant so you can look straight through!)
-        worldBox(2.12, 0.54, 0.07, 0, 0.27, -1.26, fabricMat);
-        worldBox(1.42, 0.48, 0.07, 0, 0.78, -1.265, fabricMat);
-        worldBox(0.72, 0.44, 0.07, 0, 1.24, -1.27, fabricMat);
+        // True triangular A-frame gable back panel tucked cleanly flush beneath roof eaves!
+        {
+          const halfBase = 1.16;
+          const ridgeH = 1.54;
+          const shape = new THREE.Shape();
+          shape.moveTo(-halfBase, 0);
+          shape.lineTo(halfBase, 0);
+          shape.lineTo(0, ridgeH);
+          shape.closePath();
+          const gableGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.065, bevelEnabled: false });
+          const gPos = gableGeo.getAttribute('position') as THREE.BufferAttribute;
+          const gUv = gableGeo.getAttribute('uv') as THREE.BufferAttribute;
+          for (let vi = 0; vi < gPos.count; vi++) {
+            gUv.setXY(vi, (gPos.getX(vi) + halfBase) / (halfBase * 2), gPos.getY(vi) / ridgeH);
+          }
+          gUv.needsUpdate = true;
+          const gable = new THREE.Mesh(gableGeo, fabricMat);
+          gable.position.set(0, 0, -1.27);
+          gable.castShadow = true;
+          gable.receiveShadow = true;
+          root.add(gable);
+        }
+        // Subtle stitched rear center seam pole trim
+        box(0.05, 1.50, 0.03, 0, 0.75, -1.28, this.mats.tentTrim).castShadow = false;
         // Rolled entrance flaps + tie-back straps + ground tarp
         box(0.18, 1.48, 0.14, -0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, -0.22);
         box(0.18, 1.48, 0.14, 0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, 0.22);
@@ -1395,14 +1502,81 @@ export class WorldPropsRenderer {
       }
       box(0.08, 0.14, 0.14, 0.56, 1.00, -0.86, darkFrame).castShadow = false;
       box(0.08, 0.14, 0.14, 0.56, 1.00, 0.86, darkFrame).castShadow = false;
+    } else if (p.kind === 'moving_truck') {
+      const charred = p.meta === 'charred';
+      const wRad = 0.36;
+      const trackZ = 1.08;
+      const cargoMat = charred ? this.mats.charredSteel : this.mats.ambulanceWhite;
+      const cabMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id);
+      const stripeMat = charred ? this.mats.charredTrim : this.mats.ambulanceBlue;
+      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
+      if (charred) {
+        root.rotation.z = -0.05;
+        root.position.y -= 0.06;
+      }
+      // Heavy frame rails & axles
+      box(5.65, 0.22, 1.72, -0.08, 0.44, 0, darkFrame);
+      addAxle(-1.72, wRad, trackZ * 2);
+      addAxle(1.78, wRad, trackZ * 2);
+      // 4 rugged tires (wider dual-style rear)
+      addWheel(-1.72, -trackZ, wRad, 0.36);
+      addWheel(-1.72, trackZ, wRad, 0.36);
+      addWheel(1.78, -trackZ, wRad, 0.28);
+      addWheel(1.78, trackZ, wRad, 0.28);
+      // Rear step bumper & deck apron
+      box(0.28, 0.16, 2.38, -2.98, 0.50, 0, trimChrome);
+      box(3.72, 0.18, 2.38, -1.04, 0.68, 0, darkFrame);
+      // Block-built cargo box (3x2x6 silhouette reads immediately at 8+ blocks!)
+      box(3.68, 1.88, 2.38, -1.04, 1.72, 0, cargoMat);
+      // Painted side freight stripe & roof trim rail
+      box(3.72, 0.22, 2.42, -1.04, 1.44, 0, stripeMat);
+      box(3.74, 0.10, 2.42, -1.04, 2.66, 0, darkFrame);
+      // Slatted roll-up rear door ribs
+      for (let ry = 0.92; ry <= 2.36; ry += 0.28) {
+        box(0.05, 0.06, 1.96, -2.90, ry, 0, darkFrame).castShadow = false;
+      }
+      // Rear corner taillights & upper clearance markers
+      if (!charred) {
+        box(0.06, 0.26, 0.22, -2.90, 0.92, -0.96, this.mats.taillight).castShadow = false;
+        box(0.06, 0.26, 0.22, -2.90, 0.92, 0.96, this.mats.taillight).castShadow = false;
+      }
+      // Over-cab attic fairing (signature moving truck silhouette)
+      box(0.84, 0.52, 2.32, 1.18, 2.36, 0, cargoMat);
+      box(0.08, 0.26, 1.62, 1.62, 2.36, 0, stripeMat).castShadow = false;
+      // Forward cab, sloping hood, grille & bumper
+      box(1.42, 0.66, 2.08, 1.48, 0.90, 0, cabMat);
+      box(0.76, 0.34, 2.02, 2.34, 1.12, 0, cabMat, 0, 0, charred ? -0.14 : -0.05);
+      box(0.10, 0.44, 1.24, 2.74, 0.88, 0, charred ? this.mats.charredTrim : this.mats.grille);
+      box(0.24, 0.20, 2.18, 2.82, 0.54, 0, trimChrome);
+      if (!charred) {
+        box(0.06, 0.22, 0.30, 2.75, 0.88, -0.82, this.mats.headlight).castShadow = false;
+        box(0.06, 0.22, 0.30, 2.75, 0.88, 0.82, this.mats.headlight).castShadow = false;
+        // 2-block glass windscreen & cab side glass (omitted on charred wrecks!)
+        box(0.92, 0.66, 1.94, 1.38, 1.56, 0, this.mats.glass);
+      }
+      box(1.06, 0.14, 2.04, 1.38, 1.96, 0, cabMat);
+      for (const sz of [-0.94, 0.94]) {
+        box(0.10, 0.68, 0.10, 1.82, 1.56, sz, cabMat, 0, 0, 0.16);
+        box(0.10, 0.68, 0.10, 0.94, 1.56, sz, cabMat);
+        // Side wing mirrors
+        box(0.08, 0.28, 0.14, 1.66, 1.52, sz * 1.18, darkFrame).castShadow = false;
+      }
     } else if (p.kind === 'street_sign') {
       if (p.meta?.startsWith('SHOP_')) {
         // Wall-mounted horizontal storefront signboard above the doorway facing +Z (toward the road)
         root.rotation.y = p.yaw || 0;
         const boardMat = this.getShopSignMat(p.meta);
-        // Solid timber backing + front painted face (+Z outward) + mounting brackets
+        // Solid timber backing + unit-UV front painted face (+Z outward) + mounting brackets
         box(1.62, 0.48, 0.08, 0, 0, -0.02, this.mats.firewood);
-        box(1.54, 0.42, 0.02, 0, 0, 0.025, boardMat, 0, 0, 0, root, false);
+        const shopFace = new THREE.Mesh(
+          this.getUnitBoxGeo(SHOP_SIGN_PLATE.widthM, SHOP_SIGN_PLATE.heightM, SHOP_SIGN_PLATE.depthM),
+          boardMat,
+        );
+        shopFace.position.set(0, 0, 0.025);
+        shopFace.castShadow = false;
+        shopFace.receiveShadow = true;
+        root.add(shopFace);
         box(0.08, 0.10, 0.09, -0.58, 0.18, -0.07, this.mats.chassisDark, 0, 0, 0, root, false);
         box(0.08, 0.10, 0.09, 0.58, 0.18, -0.07, this.mats.chassisDark, 0, 0, 0, root, false);
       } else {
@@ -1423,8 +1597,9 @@ export class WorldPropsRenderer {
           mat: THREE.Material,
           ry = 0,
           cast = true,
+          unitUV = false,
         ) => {
-          const m = new THREE.Mesh(this.getBoxGeo(w, h, d), mat);
+          const m = new THREE.Mesh(unitUV ? this.getUnitBoxGeo(w, h, d) : this.getBoxGeo(w, h, d), mat);
           m.position.set(px, py, pz);
           if (ry) m.rotation.y = ry;
           m.castShadow = cast;
@@ -1437,13 +1612,44 @@ export class WorldPropsRenderer {
         addPart(0.14, 0.05, 0.04, 0, 2.06, -0.004, this.mats.chassisDark, 0, false);
         addPart(0.14, 0.05, 0.04, 0, 2.28, -0.004, this.mats.chassisDark, 0, false);
         if (isStop) {
-          addPart(0.58, 0.58, 0.032, 0, 2.17, 0.024, this.mats.chassisDark);
-          addPart(0.56, 0.56, 0.012, 0, 2.17, 0.048, this.mats.signStop, 0, false);
+          // True regular octagonal backing plate + crisp unit-UV front STOP face
+          const octBack = new THREE.Mesh(this.getOctagonBackGeo(0.58, 0.026), this.mats.aluminum);
+          octBack.position.set(0, 2.17, 0.024);
+          octBack.castShadow = true;
+          octBack.receiveShadow = true;
+          asm.add(octBack);
+          const octFace = new THREE.Mesh(this.getOctagonFaceGeo(STOP_SIGN_PLATE.widthM), this.mats.signStop);
+          octFace.position.set(0, 2.17, 0.041);
+          octFace.castShadow = false;
+          octFace.receiveShadow = true;
+          asm.add(octFace);
         } else {
-          // Backing aluminum blade + cleanly separated front/back pixel plates (0.014m gap kills z-fighting)
+          // Backing aluminum blade + flush unit-UV front/back pixel plates (zero clipping or stretching)
           addPart(1.04, 0.36, 0.030, 0, 2.17, 0.024, this.mats.signYellow);
-          addPart(1.00, 0.34, 0.010, 0, 2.17, 0.047, this.mats.signFace, 0, false);
-          addPart(1.00, 0.34, 0.010, 0, 2.17, 0.001, this.mats.signFace, Math.PI, false);
+          addPart(
+            HIGHWAY_SIGN_PLATE.widthM,
+            HIGHWAY_SIGN_PLATE.heightM,
+            HIGHWAY_SIGN_PLATE.depthM,
+            0,
+            2.17,
+            0.0425,
+            this.mats.signFace,
+            0,
+            false,
+            true,
+          );
+          addPart(
+            HIGHWAY_SIGN_PLATE.widthM,
+            HIGHWAY_SIGN_PLATE.heightM,
+            HIGHWAY_SIGN_PLATE.depthM,
+            0,
+            2.17,
+            0.0055,
+            this.mats.signFace,
+            Math.PI,
+            false,
+            true,
+          );
         }
         root.add(asm);
       }
@@ -1896,6 +2102,12 @@ export class WorldPropsRenderer {
   dispose(): void {
     for (const g of this.boxGeoCache.values()) g.dispose();
     this.boxGeoCache.clear();
+    for (const g of this.unitBoxGeoCache.values()) g.dispose();
+    this.unitBoxGeoCache.clear();
+    for (const g of this.octagonBackGeoCache.values()) g.dispose();
+    this.octagonBackGeoCache.clear();
+    for (const g of this.octagonFaceGeoCache.values()) g.dispose();
+    this.octagonFaceGeoCache.clear();
     for (const m of Object.values(this.mats)) {
       if ((m as THREE.MeshStandardMaterial).map) (m as THREE.MeshStandardMaterial).map!.dispose();
       m.dispose();

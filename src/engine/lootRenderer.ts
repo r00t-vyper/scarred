@@ -271,13 +271,22 @@ export class WorldLootRenderer {
         optic.scale.set(0.85, 0.85, 0.65); optic.position.set(0, 0.125, -0.02);
         visual.add(stock, rail, prodL, prodR, optic);
       } else if (isBow) {
-        const limbTop = new THREE.Mesh(this.barrelGeo, this.tacticPolymer);
-        limbTop.scale.set(0.7, 0.7, 0.55); limbTop.position.set(0, 0.06, -0.14); limbTop.rotation.y = 0.28;
-        const limbBot = new THREE.Mesh(this.barrelGeo, this.tacticPolymer);
-        limbBot.scale.set(0.7, 0.7, 0.55); limbBot.position.set(0, 0.06, 0.14); limbBot.rotation.y = -0.28;
         const riser = new THREE.Mesh(this.pistolSlideGeo, this.ammoOlive);
-        riser.scale.set(0.8, 0.85, 0.7); riser.position.set(0.02, 0.06, 0);
-        visual.add(limbTop, limbBot, riser);
+        riser.scale.set(0.6, 0.55, 1.05); riser.position.set(0.04, 0.052, 0);
+        const grip = new THREE.Mesh(this.pistolGripGeo, this.walnutWood);
+        grip.scale.set(0.55, 0.45, 0.85); grip.position.set(0.04, 0.054, 0.02); grip.rotation.x = Math.PI / 2;
+        const limbTop = new THREE.Mesh(this.barrelGeo, this.tacticPolymer);
+        limbTop.scale.set(0.65, 0.55, 0.48); limbTop.position.set(0.0, 0.052, -0.16); limbTop.rotation.y = 0.36;
+        const limbBot = new THREE.Mesh(this.barrelGeo, this.tacticPolymer);
+        limbBot.scale.set(0.65, 0.55, 0.48); limbBot.position.set(0.0, 0.052, 0.16); limbBot.rotation.y = -0.36;
+        const camTop = new THREE.Mesh(this.drumGeo, this.brassMat);
+        camTop.scale.set(0.32, 0.20, 0.32); camTop.position.set(-0.045, 0.052, -0.25);
+        const camBot = camTop.clone(); camBot.position.z = 0.25;
+        const bStr = new THREE.Mesh(this.boltGeo, this.tinSteel);
+        bStr.scale.set(0.28, 7.6, 0.28); bStr.position.set(-0.06, 0.052, 0); bStr.rotation.x = Math.PI / 2;
+        const stab = new THREE.Mesh(this.boltGeo, this.castIron);
+        stab.scale.set(0.65, 1.5, 0.65); stab.position.set(0.11, 0.052, 0.05); stab.rotation.z = Math.PI / 2;
+        visual.add(riser, grip, limbTop, limbBot, camTop, camBot, bStr, stab);
       } else if (isPistol) {
         const gripMat = isRevolver || is1911 ? this.walnutWood : this.tacticPolymer;
         const slideMat = isDeagle ? this.tinSteel : is1911 ? this.castIron : this.bluedSteel;

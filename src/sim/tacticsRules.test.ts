@@ -9,13 +9,13 @@ import {
 } from './tacticsRules';
 
 test('testCrawlerHitbox hits head in front of crawler yaw and limbs behind', () => {
-  // Crawler at origin facing +Z (yaw = 0)
-  const headHit = testCrawlerHitbox(0, 0.34, 4, 0, 0, -1, 10, 0, 0, 0, 0);
+  // Crawler at origin facing +Z (yaw = 0): head sits at ~(+0.84m forward, 0.42m up) matching infectedRenderer.ts
+  const headHit = testCrawlerHitbox(0, 0.42, 4, 0, 0, -1, 10, 0, 0, 0, 0);
   assert.equal(headHit.hit, true);
   assert.equal(headHit.zone, 'head');
 
-  // Shot from behind (-Z) hits limbs first
-  const rearHit = testCrawlerHitbox(0, 0.22, -4, 0, 0, 1, 10, 0, 0, 0, 0);
+  // Shot from behind (-Z) hits trailing limbs first
+  const rearHit = testCrawlerHitbox(0, 0.26, -4, 0, 0, 1, 10, 0, 0, 0, 0);
   assert.equal(rearHit.hit, true);
   assert.equal(rearHit.zone, 'limbs');
 

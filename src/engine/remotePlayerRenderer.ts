@@ -223,17 +223,28 @@ export class RemotePlayerRenderer {
       node.renderYaw = (Number.isFinite(node.renderYaw) ? node.renderYaw : 0) + dy * lerpK;
 
       node.root.position.set(node.renderX, node.renderY, node.renderZ);
-      node.rig.bodyGroup.rotation.y = node.renderYaw + Math.PI;
-
       const p = node.latest;
       node.root.visible = !p.invisible;
       if (!node.root.visible) continue;
       const horizSpeed = Math.hypot(p.vx, p.vz);
-      const isSprint = p.anim === 'sprint' || horizSpeed > 4.4;
+      const isSprint = Boolean(p.sprinting) || p.anim === 'sprint' || horizSpeed > 4.4;
       const moving = horizSpeed > 0.35 || p.anim === 'walk' || isSprint;
-      if (moving) node.stridePhase += dt * (isSprint ? 12.5 : 7.8);
-      if (p.anim === 'swing') node.swingPhase += dt * 15;
+      if (moving) node.stridePhase += dt * (isSprint ? 12.8 : 8.2);
+      if (p.anim === 'swing' && !p.swingPhase) node.swingPhase += dt * 15;
       if (node.hitFlash > 0) node.hitFlash = Math.max(0, node.hitFlash - dt);
+
+      // Use synced bodyYaw/headYaw if sent by peer, otherwise solve dead-zone locally
+      const desiredBodyYaw = p.bodyYaw !== undefined ? p.bodyYaw : node.renderYaw;
+      const rawBodyDiff = (desiredBodyYaw + Math.PI) - node.rig.bodyGroup.rotation.y;
+      const bodyDiff = Number.isFinite(rawBodyDiff) ? Math.atan2(Math.sin(rawBodyDiff), Math.cos(rawBodyDiff)) : 0;
+      node.rig.bodyGroup.rotation.y =
+        p.bodyYaw !== undefined
+          ? node.rig.bodyGroup.rotation.y + bodyDiff * Math.min(1, dt * 14)
+          : node.renderYaw + Math.PI;
+      const headYawVal =
+        p.headYaw !== undefined
+          ? Math.max(-1.02, Math.min(1.02, p.headYaw))
+          : Math.max(-1.02, Math.min(1.02, Math.atan2(Math.sin(node.targetYaw - node.renderYaw), Math.cos(node.targetYaw - node.renderYaw))));
 
       const hideHeld = !p.alive || p.sleeping || p.anim === 'sleep';
       node.rig.setHeldItem(p.heldItem, (p as NetPlayerState & { attachments?: Record<string, string> }).attachments, hideHeld);
@@ -241,19 +252,35 @@ export class RemotePlayerRenderer {
         anim: p.anim,
         stance: p.stance,
         pitch: node.targetPitch,
+        headYaw: headYawVal,
         stridePhase: node.stridePhase,
-        swingPhase: node.swingPhase,
+        swingPhase: p.swingPhase && p.swingPhase > 0 ? p.swingPhase : node.swingPhase,
+        reloadPhase: p.reloadPhase,
+        shovePhase: p.shovePhase,
+        eatPhase: p.eatPhase,
+        moving,
+        sprinting: isSprint,
+        isSwimming: Boolean(p.isSwimming) || p.anim === 'swim',
+        onLadder: Boolean(p.onLadder) || p.anim === 'ladder',
+        reloading: Boolean(p.reloading) || p.anim === 'reload',
+        aiming: Boolean(p.aiming) || p.anim === 'aim',
+        shooting: Boolean(p.shooting) || p.anim === 'shoot',
+        landing: Boolean(p.landing) || p.anim === 'land',
+        hitTwitch: Math.max(p.hitTwitch ?? 0, node.hitFlash > 0 ? Math.min(1, node.hitFlash * 4) : 0),
+        horizSpeed,
         dt,
         timeSec,
         hitFlash: node.hitFlash,
         sleeping: p.sleeping,
         alive: p.alive,
+        sliding: p.anim === 'slide',
         lean: p.lean ?? 0,
         mountedVehicle: p.vehicle ?? 'none',
         vehicleSeat: p.vehicleSeat ?? 0,
         vehicleLean: p.vehicleLean ?? 0,
         pedalPhase: p.vehicle === 'bike' ? (p.pedalPhase ?? node.stridePhase) : node.stridePhase,
         paddlePhase: timeSec * 4.2,
+        vy: p.vy,
       });
 
       // Scale nameplate & LOS height cleanly to current stance/state

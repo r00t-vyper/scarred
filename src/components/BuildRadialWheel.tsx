@@ -5,6 +5,7 @@ interface BuildRadialWheelProps {
   open: boolean;
   activeMode: BuildWandMode;
   hoverIndex: number;
+  wallScale?: number;
 }
 
 const MODE_ICON_PATHS: Record<BuildWandMode, React.ReactNode> = {
@@ -34,11 +35,27 @@ const MODE_ICON_PATHS: Record<BuildWandMode, React.ReactNode> = {
       <line x1="3" y1="3" x2="3" y2="9" />
     </>
   ),
+  wall_drag: (
+    <>
+      <rect x="-8" y="-8" width="16" height="16" rx="1" strokeDasharray="3 2" />
+      <line x1="-6" y1="6" x2="6" y2="-6" strokeWidth="1.8" />
+      <circle cx="-6" cy="6" r="1.8" fill="currentColor" />
+      <circle cx="6" cy="-6" r="1.8" fill="currentColor" />
+    </>
+  ),
   floor: (
     <>
       <polygon points="0,-8 10,-2 0,4 -10,-2" />
       <line x1="-5" y1="1" x2="5" y2="-5" opacity="0.7" />
       <line x1="-5" y1="-5" x2="5" y2="1" opacity="0.7" />
+    </>
+  ),
+  floor_drag: (
+    <>
+      <polygon points="0,-8 10,-2 0,4 -10,-2" strokeDasharray="3 2" />
+      <line x1="-6" y1="-2" x2="6" y2="-2" strokeWidth="1.8" />
+      <circle cx="-6" cy="-2" r="1.6" fill="currentColor" />
+      <circle cx="6" cy="-2" r="1.6" fill="currentColor" />
     </>
   ),
   column: (
@@ -69,14 +86,15 @@ export const BuildRadialWheel: React.FC<BuildRadialWheelProps> = ({
   open,
   activeMode,
   hoverIndex,
+  wallScale = 3,
 }) => {
   if (!open) return null;
 
-  const size = 400;
+  const size = 436;
   const cx = size / 2;
   const cy = size / 2;
-  const innerR = 78;
-  const outerR = 168;
+  const innerR = 84;
+  const outerR = 188;
   const labelR = (innerR + outerR) / 2;
   const count = BUILD_WAND_MODES.length;
   const step = (Math.PI * 2) / count;
@@ -172,8 +190,39 @@ export const BuildRadialWheel: React.FC<BuildRadialWheelProps> = ({
           <span className="mt-1 text-[10px] leading-tight text-stone-300/85 max-w-[126px]">
             {hovered.description}
           </span>
-          <span className="mt-2 text-[9px] font-mono text-stone-400 tracking-wider uppercase">
-            Release Alt
+          <span className="mt-1.5 inline-flex items-center gap-1 border border-emerald-400/40 bg-emerald-950/60 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-200 uppercase">
+            {hovered.id === 'wall'
+              ? `${wallScale}×${wallScale} Panel`
+              : hovered.id === 'floor'
+                ? `${wallScale}×${wallScale} Deck`
+                : hovered.id === 'column'
+                  ? `Height ${Math.max(2, wallScale + 1)}`
+                  : hovered.id === 'wall_drag'
+                    ? `Min H ${Math.max(2, wallScale)}`
+                    : hovered.id === 'hollow_box'
+                      ? wallScale >= 4
+                        ? '5×4×5 Shell'
+                        : wallScale === 3
+                          ? '3×3×3 Shell'
+                          : '3×2×3 Shell'
+                      : hovered.id === 'fill_box'
+                        ? wallScale >= 4
+                          ? '4×4×4 Cube'
+                          : wallScale === 3
+                            ? '3×3×3 Cube'
+                            : '2×2×2 Cube'
+                        : hovered.id === 'floor_drag'
+                          ? 'Locked Flat'
+                          : hovered.id === 'line'
+                            ? 'Drag Span'
+                            : hovered.id === 'wand_ext'
+                              ? 'Match Face'
+                              : '1×1 Exact'}
+          </span>
+          <span className="mt-1.5 text-[7.5px] leading-[1.3] font-mono text-stone-400 tracking-wide uppercase max-w-[120px]">
+            Shift+Scroll / [ ] Scale
+            <br />
+            Release Alt to Select
           </span>
         </div>
       </div>

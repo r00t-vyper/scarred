@@ -231,34 +231,34 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         />
       )}
 
-      {/* Heavy-Fall Dizzy Chromatic Aberration RGB Edge Shift (zero backdrop-filter!) */}
-      {(hud.chromaticAberration ?? 0) > 0.02 && (() => {
+      {/* Subtle Chromatic Aberration RGB Edge Shift (impacts & nearby gunfire, zero backdrop-filter!) */}
+      {(hud.chromaticAberration ?? 0) > 0.015 && (() => {
         const ca = Math.min(1, hud.chromaticAberration ?? 0);
-        const shiftPx = (ca * 14).toFixed(1);
-        const alpha = (ca * 0.42).toFixed(3);
-        const alphaInner = (ca * 0.16).toFixed(3);
+        const shiftPx = (ca * 5.0).toFixed(1);
+        const alpha = (ca * 0.17).toFixed(3);
+        const alphaInner = (ca * 0.055).toFixed(3);
         return (
           <div className="pointer-events-none fixed inset-0 overflow-hidden">
             <div
               className="absolute inset-0"
               style={{
-                transform: `translate3d(-${shiftPx}px, ${(ca * 2.5).toFixed(1)}px, 0)`,
-                boxShadow: `inset 28px 0 90px rgba(255, 42, 64, ${alpha}), inset -14px 0 60px rgba(255, 42, 64, ${alphaInner})`,
+                transform: `translate3d(-${shiftPx}px, ${(ca * 1.1).toFixed(1)}px, 0)`,
+                boxShadow: `inset 18px 0 64px rgba(255, 48, 68, ${alpha}), inset -8px 0 42px rgba(255, 48, 68, ${alphaInner})`,
                 mixBlendMode: 'screen',
               }}
             />
             <div
               className="absolute inset-0"
               style={{
-                transform: `translate3d(${shiftPx}px, -${(ca * 2.5).toFixed(1)}px, 0)`,
-                boxShadow: `inset -28px 0 90px rgba(48, 224, 255, ${alpha}), inset 14px 0 60px rgba(48, 224, 255, ${alphaInner})`,
+                transform: `translate3d(${shiftPx}px, -${(ca * 1.1).toFixed(1)}px, 0)`,
+                boxShadow: `inset -18px 0 64px rgba(56, 218, 255, ${alpha}), inset 8px 0 42px rgba(56, 218, 255, ${alphaInner})`,
                 mixBlendMode: 'screen',
               }}
             />
             <div
               className="absolute inset-0"
               style={{
-                background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(12,8,18,${(ca * 0.45).toFixed(3)}) 100%)`,
+                background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(12,8,18,${(ca * 0.16).toFixed(3)}) 100%)`,
               }}
             />
           </div>
@@ -441,10 +441,14 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               );
             })}
 
-            {/* Supply Drop & Distress Pings — clamped radially to nearest side edge when off-arc or 180° behind */}
+            {/* Supply Drop & Distress Pips — clamped radially to nearest side edge when off-arc or 180° behind */}
             {hud.compassPings?.map((ping) => {
               const info = compassClamped(ping.bearingDeg);
-              const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+              const posStyle: React.CSSProperties = info.clamped
+                ? info.side === -1
+                  ? { left: '4px', color: ping.colorCss }
+                  : { right: '4px', color: ping.colorCss }
+                : { left: `${50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46}%`, transform: 'translateX(-50%)', color: ping.colorCss };
               const distLabel = ping.distM >= 1000 ? `${(ping.distM / 1000).toFixed(1)}k` : `${Math.round(ping.distM)}m`;
               return (
                 <span
@@ -452,10 +456,10 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                   data-compass-ping={ping.kind}
                   data-compass-clamped={info.clamped ? String(info.side) : '0'}
                   title={`${ping.label} (${Math.round(ping.distM)}m)`}
-                  className={`pointer-events-none absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-black leading-none whitespace-nowrap ${
+                  className={`pointer-events-none absolute bottom-0.5 z-10 font-mono text-[8px] font-black leading-none whitespace-nowrap ${
                     info.clamped ? 'opacity-90' : 'opacity-100'
                   }`}
-                  style={{ left: `${leftPct}%`, color: ping.colorCss }}
+                  style={posStyle}
                 >
                   {info.side === -1 ? '‹ ' : ''}◆ {distLabel}{info.side === 1 ? ' ›' : ''}
                 </span>
@@ -465,7 +469,11 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             {/* Teammate Pips — clamped radially to nearest side edge */}
             {hud.compassTeammates?.map((tm) => {
               const info = compassClamped(tm.bearingDeg);
-              const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+              const posStyle: React.CSSProperties = info.clamped
+                ? info.side === -1
+                  ? { left: '4px', color: tm.colorCss }
+                  : { right: '4px', color: tm.colorCss }
+                : { left: `${50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46}%`, transform: 'translateX(-50%)', color: tm.colorCss };
               const distLabel = tm.distM >= 1000 ? `${(tm.distM / 1000).toFixed(1)}k` : `${Math.round(tm.distM)}m`;
               return (
                 <span
@@ -473,8 +481,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                   data-compass-teammate={tm.id}
                   data-compass-clamped={info.clamped ? String(info.side) : '0'}
                   title={`${tm.name} (${Math.round(tm.distM)}m)`}
-                  className="pointer-events-none absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-bold leading-none whitespace-nowrap"
-                  style={{ left: `${leftPct}%`, color: tm.colorCss }}
+                  className="pointer-events-none absolute bottom-0.5 z-10 font-mono text-[8px] font-bold leading-none whitespace-nowrap"
+                  style={posStyle}
                 >
                   {info.side === -1 ? '‹ ' : ''}● {distLabel}{info.side === 1 ? ' ›' : ''}
                 </span>
@@ -486,7 +494,11 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               hud.deathPackBearingDeg !== undefined &&
               (() => {
                 const info = compassClamped(hud.deathPackBearingDeg);
-                const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+                const posStyle: React.CSSProperties = info.clamped
+                  ? info.side === -1
+                    ? { left: '4px' }
+                    : { right: '4px' }
+                  : { left: `${50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46}%`, transform: 'translateX(-50%)' };
                 const distM = hud.deathPackDistM ?? 0;
                 const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)}k` : `${Math.round(distM)}m`;
                 return (
@@ -494,8 +506,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                     data-compass-death="true"
                     data-compass-clamped={info.clamped ? String(info.side) : '0'}
                     title={`Lost Gear Backpack (${Math.round(distM)}m)`}
-                    className="pointer-events-none absolute bottom-0.5 -translate-x-1/2 inline-flex items-center gap-0.5 font-mono text-[8px] font-black leading-none whitespace-nowrap text-[#f2ede0]"
-                    style={{ left: `${leftPct}%` }}
+                    className="pointer-events-none absolute bottom-0.5 z-10 inline-flex items-center gap-0.5 font-mono text-[8px] font-black leading-none whitespace-nowrap text-[#f2ede0]"
+                    style={posStyle}
                   >
                     {info.side === -1 && <span className="text-[#e05252]">‹</span>}
                     <svg width="9" height="9" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
@@ -512,19 +524,68 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                 );
               })()}
 
-            {/* Waypoint Pip — clamped radially to nearest side edge */}
+            {/* Nearby Discovered Structure / Town Icons on Compass */}
+            {hud.compassPois?.map((poi) => {
+              const d = compassOffset(poi.bearingDeg);
+              if (d === null) return null;
+              const leftPct = 50 + (d / COMPASS_VISIBLE_HALF_ARC_DEG) * 48;
+              const distLabel = `${Math.round(poi.distanceM)}m`;
+              const iconColor =
+                poi.kind === 'town' ? '#e6b85c'
+                : poi.kind === 'raider_camp' ? '#e05848'
+                : poi.kind === 'watchtower' ? '#8cc2d4'
+                : poi.kind === 'vault' ? '#b87ce0'
+                : poi.kind === 'ambulance' ? '#e05858'
+                : poi.kind === 'mine' ? '#7ee072'
+                : poi.kind === 'campsite' ? '#d99852'
+                : '#d8cfc0';
+              return (
+                <div
+                  key={poi.id}
+                  data-compass-poi={poi.kind}
+                  title={`${poi.name} (${distLabel})`}
+                  className="pointer-events-none absolute top-[1px] -translate-x-1/2 flex items-center gap-[2px] font-mono text-[8px] font-bold leading-none whitespace-nowrap"
+                  style={{ left: `${leftPct}%`, color: iconColor }}
+                >
+                  <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden="true">
+                    {poi.kind === 'town' ? (
+                      <path d="M1 9V4l2.5-2.5L6 4v5H1zm4.5 0V2.5L9 4v5H5.5z" fill={iconColor} />
+                    ) : poi.kind === 'watchtower' ? (
+                      <path d="M2 1h6v3H2V1zm1.5 3h3l1 5h-5l1-5z" fill={iconColor} />
+                    ) : poi.kind === 'campsite' || poi.kind === 'raider_camp' ? (
+                      <polygon points="5,1 9,9 1,9" fill={iconColor} />
+                    ) : poi.kind === 'vault' || poi.kind === 'mine' ? (
+                      <path d="M1 9V5a4 4 0 0 1 8 0v4H1z" fill={iconColor} />
+                    ) : (
+                      <polygon points="5,1 9,5 5,9 1,5" fill={iconColor} />
+                    )}
+                  </svg>
+                  <span className="opacity-85">{distLabel}</span>
+                </div>
+              );
+            })}
+
+            {/* Waypoint Pip — clamped radially to nearest side edge without overlapping center */}
             {hud.waypointBearingDeg !== null &&
               (() => {
                 const info = compassClamped(hud.waypointBearingDeg);
-                const leftPct = 50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46;
+                const posStyle: React.CSSProperties = info.clamped
+                  ? info.side === -1
+                    ? { left: '4px', color: WAYPOINT_MARKER_CSS }
+                    : { right: '4px', color: WAYPOINT_MARKER_CSS }
+                  : {
+                      left: `${50 + (info.offsetDeg / COMPASS_VISIBLE_HALF_ARC_DEG) * 46}%`,
+                      transform: 'translateX(-50%)',
+                      color: WAYPOINT_MARKER_CSS,
+                    };
                 const distM = hud.waypointDistM ?? 0;
                 const distLabel = distM >= 1000 ? `${(distM / 1000).toFixed(1)}k` : `${Math.round(distM)}m`;
                 return (
                   <div
                     data-compass-waypoint="true"
                     data-compass-clamped={info.clamped ? String(info.side) : '0'}
-                    className="pointer-events-none absolute bottom-0.5 -translate-x-1/2 font-mono text-[8px] font-black leading-none whitespace-nowrap"
-                    style={{ left: `${leftPct}%`, color: WAYPOINT_MARKER_CSS }}
+                    className="pointer-events-none absolute bottom-0.5 z-10 font-mono text-[8px] font-black leading-none whitespace-nowrap"
+                    style={posStyle}
                   >
                     {info.side === -1 ? '‹ ' : ''}◆ {distLabel}{info.side === 1 ? ' ›' : ''}
                   </div>
@@ -541,79 +602,39 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           >
             {formatCardinalHeading(hud.compassDeg)}
           </div>
-        </div>
-        )}
 
-        {/* Terraria-Style Floating 3D World Icons (Friends, Waypoints, Supply Drops) */}
-        {settings.showWorldMarkers !== false && hud.worldMarkers && hud.worldMarkers.length > 0 && (
-          <div className="pointer-events-none fixed inset-0 z-[15] overflow-hidden">
-            {hud.worldMarkers.map((m) => {
-              const distLabel = m.distM >= 1000 ? `${(m.distM / 1000).toFixed(1)}km` : `${Math.round(m.distM)}m`;
-              return (
-                <div
-                  key={m.id}
-                  data-testid={`world-marker-${m.kind}`}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 ${
-                    m.offscreen ? 'opacity-80' : 'opacity-95'
-                  }`}
-                  style={{ left: `${m.screenX}%`, top: `${m.screenY}%` }}
-                >
-                  {m.kind === 'airdrop' ? (
-                    <span
-                      className="flex h-5 w-5 rotate-45 items-center justify-center border-2 bg-[#0b151d]/90 shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
-                      style={{ borderColor: SUPPLY_DROP_MARKER_CSS }}
-                    >
-                      <span
-                        className="h-2 w-2"
-                        style={{ backgroundColor: SUPPLY_DROP_MARKER_CSS }}
-                      />
-                    </span>
-                  ) : m.kind === 'waypoint' ? (
-                    <span
-                      className="flex h-4 w-4 rotate-45 items-center justify-center border-2 bg-[#1a1608]/90 shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
-                      style={{ borderColor: WAYPOINT_MARKER_CSS }}
-                    >
-                      <span
-                        className="h-1.5 w-1.5"
-                        style={{ backgroundColor: WAYPOINT_MARKER_CSS }}
-                      />
-                    </span>
-                  ) : m.kind === 'death' ? (
-                    <span className="flex h-6 w-6 items-center justify-center border border-[#d65a52] bg-[#1a0f0f]/92 shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
-                      <svg width="14" height="14" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
-                        <rect x="1" y="1" width="6" height="5" fill="#ede6d6" />
-                        <rect x="2" y="6" width="4" height="1" fill="#d8cfc0" />
-                        <rect x="2" y="3" width="1" height="2" fill="#181210" />
-                        <rect x="5" y="3" width="1" height="2" fill="#181210" />
-                        <rect x="3" y="5" width="1" height="1" fill="#181210" />
-                        <rect x="4" y="6" width="1" height="1" fill="#181210" />
-                      </svg>
-                    </span>
-                  ) : m.kind === 'teammate' ? (
-                    <span
-                      className="flex h-5 w-5 items-center justify-center rounded-full border-2 bg-[#101418]/90 font-mono text-[9px] font-black shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
-                      style={{ borderColor: m.colorCss, color: m.colorCss }}
-                    >
-                      {m.label.trim().charAt(0).toUpperCase() || 'P'}
-                    </span>
-                  ) : (
-                    <span
-                      className="flex h-4 w-4 rotate-45 items-center justify-center border bg-[#1b120b]/90"
-                      style={{ borderColor: m.colorCss }}
-                    >
-                      <span className="h-1.5 w-1.5" style={{ backgroundColor: m.colorCss }} />
-                    </span>
-                  )}
-                  <span
-                    className="whitespace-nowrap rounded-[1px] bg-[#0a0c0e]/85 px-1 py-0.5 font-mono text-[9px] font-bold leading-none tracking-tight shadow"
-                    style={{ color: m.colorCss }}
-                  >
-                    {m.kind === 'teammate' ? `${m.label} · ${distLabel}` : `${m.label} · ${distLabel}`}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          {/* Dynamic Town / Structure Discovery Popup right below compass */}
+          {hud.discoveryBanner && hud.discoveryBanner.alpha > 0.02 && (
+            <div
+              data-testid="discovery-banner"
+              className="pointer-events-none mt-2 flex flex-col items-center px-8 py-1.5 text-center transition-opacity duration-150"
+              style={{
+                opacity: Math.max(0, Math.min(1, hud.discoveryBanner.alpha)),
+                background: 'radial-gradient(ellipse at center, rgba(16,13,10,0.72) 0%, rgba(16,13,10,0.34) 55%, rgba(16,13,10,0) 80%)',
+              }}
+            >
+              <div
+                className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#f0c878]"
+                style={{ textShadow: '0 1px 4px rgba(0,0,0,0.98)' }}
+              >
+                Discovered
+              </div>
+              <div
+                className="mt-0.5 font-serif text-xl sm:text-2xl font-bold tracking-[0.05em] text-[#fff6e2]"
+                style={{ textShadow: '0 2px 10px rgba(0,0,0,0.98), 0 0 18px rgba(240,200,120,0.3)' }}
+              >
+                {hud.discoveryBanner.title}
+              </div>
+              <div className="mt-1 h-[1px] w-44 bg-gradient-to-r from-transparent via-[#f0c878]/90 to-transparent" />
+              <div
+                className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.18em] text-[#e6dac6]"
+                style={{ textShadow: '0 1px 4px rgba(0,0,0,0.98)' }}
+              >
+                {hud.discoveryBanner.role}
+              </div>
+            </div>
+          )}
+        </div>
         )}
 
         {/* Raider Stealth Detection Meter */}
@@ -636,12 +657,105 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         )}
 
         {/* Active Banner Notification */}
-        {settings.showBanners !== false && hud.activeBanner && (
+        {settings.showBanners !== false &&
+          hud.activeBanner &&
+          !(hud.townDefense && hud.activeBanner.startsWith('DEFEND ')) && (
           <div className="max-w-md border border-[#c95a2e]/80 bg-[#18140e]/92 px-3 py-1 text-center font-mono text-[10px] font-semibold tracking-wider text-[#f5e3be]">
             {hud.activeBanner}
           </div>
         )}
+
+        {/* Active Town Defense Event Card */}
+        {hud.townDefense && (
+          <div
+            data-testid="town-defense-card"
+            className="mt-1 flex items-center gap-3 border border-[#c95a2e]/85 bg-[#18110c]/92 px-3 py-1.5 font-mono text-[10px] tracking-wider text-[#f5e3be]"
+          >
+            <span className="font-bold text-[#e87f4d]">
+              DEFEND &ldquo;{hud.townDefense.townName.toUpperCase()}&rdquo;
+            </span>
+            <span className="text-[#c7b393]">
+              {hud.townDefense.threatKind === 'mixed'
+                ? 'ZOMBIES & RAIDERS'
+                : hud.townDefense.threatKind.toUpperCase()}
+              : {hud.townDefense.remaining}
+            </span>
+            <span className="text-[#91b87a]">+{hud.townDefense.repReward} REP</span>
+          </div>
+        )}
       </div>
+      )}
+
+      {/* Terraria-Style Floating 3D World Icons (rendered outside transformed compass so fixed inset-0 spans the full viewport!) */}
+      {!hud.hudMinimalF1 && settings.showWorldMarkers !== false && hud.worldMarkers && hud.worldMarkers.length > 0 && (
+        <div className="pointer-events-none fixed inset-0 z-[15] overflow-hidden" style={{ opacity: hudOpacity }}>
+          {hud.worldMarkers.map((m) => {
+            const distLabel = m.distM >= 1000 ? `${(m.distM / 1000).toFixed(1)}km` : `${Math.round(m.distM)}m`;
+            return (
+              <div
+                key={m.id}
+                data-testid={`world-marker-${m.kind}`}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 ${
+                  m.offscreen ? 'opacity-80' : 'opacity-95'
+                }`}
+                style={{ left: `${m.screenX}%`, top: `${m.screenY}%` }}
+              >
+                {m.kind === 'airdrop' ? (
+                  <span
+                    className="flex h-5 w-5 rotate-45 items-center justify-center border-2 bg-[#0b151d]/90 shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+                    style={{ borderColor: SUPPLY_DROP_MARKER_CSS }}
+                  >
+                    <span
+                      className="h-2 w-2"
+                      style={{ backgroundColor: SUPPLY_DROP_MARKER_CSS }}
+                    />
+                  </span>
+                ) : m.kind === 'waypoint' ? (
+                  <span
+                    className="flex h-4 w-4 rotate-45 items-center justify-center border-2 bg-[#1a1608]/90 shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+                    style={{ borderColor: WAYPOINT_MARKER_CSS }}
+                  >
+                    <span
+                      className="h-1.5 w-1.5"
+                      style={{ backgroundColor: WAYPOINT_MARKER_CSS }}
+                    />
+                  </span>
+                ) : m.kind === 'death' ? (
+                  <span className="flex h-6 w-6 items-center justify-center border border-[#d65a52] bg-[#1a0f0f]/92 shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+                    <svg width="14" height="14" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
+                      <rect x="1" y="1" width="6" height="5" fill="#ede6d6" />
+                      <rect x="2" y="6" width="4" height="1" fill="#d8cfc0" />
+                      <rect x="2" y="3" width="1" height="2" fill="#181210" />
+                      <rect x="5" y="3" width="1" height="2" fill="#181210" />
+                      <rect x="3" y="5" width="1" height="1" fill="#181210" />
+                      <rect x="4" y="6" width="1" height="1" fill="#181210" />
+                    </svg>
+                  </span>
+                ) : m.kind === 'teammate' ? (
+                  <span
+                    className="flex h-5 w-5 items-center justify-center rounded-full border-2 bg-[#101418]/90 font-mono text-[9px] font-black shadow-[0_2px_8px_rgba(0,0,0,0.85)]"
+                    style={{ borderColor: m.colorCss, color: m.colorCss }}
+                  >
+                    {m.label.trim().charAt(0).toUpperCase() || 'P'}
+                  </span>
+                ) : (
+                  <span
+                    className="flex h-4 w-4 rotate-45 items-center justify-center border bg-[#1b120b]/90"
+                    style={{ borderColor: m.colorCss }}
+                  >
+                    <span className="h-1.5 w-1.5" style={{ backgroundColor: m.colorCss }} />
+                  </span>
+                )}
+                <span
+                  className="whitespace-nowrap rounded-[1px] bg-[#0a0c0e]/85 px-1 py-0.5 font-mono text-[9px] font-bold leading-none tracking-tight shadow"
+                  style={{ color: m.colorCss }}
+                >
+                  {`${m.label} · ${distLabel}`}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* TOP-RIGHT: Compact Icon Action Bar */}
@@ -863,7 +977,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             : undefined
         }
       >
-        {settings.showCrosshair !== false && hud.cameraMode !== 'free' && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
+        {settings.showCrosshair !== false && hud.cameraMode !== 'free' && !(hud.isAiming && ((hud.scopeVisual && hud.scopeVisual !== 'none') || hud.scopeType !== 'iron')) && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
           const style = settings.crosshairStyle ?? 'cross';
           const color = hud.cameraMode === 'third' && hud.isAiming ? '#f5be4f' : (settings.crosshairColor ?? '#f5f0e0');
           const size = Math.max(3, Math.min(16, settings.crosshairSize ?? 7));
@@ -989,6 +1103,29 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           </div>
         )}
 
+        {/* Timed Hold-to-Eat / Drink Bar — exact same sleek hairline style as looting */}
+        {hud.eatLabel && (hud.eatProgress ?? 0) > 0.005 && !(hud.searchLabel && (hud.searchProgress ?? 0) > 0.005) && (
+          <div className="pointer-events-none absolute -top-16 left-1/2 w-48 -translate-x-1/2 px-1 py-0.5">
+            <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[10px] tracking-[0.1em] text-[#e6ddd0]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              <span className="truncate uppercase">{hud.eatLabel}</span>
+              <span className="font-mono-tabular text-[#cbb17d]">{Math.round((hud.eatProgress ?? 0) * 100)}%</span>
+            </div>
+            <div className="h-[3px] w-full overflow-hidden rounded-full bg-[#1a1816]/80 ring-1 ring-[#3d362f]/60">
+              <div
+                className="h-full w-full origin-left rounded-full bg-[#c9a96e]"
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, hud.eatProgress ?? 0))})` }}
+              />
+            </div>
+            <div className="mt-1 flex items-center justify-center gap-1 font-mono text-[8px] uppercase tracking-[0.16em] text-[#b4aa9c]/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              {hud.activeInputMode === 'controller' ? (
+                <span>Release RT to cancel</span>
+              ) : (
+                <span>Release LMB to cancel</span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Progressive Block Mining Bar */}
         {hud.miningProgress > 0.01 && !(hud.searchLabel && (hud.searchProgress ?? 0) > 0.005) && (
           <div className="pointer-events-none absolute -top-14 left-1/2 w-40 -translate-x-1/2 border border-[#4a3d33] bg-[#191513]/92 px-2 py-1">
@@ -1051,7 +1188,23 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           )}
           {hud.onBicycle && (
             <span className="inline-flex items-center gap-1 border border-[#c95a2e] bg-[#241c11]/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#f5dcb3]">
-              {hud.activeInputMode === 'controller' ? (
+              {hud.vehicleKind === 'moped' ? (
+                hud.vehicleSeat === 1 ? (
+                  hud.activeInputMode === 'controller' ? (
+                    <>
+                      MOPED PASSENGER · AIM &amp; SHOOT · <XboxGlyph glyph="X" size={11} /> GET OFF
+                    </>
+                  ) : (
+                    'MOPED PASSENGER · AIM & SHOOT · [F] GET OFF'
+                  )
+                ) : hud.activeInputMode === 'controller' ? (
+                  <>
+                    MOPED · <XboxGlyph glyph="X" size={11} /> GET OFF
+                  </>
+                ) : (
+                  'MOPED · NO STAMINA · [F] GET OFF'
+                )
+              ) : hud.activeInputMode === 'controller' ? (
                 <>
                   TRAIL BIKE · <XboxGlyph glyph="X" size={11} /> DISMOUNT
                 </>

@@ -498,42 +498,46 @@ export function stepCharacterPhysics(
   else char.jumpBufferTimer = Math.max(0, char.jumpBufferTimer - dt);
 
   if (char.onLadder) {
-    // Clean vertical ladder climb/descend (W/Space climbs up, S/Crouch descends, pitch assists!)
+    // Minecraft-style crisp vertical ladder climb/descend (W/Space climbs up, S/Crouch descends)
     let climbVel = 0;
-    const climbingUp = input.jumpHeld || (input.moveForward > 0.1 && char.pitch >= -0.6);
+    const climbingUp = input.jumpHeld || (input.moveForward > 0.1 && char.pitch >= -0.85);
     const climbingDown =
       !input.jumpHeld &&
-      (input.moveForward < -0.1 || char.stance === 'crouch' || (input.moveForward > 0.1 && char.pitch < -0.6));
+      (input.moveForward < -0.1 || char.stance === 'crouch' || (input.moveForward > 0.1 && char.pitch < -0.85));
     if (climbingUp) {
-      climbVel = 3.25 * endMod.runSpeedMult;
+      climbVel = 3.45 * endMod.runSpeedMult;
     } else if (climbingDown) {
-      climbVel = -3.0;
+      climbVel = -3.15;
     }
-    // Smooth top-out assist: when reaching the top rung while pushing forward/up, lift & guide cleanly onto deck
-    const nearLadderTop = climbingUp && !world.isClimbableAt(char.x, char.y + 0.68, char.z);
+    // Smooth top-out assist: reaching top rung boosts vertically & steps smoothly onto open watchtower deck
+    const nearLadderTop =
+      climbingUp &&
+      (!world.isClimbableAt(char.x, char.y + 0.48, char.z) ||
+        !world.isClimbableAt(char.x, char.y + 0.92, char.z));
     if (nearLadderTop) {
-      climbVel = Math.max(climbVel, 4.1);
       const fwdX = -sinY;
       const fwdZ = -cosY;
-      const pushDist = 0.55;
-      if (
-        input.moveForward > 0.1 &&
-        !collidesAt(world, char.x + fwdX * pushDist, char.y + 0.55, char.z + fwdZ * pushDist, dims.colliderH)
-      ) {
-        char.vx += fwdX * 6.5 * dt;
-        char.vz += fwdZ * 6.5 * dt;
+      const ledgeClear =
+        !collidesAt(world, char.x + fwdX * 0.52, char.y + 0.58, char.z + fwdZ * 0.52, dims.colliderH) &&
+        !collidesAt(world, char.x, char.y + 1.05, char.z, dims.colliderH);
+      if (ledgeClear) {
+        climbVel = Math.max(climbVel, 4.95);
+        if (input.moveForward > 0.1 || input.jumpHeld) {
+          char.vx += fwdX * 10.5 * dt;
+          char.vz += fwdZ * 10.5 * dt;
+        }
       }
     }
-    char.vy += (climbVel - char.vy) * (1 - Math.exp(-16 * dt));
-    // Keep crisp control while climbing, and step cleanly onto the block above at top
-    const horizScale = nearLadderTop ? 0.98 : 0.72;
+    char.vy += (climbVel - char.vy) * (1 - Math.exp(-19 * dt));
+    // Crisp horizontal damping while climbing, near-zero damping when topping out over ledge
+    const horizScale = nearLadderTop ? 0.96 : 0.78;
     char.vx *= horizScale;
     char.vz *= horizScale;
     if (Math.abs(char.vy) > 0.25) {
-      char.ladderAnimPhase += Math.abs(char.vy) * dt * 2.4;
+      char.ladderAnimPhase += Math.abs(char.vy) * dt * 2.45;
     }
     char.grounded = false;
-    char.coyoteTimer = 0.12;
+    char.coyoteTimer = 0.14;
     char.jumpBufferTimer = 0;
   } else if (char.isSwimming) {
     // Smooth buoyant swimming: Space ascends, Crouch dives, neutral gently floats near surface

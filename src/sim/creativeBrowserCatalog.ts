@@ -291,6 +291,14 @@ function classifyVoxelBlockTab(blockId: number, name: string, isTrap?: boolean, 
   if (isTrap || isDoor || isFence || isLadder || isTrapdoor || isGlass || blockId === BLOCK_IDS.BOARDED_WINDOW || blockId === BLOCK_IDS.SANDBAG_BARRICADE || blockId === BLOCK_IDS.EXPLOSIVE_FUEL_BARREL || blockId === BLOCK_IDS.URANIUM_WASTE_DRUM) {
     return 'defense_traps';
   }
+  // Keep all painted house siding variants & architectural slabs/stairs in Building Blocks even if named "Sandstone"
+  if (blockId >= BLOCK_IDS.HOUSE_SIDING_SAGE && blockId <= BLOCK_IDS.HOUSE_SIDING_CHARCOAL) {
+    return 'building_blocks';
+  }
+  // Wild mushrooms, cactus & shelf fungus belong in Natural & Ores
+  if (blockId >= BLOCK_IDS.LIONS_MANE_MUSHROOM && blockId <= BLOCK_IDS.TREE_FUNGUS) {
+    return 'natural_ores';
+  }
   if (blockId <= 82 || (blockId >= 149 && blockId <= 169 && !nl.includes('stairs') && !nl.includes('fence')) || nl.includes('ore') || nl.includes('soil') || nl.includes('snow') || nl.includes('sand') || nl.includes('clay')) {
     return 'natural_ores';
   }
@@ -321,7 +329,7 @@ export function buildUnifiedCreativeCatalog(): BrowserEntry[] {
     entries.push(e);
   };
 
-  // 1. ALL Placeable Voxel Blocks from BLOCK_IDS (base game blocks 1..169 + 401..413)
+  // 1. ALL Placeable Voxel Blocks from BLOCK_IDS (base game blocks + slabs + painted siding + natural flora)
   const blockValues = Object.entries(BLOCK_IDS).filter(([, id]) => id > 0);
   for (const [key, blockId] of blockValues) {
     const cat = getBlockCatalogItem(blockId);
@@ -338,6 +346,7 @@ export function buildUnifiedCreativeCatalog(): BrowserEntry[] {
       vb?.isGlass,
       Boolean(vb?.workstationKind),
     );
+    const tintCss = vb?.tintHex !== undefined ? `#${(vb.tintHex & 0xffffff).toString(16).padStart(6, '0')}` : undefined;
     const entry: BrowserEntry = {
       uid: `vblk_${blockId}`,
       name: niceName,
@@ -346,6 +355,7 @@ export function buildUnifiedCreativeCatalog(): BrowserEntry[] {
       searchText: `${niceName} ${key} block ${tab}`.toLowerCase(),
       tab,
       wytexTileId: vb?.wytexTileId,
+      badgeColor: tintCss,
       action: { kind: 'voxel_block', blockId },
     };
     push(entry);

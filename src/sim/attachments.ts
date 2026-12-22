@@ -11,6 +11,7 @@
  */
 
 import { FirearmTrait, ScopeType } from './catalog';
+import { isUniversalOrBowAttachmentAllowed } from './polishRules';
 
 export type AttachmentSlot =
   | 'optic'
@@ -104,6 +105,8 @@ const SHOTGUN_CODES = ['wpn_12ga_pump', 'wpn_dbl_12ga', 'wpn_trench_1897'];
 const PISTOL_CODES = ['wpn_9mm_pistol', 'wpn_357_revolver'];
 const SMG_CODES = ['wpn_mp5_smg'];
 const BOW_CODES = ['wpn_hunting_bow'];
+const CROSSBOW_CODES = ['wpn_crossbow_tactical'];
+const CROSSBOW_ALLOWED_SLOTS: ReadonlySet<string> = new Set(['optic', 'stock', 'underbarrel', 'mag']);
 
 export const ATTACHMENT_REGISTRY: Record<string, WeaponAttachmentDef> = {
   // ── OPTICS ──
@@ -517,7 +520,22 @@ export const ATTACHMENT_REGISTRY: Record<string, WeaponAttachmentDef> = {
     description: 'Keep broadheads at your fingertips for 32% faster arrow nocking.',
     reloadSpeedMult: 0.68,
     swayMult: 0.94,
-    compatibleWeapons: BOW_CODES,
+    compatibleWeapons: [...BOW_CODES, ...CROSSBOW_CODES],
+  },
+  mag_xbow_quiver: {
+    id: 'mag_xbow_quiver',
+    name: 'Tactical 4-Bolt Side Quiver',
+    shortTag: 'BQT',
+    slot: 'mag',
+    rarity: 'uncommon',
+    weightKg: 0.24,
+    colorHex: '#2f353b',
+    accentHex: '#c8d64a',
+    description: 'Quick-detach composite bolt quiver mounted parallel to the rail for 40% faster reloads.',
+    reloadSpeedMult: 0.6,
+    swayMult: 0.92,
+    adsSpeedMult: 1.05,
+    compatibleWeapons: [...BOW_CODES, ...CROSSBOW_CODES],
   },
 
   // ── STOCKS / WRAPS ──
@@ -1134,9 +1152,15 @@ export function getAttachmentDef(id: string | undefined | null): WeaponAttachmen
   return ATTACHMENT_REGISTRY[id] ?? null;
 }
 
-export function isAttachmentCompatible(_weaponCode: string, attachmentId: string): boolean {
-  // Attachments are universal across all firearms and bows
-  return Boolean(getAttachmentDef(attachmentId));
+export function isAttachmentCompatible(weaponCode: string, attachmentId: string): boolean {
+  const def = getAttachmentDef(attachmentId);
+  if (!def) return false;
+  return isUniversalOrBowAttachmentAllowed(
+    weaponCode,
+    attachmentId,
+    CROSSBOW_ALLOWED_SLOTS,
+    def.slot,
+  );
 }
 
 export function getCompatibleAttachments(weaponCode: string, slot?: AttachmentSlot): WeaponAttachmentDef[] {

@@ -73,6 +73,7 @@ export interface WorldPropPlacement {
     | 'broken_pickup'
     | 'broken_sedan'
     | 'broken_ambulance'
+    | 'moving_truck'
     | 'street_sign'
     | 'street_lamp'
     | 'head_on_stake'
@@ -448,9 +449,9 @@ export function stampSuburbHouse(
     world.setBlock(doorX + 2, floorY + py, z1 + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
   }
   // Stacked backyard firewood beside the west wall
-  world.setBlock(x0 - 1, floorY, z0 + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(x0 - 1, floorY, z0 + 3, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(x0 - 1, floorY + 1, z0 + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+  world.setBlock(x0 - 1, floorY, z0 + 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+  world.setBlock(x0 - 1, floorY, z0 + 3, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+  world.setBlock(x0 - 1, floorY + 1, z0 + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
 
   // White picket fence perimeter along front yard with porch gate opening
   for (let fx = x0 - 3; fx <= x1 + 3; fx++) {

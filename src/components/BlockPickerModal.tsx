@@ -193,7 +193,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
     }
     if (activeTabId === 'search') {
       const q = searchQuery.trim().toLowerCase();
-      if (!q) return searchPool.slice(0, 270);
+      if (!q) return searchPool;
       return searchPool.filter((e) => e.searchText.includes(q));
     }
     return byTab.get(activeTabId) ?? [];
@@ -463,11 +463,24 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                   }}
                 />
               ) : (
-                lastActionBanner && (
-                  <span className="max-w-[205px] truncate font-mono text-[10px] font-semibold text-[#74a86e]">
-                    {lastActionBanner}
-                  </span>
-                )
+                <>
+                  {lastActionBanner && (
+                    <span className="max-w-[155px] truncate font-mono text-[10px] font-semibold text-[#74a86e]">
+                      {lastActionBanner}
+                    </span>
+                  )}
+                  {activeTabId !== 'all_blocks' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTabId('all_blocks')}
+                      title="Browse every single placeable block type"
+                      className="shrink-0 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d4a259] hover:border-[#c95a2e] hover:text-[#f6d28b] cursor-pointer"
+                      style={HL_ARROW_BTN_STYLE}
+                    >
+                      All ({byTab.get('all_blocks')?.length ?? 0})
+                    </button>
+                  )}
+                </>
               )}
               {hud.playMode === 'creative' && onOpenAdmin && (
                 <button
@@ -599,6 +612,12 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                         loading="lazy"
                         draggable={false}
                       />
+                      {entry.action.kind === 'voxel_block' && entry.badgeColor && (
+                        <span
+                          className="pointer-events-none absolute top-[7px] left-[7px] h-9 w-9 opacity-65"
+                          style={{ backgroundColor: entry.badgeColor, mixBlendMode: 'multiply' }}
+                        />
+                      )}
                     </button>
                   );
                 })}

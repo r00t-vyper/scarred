@@ -474,6 +474,18 @@ export interface WildlifeEntity {
   pattyTimer?: number;
   isSwimming?: boolean;
   lootGrid?: Array<InventorySlotItem | null>;
+  /** Severed gore limbs/head on downed or killed wildlife (excluded from raycasts). */
+  severedLimbs?: {
+    head?: boolean;
+    leftArm?: boolean;
+    rightArm?: boolean;
+    leftLeg?: boolean;
+    rightLeg?: boolean;
+  };
+  /** Accumulated gore-capable hits per limb (wildlife is tougher to dismember than zombies). */
+  goreLimbHits?: Partial<Record<'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg', number>>;
+  deathImpulseX?: number;
+  deathImpulseZ?: number;
 }
 
 export interface SkyBirdEntity {
@@ -528,8 +540,34 @@ const SPECIES_BY_BIOME: Record<BiomeId, AnimalSpecies[]> = {
 let wildlifeNextId = 1;
 
 /**
- * Rejects water, submerged riverbeds, building roofs, decks, asphalt, and any non-natural surface
- * so wildlife only ever spawns on natural dry terrain.
+ * Returns true if (x, z) lies inside a nuclear fallout biome or within radius of an active radiation source.
+ */
+export function isNuclearAreaForWildlife(
+  world: HalfVoxelWorld,
+  x: number,
+  z: number,
+  radBufferM = 20,
+): boolean {
+  const vx = Math.floor(x / VOXEL_SIZE);
+  const vz = Math.floor(z / VOXEL_SIZE);
+  if (getBiomeAt(vx, vz) === 'ashfall_exclusion_zone') return true;
+  const srcs = world.radiationSources;
+  if (srcs && srcs.length > 0) {
+    const r2 = radBufferM * radBufferM;
+    for (let i = 0; i < srcs.length; i++) {
+      const s = srcs[i];
+      if (s.msvH < 0.08) continue;
+      const dx = s.vx * VOXEL_SIZE - x;
+      const dz = s.vz * VOXEL_SIZE - z;
+      if (dx * dx + dz * dz <= r2) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Rejects water, submerged riverbeds, building roofs, decks, asphalt, nuclear zones, and any non-natural surface
+ * so wildlife only ever spawns on healthy natural dry terrain.
  */
 export function isValidNaturalAnimalSpawn(
   world: HalfVoxelWorld,
@@ -541,6 +579,9 @@ export function isValidNaturalAnimalSpawn(
   const vx = Math.floor(x / VOXEL_SIZE);
   const vz = Math.floor(z / VOXEL_SIZE);
   const groundY = world.getGroundHeightAt(x, z);
+  if (isNuclearAreaForWildlife(world, x, z, 22)) {
+    return { ok: false, groundY };
+  }
   const belowVy = Math.floor((groundY - 0.08) / VOXEL_SIZE);
   const belowBlock = world.getBlock(vx, belowVy, vz);
   if (belowBlock === BLOCK_IDS.AIR || belowBlock === BLOCK_IDS.SNOWMELT_WATER) {
@@ -631,7 +672,7 @@ export function spawnWyomingWildlife(
       fallTimer: 0,
       targetX: x,
       targetZ: z,
-      howlTimer: species === 'timber_wolf' ? 10 + rng() * 18 : undefined,
+      howlTimer: species === 'timber_wolf' ? 55 + rng() * 55 : undefined,
       rattleTimer: species === 'rattlesnake' ? 4 + rng() * 6 : undefined,
     });
   }
@@ -692,7 +733,7 @@ export function spawnWyomingWildlife(
         fallTimer: 0,
         targetX: nx,
         targetZ: nz,
-        howlTimer: sp === 'timber_wolf' ? 12 + rng() * 16 : undefined,
+        howlTimer: sp === 'timber_wolf' ? 60 + rng() * 55 : undefined,
         pattyTimer: sp === 'cow' ? 14 + rng() * 16 : undefined,
         attackCooldown: 0,
       });
@@ -925,6 +966,11 @@ export function applyAnimalHit(
     animal.hp = 0;
     animal.alive = false;
     animal.fallTimer = 0;
+    const dx = animal.x - hitX;
+    const dz = animal.z - hitZ;
+    const dLen = Math.hypot(dx, dz) || 1;
+    animal.deathImpulseX = (dx / dLen) * 2.2;
+    animal.deathImpulseZ = (dz / dLen) * 2.2;
     sharedWildlifePathCache.clear(animal.id);
     return { killed: true };
   }
@@ -1086,14 +1132,55 @@ export function stepWildlifeAndBirds(
       a.species === 'rattlesnake';
     const isPredator = isWolf || isBear || isBug;
 
-    // Wolves howl periodically in the woods and rally nearby packmates!
+    // Wolves howl sparingly in the woods and rally nearby packmates!
     if (isWolf) {
-      a.howlTimer = (a.howlTimer ?? 18) - dt;
+      a.howlTimer = (a.howlTimer ?? 65) - dt;
       if (a.howlTimer <= 0) {
-        a.howlTimer = (isFullMoon ? 16 : isNight ? 24 : 38) + Math.random() * 20;
+        a.howlTimer = (isFullMoon ? 58 : isNight ? 90 : 140) + Math.random() * 55;
         if (playerDist < 72 && (wolfHowlDistM === undefined || playerDist < wolfHowlDistM)) {
           wolfHowlDistM = playerDist;
         }
+      }
+    }
+
+    // Living animals actively flee and steer out of irradiated/nuclear exclusion areas
+    if (isNuclearAreaForWildlife(world, a.x, a.z, 18)) {
+      let awayX = 0;
+      let awayZ = 0;
+      const srcs = world.radiationSources;
+      if (srcs && srcs.length > 0) {
+        for (let i = 0; i < srcs.length; i++) {
+          const s = srcs[i];
+          if (s.msvH < 0.08) continue;
+          const dx = a.x - s.vx * VOXEL_SIZE;
+          const dz = a.z - s.vz * VOXEL_SIZE;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < 625 && d2 > 0.01) {
+            const d = Math.sqrt(d2);
+            awayX += dx / d;
+            awayZ += dz / d;
+          }
+        }
+      }
+      if (Math.hypot(awayX, awayZ) < 0.1) {
+        // Fallback: probe 8 directions for the first clean non-nuclear point
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          const tx = a.x + Math.cos(ang) * 24;
+          const tz = a.z + Math.sin(ang) * 24;
+          if (!isNuclearAreaForWildlife(world, tx, tz, 18)) {
+            awayX = Math.cos(ang);
+            awayZ = Math.sin(ang);
+            break;
+          }
+        }
+      }
+      const al = Math.hypot(awayX, awayZ);
+      if (al > 0.01) {
+        a.state = 'flee';
+        a.stateTimer = Math.max(a.stateTimer, 4.5);
+        a.targetX = a.x + (awayX / al) * 28;
+        a.targetZ = a.z + (awayZ / al) * 28;
       }
     }
 
@@ -1378,8 +1465,16 @@ export function stepWildlifeAndBirds(
           a.stateTimer = 3.2 + Math.random() * 4.2;
           const angle = a.yaw + (Math.random() - 0.5) * 2.1;
           const dist = 4.5 + Math.random() * 7.5;
-          a.targetX = a.x + Math.cos(angle) * dist;
-          a.targetZ = a.z + Math.sin(angle) * dist;
+          const tx = a.x + Math.cos(angle) * dist;
+          const tz = a.z + Math.sin(angle) * dist;
+          if (isNuclearAreaForWildlife(world, tx, tz, 20)) {
+            // Avoid wandering into nuclear/radiation zones
+            a.targetX = a.x - Math.cos(angle) * dist;
+            a.targetZ = a.z - Math.sin(angle) * dist;
+          } else {
+            a.targetX = tx;
+            a.targetZ = tz;
+          }
         }
       }
     }

@@ -148,3 +148,156 @@ export function shouldAiJumpOutOfWater(
   const headClear = !isSolidAt(px, y + 1.55, pz) && !isSolidAt(px, y + 2.05, pz);
   return lowBlocked && headClear;
 }
+
+export type StealthCoverKind = 'open' | 'foliage' | 'solid';
+
+/**
+ * Classifies stealth line of sight between an observer and a target using two raycast checks:
+ * - If a solid opaque block intersects before target distance -> 'solid' (true hard cover).
+ * - Else if tree leaves / bushes / foliage intersect before target distance -> 'foliage' (soft concealment; AI walks over to inspect).
+ * - Else -> 'open'.
+ */
+export function classifyStealthLineOfSight(
+  solidHitDist: number | null,
+  foliageHitDist: number | null,
+  targetDistM: number,
+): StealthCoverKind {
+  const limit = Math.max(0.15, targetDistM - 0.35);
+  if (solidHitDist !== null && solidHitDist < limit) return 'solid';
+  if (foliageHitDist !== null && foliageHitDist < limit) return 'foliage';
+  return 'open';
+}
+
+export interface StealthWitnessSample {
+  id: string;
+  isSameTown: boolean;
+  isSameGroup: boolean;
+  distToVictimM: number;
+  distToPlayerM: number;
+  coverToVictim: StealthCoverKind;
+  coverToPlayer: StealthCoverKind;
+  seesVictim: boolean;
+}
+
+export interface StealthAttackResponse {
+  stealthAssassination: boolean;
+  townTurnedHostile: boolean;
+  reputationDelta: number;
+  immediateAggroIds: string[];
+  investigators: Array<{ id: string; reason: 'witness_kill' | 'foliage_spot' | 'sound' }>;
+}
+
+/**
+ * Evaluates how town NPCs & groupmates react when the player attacks/assassinates an NPC.
+ * - Crouching/prone behind solid blocks with a quiet weapon = true stealth assassination (0 rep loss, no instant town aggro).
+ * - Witness sees victim get shot + player in open LOS (or close by in town) = easily discovered -> whole town turns hostile & rep drops.
+ * - Player behind trees/foliage = NPC walks over to investigate and discover you -> once discovered, rep drops & town turns hostile.
+ */
+export function evaluateStealthAttackResponse(input: {
+  playerStance: 'stand' | 'crouch' | 'prone';
+  isQuietWeapon: boolean;
+  killedVictim: boolean;
+  victimInTown: boolean;
+  playerInTown: boolean;
+  witnesses: ReadonlyArray<StealthWitnessSample>;
+}): StealthAttackResponse {
+  const isLowStance = input.playerStance === 'crouch' || input.playerStance === 'prone';
+  const immediateAggroIds: string[] = [];
+  const investigators: Array<{ id: string; reason: 'witness_kill' | 'foliage_spot' | 'sound' }> = [];
+  let townTurnedHostile = false;
+
+  for (let i = 0; i < input.witnesses.length; i++) {
+    const w = input.witnesses[i];
+    const ally = w.isSameTown || w.isSameGroup;
+    if (!ally) continue;
+
+    // 1. Direct open line of sight to the player
+    if (w.coverToPlayer === 'open') {
+      const easyFindDist = w.seesVictim || input.playerInTown || !input.isQuietWeapon
+        ? (isLowStance ? 20 : 30)
+        : (isLowStance ? 11 : 18);
+      if (w.distToPlayerM <= easyFindDist) {
+        immediateAggroIds.push(w.id);
+        if (w.isSameTown && input.victimInTown) townTurnedHostile = true;
+        continue;
+      }
+    }
+
+    // 2. Player is hidden behind tree leaves / foliage
+    if (w.coverToPlayer === 'foliage') {
+      if (w.distToPlayerM <= (isLowStance ? 4.8 : 7.5) && (w.seesVictim || !input.isQuietWeapon)) {
+        // Too close behind thin brush — spotted immediately!
+        immediateAggroIds.push(w.id);
+        if (w.isSameTown && input.victimInTown) townTurnedHostile = true;
+        continue;
+      }
+      if (w.seesVictim || !input.isQuietWeapon || w.distToPlayerM <= 18) {
+        investigators.push({ id: w.id, reason: 'foliage_spot' });
+        continue;
+      }
+    }
+
+    // 3. Player is behind solid blocks (wall/building/crate)
+    if (w.coverToPlayer === 'solid') {
+      // Loud gunshots or close witnesses who saw the victim drop will investigate cautiously
+      if (!input.isQuietWeapon && w.distToPlayerM <= 34) {
+        investigators.push({ id: w.id, reason: 'sound' });
+      } else if (w.seesVictim && w.distToVictimM <= 18 && w.distToPlayerM <= 15) {
+        investigators.push({ id: w.id, reason: 'witness_kill' });
+      } else if (!isLowStance && w.distToPlayerM <= 6.5) {
+        investigators.push({ id: w.id, reason: 'sound' });
+      }
+    }
+  }
+
+  // Loud standing unsuppressed attack in town always draws town alertness even if no one had direct LOS
+  if (!input.isQuietWeapon && input.victimInTown && input.witnesses.length > 0 && immediateAggroIds.length === 0) {
+    for (const w of input.witnesses) {
+      if (w.isSameTown && w.distToVictimM <= 36 && !investigators.some((inv) => inv.id === w.id)) {
+        investigators.push({ id: w.id, reason: 'sound' });
+      }
+    }
+  }
+
+  // If ANY town witness discovered the player, escalate the entire town!
+  if (townTurnedHostile) {
+    for (const w of input.witnesses) {
+      if (w.isSameTown && !immediateAggroIds.includes(w.id)) {
+        immediateAggroIds.push(w.id);
+      }
+    }
+  }
+
+  const caught = immediateAggroIds.length > 0;
+  const stealthAssassination = !caught && isLowStance;
+  const reputationDelta = caught && input.victimInTown
+    ? (input.killedVictim ? -35 : -25)
+    : 0;
+
+  return {
+    stealthAssassination,
+    townTurnedHostile,
+    reputationDelta,
+    immediateAggroIds,
+    investigators,
+  };
+}
+
+/**
+ * Checks whether an investigating NPC walking toward a suspected shooter's spot
+ * has now discovered the player (revealing them & triggering town aggro + rep drop).
+ */
+export function shouldInvestigatorDiscoverPlayer(
+  distToPlayerM: number,
+  coverToPlayer: StealthCoverKind,
+  playerStance: 'stand' | 'crouch' | 'prone',
+): boolean {
+  if (coverToPlayer === 'solid') return false;
+  if (coverToPlayer === 'foliage') {
+    const foliageRevealDist = playerStance === 'prone' ? 4.2 : playerStance === 'crouch' ? 5.8 : 8.2;
+    return distToPlayerM <= foliageRevealDist;
+  }
+  const openRevealDist = playerStance === 'prone' ? 14 : playerStance === 'crouch' ? 19 : 26;
+  return distToPlayerM <= openRevealDist;
+}
+

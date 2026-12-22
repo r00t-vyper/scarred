@@ -18,9 +18,16 @@ import { sharedRaiderTrappedRegister } from './aiTrappedRegister';
 import { sharedRaiderPathCache, resolveEntityVerticalMove } from './aiPathfinding';
 import { isRaiderNeutralBySeed } from './worldPolish';
 import { computeStealthDetectionRate } from './stealthRules';
+import {
+  computeRaiderAimError,
+  getWeaponFireRateStats,
+  isGoreCapableWeapon,
+  pickWeightedWeapon,
+  type WeightedWeaponEntry,
+} from './combatRules';
 
 export type RaiderAIState = 'patrol' | 'suspicious' | 'investigate' | 'combat';
-export type RaiderRole = 'smg' | 'shotgunner' | 'pistol' | 'lever' | 'bat' | 'machete' | 'pipe' | 'axe';
+export type RaiderRole = 'smg' | 'shotgunner' | 'pistol' | 'lever' | 'rifle' | 'sniper' | 'bat' | 'machete' | 'pipe' | 'axe';
 
 export interface RaiderEntity {
   id: number;
@@ -69,21 +76,221 @@ export interface RaiderEntity {
   meleeSwingTimer?: number;
   neutralUntilProvoked?: boolean;
   eventObjective?: { x: number; z: number; kind: 'airdrop' | 'ambush' };
+  /** Seconds since death (used for corpse cleanup TTL). */
+  deadAgeSec?: number;
+  /** Cooldown before firearm raider reacts to player aiming again. */
+  dodgeCooldown?: number;
+  /** Remaining duration of active dodge-strafe or cover duck. */
+  dodgeTimer?: number;
+  /** True when converted from a neutral town/wandering survivor. */
+  convertedFromSurvivor?: boolean;
+  /** Severed gore limbs (hidden on rig & excluded from future raycasts). */
+  severedLimbs?: {
+    head?: boolean;
+    leftArm?: boolean;
+    rightArm?: boolean;
+    leftLeg?: boolean;
+    rightLeg?: boolean;
+  };
+  /** Accumulated heavy/gore-capable hits per limb (raiders are tougher to dismember than zombies). */
+  goreLimbHits?: Partial<Record<'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg', number>>;
+  deathImpulseX?: number;
+  deathImpulseZ?: number;
 }
+
+/**
+ * Rarity-weighted weapon pools per class (higher weight = more common; better weapons are rarer).
+ * Strictly enforces melee roles ONLY receive melee weapons!
+ */
+export const RAIDER_WEAPON_POOLS: Record<RaiderRole, readonly WeightedWeaponEntry[]> = {
+  pistol: [
+    { code: 'wpn_22lr_trail', weight: 2.2 },
+    { code: 'wpn_9mm_pistol', weight: 3.0 },
+    { code: 'wpn_1911_45_acp', weight: 1.5 },
+    { code: 'wpn_357_revolver', weight: 1.1 },
+    { code: 'wpn_deagle_50_ae', weight: 0.25 },
+  ],
+  smg: [
+    { code: 'wpn_pipe_smg', weight: 2.2 },
+    { code: 'wpn_mac10_9mm_machine', weight: 1.7 },
+    { code: 'wpn_uzi_micro_9mm', weight: 1.5 },
+    { code: 'wpn_mp5_smg', weight: 1.3 },
+    { code: 'wpn_ump45_smg', weight: 0.9 },
+    { code: 'wpn_vector_45_smg', weight: 0.4 },
+    { code: 'wpn_p90_pdw_57', weight: 0.25 },
+  ],
+  shotgunner: [
+    { code: 'wpn_pipe_shotgun', weight: 2.0 },
+    { code: 'wpn_dbl_12ga', weight: 1.8 },
+    { code: 'wpn_12ga_pump', weight: 1.7 },
+    { code: 'wpn_trench_1897', weight: 1.2 },
+    { code: 'wpn_benelli_m4_12ga', weight: 0.45 },
+    { code: 'wpn_ksg_12ga_bullpup', weight: 0.35 },
+    { code: 'wpn_saiga_12ga_auto', weight: 0.22 },
+  ],
+  lever: [
+    { code: 'wpn_3030_lever', weight: 2.4 },
+    { code: 'wpn_sks_classic_762', weight: 1.5 },
+    { code: 'wpn_ranch_3006_bolt', weight: 1.1 },
+    { code: 'wpn_vault_carbine', weight: 0.5 },
+  ],
+  rifle: [
+    { code: 'wpn_sks_classic_762', weight: 2.0 },
+    { code: 'wpn_akm_762', weight: 1.5 },
+    { code: 'wpn_ar15_556', weight: 1.3 },
+    { code: 'wpn_galil_ace_762', weight: 0.7 },
+    { code: 'wpn_famas_f1_556', weight: 0.55 },
+    { code: 'wpn_aug_a3_556', weight: 0.4 },
+    { code: 'wpn_300blk_suppressed', weight: 0.35 },
+    { code: 'wpn_scar_h_308', weight: 0.22 },
+  ],
+  sniper: [
+    { code: 'wpn_ranch_3006_bolt', weight: 2.2 },
+    { code: 'wpn_m24_sniper_308', weight: 1.1 },
+    { code: 'wpn_mk14_ebr_762', weight: 0.55 },
+    { code: 'wpn_svd_dragunov_762', weight: 0.45 },
+    { code: 'wpn_barrett_50_amr', weight: 0.14 },
+  ],
+  bat: [
+    { code: 'melee_bat', weight: 3.0 },
+    { code: 'melee_pipe', weight: 1.0 },
+  ],
+  machete: [
+    { code: 'melee_machete', weight: 3.0 },
+    { code: 'melee_knife', weight: 1.2 },
+  ],
+  pipe: [
+    { code: 'melee_pipe', weight: 3.0 },
+    { code: 'melee_crowbar', weight: 1.2 },
+  ],
+  axe: [
+    { code: 'melee_axe', weight: 2.5 },
+    { code: 'melee_hatchet', weight: 1.5 },
+    { code: 'melee_fire_axe', weight: 0.6 },
+  ],
+};
 
 const RAIDER_ROLE_CONFIG: Record<RaiderRole, { label: string; weaponCode: string; hpMult: number; burst: number; isMelee?: boolean }> = {
   smg: { label: 'SMG Flanker', weaponCode: 'wpn_mp5_smg', hpMult: 0.92, burst: 3 },
   shotgunner: { label: 'Shotgun Breacher', weaponCode: 'wpn_trench_1897', hpMult: 1.05, burst: 1 },
   pistol: { label: 'Pistol Lookout', weaponCode: 'wpn_9mm_pistol', hpMult: 0.82, burst: 2 },
   lever: { label: 'Rifle Scout', weaponCode: 'wpn_3030_lever', hpMult: 0.9, burst: 1 },
+  rifle: { label: 'Rifleman', weaponCode: 'wpn_akm_762', hpMult: 0.96, burst: 3 },
+  sniper: { label: 'Marksman', weaponCode: 'wpn_m24_sniper_308', hpMult: 0.86, burst: 1 },
   bat: { label: 'Bat Bruiser', weaponCode: 'melee_bat', hpMult: 0.85, burst: 1, isMelee: true },
   machete: { label: 'Machete Stalker', weaponCode: 'melee_machete', hpMult: 0.8, burst: 1, isMelee: true },
   pipe: { label: 'Pipe Scrapper', weaponCode: 'melee_pipe', hpMult: 0.82, burst: 1, isMelee: true },
   axe: { label: 'Axe Raider', weaponCode: 'melee_axe', hpMult: 0.9, burst: 1, isMelee: true },
 };
 
-const RANGED_ROLES: RaiderRole[] = ['pistol', 'smg', 'shotgunner', 'lever'];
+const RANGED_ROLES: RaiderRole[] = ['pistol', 'smg', 'shotgunner', 'lever', 'rifle', 'sniper'];
 const MELEE_ROLES: RaiderRole[] = ['bat', 'machete', 'pipe', 'axe'];
+
+export function isRaiderMeleeRole(role: RaiderRole): boolean {
+  return Boolean(RAIDER_ROLE_CONFIG[role]?.isMelee);
+}
+
+/**
+ * Picks a dynamic rarity-weighted weapon strictly matching the given raider role.
+ * Melee roles are guaranteed to never receive a firearm.
+ */
+export function pickRaiderWeaponForRole(role: RaiderRole, rng: () => number = Math.random): string {
+  const pool = RAIDER_WEAPON_POOLS[role];
+  const chosen = pickWeightedWeapon(pool, rng, RAIDER_ROLE_CONFIG[role].weaponCode);
+  if (isRaiderMeleeRole(role) && !chosen.startsWith('melee_')) {
+    return RAIDER_ROLE_CONFIG[role].weaponCode;
+  }
+  return chosen;
+}
+
+/**
+ * Infers a matching raider role from any weapon code (for survivor-to-raider conversion).
+ */
+export function inferRaiderRoleFromWeapon(weaponCode?: string): RaiderRole {
+  const w = (weaponCode ?? '').toLowerCase();
+  if (w.startsWith('melee_')) {
+    if (w.includes('axe') || w.includes('hatchet')) return 'axe';
+    if (w.includes('machete') || w.includes('knife')) return 'machete';
+    if (w.includes('pipe') || w.includes('crowbar')) return 'pipe';
+    return 'bat';
+  }
+  if (w.includes('sniper') || w.includes('m24') || w.includes('barrett') || w.includes('svd') || w.includes('mk14')) return 'sniper';
+  if (w.includes('12ga') || w.includes('shotgun') || w.includes('trench') || w.includes('ksg') || w.includes('benelli') || w.includes('saiga') || w.includes('dbl')) return 'shotgunner';
+  if (w.includes('smg') || w.includes('mp5') || w.includes('uzi') || w.includes('mac10') || w.includes('ump') || w.includes('vector') || w.includes('p90')) return 'smg';
+  if (w.includes('lever') || w.includes('3030') || w.includes('3006')) return 'lever';
+  if (w.includes('pistol') || w.includes('9mm') || w.includes('revolver') || w.includes('357') || w.includes('1911') || w.includes('22') || w.includes('deagle')) return 'pistol';
+  return 'rifle';
+}
+
+/**
+ * Converts a neutral/attacked survivor into a full hostile RaiderEntity immediately in combat.
+ */
+export function convertSurvivorToRaider(
+  npc: {
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    hp: number;
+    maxHp: number;
+    homeX: number;
+    homeZ: number;
+    weaponCode?: string;
+  },
+  targetX: number,
+  targetZ: number,
+): RaiderEntity {
+  const role = inferRaiderRoleFromWeapon(npc.weaponCode);
+  const rcfg = RAIDER_ROLE_CONFIG[role];
+  const weaponCode = npc.weaponCode || pickRaiderWeaponForRole(role);
+  const safeWeapon = isRaiderMeleeRole(role) && !weaponCode.startsWith('melee_') ? rcfg.weaponCode : weaponCode;
+  const wStats = getWeaponFireRateStats(safeWeapon);
+  const id = nextRaiderId++;
+  return {
+    id,
+    name: npc.name,
+    role,
+    x: npc.x,
+    y: npc.y,
+    z: npc.z,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw: npc.yaw,
+    hp: Math.max(10, Math.round(npc.hp)),
+    maxHp: Math.max(60, Math.round(npc.maxHp)),
+    alive: true,
+    koTimer: 0,
+    hitFlashTimer: 0.16,
+    state: 'combat',
+    detectionMeter: 1,
+    alertTimer: 35,
+    homeX: npc.homeX,
+    homeZ: npc.homeZ,
+    targetX,
+    targetZ,
+    patrolTimer: 1.5,
+    fireCooldown: isRaiderMeleeRole(role) ? 0.35 : Math.max(0.35, wStats.shotIntervalSec),
+    burstLeft: wStats.burstMax,
+    strafeDir: id % 2 === 0 ? 1 : -1,
+    stridePhase: 0,
+    inCover: false,
+    coverTimer: 0,
+    muzzleFlashTimer: 0,
+    weaponCode: safeWeapon,
+    lootGrid: generateCorpseLootGrid('raider', id),
+    looted: false,
+    stumbleTimer: 0,
+    stumbleDirX: 0,
+    stumbleDirZ: 0,
+    stumbleZone: 'none',
+    chatterCooldown: 1.2,
+    neutralUntilProvoked: false,
+    convertedFromSurvivor: true,
+  };
+}
 
 const RAIDER_NAMES = [
   'Red-Rock',
@@ -140,6 +347,9 @@ export function spawnRaiderSquadAt(
       : RANGED_ROLES[(id + i) % RANGED_ROLES.length];
     const rcfg = RAIDER_ROLE_CONFIG[role];
     const scaledHp = Math.round(88 * hpMult * rcfg.hpMult);
+    // Dynamic rarity-weighted weapon matched strictly to the role (melee roles NEVER get guns!)
+    const weaponCode = pickRaiderWeaponForRole(role);
+    const wStats = isRaiderMeleeRole(role) ? null : getWeaponFireRateStats(weaponCode);
     squad.push({
       id,
       name: `${RAIDER_NAMES[id % RAIDER_NAMES.length]} ${rcfg.label}`,
@@ -164,14 +374,14 @@ export function spawnRaiderSquadAt(
       targetX: objective ? objective.x : safeSpawn.x,
       targetZ: objective ? objective.z : safeSpawn.z,
       patrolTimer: 2 + (id % 4),
-      fireCooldown: role === 'smg' ? 0.65 : role === 'shotgunner' ? 1.15 : 0.8,
-      burstLeft: rcfg.burst,
+      fireCooldown: wStats ? Math.max(0.45, wStats.shotIntervalSec) : 0.65,
+      burstLeft: wStats ? wStats.burstMax : 1,
       strafeDir: id % 2 === 0 ? 1 : -1,
       stridePhase: 0,
       inCover: false,
       coverTimer: 0,
       muzzleFlashTimer: 0,
-      weaponCode: rcfg.weaponCode,
+      weaponCode,
       lootGrid: generateCorpseLootGrid('raider', id),
       looted: false,
       stumbleTimer: 0,
@@ -276,8 +486,11 @@ export function applyRaiderHit(
     }
   }
   if (raider.hp <= 0) {
+    raider.hp = 0;
     raider.alive = false;
     raider.koTimer = 0.01;
+    raider.deathImpulseX = raider.stumbleDirX * (zone === 'head' ? 3.2 : 2.4);
+    raider.deathImpulseZ = raider.stumbleDirZ * (zone === 'head' ? 3.2 : 2.4);
     sharedRaiderTrappedRegister.clear(raider.id);
     sharedRaiderPathCache.clear(raider.id);
     return { damageDealt: dmg, killed: true };
@@ -388,6 +601,7 @@ export function stepRaidersAI(
 
     if (!r.alive) {
       if (r.koTimer < 1) r.koTimer = Math.min(1, r.koTimer + dt * 2.1);
+      r.deadAgeSec = (r.deadAgeSec ?? 0) + dt;
       if (raiderLastLosPlayer.has(r.id)) {
         raiderLastLosPlayer.delete(r.id);
         raiderLastLosInfId.delete(r.id);
@@ -397,6 +611,8 @@ export function stepRaidersAI(
     }
 
     if (r.fireCooldown > 0) r.fireCooldown = Math.max(0, r.fireCooldown - dt);
+    if ((r.dodgeCooldown ?? 0) > 0) r.dodgeCooldown = Math.max(0, (r.dodgeCooldown ?? 0) - dt);
+    if ((r.dodgeTimer ?? 0) > 0) r.dodgeTimer = Math.max(0, (r.dodgeTimer ?? 0) - dt);
     if (r.coverTimer > 0) {
       r.coverTimer = Math.max(0, r.coverTimer - dt);
       if (r.coverTimer <= 0) r.inCover = false;
@@ -689,17 +905,45 @@ export function stepRaidersAI(
       const targetPitch = Math.asin(Math.max(-0.85, Math.min(0.85, tdy / tLen)));
       r.pitch = (r.pitch ?? 0) + (targetPitch - (r.pitch ?? 0)) * Math.min(1, dt * 6.0);
 
-      const wCode = r.weaponCode || 'wpn_akm_762';
-      const isMeleeRaider = wCode.startsWith('melee_') || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
+      const isMeleeRaider = isRaiderMeleeRole(r.role) || (r.weaponCode ?? '').startsWith('melee_');
+      const wCode = isMeleeRaider
+        ? ((r.weaponCode ?? '').startsWith('melee_') ? r.weaponCode : RAIDER_ROLE_CONFIG[r.role]?.weaponCode ?? 'melee_bat')
+        : (r.weaponCode || RAIDER_ROLE_CONFIG[r.role]?.weaponCode || 'wpn_akm_762');
+      r.weaponCode = wCode;
       if (r.meleeSwingTimer && r.meleeSwingTimer > 0) {
         r.meleeSwingTimer = Math.max(0, r.meleeSwingTimer - dt);
       }
 
+      // Check if player is actively aiming at this firearm raider -> trigger dodge or cover duck!
+      let playerAimingAtRaider = false;
+      if (aimTargetKind === 'player' && !isMeleeRaider && playerVulnerable) {
+        const toRx = r.x - activePlayer.x;
+        const toRz = r.z - activePlayer.z;
+        const toRLen = Math.hypot(toRx, toRz) || 1;
+        const pFwdX = -Math.sin(activePlayer.yaw);
+        const pFwdZ = -Math.cos(activePlayer.yaw);
+        const aimDot = (toRx * pFwdX + toRz * pFwdZ) / toRLen;
+        if (aimDot >= 0.945 && aimDist < 36 && hasClearLosPlayer) {
+          playerAimingAtRaider = true;
+          if ((r.dodgeCooldown ?? 0) <= 0 && r.stumbleTimer <= 0) {
+            r.strafeDir = Math.random() < 0.5 ? -1 : 1;
+            if (Math.random() < 0.45 && r.role !== 'shotgunner') {
+              r.inCover = true;
+              r.coverTimer = 0.75 + Math.random() * 0.65;
+            } else {
+              r.dodgeTimer = 0.65 + Math.random() * 0.4;
+              r.inCover = false;
+            }
+            r.dodgeCooldown = 1.6 + Math.random() * 1.4;
+          }
+        }
+      }
+
       if (isMeleeRaider) {
         r.inCover = false;
-        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 1.95 && Math.abs(dy) < 0.85 && Math.abs(aimY - eyeY) <= 1.65) {
+        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 2.0 && Math.abs(dy) < 0.9 && Math.abs(aimY - eyeY) <= 1.65) {
           r.meleeSwingTimer = 0.34;
-          r.fireCooldown = 1.05 + Math.random() * 0.35;
+          r.fireCooldown = 0.92 + Math.random() * 0.3;
           const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
           if (aimTargetKind === 'player') {
             const zone: HitZoneId = Math.random() < 0.35 ? 'leftArm' : 'thorax';
@@ -710,7 +954,8 @@ export function stepRaidersAI(
               hitPlayer: true, victimChar: activePlayer, damage: mDmg, zone, raiderName: r.name, isMelee: true,
             });
           } else if (aimTargetKind === 'infected' && nearestInf) {
-            const zRes = applyInfectedBallisticHit(nearestInf, 'torso', 650, 1, tdx / tLen, tdz / tLen, r.x, r.z, infected);
+            const allowGore = isGoreCapableWeapon({ weaponCode: wCode, damage: mDmg });
+            const zRes = applyInfectedBallisticHit(nearestInf, 'torso', 650, 1, tdx / tLen, tdz / tLen, r.x, r.z, infected, allowGore);
             shots.push({
               fromX: r.x, fromY: eyeY, fromZ: r.z,
               toX: aimX, toY: aimY, toZ: aimZ,
@@ -732,30 +977,26 @@ export function stepRaidersAI(
           }
         }
       } else {
-        const isShotgun = wCode.includes('12ga') || wCode.includes('trench');
-        const isSmg = wCode.includes('mp5');
-        const isLever = wCode.includes('3030') || wCode.includes('3006');
-        const isPistol = wCode.includes('9mm') || wCode.includes('357');
-        const wBurstMax = isShotgun ? 1 : isSmg ? 4 : isLever ? 1 : isPistol ? 2 : 3;
-        const wShotDelay = isSmg ? 0.12 : isPistol ? 0.24 : 0.19;
-        const wBaseDmg = isShotgun ? 6.5 : isLever ? 19 : isSmg ? 9 : isPistol ? 10 : 12.5;
-        const wSpread = isShotgun ? 0.14 : isSmg ? 0.095 : isLever ? 0.052 : 0.075;
-        const wPenClass = isLever ? 2 : wCode.includes('akm') || wCode.includes('ar15') ? 2 : isShotgun ? 1 : 1;
-        const wPellets = isShotgun ? 4 : 1;
-        const wEnergyJ = isLever ? 2050 : isShotgun ? 620 : isSmg ? 560 : 1380;
+        const wStats = getWeaponFireRateStats(wCode);
+        const isShotgun = wStats.pellets > 1;
+        const wBurstMax = wStats.burstMax;
+        // Strictly enforce real weapon RPM/interval (never shoot faster than held weapon!)
+        const wShotDelay = wStats.shotIntervalSec;
+        const wBaseDmg = wStats.baseDmg;
+        const wSpread = wStats.spreadRad;
+        const wPenClass = wStats.penClass;
+        const wPellets = wStats.pellets;
+        const wEnergyJ = wStats.energyJ;
 
         if ((r.reloadTimer ?? 0) > 0) {
           r.reloadTimer = Math.max(0, (r.reloadTimer ?? 0) - dt);
           if (r.reloadTimer === 0) r.roundsFired = 0;
-        } else if (!r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < (isShotgun ? 16 : 28) && Math.abs(dy) < 0.42) {
+        } else if (!r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < wStats.maxRangeM && Math.abs(dy) < 0.42) {
         // Brief readable aim telegraph before opening burst
         if (r.burstLeft <= 0 && (r.aimDelayTimer ?? 0) <= 0) {
-          r.aimDelayTimer = isLever ? 0.34 : 0.22;
+          r.aimDelayTimer = r.role === 'sniper' ? 0.55 : r.role === 'lever' ? 0.36 : 0.22;
         } else if ((r.aimDelayTimer ?? 0) > 0) {
           r.aimDelayTimer = Math.max(0, (r.aimDelayTimer ?? 0) - dt);
-          if ((r.aimDelayTimer ?? 0) > 0) {
-            // Still lining up sight
-          }
         }
         if ((r.aimDelayTimer ?? 0) <= 0) {
           r.muzzleFlashTimer = 0.08;
@@ -763,33 +1004,39 @@ export function stepRaidersAI(
           r.burstLeft -= 1;
           r.roundsFired = (r.roundsFired ?? 0) + 1;
 
-          const magLimit = isShotgun ? 4 : isLever ? 5 : 12;
+          const magLimit = Math.max(1, Math.min(wStats.magSize, isShotgun ? 6 : r.role === 'sniper' ? 5 : r.role === 'lever' ? 5 : 18));
           if (r.roundsFired >= magLimit) {
-            r.reloadTimer = isShotgun ? 2.6 : 2.1;
+            r.reloadTimer = wStats.reloadSec;
             r.inCover = true;
             r.coverTimer = r.reloadTimer;
             r.fireCooldown = r.reloadTimer;
           } else if (r.burstLeft === 0) {
             r.inCover = true;
-            r.coverTimer = (isLever ? 1.1 : 1.45) + Math.random() * 0.8;
+            r.coverTimer = Math.max(wShotDelay, (r.role === 'sniper' ? 1.8 : r.role === 'lever' ? 1.2 : 1.35) + Math.random() * 0.75);
             r.fireCooldown = r.coverTimer;
           } else {
-            r.fireCooldown = wShotDelay + Math.random() * 0.08;
+            // Strictly >= actual weapon shot interval!
+            r.fireCooldown = Math.max(wShotDelay, wShotDelay * (1 + Math.random() * 0.22));
           }
 
-          const stanceSpread =
-            aimTargetKind === 'player'
-              ? activePlayer.stance === 'prone'
-                ? 1.5
-                : activePlayer.stance === 'crouch'
-                  ? 1.25
-                  : 1.0
-              : 1.0;
+          const targetSpeed = aimTargetKind === 'player' ? Math.hypot(activePlayer.vx ?? 0, activePlayer.vz ?? 0) : 0.8;
+          const shooterSpeed = Math.hypot(r.vx ?? 0, r.vz ?? 0);
+          const aimStance: 'stand' | 'crouch' | 'prone' = aimTargetKind === 'player' ? activePlayer.stance : 'stand';
 
           for (let pel = 0; pel < wPellets; pel++) {
-            const spreadAngle = (wSpread + (aimDist / 28) * 0.05) * stanceSpread;
-            const yawErr = (Math.random() - 0.5) * 2 * spreadAngle;
-            const pitchErr = (Math.random() - 0.5) * 1.4 * spreadAngle;
+            const err = computeRaiderAimError({
+              distM: aimDist,
+              baseSpreadRad: wSpread,
+              targetSpeedMs: targetSpeed,
+              targetStance: aimStance,
+              shooterSuppressed: playerAimingAtRaider || (r.dodgeTimer ?? 0) > 0,
+              shooterStumbling: r.stumbleTimer > 0,
+              shooterMoving: shooterSpeed > 1.0,
+              shooterRole: r.role,
+              consecutiveShots: Math.max(0, wBurstMax - r.burstLeft),
+            });
+            const yawErr = err.yawErrRad;
+            const pitchErr = err.pitchErrRad;
 
             const baseAng = r.yaw + yawErr;
             const flatCos = Math.cos(Math.asin(Math.max(-0.9, Math.min(0.9, tdy / tLen))) + pitchErr);
@@ -840,7 +1087,8 @@ export function stepRaidersAI(
               const infH = nearestInf.archetype === 'crawler' ? 0.65 : 1.8;
               const headY = nearestInf.archetype === 'crawler' ? 0.42 : 1.35;
               if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
-                const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? 'head' : 'torso', wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected);
+                const allowGore = isGoreCapableWeapon({ weaponCode: wCode, kineticEnergyJ: wEnergyJ });
+                const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? 'head' : 'torso', wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected, allowGore);
                 hitInfectedId = nearestInf.id;
                 dmg = Math.round(zRes.damageDealt);
                 if (zRes.killed) killedInfectedId = nearestInf.id;
@@ -885,8 +1133,8 @@ export function stepRaidersAI(
       }
     }
 
-    // 4. Movement: Stumble pause, Backpedal Kiting, Cover Peek Strafe, Investigate & Patrol + 2.5D A* Pathfinding
-    const isMeleeRaiderMove = (r.weaponCode || '').startsWith('melee_') || Boolean(RAIDER_ROLE_CONFIG[r.role]?.isMelee);
+    // 4. Movement: Stumble pause, Melee Charge, Dodge-Strafe when aimed at, Cover Peek, Backpedal Kiting & 2.5D A* Pathfinding
+    const isMeleeRaiderMove = isRaiderMeleeRole(r.role) || (r.weaponCode ?? '').startsWith('melee_');
     let moveSpeed = 1.2;
     if (r.stumbleTimer > 0) {
       moveSpeed = 0;
@@ -895,7 +1143,7 @@ export function stepRaidersAI(
       r.targetX = r.x + Math.sin(awayYaw) * 5.0;
       r.targetZ = r.z + Math.cos(awayYaw) * 5.0;
       r.inCover = false;
-      moveSpeed = 2.45;
+      moveSpeed = 2.55;
     } else if (r.state === 'patrol') {
       r.patrolTimer -= dt;
       if (r.patrolTimer <= 0) {
@@ -913,28 +1161,41 @@ export function stepRaidersAI(
       const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
       r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 4.5);
     } else if (r.state === 'investigate') {
-      moveSpeed = 2.1;
+      moveSpeed = 2.15;
     } else if (r.state === 'combat') {
       if (isMeleeRaiderMove && aimTargetKind !== 'none') {
+        // Melee raiders aggressively sprint/charge straight at their aggro'd target!
         r.targetX = aimX;
         r.targetZ = aimZ;
-        moveSpeed = aimDist > 1.7 ? 2.85 : 0.6;
-      } else if (r.inCover) {
-        moveSpeed = 0.35;
-      } else if (aimTargetKind !== 'none' && aimDist < 20 && aimDist > 7.5) {
+        moveSpeed = aimDist > 1.65 ? 3.65 : 0.9;
+      } else if ((r.dodgeTimer ?? 0) > 0 && aimTargetKind !== 'none') {
+        // Swift lateral dodge away from player's line of aim
         const perpX = Math.cos(r.yaw) * r.strafeDir;
         const perpZ = -Math.sin(r.yaw) * r.strafeDir;
-        r.targetX = r.x + perpX * 3.2;
-        r.targetZ = r.z + perpZ * 3.2;
-        if (Math.random() < dt * 0.45) r.strafeDir *= -1;
-        moveSpeed = 1.75;
+        r.targetX = r.x + perpX * 4.2;
+        r.targetZ = r.z + perpZ * 4.2;
+        moveSpeed = 3.05;
+      } else if (r.inCover) {
+        // Shift laterally behind cover when ducking
+        const perpX = Math.cos(r.yaw) * r.strafeDir;
+        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+        r.targetX = r.x + perpX * 2.1;
+        r.targetZ = r.z + perpZ * 2.1;
+        moveSpeed = 0.75;
+      } else if (aimTargetKind !== 'none' && aimDist < (r.role === 'sniper' ? 38 : 22) && aimDist > 7.5) {
+        const perpX = Math.cos(r.yaw) * r.strafeDir;
+        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+        r.targetX = r.x + perpX * 3.4;
+        r.targetZ = r.z + perpZ * 3.4;
+        if (Math.random() < dt * 0.55) r.strafeDir *= -1;
+        moveSpeed = 1.95;
       } else if (aimTargetKind !== 'none' && aimDist <= 7.5) {
         const backAng = Math.atan2(r.x - aimX, r.z - aimZ);
-        r.targetX = r.x + Math.sin(backAng) * 4;
-        r.targetZ = r.z + Math.cos(backAng) * 4;
-        moveSpeed = 1.95;
+        r.targetX = r.x + Math.sin(backAng) * 4.2;
+        r.targetZ = r.z + Math.cos(backAng) * 4.2;
+        moveSpeed = 2.15;
       } else {
-        moveSpeed = 2.35;
+        moveSpeed = 2.45;
       }
     }
 
@@ -976,7 +1237,12 @@ export function stepRaidersAI(
       }
       const inW = cached.waterY > 0 && cached.waterY - cached.floorY > 0.62;
       r.isSwimming = inW;
-      resolveEntityVerticalMove(r, inW ? Math.max(cached.floorY, cached.waterY - 0.94) : cached.floorY, 0.54, inW, dt);
+      if (!inW || (r.vy ?? 0) <= 0.25) {
+        resolveEntityVerticalMove(r, inW ? Math.max(cached.floorY, cached.waterY - 0.94) : cached.floorY, 0.54, inW, dt);
+      } else {
+        // Preserve mid-jump arc when leaping out of water
+        resolveEntityVerticalMove(r, cached.floorY + 0.5, 0.54, false, dt);
+      }
     };
     if (tDist > 0.65 && moveSpeed > 0.45) {
       const trapState = sharedRaiderTrappedRegister.get(r.id);
@@ -1010,13 +1276,14 @@ export function stepRaidersAI(
       const steerAngles = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
       let moved = false;
       const curWaterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
-      const curInWater = r.isSwimming || (curWaterY > 0 && curWaterY - r.y > -0.2);
+      const curInWater = Boolean(r.isSwimming) || (curWaterY > 0 && curWaterY - r.y > -0.25);
+      const isRisingFromWater = curInWater && (r.vy ?? 0) > 0.15;
       for (const off of steerAngles) {
         const ang = baseAng + off;
         const nx = r.x + Math.sin(ang) * effSpeed * dt;
         const nz = r.z + Math.cos(ang) * effSpeed * dt;
         if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
-        let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, curInWater ? 1.72 : 1.08);
+        let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, (curInWater || isRisingFromWater) ? 1.72 : 1.08);
         const solidFloor = floorY;
         const waterY = world.getWaterSurfaceY(nx, r.y + 0.45, nz, 2.8, true);
         const inWater = waterY > 0 && waterY - solidFloor > 0.62;
@@ -1026,13 +1293,19 @@ export function stepRaidersAI(
         }
         const climb = floorY - r.y;
         const drop = r.y - floorY;
-        const maxAllowedClimb = (curInWater && !inWater) ? 1.72 : 1.08;
+        const exitingWater = (curInWater || isRisingFromWater) && !inWater;
+        const maxAllowedClimb = exitingWater ? 1.72 : 1.08;
         if (climb > maxAllowedClimb || (drop > 3.6 && !inWater)) continue;
         const destCheckY = climb > 0.54 ? floorY + 0.03 : Math.max(r.y, floorY) + 0.03;
         if (!world.collidesBox(nx, destCheckY, nz, raiderRadius, 1.72)) {
           const waterSpd = inWater ? effSpeed * 0.64 : effSpeed;
-          const vRes = resolveEntityVerticalMove(r, floorY, 0.54, inWater, dt);
-          r.isSwimming = inWater;
+          const vRes = resolveEntityVerticalMove(r, floorY, 0.54, curInWater && !exitingWater ? true : (inWater && !isRisingFromWater), dt);
+          if (exitingWater && vRes.jumping) {
+            // Keep climbing/swimming state until feet clear bank top
+            r.isSwimming = r.y < floorY - 0.18;
+          } else {
+            r.isSwimming = inWater;
+          }
           if (vRes.horizontalAllowed) {
             r.x = r.x + Math.sin(ang) * waterSpd * dt;
             r.z = r.z + Math.cos(ang) * waterSpd * dt;

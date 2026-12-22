@@ -23,14 +23,17 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import {
   ActiveProjectile,
+  ExactRigHitTester,
   computeFirearmRecoil,
   computeShotAcoustics,
   spawnFirearmProjectiles,
   stepBallistics,
 } from '../sim/ballistics';
 import {
+  StealthWitnessSample,
   computeMeleeChargeAlpha,
   computeWeaponStealthProfile,
+  evaluateStealthAttackResponse,
   isHeavyMeleeCharge,
   projectRadialViewportEdge,
 } from '../sim/stealthRules';
@@ -43,6 +46,13 @@ import {
   computeSpatialAudioParams,
   computeSwimStrokeProfile,
 } from '../sim/tacticsRules';
+import {
+  clampBuildScale,
+  computeVisibleCompassPois,
+  generateDynamicPoiName,
+  CAR_ALARM_FALL_HEIGHT_M,
+  shouldFallTriggerCarAlarm,
+} from '../sim/polishRules';
 import {
   ATTACHMENT_SLOT_LABELS,
   ATTACHMENT_SLOTS,
@@ -89,6 +99,9 @@ import {
 import {
   BicycleEntity,
   createBicycle,
+  createMopedCrateItem,
+  ensureMopedCrateSlots,
+  resolveMopedMountSeat,
   spawnWorldBicycles,
   stepBicycle,
 } from '../sim/bicycles';
@@ -122,11 +135,13 @@ import {
   SoundStimulus,
   applyInfectedBallisticHit,
   applyMoonPhaseHpScaling,
+  attractInfectedToAlarm,
   maintainInfiniteInfected,
   resetInfectedAiCaches,
   spawnSuburbInfected,
   spawnUndergroundGhouls,
   spawnWyomingInfected,
+  spawnAlertedInfectedPack,
   stepInfectedAI,
 } from '../sim/infected';
 import {
@@ -176,12 +191,61 @@ import {
 import {
   FrontierNpc,
   FrontierQuest,
+  TownNpcOutEvents,
+  applyNpcHit,
+  areNpcsSameTown,
   createInitialQuests,
+  getNpcStealthCover,
   resetNpcAiCaches,
   spawnFrontierTownNpcs,
+  spawnFactionExplorationSquad,
+  spawnTravelingTraderSurvivor,
   stepTownNpcsCombat,
   spawnWanderingSurvivorGroup,
+  turnTownHostile,
 } from '../sim/npcs';
+import {
+  computeCameraClampTarget,
+  computeHeadBodyAngles,
+  smoothCameraDistance,
+} from '../sim/aiMind';
+import {
+  PendingScoutWave,
+  TownDefenseState,
+  VehicleAlarmEntry,
+  createExplosionEscalation,
+  createVehicleAlarmEntry,
+  evaluateTownDefenseStep,
+  getVehicleMaxHp,
+  isVehiclePropKind,
+  pickDefendableTownPoi,
+  pickOffFovSpawnPoint,
+} from '../sim/vehicleAlarmSystem';
+import { raycastVehicleParts } from '../sim/vehicleGeometry';
+import { FACTIONS, clampScripWallet, clampFactionRep, getFactionStandingState } from '../sim/voxelSystemsV09';
+import {
+  FactionTerritoryState,
+  createInitialFactionTerritories,
+  factionColorCss,
+  getFactionDef,
+  getFactionHexCounts,
+  getFactionSpawnMultiplier,
+  getTerritoryAtWorldPos,
+  maybeExpandFactionTerritories,
+} from '../sim/factionTerritory';
+import {
+  CORPSE_TTL_SEC,
+  MAX_CORPSES,
+  SHOVE_CONFIG,
+  computeShoveImpulse,
+  evaluateLimbDismemberment,
+  getConsumeDurationSec,
+  isEquippableFoodItem,
+  isGoreCapableWeapon,
+  isTargetInShoveCone,
+  shouldPruneCorpse,
+  stepEatProgress,
+} from '../sim/combatRules';
 import { ContainerKind, WorldContainer, WorldPropPlacement, buildPropAndContainerColliders } from '../sim/prefabs';
 import {
   ARMOR_TIERS,
@@ -215,6 +279,11 @@ import {
   spawnRaidersAtCamps,
   stepRaidersAI,
 } from '../sim/raiders';
+import {
+  BUILD_WAND_MODES,
+  BuildWandMode,
+  computeWandPreviewCoords,
+} from '../sim/worldRules';
 import {
   ActiveAirdrop,
   ActiveDistressCache,
@@ -258,6 +327,7 @@ import {
   classifyBlockMaterial,
   computeRelativeBearingDeg,
   detectBulletNearMiss,
+  resolveWoodChipPalette,
 } from '../sim/materialImpact';
 import {
   AttackIndicator,
@@ -310,6 +380,7 @@ import {
   type BuildDragMode,
   type VoxelCoord,
   MAX_BUILD_DRAG_BLOCKS,
+  computeVoxelFloor,
   computeVoxelLine,
   computeVoxelWall,
 } from '../sim/buildTools';
@@ -554,6 +625,14 @@ interface ParticleSlot {
   size: number;
   gravity: number;
   colorHex: number;
+  aspectX?: number;
+  aspectY?: number;
+  aspectZ?: number;
+  rx?: number;
+  ry?: number;
+  rz?: number;
+  spinX?: number;
+  spinY?: number;
 }
 
 interface FallingLeafSlot {
@@ -609,6 +688,9 @@ const _fwd = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const _tmpMat4 = new THREE.Matrix4();
 const _tmpColor = new THREE.Color();
+const _corpseBox = new THREE.Box3();
+const _corpseRay = new THREE.Ray();
+const _corpseHitPt = new THREE.Vector3();
 const _m4 = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _euler = new THREE.Euler();
@@ -695,6 +777,7 @@ function getWeaponViewmodelMode(weaponCode: string): HotbarSlotMode {
     wpn_akm_762: 'akm_762',
     wpn_hunting_bow: 'hunting_bow',
     wpn_slingshot: 'slingshot',
+    wpn_slingshot_pro: 'slingshot_pro',
     // 20 new high-detail firearms
     wpn_m24_sniper_308: 'm24_sniper',
     wpn_barrett_50_amr: 'barrett_50',
@@ -722,7 +805,12 @@ function getWeaponViewmodelMode(weaponCode: string): HotbarSlotMode {
   if (weaponCode.includes('riot')) return 'trench_1897';
   if (weaponCode.includes('12ga') || weaponCode.includes('20ga')) return 'shotgun_12ga';
   if (weaponCode.includes('lever')) return 'lever_3030';
-  if (weaponCode.includes('revolver') || weaponCode.includes('wheelgun') || weaponCode.includes('trailhawk')) return 'revolver_357';
+  if (weaponCode.includes('revolver') || weaponCode.includes('wheelgun') || weaponCode.includes('trailhawk')) {
+    if (weaponCode.includes('trailhawk') || weaponCode.includes('44')) return 'revolver_44mag';
+    if (weaponCode.includes('wheelgun') || weaponCode.includes('45')) return 'revolver_45_wheelgun';
+    if (weaponCode.includes('22')) return 'revolver_22_kit';
+    return 'revolver_357';
+  }
   if (weaponCode.includes('p17') || weaponCode.includes('p22') || weaponCode.includes('sidearm') || weaponCode.includes('pistol')) return 'pistol_9mm';
   if (weaponCode.includes('22_lr')) return 'trail_22lr';
   if (weaponCode.includes('223') || weaponCode.includes('dmr') || weaponCode.includes('m14')) return 'carbine_556';
@@ -827,6 +915,14 @@ export class HighlineGameEngine {
   private buildPlaceRepeatTimer = 0;
   private buildLastPlacedKey = '';
   private buildLastDragBanner = '';
+  private buildWandMode: BuildWandMode = 'single';
+  private buildWallScale = 3;
+  private buildRadialOpen = false;
+  private buildRadialHoverIndex = 0;
+  private buildRadialCursorX = 0;
+  private buildRadialCursorY = 0;
+  private buildRadialListener: ((state: { open: boolean; mode: BuildWandMode; hoverIndex: number; wallScale: number }) => void) | null = null;
+  private buildWandPreviewCoords: VoxelCoord[] = [];
   private readonly crackOverlayTextures: THREE.CanvasTexture[] = [];
   private readonly crackOverlayMat: THREE.MeshBasicMaterial;
   private readonly crackOverlayMesh: THREE.Mesh;
@@ -864,7 +960,7 @@ export class HighlineGameEngine {
   private entityWaterPrev = new Map<string, boolean>();
   private entityWaterCooldown = new Map<string, number>();
   private swimWakeAccum = 0;
-  private roamingEncounterTimer = 75;
+  private roamingEncounterTimer = 32;
   private splashRingCursor = 0;
 
   private readonly fallingLeaves: FallingLeafSlot[] = [];
@@ -903,7 +999,7 @@ export class HighlineGameEngine {
   private eltBeepAccum = 1.8;
   private fireAudioAccum = 1.2;
   private distantScreamAccum = 18;
-  private distantWolfAccum = 11;
+  private distantWolfAccum = 72;
   private breathExhaleAccum = 1.6;
 
   private readonly precipPoints: THREE.Points;
@@ -974,6 +1070,8 @@ export class HighlineGameEngine {
   private savedThermalMats = new Map<THREE.MeshStandardMaterial, { hex: number; intensity: number }>();
   private prevGrounded = true;
   private lastAirVy = 0;
+  private peakAirY = -Infinity;
+  private discoveryBannerState: { title: string; role: string; kind: string; timer: number; maxTimer: number } | null = null;
   private chromaticAberrationTimer = 0;
   private chromaticAberrationDuration = 1.0;
   private chromaticAberrationPeak = 0;
@@ -991,6 +1089,13 @@ export class HighlineGameEngine {
   private freeCamPos = new THREE.Vector3();
   private freeCamInitialized = false;
   private localStridePhase = 0;
+  private localBodyYaw = 0;
+  private localHeadYaw = 0;
+  private localLandTimer = 0;
+  private localLandStrength = 0;
+  private localHitTwitchTimer = 0;
+  private wasGroundedPrev = true;
+  private thirdCamDistSmoothed = 2.85;
   private thirdCrosshairOffX = 0;
   private thirdCrosshairOffY = 0;
   private localPlayerRig!: PlayerRig;
@@ -1128,6 +1233,12 @@ export class HighlineGameEngine {
   private miningBlockName: string | null = null;
   private sawingAudioAccum = 0;
   private miningAudioAccum = 0;
+  private shoveCooldownTimer = 0;
+  private shoveAnimTimer = 0;
+  private equippedFoodSlotIdx: number | null = null;
+  private eatElapsedSec = 0;
+  private eatDurationSec = 1.75;
+  private corpseCleanupTimer = 0;
 
   private raiderDetection = 0;
   private raiderAlerted = false;
@@ -1139,6 +1250,9 @@ export class HighlineGameEngine {
   private mountedBikeId: number | null = null;
   private bikeHeadYawOffset = 0;
   private bikeSteerInput = 0;
+  private bikeSyncAccum = 0;
+  private factionTerritoryState: FactionTerritoryState = createInitialFactionTerritories([], 1337, 0, 0);
+  private factionSquadSpawnAccum = 8;
   private adminGodMode = false;
   private adminInvisible = false;
   private recoilPitchOffset = 0;
@@ -1146,7 +1260,7 @@ export class HighlineGameEngine {
   private airdrops: ActiveAirdrop[] = [];
   private distressCaches: ActiveDistressCache[] = [];
   private pdaEventPings: PdaEventPing[] = [];
-  private worldEventTimer = 75;
+  private worldEventTimer = 175;
   private readonly airdropMeshes = new Map<
     number,
     { grp: THREE.Group; chuteGrp: THREE.Group; beaconMat: THREE.MeshStandardMaterial }
@@ -1192,11 +1306,14 @@ export class HighlineGameEngine {
     arm: [],
     leg: [],
   };
-  private readonly goreGibMat = new THREE.MeshStandardMaterial({ color: 0x6e1815, roughness: 0.58, metalness: 0.08 });
-  private readonly goreBoneMat = new THREE.MeshStandardMaterial({ color: 0xc8bfa8, roughness: 0.82 });
-  private readonly goreHeadGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
-  private readonly goreArmGeo = new THREE.BoxGeometry(0.12, 0.36, 0.12);
-  private readonly goreLegGeo = new THREE.BoxGeometry(0.14, 0.42, 0.14);
+  private readonly goreGibMat = new THREE.MeshStandardMaterial({ color: 0x8a1c17, roughness: 0.62, metalness: 0.06 });
+  private readonly goreBoneMat = new THREE.MeshStandardMaterial({ color: 0xd0c6ae, roughness: 0.86 });
+  private goreTexturesReady = false;
+  private goreFleshTex: THREE.CanvasTexture | null = null;
+  private goreBoneTex: THREE.CanvasTexture | null = null;
+  private readonly goreHeadGeo = new THREE.BoxGeometry(0.11, 0.09, 0.10);
+  private readonly goreArmGeo = new THREE.BoxGeometry(0.085, 0.075, 0.095);
+  private readonly goreLegGeo = new THREE.BoxGeometry(0.06, 0.055, 0.10);
   private lastSpacePressMs = 0;
   private activeSearch: {
     key: string;
@@ -1254,8 +1371,14 @@ export class HighlineGameEngine {
   private swimStrokeTargetSec = 0.56;
   private carHealth = new Map<string, number>();
   private carHitCounts = new Map<string, number>();
-  private carAlarms = new Map<string, { remaining: number; beepAccum: number; beepHigh: boolean; alertAccum: number; x: number; y: number; z: number }>();
+  private carAlarms = new Map<string, VehicleAlarmEntry>();
   private explodedCarIds = new Set<string>();
+  private pendingScoutWaves: PendingScoutWave[] = [];
+  private nextScoutWaveId = 1;
+  private activeTownDefense: TownDefenseState | null = null;
+  private townInitialNpcCounts = new Map<string, number>();
+  private factionTownRep = 0;
+  private scripWallet = 40;
   private deathPack: { x: number; y: number; z: number; containerId: string } | null = null;
   private handledDeathPack = false;
   private propsVisDirty = false;
@@ -2647,6 +2770,9 @@ export class HighlineGameEngine {
     this.genWorld = generateWyomingWorld(opts.seed, opts.weatherPreset, opts.startingBiome, {
       skipPlaneCrash: opts.skipPlaneCrash,
     });
+    for (const poi of this.genWorld.pois) {
+      poi.name = generateDynamicPoiName(poi.kind, poi.x, poi.z, this.genWorld.seed, poi.name);
+    }
     this.world = this.genWorld.world;
     this.climate = this.genWorld.climate;
     if (opts.savedWorld) {
@@ -2769,7 +2895,7 @@ export class HighlineGameEngine {
     this.airdrops = [];
     this.distressCaches = [];
     this.pdaEventPings = [];
-    this.worldEventTimer = 75;
+    this.worldEventTimer = 175;
     resetWorldEventIds();
     for (const entry of this.airdropMeshes.values()) {
       this.scene.remove(entry.grp);
@@ -2837,6 +2963,25 @@ export class HighlineGameEngine {
         subsonic: true,
       };
     }
+    const slingProCat = getCatalogItemByCode('wpn_slingshot_pro');
+    if (slingProCat?.firearm) {
+      this.weaponAttachments.wpn_slingshot_pro ??= createDefaultWeaponAttachments('wpn_slingshot_pro');
+      this.weaponsByCode.wpn_slingshot_pro = {
+        code: 'wpn_slingshot_pro',
+        name: slingProCat.name,
+        caliber: slingProCat.firearm.caliber,
+        ammoInMag: this.playMode === 'creative' ? 1 : 0,
+        magCapacity: 1,
+        chambered: this.playMode === 'creative',
+        reserveAmmo: this.ammoReserves.rocks ?? 0,
+        jammed: false,
+        fouling: 0,
+        fireCooldown: 0,
+        reloadTimer: 0,
+        suppressed: true,
+        subsonic: true,
+      };
+    }
 
     const moon = getMoonPhase(this.climate.dayCount);
     const diffHpMult = this.difficulty === 'scavenger' ? 0.8 : this.difficulty === 'hardcore' ? 1.25 : 1.0;
@@ -2859,6 +3004,34 @@ export class HighlineGameEngine {
 
     const townPoi = this.genWorld.pois.find((p) => p.kind === 'town');
     this.npcs = townPoi ? spawnFrontierTownNpcs(this.world, townPoi.x, townPoi.z) : [];
+    this.pendingScoutWaves = [];
+    this.activeTownDefense = null;
+    this.townInitialNpcCounts.clear();
+    if (townPoi) {
+      this.townInitialNpcCounts.set(`${townPoi.name}_${Math.round(townPoi.x)}_${Math.round(townPoi.z)}`, this.npcs.length);
+    }
+    // Seed one wandering neutral survivor pair nearby so players genuinely encounter travelers in the wild
+    const initSurvAng = Math.random() * Math.PI * 2;
+    const initSurvDist = 38 + Math.random() * 14;
+    const initSurvX = sx + Math.cos(initSurvAng) * initSurvDist;
+    const initSurvZ = sz + Math.sin(initSurvAng) * initSurvDist;
+    this.npcs.push(...spawnWanderingSurvivorGroup(this.world, initSurvX, initSurvZ, 2));
+    // Spawn backpack-wearing traveling traders walking between town centers
+    const townPois = this.genWorld.pois.filter((p) => p.kind === 'town');
+    const tradeRoute: Array<{ x: number; z: number }> = townPois.map((p) => ({ x: p.x + 8, z: p.z + 6 }));
+    if (tradeRoute.length === 1) {
+      const tp = townPois[0];
+      const otherPoi = this.genWorld.pois.find((p) => p.kind === 'ranch' || p.kind === 'suburb' || p.kind === 'checkpoint' || p.kind === 'trailer_park');
+      if (otherPoi) tradeRoute.push({ x: otherPoi.x + 6, z: otherPoi.z + 6 });
+      else tradeRoute.push({ x: tp.x + 90, z: tp.z + 65 });
+    }
+    if (tradeRoute.length >= 2) {
+      this.npcs.push(spawnTravelingTraderSurvivor(this.world, tradeRoute, 0));
+      if (tradeRoute.length >= 3 || townPois.length >= 2) {
+        this.npcs.push(spawnTravelingTraderSurvivor(this.world, tradeRoute, 1));
+      }
+    }
+    this.roamingEncounterTimer = 32;
 
     const eco = spawnWyomingWildlife(this.world, this.genWorld.seed, sx, sz);
     this.wildlife = eco.animals;
@@ -2866,6 +3039,26 @@ export class HighlineGameEngine {
     this.worldLoot = [...this.genWorld.worldLoot];
     this.containers = [...this.genWorld.containers];
     this.props = [...this.genWorld.props];
+    // Place block-built moving truck cargo vans at town logistics yards & checkpoints
+    const truckAnchor =
+      townPoi ??
+      this.genWorld.pois.find((p) => p.kind === 'checkpoint' || p.kind === 'suburb' || p.kind === 'ranch');
+    if (truckAnchor) {
+      const tx = truckAnchor.x + 21;
+      const tz = truckAnchor.z - 12;
+      this.world.ensureColumn(Math.floor(tx / 8), Math.floor(tz / 8));
+      const ty = this.world.getSupportFloorY(tx, 64, tz, 0.5, 64) ?? truckAnchor.y;
+      const anchorKey = `${truckAnchor.name.replace(/\s+/g, '_').toLowerCase()}_${Math.round(truckAnchor.x)}_${Math.round(truckAnchor.z)}`;
+      this.props.push({
+        id: `moving_truck_${anchorKey}`,
+        kind: 'moving_truck',
+        x: tx,
+        y: ty,
+        z: tz,
+        yaw: 0.45,
+        label: 'Moving Truck',
+      });
+    }
 
     // Rare exploration trail bicycles ONLY at real structure locations (max 2, NEVER random wilderness or roofs!)
     const bikeSpots: Array<{ x: number; z: number }> = [];
@@ -2885,6 +3078,14 @@ export class HighlineGameEngine {
     this.mountedBikeId = null;
     this.bikeHeadYawOffset = 0;
     this.bikeSteerInput = 0;
+    this.bikeSyncAccum = 0;
+    this.factionTerritoryState = createInitialFactionTerritories(
+      this.genWorld.pois.map((p) => ({ kind: p.kind, x: p.x, z: p.z })),
+      this.genWorld.seed,
+      sx,
+      sz,
+    );
+    this.factionSquadSpawnAccum = 4;
     // 2-person tandem kayaks moored sparsely along distant riverbanks & shorelines
     this.kayaks = spawnWorldKayaks(this.world, sx, sz, 2);
     this.mountedKayakId = null;
@@ -2956,6 +3157,7 @@ export class HighlineGameEngine {
     this.syncExtraColliders();
     this.lastCampfireCount = -1;
     if (!deferMeshing) this.syncCampfireMeshes(true);
+    this.doorRenderer.reset();
     this.doorRenderer.syncAndAnimate(this.world, this.player.x, this.player.z, 1.0);
     this.raiderRenderer.sync(this.raiders);
     this.npcRenderer.sync(this.npcs, this.quests, this.player.x, this.player.z, 0);
@@ -2964,7 +3166,7 @@ export class HighlineGameEngine {
     this.decalManager.clearBlood();
     this.decalManager.loadWallDecals(this.genWorld.wallDecals);
 
-    this.updateDiscoveryAroundPlayer();
+    this.updateDiscoveryAroundPlayer(true);
     this.pushFeed(
       this.playMode === 'creative'
         ? `Creative Sandbox ready in ${BIOME_LABELS[this.startingBiome]}.`
@@ -3095,59 +3297,126 @@ export class HighlineGameEngine {
     this.pushBanner('Your lost backpack is marked on your compass');
   }
 
-  private checkShotHitVehicle(eyePos: THREE.Vector3, fwd: THREE.Vector3, maxDist: number, damage: number): void {
+  private readonly exactRigTester: ExactRigHitTester = {
+    raycastInfected: (id, ox, oy, oz, dx, dy, dz, maxDist) =>
+      this.infectedRenderer.raycastEntityRig(id, ox, oy, oz, dx, dy, dz, maxDist),
+    raycastRaider: (id, ox, oy, oz, dx, dy, dz, maxDist) =>
+      this.raiderRenderer.raycastEntityRig(id, ox, oy, oz, dx, dy, dz, maxDist),
+    raycastWildlife: (id, ox, oy, oz, dx, dy, dz, maxDist) =>
+      this.wildlifeRenderer.raycastAnimalRig(id, ox, oy, oz, dx, dy, dz, maxDist),
+  };
+
+  private getClosestEntityRayDist(eyePos: THREE.Vector3, fwd: THREE.Vector3, maxDist: number): number {
+    let best = maxDist;
+    const maxPadSq = (maxDist + 3.0) * (maxDist + 3.0);
+    const ox = eyePos.x;
+    const oy = eyePos.y;
+    const oz = eyePos.z;
+    const dx = fwd.x;
+    const dy = fwd.y;
+    const dz = fwd.z;
+    for (let i = 0; i < this.infected.length; i++) {
+      const e = this.infected[i];
+      const rx = e.x - ox;
+      const rz = e.z - oz;
+      if (rx * rx + rz * rz > maxPadSq) continue;
+      if (rx * dx + (e.y + 0.85 - oy) * dy + rz * dz < -1.5) continue;
+      const h = this.infectedRenderer.raycastEntityRig(e.id, ox, oy, oz, dx, dy, dz, best);
+      if (h && h.dist < best) best = h.dist;
+    }
+    for (let i = 0; i < this.raiders.length; i++) {
+      const r = this.raiders[i];
+      const rx = r.x - ox;
+      const rz = r.z - oz;
+      if (rx * rx + rz * rz > maxPadSq) continue;
+      if (rx * dx + (r.y + 0.85 - oy) * dy + rz * dz < -1.5) continue;
+      const h = this.raiderRenderer.raycastEntityRig(r.id, ox, oy, oz, dx, dy, dz, best);
+      if (h && h.dist < best) best = h.dist;
+    }
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i];
+      const rx = n.x - ox;
+      const rz = n.z - oz;
+      if (rx * rx + rz * rz > maxPadSq) continue;
+      if (rx * dx + (n.y + 0.85 - oy) * dy + rz * dz < -1.5) continue;
+      const h = this.npcRenderer.raycastEntityRig(n.id, ox, oy, oz, dx, dy, dz, best);
+      if (h && h.dist < best) best = h.dist;
+    }
+    for (let i = 0; i < this.wildlife.length; i++) {
+      const a = this.wildlife[i];
+      if (a.harvested) continue;
+      const rx = a.x - ox;
+      const rz = a.z - oz;
+      if (rx * rx + rz * rz > maxPadSq) continue;
+      if (rx * dx + (a.y + 0.6 - oy) * dy + rz * dz < -1.5) continue;
+      const h = this.wildlifeRenderer.raycastAnimalRig(a.id, ox, oy, oz, dx, dy, dz, best);
+      if (h && h.dist < best) best = h.dist;
+    }
+    return best;
+  }
+
+  private checkShotHitVehicle(
+    eyePos: THREE.Vector3,
+    fwd: THREE.Vector3,
+    maxDist: number,
+    damage: number,
+    kind: 'bullet' | 'melee' | 'arrow' = 'bullet',
+  ): boolean {
     let bestProp: WorldPropPlacement | null = null;
     let bestT = maxDist;
     let hitX = eyePos.x;
     let hitY = eyePos.y;
     let hitZ = eyePos.z;
+    let bestNx = 0;
+    let bestNy = 1;
+    let bestNz = 0;
     for (let i = 0; i < this.props.length; i++) {
       const p = this.props[i];
-      if (p.kind !== 'broken_pickup' && p.kind !== 'broken_sedan' && p.kind !== 'broken_ambulance') continue;
+      if (!isVehiclePropKind(p.kind)) continue;
       if (p.meta === 'charred' || this.explodedCarIds.has(p.id)) continue;
       const dx0 = p.x - eyePos.x;
       const dz0 = p.z - eyePos.z;
-      if (dx0 * dx0 + dz0 * dz0 > (maxDist + 4) * (maxDist + 4)) continue;
+      if (dx0 * dx0 + dz0 * dz0 > (maxDist + 6) * (maxDist + 6)) continue;
 
-      const cosY = Math.cos(-p.yaw);
-      const sinY = Math.sin(-p.yaw);
-      const ox = (eyePos.x - p.x) * cosY - (eyePos.z - p.z) * sinY;
-      const oz = (eyePos.x - p.x) * sinY + (eyePos.z - p.z) * cosY;
-      const oy = eyePos.y - p.y;
-      const rdx = fwd.x * cosY - fwd.z * sinY;
-      const rdz = fwd.x * sinY + fwd.z * cosY;
-      const rdy = fwd.y;
-
-      const hx = p.kind === 'broken_ambulance' ? 1.24 : p.kind === 'broken_pickup' ? 1.14 : 1.06;
-      const hy = p.kind === 'broken_ambulance' ? 2.45 : p.kind === 'broken_pickup' ? 1.85 : 1.62;
-      const hz = p.kind === 'broken_ambulance' ? 3.1 : p.kind === 'broken_pickup' ? 2.8 : 2.4;
-
-      let tMin = 0;
-      let tMax = bestT;
-      const slab = (ro: number, rd: number, mn: number, mx: number): boolean => {
-        if (Math.abs(rd) < 1e-6) return ro >= mn && ro <= mx;
-        let t1 = (mn - ro) / rd;
-        let t2 = (mx - ro) / rd;
-        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-        tMin = Math.max(tMin, t1);
-        tMax = Math.min(tMax, t2);
-        return tMin <= tMax;
-      };
-      if (slab(ox, rdx, -hx, hx) && slab(oy, rdy, 0.08, hy) && slab(oz, rdz, -hz, hz) && tMin < bestT) {
-        bestT = tMin;
+      const hit = raycastVehicleParts(
+        p.kind,
+        p.x,
+        p.y,
+        p.z,
+        p.yaw,
+        eyePos.x,
+        eyePos.y,
+        eyePos.z,
+        fwd.x,
+        fwd.y,
+        fwd.z,
+        bestT,
+      );
+      if (hit && hit.dist < bestT) {
+        bestT = hit.dist;
         bestProp = p;
-        hitX = eyePos.x + fwd.x * tMin;
-        hitY = eyePos.y + fwd.y * tMin;
-        hitZ = eyePos.z + fwd.z * tMin;
+        hitX = hit.hx;
+        hitY = hit.hy;
+        hitZ = hit.hz;
+        bestNx = hit.nx;
+        bestNy = hit.ny;
+        bestNz = hit.nz;
       }
     }
-    if (!bestProp) return;
+    if (!bestProp) return false;
 
-    this.spawnMaterialBurst(hitX, hitY, hitZ, 'metal', 'bullet');
-    this.spawnParticles(hitX, hitY, hitZ, 6, 0xffe073, 4.8, 0.036);
-    this.audio.playMaterialImpact('metal', 'bullet');
+    const isMelee = kind === 'melee';
+    const isArrow = kind === 'arrow';
+    // Proper non-stretched metal impact decal flush with vehicle face normal
+    this.decalManager.spawnImpactDecal(hitX, hitY, hitZ, bestNx, bestNy, bestNz, 'metal', isMelee);
+    this.spawnMaterialBurst(hitX, hitY, hitZ, 'metal', isMelee ? 'melee' : 'bullet');
+    // Subtle metallic sparks on firearm/arrow hits
+    if (!isMelee) {
+      this.spawnParticles(hitX, hitY, hitZ, isArrow ? 3 : 6, 0xffe073, isArrow ? 3.2 : 4.8, 0.032);
+    }
+    this.audio.playMaterialImpact('metal', isMelee ? 'melee' : 'bullet');
 
-    const prevHp = this.carHealth.get(bestProp.id) ?? (bestProp.kind === 'broken_ambulance' ? 150 : 120);
+    const prevHp = this.carHealth.get(bestProp.id) ?? getVehicleMaxHp(bestProp.kind);
     const hits = (this.carHitCounts.get(bestProp.id) ?? 0) + 1;
     this.carHitCounts.set(bestProp.id, hits);
     const alreadyAlarmed = this.carAlarms.has(bestProp.id);
@@ -3157,18 +3426,52 @@ export class HighlineGameEngine {
     if (outcome.exploded) {
       this.triggerCarExplosion(bestProp);
     } else if (outcome.triggeredAlarm) {
-      this.carAlarms.set(bestProp.id, {
-        remaining: 16.0,
-        beepAccum: 0,
-        beepHigh: true,
-        alertAccum: 0,
-        x: bestProp.x,
-        y: bestProp.y + 1.0,
-        z: bestProp.z,
-      });
-      this.soundStimuli.push({ x: bestProp.x, y: bestProp.y + 1.0, z: bestProp.z, db: 112, age: 0 });
-      this.pushBanner('CAR ALARM TRIGGERED!');
+      const alarmEntry = createVehicleAlarmEntry(bestProp.x, bestProp.y + 1.0, bestProp.z);
+      this.carAlarms.set(bestProp.id, alarmEntry);
+      this.soundStimuli.push({ x: bestProp.x, y: bestProp.y + 1.0, z: bestProp.z, db: 118, age: 0 });
+      this.pushBanner('CAR ALARM TRIGGERED — INFECTED INCOMING!');
+      if (this.mpClient?.getStatus() === 'connected') {
+        this.mpClient.send({
+          type: 'car_alarm',
+          propId: bestProp.id,
+          x: bestProp.x,
+          y: bestProp.y + 1.0,
+          z: bestProp.z,
+          remaining: alarmEntry.remaining,
+        });
+      }
+      // Immediately pull nearby existing zombies + small off-FOV pack straight to the blaring alarm
+      attractInfectedToAlarm(this.infected, bestProp.x, bestProp.z, 85, 24, this.player.x, this.player.z);
+      this.spawnOffFovZombiesToward(bestProp.x, bestProp.z, 2);
     }
+    return true;
+  }
+
+  private spawnOffFovZombiesToward(targetX: number, targetZ: number, count: number): void {
+    const aliveCap = 84;
+    const aliveCount = this.infected.reduce((acc, z) => acc + (z.alive ? 1 : 0), 0);
+    const allowed = Math.max(0, Math.min(count, aliveCap - aliveCount));
+    if (allowed <= 0) return;
+    const sp = pickOffFovSpawnPoint(this.player.x, this.player.z, this.player.yaw, targetX, targetZ, 26, 46);
+    const hpMult = this.difficulty === 'scavenger' ? 0.8 : this.difficulty === 'hardcore' ? 1.35 : 1.0;
+    const pack = spawnAlertedInfectedPack(this.world, sp.x, sp.z, allowed, targetX, targetZ, hpMult);
+    if (pack.length > 0) {
+      this.infected.push(...pack);
+    }
+  }
+
+  private findNearestTownPoi(x: number, z: number, maxDistM = 75): { id: string; name: string; x: number; z: number } | null {
+    let best: { id: string; name: string; x: number; z: number } | null = null;
+    let bestD = maxDistM;
+    for (const p of this.genWorld.pois) {
+      if (p.kind !== 'town') continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestD) {
+        bestD = d;
+        best = { id: `${p.name}_${Math.round(p.x)}_${Math.round(p.z)}`, name: p.name, x: p.x, z: p.z };
+      }
+    }
+    return best;
   }
 
   private triggerCarExplosion(p: WorldPropPlacement): void {
@@ -3184,9 +3487,18 @@ export class HighlineGameEngine {
     const wz = p.z;
     this.audio.playExplosionBoom();
     this.trauma = Math.min(1, this.trauma + 0.82);
-    this.pushBanner('VEHICLE EXPLODED!');
-    this.soundStimuli.push({ x: wx, y: wy, z: wz, db: 132, age: 0 });
+    this.pushBanner('VEHICLE EXPLODED — HEAVY NOISE SIGNATURE!');
+    this.soundStimuli.push({ x: wx, y: wy, z: wz, db: 136, age: 0 });
+    if (this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({ type: 'explosion', x: wx, y: wy, z: wz, radiusM: 7.0 });
+    }
     notifyRaidersOfGunshot(this.raiders, wx, wz, false, this.world, wy);
+    // Escalate: immediate off-FOV zombie wave + follow-up zombies + delayed raider scouting squad!
+    const nearTown = this.findNearestTownPoi(wx, wz, 82);
+    const esc = createExplosionEscalation(this.nextScoutWaveId++, wx, wz, Math.random, nearTown?.name);
+    this.spawnOffFovZombiesToward(wx, wz, esc.immediateZombieCount);
+    this.pendingScoutWaves.push(...esc.pendingWaves);
+    this.pushFeed('Blast echoed across the valley — infected & raiders may investigate.');
     this.spawnParticles(wx, wy, wz, 34, 0xf28c3d, 8.2, 0.16);
     this.spawnParticles(wx, wy + 0.8, wz, 22, 0x26211e, 5.8, 0.22);
 
@@ -3503,11 +3815,84 @@ export class HighlineGameEngine {
         if (byPlayerId === this.mpClient?.getPlayerId()) return;
         this.spawnParticles(x, y, z, 24, 0xf28c3d, 7.2, 0.14);
         this.spawnParticles(x, y + 0.5, z, 14, 0x3b3530, 5.0, 0.18);
+        this.soundStimuli.push({ x, y, z, db: 136, age: 0 });
+        // Convert matching nearby vehicle prop into a permanent charred wreck on remote MP clients too!
+        for (const vp of this.props) {
+          if (!isVehiclePropKind(vp.kind) || vp.meta === 'charred') continue;
+          if (Math.hypot(vp.x - x, vp.z - z) < 3.6 && Math.abs(vp.y + 1.0 - y) < 3.5) {
+            this.explodedCarIds.add(vp.id);
+            this.carAlarms.delete(vp.id);
+            this.carHealth.set(vp.id, 0);
+            vp.meta = 'charred';
+            this.propsRenderer.rebuildProp(vp);
+          }
+        }
         const d = Math.hypot(x - this.player.x, z - this.player.z);
         if (d < Math.max(24, radiusM * 10)) {
           this.audio.playExplosionBoom();
           this.trauma = Math.min(1, this.trauma + Math.max(0.1, (1 - d / 24) * 0.65));
         }
+      },
+      onCarAlarm: (propId, x, y, z, remaining, byPlayerId) => {
+        if (byPlayerId === this.mpClient?.getPlayerId()) return;
+        if (this.explodedCarIds.has(propId)) return;
+        const entry = createVehicleAlarmEntry(x, y, z);
+        entry.remaining = remaining;
+        this.carAlarms.set(propId, entry);
+        this.soundStimuli.push({ x, y, z, db: 118, age: 0 });
+        this.pushBanner('CAR ALARM TRIGGERED — INFECTED INCOMING!');
+      },
+      onTownEvent: (msg) => {
+        if (msg.byPlayerId === this.mpClient?.getPlayerId()) return;
+        const threatLabel =
+          msg.threatKind === 'mixed'
+            ? 'ZOMBIES & RAIDERS'
+            : msg.threatKind === 'raiders'
+              ? 'RAIDERS'
+              : 'ZOMBIES';
+        if (msg.status === 'started') {
+          this.pushBanner(`DEFEND "${msg.townName.toUpperCase()}" FROM ${threatLabel}!`);
+          this.pushFeed(`Town Alert: ${msg.townName} is under attack by ${threatLabel.toLowerCase()}!`);
+        } else if (msg.status === 'victory') {
+          const rep = msg.repDelta ?? 35;
+          const scrip = msg.scripDelta ?? 0;
+          this.townReputation = Math.min(100, this.townReputation + rep);
+          this.factionTownRep = clampFactionRep(this.factionTownRep + rep * 2);
+          this.scripWallet = clampScripWallet(this.scripWallet + scrip);
+          this.pushBanner(`${msg.townName.toUpperCase()} DEFENDED! +${rep} REP`);
+          this.pushFeed(`Saved ${msg.townName}! Town Rep +${rep}, +${scrip} scrip.`);
+        } else if (msg.status === 'failed') {
+          const rep = msg.repDelta ?? -20;
+          this.townReputation = Math.max(-100, this.townReputation + rep);
+          this.factionTownRep = clampFactionRep(this.factionTownRep + rep * 2);
+          this.pushBanner(`${msg.townName.toUpperCase()} OVERRUN!`);
+        }
+      },
+      onBikeSync: (msg) => {
+        if (msg.byPlayerId === this.mpClient?.getPlayerId()) return;
+        let bike = this.bicycles.find((b) => b.id === msg.id);
+        if (!bike) {
+          bike = createBicycle(msg.x, msg.y, msg.z, msg.yaw, msg.kind);
+          bike.id = msg.id;
+          this.bicycles.push(bike);
+        }
+        const isLocalDriver = this.mountedBikeId === bike.id && this.mountedVehicleSeat === 0;
+        if (!isLocalDriver) {
+          bike.x = msg.x;
+          bike.y = msg.y;
+          bike.z = msg.z;
+          bike.yaw = msg.yaw;
+          bike.speed = msg.speed;
+          bike.leanRoll = msg.leanRoll;
+          bike.steerInput = msg.steerInput;
+          bike.mounted = msg.mounted;
+        }
+        const isLocalPassenger = this.mountedBikeId === bike.id && this.mountedVehicleSeat === 1;
+        if (!isLocalPassenger) {
+          bike.passengerMounted = msg.passengerMounted;
+        }
+        bike.hasCrate = msg.hasCrate;
+        if (msg.hasCrate) ensureMopedCrateSlots(bike);
       },
       onCollapse: (msg) => {
         this.mpSuppressNetEmit = true;
@@ -3578,6 +3963,7 @@ export class HighlineGameEngine {
           age: 0,
           alive: true,
           ricocheted: false,
+          weaponCode: proj.weaponCode,
         });
         const dist = Math.hypot(proj.x - this.player.x, proj.z - this.player.z);
         if (proj.ownerId && !proj.suppressed) {
@@ -3781,6 +4167,33 @@ export class HighlineGameEngine {
     this.onRuntimeInfo = cb;
   }
 
+  setBuildRadialListener(cb: (state: { open: boolean; mode: BuildWandMode; hoverIndex: number; wallScale: number }) => void): void {
+    this.buildRadialListener = cb;
+    this.emitBuildRadialState();
+  }
+
+  private emitBuildRadialState(): void {
+    this.buildRadialListener?.({
+      open: this.buildRadialOpen,
+      mode: this.buildWandMode,
+      hoverIndex: this.buildRadialHoverIndex,
+      wallScale: this.buildWallScale,
+    });
+  }
+
+  private closeBuildRadial(commit: boolean): void {
+    if (!this.buildRadialOpen) return;
+    this.buildRadialOpen = false;
+    if (commit) {
+      const spec = BUILD_WAND_MODES[this.buildRadialHoverIndex];
+      if (spec && spec.id !== this.buildWandMode) {
+        this.buildWandMode = spec.id;
+        this.pushFeed(`Build Mode: ${spec.label}`);
+      }
+    }
+    this.emitBuildRadialState();
+  }
+
   setUiToggleCallbacks(callbacks: {
     toggleInventory?: () => void;
     toggleCraft?: () => void;
@@ -3794,7 +4207,111 @@ export class HighlineGameEngine {
   private findContainerById(id: string): WorldContainer | undefined {
     const worldCnt = this.containers.find((c) => c.id === id);
     if (worldCnt) return worldCnt;
-    return this.vehicleContainers.get(id);
+    const vehCnt = this.vehicleContainers.get(id);
+    if (vehCnt) return vehCnt;
+    if (id.startsWith('moped_crate_')) {
+      const bikeId = Number(id.slice('moped_crate_'.length));
+      const bike = this.bicycles.find((b) => b.id === bikeId && b.kind === 'moped' && b.hasCrate);
+      if (bike) {
+        return this.getOrCreateMopedCrateContainer(bike);
+      }
+    }
+    return undefined;
+  }
+
+  private getOrCreateMopedCrateContainer(bike: BicycleEntity): WorldContainer {
+    const id = `moped_crate_${bike.id}`;
+    const slots = ensureMopedCrateSlots(bike);
+    const existing = this.vehicleContainers.get(id);
+    if (existing) {
+      existing.x = bike.x;
+      existing.y = bike.y + 0.85;
+      existing.z = bike.z;
+      existing.yaw = bike.yaw;
+      existing.slots = slots;
+      return existing;
+    }
+    const created: WorldContainer = {
+      id,
+      kind: 'crate',
+      label: 'Moped Cargo Crate',
+      x: bike.x,
+      y: bike.y + 0.85,
+      z: bike.z,
+      yaw: bike.yaw,
+      searchable: true,
+      lootTier: 'civilian',
+      opened: true,
+      slots,
+    };
+    this.vehicleContainers.set(id, created);
+    return created;
+  }
+
+  private sendBikeSync(bike: BicycleEntity): void {
+    if (this.mpClient?.getStatus() !== 'connected') return;
+    this.mpClient.send({
+      type: 'bike_sync',
+      id: bike.id,
+      kind: bike.kind === 'moped' ? 'moped' : 'bicycle',
+      x: bike.x,
+      y: bike.y,
+      z: bike.z,
+      yaw: bike.yaw,
+      speed: bike.speed,
+      leanRoll: bike.leanRoll,
+      steerInput: bike.steerInput ?? 0,
+      mounted: bike.mounted,
+      passengerMounted: Boolean(bike.passengerMounted),
+      hasCrate: Boolean(bike.hasCrate),
+    });
+  }
+
+  private tryInteractMopedCrate(shiftHeld: boolean): boolean {
+    if (!shiftHeld) return false;
+    _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    this.getLeanedEyePos(_eye);
+    let bestBike: BicycleEntity | null = null;
+    let bestDist = 4.2;
+    for (const bike of this.bicycles) {
+      if (bike.kind !== 'moped') continue;
+      const dx = bike.x - _eye.x;
+      const dy = bike.y + 0.7 - _eye.y;
+      const dz = bike.z - _eye.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist >= bestDist || dist < 0.05) continue;
+      const dot = (dx * _fwd.x + dy * _fwd.y + dz * _fwd.z) / dist;
+      if (dot < 0.82) continue;
+      bestDist = dist;
+      bestBike = bike;
+    }
+    if (!bestBike) return false;
+
+    if (bestBike.hasCrate) {
+      const cnt = this.getOrCreateMopedCrateContainer(bestBike);
+      this.openContainerModal(cnt);
+      return true;
+    }
+
+    if (bestBike.passengerMounted) {
+      this.pushBanner('Someone is sitting on the moped 2nd seat!');
+      return true;
+    }
+
+    const crateIdx = this.inventory.slots.findIndex((s) => s && s.code === 'moped_crate');
+    if (crateIdx >= 0) {
+      this.inventory.slots[crateIdx] = null;
+      bestBike.hasCrate = true;
+      ensureMopedCrateSlots(bestBike);
+      this.audio.playMaterialImpact('wood', 'place');
+      this.pushFeed('Strapped Moped Cargo Crate onto the 2nd seat! Shift+RMB to open.');
+      this.sendBikeSync(bestBike);
+      this.rebuildHotbarWheel();
+      this.emitHud();
+      return true;
+    }
+    this.pushBanner('Find a Moped Cargo Crate to mount on the 2nd seat.');
+    return true;
   }
 
   private applyRemoteVoxelDelta(d: NetVoxelDelta): void {
@@ -4017,7 +4534,10 @@ export class HighlineGameEngine {
     }
 
     // Add owned firearms / hunting bow
+    const seenWeapons = new Set<string>();
     for (const code of this.ownedWeaponCodes) {
+      if (seenWeapons.has(code)) continue;
+      seenWeapons.add(code);
       const cat = getCatalogItemByCode(code);
       if (!cat) continue;
       items.push({
@@ -4062,9 +4582,15 @@ export class HighlineGameEngine {
         accentColor: '#7b9468',
       });
     } else {
+      const seenBlocks = new Map<number, HotbarWheelItem>();
       for (const blk of blockStacks) {
         if (blk.blockId === undefined) continue;
-        items.push({
+        const existing = seenBlocks.get(blk.blockId);
+        if (existing) {
+          existing.count = (existing.count ?? 0) + blk.quantity;
+          continue;
+        }
+        const entry: HotbarWheelItem = {
           id: `slot_blk_${blk.blockId}`,
           label: blk.name,
           shortLabel: blk.name.slice(0, 9),
@@ -4073,7 +4599,30 @@ export class HighlineGameEngine {
           wytexTileId: blk.wytexTileId ?? 0,
           count: blk.quantity,
           accentColor: '#7b9468',
+        };
+        seenBlocks.set(blk.blockId, entry);
+        items.push(entry);
+      }
+    }
+
+    // Equipped consumable food/drink slot (equip via inventory, hold LMB/RT to eat)
+    if (this.equippedFoodSlotIdx !== null) {
+      const fItem = this.inventory.slots[this.equippedFoodSlotIdx];
+      if (isEquippableFoodItem(fItem)) {
+        const fKey = fItem!.foodItemKey ?? fItem!.effectKind ?? 'ration';
+        items.push({
+          id: 'slot_food_active',
+          label: fItem!.name,
+          shortLabel: fItem!.name.slice(0, 9).toUpperCase(),
+          kind: 'food',
+          foodSlotIndex: this.equippedFoodSlotIdx,
+          foodItemKey: fKey,
+          count: fItem!.quantity,
+          accentColor: '#c98a4a',
         });
+      } else {
+        this.equippedFoodSlotIdx = null;
+        this.eatElapsedSec = 0;
       }
     }
 
@@ -4088,6 +4637,11 @@ export class HighlineGameEngine {
   }
 
   private applyActiveHotbarToViewmodel(): void {
+    if (this.mountedBikeId !== null && this.mountedVehicleSeat === 0) {
+      const ridden = this.bicycles.find((b) => b.id === this.mountedBikeId);
+      this.viewmodel.setMode(ridden?.kind === 'moped' ? 'moped' : 'bicycle');
+      return;
+    }
     const slot = this.hotbarWheel[this.activeHotbarIndex];
     if (!slot) {
       this.viewmodel.setMode('empty_hand');
@@ -4110,21 +4664,27 @@ export class HighlineGameEngine {
         slot.wytexTileId ?? 0,
         Boolean(getBlockTrait(slot.blockId)?.isGlass),
       );
+    } else if (slot.kind === 'food') {
+      this.viewmodel.setMode('medkit');
     } else {
       this.viewmodel.setMode('medkit');
     }
   }
 
   selectHotbarIndex(idx: number): void {
-    if (this.mountedBikeId !== null || this.mountedKayakId !== null) return;
+    if ((this.mountedBikeId !== null && this.mountedVehicleSeat !== 1) || this.mountedKayakId !== null) return;
     if (this.hotbarWheel.length === 0) return;
     const len = this.hotbarWheel.length;
+    const prevIdx = this.activeHotbarIndex;
     this.activeHotbarIndex = ((idx % len) + len) % len;
     this.miningTargetKey = null;
     this.miningElapsed = 0;
     this.isDrawingBow = false;
     this.bowDrawTime = 0;
     this.applyActiveHotbarToViewmodel();
+    if (this.activeHotbarIndex !== prevIdx) {
+      this.viewmodel.triggerSwitch();
+    }
     this.audio.playWeaponCycle('bolt');
     this.emitHud();
   }
@@ -4196,7 +4756,7 @@ export class HighlineGameEngine {
     const active = this.hotbarWheel[this.activeHotbarIndex];
     if (active?.kind === 'weapon' && active.weaponCode === weaponCode) {
       this.viewmodel.setAttachments(this.weaponAttachments[weaponCode] ?? {});
-      if (this.mouseRightDown && eff) {
+      if (this.mouseRightDown && eff && this.mountedBikeId === null && this.mountedKayakId === null) {
         this.currentFov = eff.adsFov;
         if (Math.abs(this.camera.fov - this.currentFov) > 0.05) {
           this.camera.fov = this.currentFov;
@@ -4991,37 +5551,14 @@ export class HighlineGameEngine {
       return;
     }
 
-    if (item.foodItemKey && item.foodDoneness) {
-      const ev = evaluateFoodConsumption(item.foodItemKey, item.foodDoneness, item.foodFreshness ?? 'fresh', {
-        purified: item.foodPurified ?? false,
-        salted: item.foodSalted ?? false,
-        fatAdded: item.foodFatAdded ?? false,
-        smoked: item.foodSmoked ?? false,
-        tempC: item.foodTempC,
-      });
-      const cookMult = 1 + this.skills.cooking.level * 0.05;
-      this.player.bio.calories = Math.min(2500, Math.max(0, this.player.bio.calories + ev.calories * cookMult));
-      this.player.bio.hydration = Math.min(100, Math.max(0, this.player.bio.hydration + ev.hydration));
-      this.player.bio.coreTempC = Math.min(37.4, Math.max(32, this.player.bio.coreTempC + ev.warmthDeltaC));
-      if (ev.hp !== 0) {
-        for (const z of Object.values(this.player.bio.zones)) {
-          z.hp = Math.min(100, Math.max(0, z.hp + ev.hp * 0.45));
-        }
-      }
-      if (ev.poisonRisk > 0 && Math.random() < ev.poisonRisk) {
-        this.player.bio.foodPoisoning = Math.min(1, (this.player.bio.foodPoisoning ?? 0) + Math.max(0.25, ev.poisonRisk * 0.85));
-        this.pushBanner(`${ev.label} upset your stomach — take Charcoal or Antibiotics!`);
-      } else {
-        this.pushFeed(`Consumed ${ev.label} (+${Math.round(ev.calories * cookMult)} kcal${ev.isHotMeal ? ', hot meal boost' : ''}).`);
-      }
-      if (ev.staminaBoostSec > 0) {
-        this.player.bio.staminaBoostTimer = Math.max(this.player.bio.staminaBoostTimer ?? 0, ev.staminaBoostSec);
-      }
-      if (item.foodItemKey === 'ration_can') this.addItemOrDrop(makeMedicalInventoryItem('empty_can', 1));
-      if (item.foodItemKey === 'murky_water') this.addItemOrDrop(makeMedicalInventoryItem('empty_bottle', 1));
-      this.audio.playGatherChime();
-      item.quantity -= 1;
-      if (item.quantity <= 0) this.inventory.slots[slotIdx] = null;
+    if (isEquippableFoodItem(item)) {
+      this.equippedFoodSlotIdx = slotIdx;
+      this.eatElapsedSec = 0;
+      this.eatDurationSec = getConsumeDurationSec(item);
+      this.rebuildHotbarWheel();
+      const fIdx = this.hotbarWheel.findIndex((h) => h.id === 'slot_food_active');
+      if (fIdx >= 0) this.selectHotbarIndex(fIdx);
+      this.pushFeed(`Equipped ${item.name} — hold [LMB] / [RT] to consume.`);
       this.emitHud();
       return;
     }
@@ -5052,6 +5589,385 @@ export class HighlineGameEngine {
     // Never consume or delete non-usable items on double-click
     this.pushFeed(item.summary ? `${item.name}: ${item.summary}` : `${item.name} cannot be used directly.`);
     this.emitHud();
+  }
+
+  private getFoodPropKind(item: InventorySlotItem | null | undefined): 'none' | 'can' | 'bottle' | 'food' {
+    if (!item) return 'none';
+    const key = `${item.effectKind ?? ''} ${item.foodItemKey ?? ''} ${item.name ?? ''}`.toLowerCase();
+    if (/(water|bottle|soda|coffee|tea|broth|canteen|juice|milk)/.test(key)) return 'bottle';
+    if (/(can|ration|beans|soup|stew|corn)/.test(key)) return 'can';
+    return 'food';
+  }
+
+  private consumeFoodInventorySlot(slotIdx: number): void {
+    const item = this.inventory.slots[slotIdx];
+    if (!item) {
+      this.equippedFoodSlotIdx = null;
+      this.rebuildHotbarWheel();
+      return;
+    }
+    if (item.foodItemKey && item.foodDoneness) {
+      const ev = evaluateFoodConsumption(item.foodItemKey, item.foodDoneness, item.foodFreshness ?? 'fresh', {
+        purified: item.foodPurified ?? false,
+        salted: item.foodSalted ?? false,
+        fatAdded: item.foodFatAdded ?? false,
+        smoked: item.foodSmoked ?? false,
+        tempC: item.foodTempC,
+      });
+      const cookMult = 1 + this.skills.cooking.level * 0.05;
+      this.player.bio.calories = Math.min(2500, Math.max(0, this.player.bio.calories + ev.calories * cookMult));
+      this.player.bio.hydration = Math.min(100, Math.max(0, this.player.bio.hydration + ev.hydration));
+      this.player.bio.coreTempC = Math.min(37.4, Math.max(32, this.player.bio.coreTempC + ev.warmthDeltaC));
+      if (ev.hp !== 0) {
+        for (const z of Object.values(this.player.bio.zones)) {
+          z.hp = Math.min(100, Math.max(0, z.hp + ev.hp * 0.45));
+        }
+      }
+      if (ev.poisonRisk > 0 && Math.random() < ev.poisonRisk) {
+        this.player.bio.foodPoisoning = Math.min(1, (this.player.bio.foodPoisoning ?? 0) + Math.max(0.25, ev.poisonRisk * 0.85));
+        this.pushBanner(`${ev.label} upset your stomach — take Charcoal or Antibiotics!`);
+      } else {
+        this.pushFeed(`Consumed ${ev.label} (+${Math.round(ev.calories * cookMult)} kcal${ev.isHotMeal ? ', hot meal boost' : ''}).`);
+      }
+      if (ev.staminaBoostSec > 0) {
+        this.player.bio.staminaBoostTimer = Math.max(this.player.bio.staminaBoostTimer ?? 0, ev.staminaBoostSec);
+      }
+      if (item.foodItemKey === 'ration_can') this.addItemOrDrop(makeMedicalInventoryItem('empty_can', 1));
+      if (item.foodItemKey === 'murky_water') this.addItemOrDrop(makeMedicalInventoryItem('empty_bottle', 1));
+      this.audio.playGatherChime();
+      item.quantity -= 1;
+      if (item.quantity <= 0) {
+        this.inventory.slots[slotIdx] = null;
+        this.equippedFoodSlotIdx = null;
+      }
+      this.rebuildHotbarWheel();
+      this.emitHud();
+      return;
+    }
+    if (item.effectKind) {
+      const consumed = this.consumeMedicalOrFoodEffect(item.effectKind);
+      if (consumed) {
+        item.quantity -= 1;
+        if (item.quantity <= 0) {
+          this.inventory.slots[slotIdx] = null;
+          this.equippedFoodSlotIdx = null;
+        }
+        this.rebuildHotbarWheel();
+      }
+      this.emitHud();
+    }
+  }
+
+  private performShove(): void {
+    if (!this.player.bio.alive || this.hasAnyModalOpen()) return;
+    if (this.mountedBikeId !== null || this.mountedKayakId !== null || this.player.isSwimming) return;
+    if (this.shoveCooldownTimer > 0) return;
+    if (this.playMode !== 'creative' && this.player.bio.stamina < SHOVE_CONFIG.staminaCost * 0.5) return;
+
+    this.shoveCooldownTimer = SHOVE_CONFIG.cooldownSec;
+    this.shoveAnimTimer = SHOVE_CONFIG.animDurationSec;
+    if (this.playMode !== 'creative') {
+      this.player.bio.stamina = Math.max(0, this.player.bio.stamina - SHOVE_CONFIG.staminaCost);
+    }
+    this.audio.playMeleeCleave();
+    this.trauma = Math.min(1, this.trauma + 0.08);
+
+    const active = this.hotbarWheel[this.activeHotbarIndex];
+    const hasTwoHandWeapon = active?.kind === 'weapon' || (active?.kind === 'melee' && active.meleeId !== 'empty_hand');
+    _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    const fwdX = _fwd.x;
+    const fwdZ = _fwd.z;
+    let pushed = 0;
+
+    for (const inf of this.infected) {
+      if (!inf.alive) continue;
+      const cone = isTargetInShoveCone(this.player.x, this.player.y, this.player.z, fwdX, fwdZ, inf.x, inf.y, inf.z);
+      if (!cone.inCone) continue;
+      const imp = computeShoveImpulse(cone.dist, hasTwoHandWeapon, inf.archetype === 'logger_brute' || inf.archetype === 'ranch_heavy' ? 1.55 : 1.0);
+      inf.vx = cone.dirX * imp.horizSpeedMs;
+      inf.vz = cone.dirZ * imp.horizSpeedMs;
+      inf.stumbleTimer = Math.max(inf.stumbleTimer ?? 0, imp.staggerSec);
+      inf.hp = Math.max(1, inf.hp - imp.damage);
+      inf.hitFlashTimer = Math.max(inf.hitFlashTimer ?? 0, 0.12);
+      if (this.mpClient?.getStatus() === 'connected') {
+        this.mpClient.send({ type: 'ai_damage', kind: 'infected', id: inf.id, damage: imp.damage });
+      }
+      pushed++;
+    }
+    for (const r of this.raiders) {
+      if (!r.alive) continue;
+      const cone = isTargetInShoveCone(this.player.x, this.player.y, this.player.z, fwdX, fwdZ, r.x, r.y, r.z);
+      if (!cone.inCone) continue;
+      const imp = computeShoveImpulse(cone.dist, hasTwoHandWeapon, 1.05);
+      r.x += cone.dirX * Math.min(0.65, imp.horizSpeedMs * 0.11);
+      r.z += cone.dirZ * Math.min(0.65, imp.horizSpeedMs * 0.11);
+      r.stumbleTimer = Math.max(r.stumbleTimer ?? 0, imp.staggerSec * 0.9);
+      r.hp = Math.max(1, r.hp - imp.damage);
+      r.hitFlashTimer = Math.max(r.hitFlashTimer ?? 0, 0.12);
+      if (this.mpClient?.getStatus() === 'connected') {
+        this.mpClient.send({ type: 'ai_damage', kind: 'raider', id: r.id, damage: imp.damage });
+      }
+      pushed++;
+    }
+    if (pushed > 0) {
+      this.audio.playLungeBlock();
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.024);
+    }
+  }
+
+  private convertNpcAndGroupToRaiders(hitNpc: FrontierNpc): void {
+    // Keep the exact original character model, texture, outfit, and weapon!
+    // Only transition the modular AI mind into hostile-to-player mode.
+    const provoked = applyNpcHit(hitNpc, 0, this.npcs, true, this.player.x, this.player.z).provoked;
+    if (provoked.length > 0) {
+      this.pushBanner(`${hitNpc.name}${provoked.length > 1 ? ' and group' : ''} turned hostile!`);
+    }
+  }
+
+  private applyStealthNpcAttack(
+    npc: FrontierNpc,
+    dmg: number,
+    isHead: boolean,
+    goreLimb: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg' | undefined,
+    allowGore: boolean,
+    isQuietWeapon: boolean,
+    hitX: number,
+    hitY: number,
+    hitZ: number,
+    dirX: number,
+    dirY: number,
+    dirZ: number,
+  ): void {
+    // Allow dismembering downed NPC corpses with gore-capable weapons (tougher than rotting zombies)
+    if (!npc.alive) {
+      this.spawnBloodSplatterBurst(hitX, hitY, hitZ, -dirX, Math.max(0.18, -dirY + 0.14), -dirZ, isHead ? 10 : 7);
+      this.playFleshImpact(hitX, hitY, hitZ, 0.96);
+      this.npcRenderer.applyRagdollImpulse(npc.id, dirX * 2.1, 0.55, dirZ * 2.1, isHead ? 'head' : goreLimb ? 'limbs' : 'torso');
+      if (allowGore && goreLimb) {
+        npc.severedLimbs ??= {};
+        if (!npc.severedLimbs[goreLimb]) {
+          const hits = (npc.goreLimbHits ??= {});
+          const evalRes = evaluateLimbDismemberment({
+            targetKind: 'npc',
+            isCorpse: true,
+            priorLimbHits: hits[goreLimb],
+            damage: dmg > 0 ? dmg : 38,
+            heavyCleave: dmg <= 0 || dmg >= 42,
+            isExplosive: false,
+            weaponCode: dmg >= 1 ? this.getActiveWeaponState()?.code : undefined,
+            meleeId: dmg <= 0 ? this.getActiveMeleeId() ?? 'fire_axe' : undefined,
+          });
+          hits[goreLimb] = evalRes.nextLimbHits;
+          if (evalRes.severed) {
+            npc.severedLimbs[goreLimb] = true;
+            this.spawnGoreGib(hitX, hitY, hitZ, -dirX, 0.42, -dirZ, goreLimb);
+          }
+        }
+      }
+      return;
+    }
+
+    const victimInTown = !npc.isWanderer && !npc.isTrader;
+    const playerInTown =
+      victimInTown && npc.townCenterX !== undefined && npc.townCenterZ !== undefined
+        ? Math.hypot(this.player.x - npc.townCenterX, this.player.z - npc.townCenterZ) <= 52
+        : false;
+    const pEyeY = this.player.y + (this.player.stance === 'prone' ? 0.38 : this.player.stance === 'crouch' ? 0.95 : 1.38);
+
+    const witnesses: StealthWitnessSample[] = [];
+    for (let k = 0; k < this.npcs.length; k++) {
+      const w = this.npcs[k];
+      if (!w.alive || w.id === npc.id) continue;
+      const isSameTown = areNpcsSameTown(npc, w);
+      const isSameGroup = Boolean(npc.groupId && w.groupId && npc.groupId === w.groupId);
+      if (!isSameTown && !isSameGroup) continue;
+      const distToVictimM = Math.hypot(w.x - npc.x, w.z - npc.z);
+      const distToPlayerM = Math.hypot(w.x - this.player.x, w.z - this.player.z);
+      if (distToVictimM > 46 && distToPlayerM > 46) continue;
+      const wEyeY = w.y + 1.48;
+      const coverToVictim = getNpcStealthCover(this.world, w.x, wEyeY, w.z, npc.x, npc.y + 1.15, npc.z);
+      const coverToPlayer = getNpcStealthCover(this.world, w.x, wEyeY, w.z, this.player.x, pEyeY, this.player.z);
+      witnesses.push({
+        id: w.id,
+        isSameTown,
+        isSameGroup,
+        distToVictimM,
+        distToPlayerM,
+        coverToVictim,
+        coverToPlayer,
+        seesVictim: coverToVictim === 'open' && distToVictimM <= 34,
+      });
+    }
+
+    // Preliminary damage (apply stealth multiplier for clean assassinations)
+    const preliminaryKill = npc.hp <= dmg * (isHead ? 1.6 : 1.0);
+    const resp = evaluateStealthAttackResponse({
+      playerStance: this.player.stance,
+      isQuietWeapon,
+      killedVictim: preliminaryKill,
+      victimInTown,
+      playerInTown,
+      witnesses,
+    });
+
+    const stealthMult = resp.stealthAssassination ? 1.45 : 1.0;
+    const finalDmg = dmg * (isHead ? 1.6 : 1.0) * stealthMult;
+
+    this.spawnBloodSplatterBurst(hitX, hitY, hitZ, -dirX, Math.max(0.18, -dirY + 0.14), -dirZ, isHead ? 14 : 9);
+    this.playFleshImpact(hitX, hitY, hitZ, isHead ? 1.12 : 0.98);
+    this.hitMarkerTimer = 0.22;
+    const res = applyNpcHit(npc, finalDmg, this.npcs, true, this.player.x, this.player.z, {
+      stealthAssassination: resp.stealthAssassination,
+    });
+    this.hitMarkerKind = res.killed ? 'kill' : isHead ? 'headshot' : 'hit';
+    if (res.killed) {
+      npc.deathImpulseX = dirX * (isHead ? 3.1 : 2.3);
+      npc.deathImpulseZ = dirZ * (isHead ? 3.1 : 2.3);
+    }
+
+    if (allowGore && goreLimb && (res.killed || isHead)) {
+      npc.severedLimbs ??= {};
+      if (!npc.severedLimbs[goreLimb]) {
+        const hits = (npc.goreLimbHits ??= {});
+        const evalRes = evaluateLimbDismemberment({
+          targetKind: 'npc',
+          isCorpse: false,
+          isKill: res.killed,
+          priorLimbHits: hits[goreLimb],
+          damage: finalDmg,
+          heavyCleave: finalDmg >= 55,
+          weaponCode: this.getActiveWeaponState()?.code,
+          meleeId: this.getActiveMeleeId() ?? undefined,
+        });
+        hits[goreLimb] = evalRes.nextLimbHits;
+        if (evalRes.severed) {
+          npc.severedLimbs[goreLimb] = true;
+          this.spawnGoreGib(hitX, hitY, hitZ, -dirX, 0.44, -dirZ, goreLimb);
+        }
+      }
+    }
+
+    // Assign investigators to walk toward the player's last shot spot (foliage/sound/witness)
+    for (const inv of resp.investigators) {
+      const targetNpc = this.npcs.find((n) => n.id === inv.id);
+      if (!targetNpc || !targetNpc.alive || targetNpc.hostileToPlayer) continue;
+      targetNpc.investigateX = this.player.x;
+      targetNpc.investigateZ = this.player.z;
+      targetNpc.investigateTimer = Math.max(targetNpc.investigateTimer ?? 0, 14);
+      targetNpc.investigateReason = inv.reason;
+    }
+
+    if (resp.townTurnedHostile) {
+      const newlyHostile = turnTownHostile(npc, this.npcs, this.player.x, this.player.z);
+      if (resp.reputationDelta < 0) {
+        this.townReputation = Math.max(-100, this.townReputation + resp.reputationDelta);
+        this.factionTownRep = clampFactionRep(this.factionTownRep + resp.reputationDelta * 2);
+      }
+      this.pushBanner(
+        `TOWN TURNED HOSTILE!${resp.reputationDelta < 0 ? ` ${resp.reputationDelta} REP` : ''}${newlyHostile.length > 0 ? ` (${newlyHostile.length} alerted)` : ''}`,
+      );
+    } else if (resp.immediateAggroIds.length > 0) {
+      const newlyHostile = turnTownHostile(npc, this.npcs, this.player.x, this.player.z);
+      if (resp.reputationDelta < 0) {
+        this.townReputation = Math.max(-100, this.townReputation + resp.reputationDelta);
+        this.factionTownRep = clampFactionRep(this.factionTownRep + resp.reputationDelta * 2);
+      }
+      this.pushBanner(
+        `${npc.name}${newlyHostile.length > 0 || res.provoked.length > 1 ? ' and town' : ''} turned hostile!${resp.reputationDelta < 0 ? ` ${resp.reputationDelta} REP` : ''}`,
+      );
+    } else if (resp.investigators.length > 0) {
+      this.pushFeed(res.killed ? `Killed ${npc.name} — townsfolk are investigating!` : `Attacked ${npc.name} — townsfolk are checking your spot!`);
+    } else if (resp.stealthAssassination && res.killed) {
+      this.pushFeed(`Stealth assassination — ${npc.name} eliminated undetected.`);
+    } else if (!res.killed && res.provoked.length > 0) {
+      this.pushBanner(`${npc.name}${res.provoked.length > 1 ? ' and town' : ''} turned hostile!`);
+    } else if (res.killed) {
+      this.pushFeed(`Killed ${npc.name}.`);
+    }
+  }
+
+  private checkPlayerProjectilesVsNpcs(dt: number): void {
+    if (this.npcs.length === 0 || this.projectiles.length === 0) return;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      if (!p.alive || p.id < 0) continue;
+      const segX = p.vx * dt;
+      const segY = p.vy * dt;
+      const segZ = p.vz * dt;
+      const segLen = Math.hypot(segX, segY, segZ);
+      if (segLen < 1e-4) continue;
+      const dirX = segX / segLen;
+      const dirY = segY / segLen;
+      const dirZ = segZ / segLen;
+
+      let bestNpc: FrontierNpc | null = null;
+      let bestDist = segLen;
+      let bestZone: 'head' | 'torso' | 'limbs' = 'torso';
+      let bestLimb: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg' | undefined;
+      let bestHx = p.x;
+      let bestHy = p.y;
+      let bestHz = p.z;
+
+      for (let j = this.npcs.length - 1; j >= 0; j--) {
+        const npc = this.npcs[j];
+        const rx = npc.x - p.x;
+        const rz = npc.z - p.z;
+        const pad = segLen + 2.4;
+        if (rx * rx + rz * rz > pad * pad) continue;
+
+        const rigHit = this.npcRenderer.raycastEntityRig(npc.id, p.x, p.y, p.z, dirX, dirY, dirZ, bestDist);
+        if (rigHit && rigHit.dist < bestDist) {
+          bestDist = rigHit.dist;
+          bestNpc = npc;
+          bestZone = rigHit.zone;
+          bestLimb = rigHit.goreLimb;
+          bestHx = rigHit.hx;
+          bestHy = rigHit.hy;
+          bestHz = rigHit.hz;
+        }
+      }
+
+      if (!bestNpc) continue;
+      const speedNow = Math.hypot(p.vx, p.vy, p.vz);
+      const dmg = Math.max(12, Math.min(85, (0.5 * p.bulletMassKg * speedNow * speedNow) / 35)) * (p.energyScale ?? 1);
+      const isHead = bestZone === 'head';
+      const wCode = p.weaponCode ?? '';
+      const hasSupp = Boolean(wCode && this.weaponAttachments[wCode]?.muzzle);
+      const isQuiet = Boolean(p.isArrow) || !p.supersonic && hasSupp || (wCode ? computeWeaponStealthProfile(wCode, hasSupp, p.supersonic ? 148 : 112).isQuiet : false);
+      const allowGore = !p.isArrow && isGoreCapableWeapon({ weaponCode: wCode || undefined, damage: dmg });
+
+      this.applyStealthNpcAttack(
+        bestNpc,
+        dmg,
+        isHead,
+        bestLimb,
+        allowGore,
+        isQuiet,
+        bestHx,
+        bestHy,
+        bestHz,
+        dirX,
+        dirY,
+        dirZ,
+      );
+      p.alive = false;
+      this.projectiles.splice(i, 1);
+    }
+  }
+
+  private pruneExpiredCorpses(): void {
+    const deadInfCount = this.infected.reduce((acc, e) => acc + (e.alive ? 0 : 1), 0);
+    const deadRaiCount = this.raiders.reduce((acc, e) => acc + (e.alive ? 0 : 1), 0);
+    const totalDead = deadInfCount + deadRaiCount;
+    if (deadInfCount > 0) {
+      this.infected = this.infected.filter((e) => e.alive || !shouldPruneCorpse(e.deadAgeSec ?? 0, totalDead, MAX_CORPSES, CORPSE_TTL_SEC));
+    }
+    if (deadRaiCount > 0) {
+      this.raiders = this.raiders.filter((e) => e.alive || !shouldPruneCorpse(e.deadAgeSec ?? 0, totalDead, MAX_CORPSES, CORPSE_TTL_SEC));
+    }
+    if (this.npcs.some((n) => !n.alive && n.questIds.length === 0)) {
+      this.npcs = this.npcs.filter((n) => n.alive || n.questIds.length > 0 || !shouldPruneCorpse(n.deadAgeSec ?? 0, totalDead, MAX_CORPSES, CORPSE_TTL_SEC));
+    }
   }
 
   /**
@@ -6545,7 +7461,7 @@ export class HighlineGameEngine {
       this.pushBanner('PDA PING: Distress Flare Sighted — Check Map [M]');
       this.pushFeed(`[PDA] Faint ELT distress beacon pinging ~${Math.round(dist)}m away.`);
     } else {
-      const dist = 26 + Math.random() * 20;
+      const dist = 52 + Math.random() * 26;
       const rx = this.player.x + Math.cos(ang) * dist;
       const rz = this.player.z + Math.sin(ang) * dist;
       const hasGuns = this.playerHasFirearm();
@@ -6752,6 +7668,37 @@ export class HighlineGameEngine {
     (this.tracerSegments.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
   }
 
+  private ensureGoreTextures(): void {
+    if (this.goreTexturesReady) return;
+    this.goreTexturesReady = true;
+    const mkTex = (base: string, dark: string, light: string, seed: number): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 16;
+      c.height = 16;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 16, 16);
+      let s = seed >>> 0;
+      const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0xffffffff; };
+      for (let i = 0; i < 64; i++) {
+        ctx.fillStyle = rnd() < 0.58 ? dark : light;
+        ctx.fillRect(Math.floor(rnd() * 16), Math.floor(rnd() * 16), rnd() < 0.3 ? 2 : 1, rnd() < 0.3 ? 2 : 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    this.goreFleshTex = mkTex('#761714', '#400807', '#a82c24', 9127);
+    this.goreBoneTex = mkTex('#c8bea6', '#8d826c', '#e6dec9', 4419);
+    this.goreGibMat.map = this.goreFleshTex;
+    this.goreGibMat.needsUpdate = true;
+    this.goreBoneMat.map = this.goreBoneTex;
+    this.goreBoneMat.needsUpdate = true;
+  }
+
   private spawnGoreGib(
     x: number,
     y: number,
@@ -6761,39 +7708,56 @@ export class HighlineGameEngine {
     nz: number,
     kind: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg',
   ): void {
-    if (this.activeGoreGibs.length > 28) {
-      const old = this.activeGoreGibs.shift();
-      if (old) {
-        old.mesh.visible = false;
-        this.scene.remove(old.mesh);
-        if (this.goreGibPool[old.kind].length < 18) this.goreGibPool[old.kind].push(old.mesh);
+    this.ensureGoreTextures();
+    // Spawn a tight, visceral burst of small textured gore chunks & bone shards instead of whole flying limbs
+    const chunkCount = kind === 'head' ? 7 : 5;
+    const poolKeys: Array<'head' | 'arm' | 'leg'> = ['head', 'arm', 'leg'];
+    for (let c = 0; c < chunkCount; c++) {
+      if (this.activeGoreGibs.length > 52) {
+        const old = this.activeGoreGibs.shift();
+        if (old) {
+          old.mesh.visible = false;
+          this.scene.remove(old.mesh);
+          if (this.goreGibPool[old.kind].length < 24) this.goreGibPool[old.kind].push(old.mesh);
+        }
       }
+      const poolKey = poolKeys[(c + (kind === 'head' ? 0 : 1)) % poolKeys.length];
+      const geo = poolKey === 'head' ? this.goreHeadGeo : poolKey === 'arm' ? this.goreArmGeo : this.goreLegGeo;
+      const isBone = c === chunkCount - 1 && Math.random() < 0.7;
+      const mat = isBone ? this.goreBoneMat : this.goreGibMat;
+      let mesh = this.goreGibPool[poolKey].pop();
+      if (mesh) {
+        mesh.material = mat;
+        mesh.visible = true;
+      } else {
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = false;
+      }
+      const sc = isBone ? 0.8 + Math.random() * 0.45 : 0.65 + Math.random() * 0.7;
+      mesh.scale.set(sc * (0.8 + Math.random() * 0.45), sc * (0.75 + Math.random() * 0.4), sc * (0.8 + Math.random() * 0.45));
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      mesh.position.set(x + (Math.random() - 0.5) * 0.18, y + (Math.random() - 0.5) * 0.12, z + (Math.random() - 0.5) * 0.18);
+      this.scene.add(mesh);
+      // Keep burst tight near the corpse (no 10ft flying limbs!)
+      this.activeGoreGibs.push({
+        mesh,
+        kind: poolKey,
+        vx: nx * (0.75 + Math.random() * 0.95) + (Math.random() - 0.5) * 1.45,
+        vy: Math.max(0.85, Math.min(2.6, ny * 1.1 + 1.05 + Math.random() * 1.15)),
+        vz: nz * (0.75 + Math.random() * 0.95) + (Math.random() - 0.5) * 1.45,
+        rx: (Math.random() - 0.5) * 16,
+        ry: (Math.random() - 0.5) * 16,
+        ttl: 11.0 + Math.random() * 4.0,
+      });
     }
-    const poolKey: 'head' | 'arm' | 'leg' =
-      kind === 'head' ? 'head' : kind === 'leftArm' || kind === 'rightArm' ? 'arm' : 'leg';
-    const geo = poolKey === 'head' ? this.goreHeadGeo : poolKey === 'arm' ? this.goreArmGeo : this.goreLegGeo;
-    const mat = Math.random() < 0.72 ? this.goreGibMat : this.goreBoneMat;
-    let mesh = this.goreGibPool[poolKey].pop();
-    if (mesh) {
-      mesh.material = mat;
-      mesh.rotation.set(0, 0, 0);
-      mesh.visible = true;
-    } else {
-      mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = false;
-    }
-    mesh.position.set(x, y, z);
-    this.scene.add(mesh);
-    this.activeGoreGibs.push({
-      mesh,
-      kind: poolKey,
-      vx: nx * (2.6 + Math.random() * 2.2) + (Math.random() - 0.5) * 2.4,
-      vy: Math.max(2.1, ny * 3.0 + 2.5 + Math.random() * 1.8),
-      vz: nz * (2.6 + Math.random() * 2.2) + (Math.random() - 0.5) * 2.4,
-      rx: (Math.random() - 0.5) * 14,
-      ry: (Math.random() - 0.5) * 14,
-      ttl: 12.0,
-    });
+    const bloodY = this.world.getGroundHeightAt(x, z);
+    this.decalManager.spawnBloodDecal(
+      x + (Math.random() - 0.5) * 0.35,
+      bloodY,
+      z + (Math.random() - 0.5) * 0.35,
+      0, 1, 0,
+      kind === 'head' ? 0.72 + Math.random() * 0.35 : 0.52 + Math.random() * 0.25,
+    );
     this.audio.playZombieGorePop();
   }
 
@@ -6919,6 +7883,30 @@ export class HighlineGameEngine {
 
       if (code === 'AltLeft' || code === 'AltRight') {
         e.preventDefault();
+        if (!e.repeat && this.mode === 'playing' && !this.hasAnyModalOpen() && !this.buildRadialOpen) {
+          this.buildRadialOpen = true;
+          this.buildRadialHoverIndex = Math.max(0, BUILD_WAND_MODES.findIndex((m) => m.id === this.buildWandMode));
+          this.buildRadialCursorX = 0;
+          this.buildRadialCursorY = 0;
+          this.emitBuildRadialState();
+        }
+        return;
+      }
+
+      if (code === 'BracketLeft' || code === 'BracketRight') {
+        const activeBlk = this.hotbarWheel[this.activeHotbarIndex];
+        if (this.buildRadialOpen || activeBlk?.kind === 'block') {
+          e.preventDefault();
+          const delta = code === 'BracketRight' ? 1 : -1;
+          const nextScale = clampBuildScale(this.buildWallScale + delta);
+          if (nextScale !== this.buildWallScale) {
+            this.buildWallScale = nextScale;
+            this.pushFeed(`Build Scale: ${nextScale}×${nextScale}`);
+            this.emitBuildRadialState();
+            this.emitHud();
+          }
+          return;
+        }
       }
 
       if (code === kb.pause || code === 'Escape') {
@@ -7047,7 +8035,7 @@ export class HighlineGameEngine {
       }
       if (code === kb.switchFireMode && !e.repeat) {
         const aw = this.getActiveWeaponState();
-        if (aw && aw.code !== 'wpn_hunting_bow' && aw.code !== 'wpn_slingshot') {
+        if (aw && aw.code !== 'wpn_hunting_bow' && aw.code !== 'wpn_slingshot' && aw.code !== 'wpn_slingshot_pro') {
           const modes = getWeaponFireModes(aw.code);
           if (modes.length > 1) {
             const cur = resolveFireMode(aw.code, this.fireModeByWeapon[aw.code]);
@@ -7094,8 +8082,13 @@ export class HighlineGameEngine {
         this.emitHud();
       }
       if (code === kb.interact) {
-        this.interactAnimTimer = 0.36;
-        this.performCrosshairInteract();
+        const target = this.computeCrosshairTarget();
+        if (target.action) {
+          this.interactAnimTimer = 0.36;
+          target.action();
+        } else {
+          this.performShove();
+        }
       }
       if (code === kb.buildShape) {
         if (this.tryPickupAimedBedroll() || this.tryPickupAimedCampfireKit()) {
@@ -7113,12 +8106,18 @@ export class HighlineGameEngine {
         this.emitHud();
       }
 
-      // Direct hotbar slot bindings (customizable 1..9)
+      // Direct hotbar slot bindings (customizable 1..9) — or radial build tool quick-pick while Alt is held
       const slotCodes = [
         kb.slot1, kb.slot2, kb.slot3, kb.slot4, kb.slot5,
         kb.slot6, kb.slot7, kb.slot8, kb.slot9,
       ];
       const slotIdx = slotCodes.indexOf(code);
+      if (this.buildRadialOpen && slotIdx >= 0 && slotIdx < BUILD_WAND_MODES.length) {
+        this.buildRadialHoverIndex = slotIdx;
+        this.buildWandMode = BUILD_WAND_MODES[slotIdx].id;
+        this.emitBuildRadialState();
+        return;
+      }
       if (slotIdx >= 0 && slotIdx < this.hotbarWheel.length) {
         this.selectHotbarIndex(slotIdx);
       }
@@ -7126,6 +8125,9 @@ export class HighlineGameEngine {
 
     const onKeyUp = (e: KeyboardEvent) => {
       this.keys.delete(e.code);
+      if (e.code === 'AltLeft' || e.code === 'AltRight') {
+        this.closeBuildRadial(true);
+      }
     };
 
     const onMouseDown = (e: MouseEvent) => {
@@ -7147,11 +8149,15 @@ export class HighlineGameEngine {
         }
         this.mouseLeftDown = true;
         const active = this.hotbarWheel[this.activeHotbarIndex];
-        if (this.mountedBikeId !== null || this.mountedKayakId !== null || this.player.isSwimming) {
+        const onMopedPassenger =
+          this.mountedBikeId !== null && this.mountedVehicleSeat === 1;
+        if ((this.mountedBikeId !== null && !onMopedPassenger) || this.mountedKayakId !== null || this.player.isSwimming) {
+          return;
+        } else if (active?.kind === 'food') {
           return;
         } else if (active?.kind === 'weapon') {
           if (this.player.isSprinting) return;
-          if (active.weaponCode === 'wpn_hunting_bow' || active.weaponCode === 'wpn_slingshot') {
+          if (active.weaponCode === 'wpn_hunting_bow' || active.weaponCode === 'wpn_slingshot' || active.weaponCode === 'wpn_slingshot_pro') {
             const wState = this.weaponsByCode[active.weaponCode];
             if (wState && wState.ammoInMag <= 0) {
               this.startReload();
@@ -7189,26 +8195,54 @@ export class HighlineGameEngine {
           this.meleeChargeTime = 0;
         }
       } else if (e.button === 2) {
+        const shiftRightHeld = e.shiftKey || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+        if (this.mountedBikeId !== null) {
+          // Disable ADS/scope zoom completely while riding bike or moped
+          this.mouseRightDown = false;
+          if (shiftRightHeld) {
+            this.dismountBicycle();
+          }
+          return;
+        }
+        if (this.mountedKayakId !== null) {
+          // Disable ADS/scope zoom completely while riding kayak
+          this.mouseRightDown = false;
+          return;
+        }
         this.mouseRightDown = true;
         const active = this.hotbarWheel[this.activeHotbarIndex];
         if (active?.kind === 'weapon') {
           this.emitHud();
         }
-        if (this.mountedBikeId !== null || this.mountedKayakId !== null) return;
+        if (shiftRightHeld && this.tryInteractMopedCrate(true)) {
+          return;
+        }
         if (active?.kind === 'block' && active.blockId !== undefined) {
           const shiftHeld = e.shiftKey || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-          const altHeld = e.altKey || this.keys.has('AltLeft') || this.keys.has('AltRight');
           const blkId = active.blockId;
           const isSpecialMulti =
             blkId === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED ||
             blkId === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED ||
             Boolean(getDoorFamily(blkId)) ||
             isWorkbenchBlock(blkId);
-          if ((shiftHeld || altHeld) && !isSpecialMulti) {
-            this.beginBuildDrag(altHeld ? 'line' : 'wall', blkId);
+          // Do not let Alt (the radial wheel key) silently force 'line' mode over the player's chosen mode!
+          if (this.buildRadialOpen) {
+            this.closeBuildRadial(true);
+            return;
+          }
+          if (this.buildWandMode === 'line' && !isSpecialMulti) {
+            this.beginBuildDrag('line', blkId);
+          } else if (this.buildWandMode === 'wall_drag' && !isSpecialMulti) {
+            this.beginBuildDrag('wall', blkId);
+          } else if (this.buildWandMode === 'floor_drag' && !isSpecialMulti) {
+            this.beginBuildDrag('floor', blkId);
+          } else if (shiftHeld && this.buildWandMode === 'single' && !isSpecialMulti) {
+            this.beginBuildDrag('wall', blkId);
           } else {
             this.tryPlaceSelectedBlock();
-            this.buildPlaceRepeatTimer = 0.16;
+            if (this.buildWandMode === 'single') {
+              this.buildPlaceRepeatTimer = 0.16;
+            }
           }
         } else if (active?.kind === 'melee' && active.meleeId === 'shovel') {
           this.tryTerraformWithShovel();
@@ -7221,9 +8255,10 @@ export class HighlineGameEngine {
       if (e.button === 0) {
         this.mouseLeftDown = false;
         this.creativeBreakCooldown = 0;
+        this.eatElapsedSec = 0;
         if (this.isDrawingBow) {
           const activeDraw = this.hotbarWheel[this.activeHotbarIndex];
-          if (activeDraw?.kind === 'weapon' && activeDraw.weaponCode === 'wpn_slingshot') {
+          if (activeDraw?.kind === 'weapon' && (activeDraw.weaponCode === 'wpn_slingshot' || activeDraw.weaponCode === 'wpn_slingshot_pro')) {
             this.releaseSlingshot();
           } else if (activeDraw?.kind === 'weapon' && activeDraw.weaponCode === 'wpn_hunting_bow') {
             this.releaseHuntingBow();
@@ -7277,10 +8312,34 @@ export class HighlineGameEngine {
         if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
       }
 
+      if (this.buildRadialOpen) {
+        this.buildRadialCursorX += dx;
+        this.buildRadialCursorY += dy;
+        const rLen = Math.hypot(this.buildRadialCursorX, this.buildRadialCursorY);
+        if (rLen > 12) {
+          // Clamp vector smoothly so switching wedges stays snappy
+          if (rLen > 88) {
+            this.buildRadialCursorX = (this.buildRadialCursorX / rLen) * 88;
+            this.buildRadialCursorY = (this.buildRadialCursorY / rLen) * 88;
+          }
+          // Wedge 0 is straight up (-PI/2), clockwise around the wheel
+          const ang = Math.atan2(this.buildRadialCursorY, this.buildRadialCursorX) + Math.PI / 2;
+          const norm = ((ang % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+          const count = BUILD_WAND_MODES.length;
+          const idx = Math.floor(((norm + Math.PI / count) % (Math.PI * 2)) / ((Math.PI * 2) / count));
+          if (idx !== this.buildRadialHoverIndex) {
+            this.buildRadialHoverIndex = idx;
+            this.emitBuildRadialState();
+          }
+        }
+        return;
+      }
+
       // Snappy Half-Life raw mouse response (zero lerp lag!)
       const activeWpn = this.getActiveWeaponState();
       const effStats = activeWpn ? this.getEffectiveFirearmStats(activeWpn.code) : null;
-      const adsNow = this.mouseRightDown && activeWpn !== null;
+      const isMounted = this.mountedBikeId !== null || this.mountedKayakId !== null;
+      const adsNow = this.mouseRightDown && activeWpn !== null && !isMounted;
       const scopeZoom = adsNow && effStats ? Math.max(0.18, Math.min(0.85, effStats.adsFov / Math.max(40, this.settings.fov))) : 1.0;
       const sens = 0.0022 * this.settings.mouseSensitivity * scopeZoom;
       this.lookDeltaYawAccum = Math.max(-0.22, Math.min(0.22, this.lookDeltaYawAccum - dx * sens));
@@ -7288,8 +8347,8 @@ export class HighlineGameEngine {
       if (this.cameraMode === 'free') {
         this.freeCamYaw -= dx * sens;
         this.freeCamPitch = Math.max(-1.45, Math.min(1.45, this.freeCamPitch - dy * sens));
-      } else if (this.mountedBikeId !== null || this.mountedKayakId !== null) {
-        // Locked forward pitch on bicycle/kayak — head looks side-to-side while handlebars/paddle stay anchored!
+      } else if ((this.mountedBikeId !== null && this.mountedVehicleSeat === 0) || this.mountedKayakId !== null) {
+        // Locked forward pitch on bicycle/moped-driver/kayak — head looks side-to-side while handlebars/paddle stay anchored!
         this.bikeHeadYawOffset = Math.max(-1.12, Math.min(1.12, this.bikeHeadYawOffset - dx * sens));
       } else {
         this.player.yaw -= dx * sens;
@@ -7302,6 +8361,17 @@ export class HighlineGameEngine {
       e.preventDefault();
       if (Math.abs(e.deltaY) < 2) return;
       const dir = e.deltaY > 0 ? 1 : -1;
+      if (this.buildRadialOpen) {
+        if (e.shiftKey) {
+          this.buildWallScale = clampBuildScale(this.buildWallScale - dir);
+          this.emitBuildRadialState();
+          return;
+        }
+        const count = BUILD_WAND_MODES.length;
+        this.buildRadialHoverIndex = (this.buildRadialHoverIndex + dir + count) % count;
+        this.emitBuildRadialState();
+        return;
+      }
       this.selectHotbarIndex(this.activeHotbarIndex + dir);
     };
 
@@ -7518,6 +8588,15 @@ export class HighlineGameEngine {
     };
     _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     this.getLeanedEyePos(_eye);
+    if (this.cameraMode === 'third') {
+      // Converge arrow straight onto the center-screen 3P crosshair ray
+      const camAimHit = this.world.raycast(this.camera.position.x, this.camera.position.y, this.camera.position.z, _fwd.x, _fwd.y, _fwd.z, 90, false, false);
+      const aimDist = camAimHit ? Math.max(1.5, camAimHit.distanceM) : 60;
+      const aimX = this.camera.position.x + _fwd.x * aimDist;
+      const aimY = this.camera.position.y + _fwd.y * aimDist;
+      const aimZ = this.camera.position.z + _fwd.z * aimDist;
+      _fwd.set(aimX - _eye.x, aimY - _eye.y, aimZ - _eye.z).normalize();
+    }
     const fwd = _fwd;
     const eyePos = _eye;
     const bloom = getAccuracyBloomFactor(this.player);
@@ -7531,8 +8610,13 @@ export class HighlineGameEngine {
       fwd.z,
       this.climate.ambientTempC,
       0.002 + bloom * 0.008,
+      { energyScale: 8.2 },
     );
+    for (const p of spawned) p.weaponCode = w.code;
     this.projectiles.push(...spawned);
+    const arrowWallHit = this.world.raycast(eyePos.x, eyePos.y, eyePos.z, fwd.x, fwd.y, fwd.z, 65, false, false);
+    const arrowMaxDist = this.getClosestEntityRayDist(eyePos, fwd, arrowWallHit ? arrowWallHit.distanceM : 65);
+    this.checkShotHitVehicle(eyePos, fwd, arrowMaxDist, Math.round(22 + drawFactor * 20), 'arrow');
     if (this.mpClient?.getStatus() === 'connected') {
       this.mpClient.send({
         type: 'projectile_fire',
@@ -7646,8 +8730,8 @@ export class HighlineGameEngine {
       Math.max(0.08, (eff.recoilImpulseNs / 14) * (eff.suppressed ? 0.55 : 1.0) * 0.24),
     );
     const vmRecoilStr = Math.min(1.65, 0.62 + recoil.pitchKickRad * 9);
-    this.viewmodel.triggerFire(vmRecoilStr, eff.suppressed, eff.muzzleFlashMult);
-    if (!eff.suppressed && w.code !== 'wpn_hunting_bow' && w.code !== 'wpn_slingshot' && w.code !== 'wpn_crossbow_tactical') {
+    this.viewmodel.triggerFire(vmRecoilStr, eff.suppressed, eff.muzzleFlashMult, w.fireCooldown);
+    if (!eff.suppressed && w.code !== 'wpn_hunting_bow' && w.code !== 'wpn_slingshot' && w.code !== 'wpn_slingshot_pro' && w.code !== 'wpn_crossbow_tactical') {
       this.localPlayerRig.triggerMuzzleFlash(Math.max(0.65, eff.muzzleFlashMult), vmRecoilStr);
     }
 
@@ -7665,6 +8749,15 @@ export class HighlineGameEngine {
     );
     _fwd.set(0, 0, -1).applyEuler(aimEuler).applyQuaternion(this.camera.quaternion).normalize();
     this.getLeanedEyePos(_eye);
+    if (this.cameraMode === 'third') {
+      // Converge bullets accurately onto whatever sits under the centered 3P crosshair
+      const camAimHit = this.world.raycast(this.camera.position.x, this.camera.position.y, this.camera.position.z, _fwd.x, _fwd.y, _fwd.z, 120, false, false);
+      const aimDist = camAimHit ? Math.max(1.5, camAimHit.distanceM) : 85;
+      const tx = this.camera.position.x + _fwd.x * aimDist;
+      const ty = this.camera.position.y + _fwd.y * aimDist;
+      const tz = this.camera.position.z + _fwd.z * aimDist;
+      _fwd.set(tx - _eye.x, ty - _eye.y, tz - _eye.z).normalize();
+    }
     const fwd = _fwd;
     const eyePos = _eye;
 
@@ -7693,11 +8786,12 @@ export class HighlineGameEngine {
         penBonus: eff.penBonus,
       },
     );
+    for (const p of spawned) p.weaponCode = w.code;
     this.projectiles.push(...spawned);
 
     // Check immediate PvP hit against remote players (LOS-occluded; skip slow slingshot rocks)
     if (this.mpClient?.getStatus() === 'connected') {
-      if (w.code !== 'wpn_slingshot') {
+      if (w.code !== 'wpn_slingshot' && w.code !== 'wpn_slingshot_pro') {
         const approxKeDmg = Math.max(14, Math.min(58, (0.5 * (firearm.bulletMassG * 0.001) * eff.muzzleVelocityMs * eff.muzzleVelocityMs) / 48));
         this.checkPvpHit(eyePos, fwd, 210, approxKeDmg * (firearm.pellets ? 1.15 : 1));
       }
@@ -7769,10 +8863,15 @@ export class HighlineGameEngine {
       mx = this._muzzleWorldPos.x;
       my = this._muzzleWorldPos.y;
       mz = this._muzzleWorldPos.z;
+    } else if (this.cameraMode === 'third' && this.localPlayerRig.root.visible) {
+      this.localPlayerRig.getMuzzleWorldPos(this._muzzleWorldPos);
+      mx = this._muzzleWorldPos.x;
+      my = this._muzzleWorldPos.y;
+      mz = this._muzzleWorldPos.z;
     }
 
     // Loud punchy caliber-matched gunshot audio (or realistic bow/crossbow/slingshot!)
-    if (w.code === 'wpn_slingshot') {
+    if (w.code === 'wpn_slingshot' || w.code === 'wpn_slingshot_pro') {
       this.audio.playSlingshotTwang(this.lastSlingshotDrawFactor ?? 0.85);
     } else if (w.code === 'wpn_crossbow_tactical') {
       this.audio.playCrossbowFire();
@@ -7786,8 +8885,9 @@ export class HighlineGameEngine {
       // Subtle 3D tracer streak strictly from leaned muzzle barrel along fired trajectory
       const trHit = this.world.raycast(eyePos.x, eyePos.y, eyePos.z, fwd.x, fwd.y, fwd.z, 90, false);
       const tDist = trHit ? trHit.distanceM : 90;
+      const vehMaxDist = this.getClosestEntityRayDist(eyePos, fwd, tDist);
       const carDmg = Math.max(18, Math.min(54, firearm.bulletMassG * eff.muzzleVelocityMs * 0.008));
-      this.checkShotHitVehicle(eyePos, fwd, tDist, carDmg * (firearm.pellets ? Math.min(2.2, firearm.pellets * 0.35) : 1));
+      this.checkShotHitVehicle(eyePos, fwd, vehMaxDist, carDmg * (firearm.pellets ? Math.min(2.2, firearm.pellets * 0.35) : 1), 'bullet');
       this.spawnBulletTracer(
         mx,
         my,
@@ -7800,7 +8900,7 @@ export class HighlineGameEngine {
     }
 
     // Subtle smoke puff only (sticks to leaned barrel; zero 3D flash cubes!)
-    if (w.code !== 'wpn_slingshot' && w.code !== 'wpn_crossbow_tactical') {
+    if (w.code !== 'wpn_slingshot' && w.code !== 'wpn_slingshot_pro' && w.code !== 'wpn_crossbow_tactical') {
       this.spawnParticles(mx, my, mz, eff.suppressed ? 1 : 2, 0x9aa0a6, 1.35, 0.042);
     }
 
@@ -7914,7 +9014,8 @@ export class HighlineGameEngine {
 
       const zone = dy > 0.12 ? 'head' : 'torso';
       const ke = hitOutcome.damage * damageScale * 22 * (hitOutcome.lungeStopped ? 1.35 : 1.0);
-      const res = applyInfectedBallisticHit(inf, zone, ke, 2, fwd.x, fwd.z, this.player.x, this.player.z, this.infected);
+      const meleeGoreCapable = isGoreCapableWeapon({ meleeId: toolId, heavyCleave, damage: hitOutcome.damage * damageScale });
+      const res = applyInfectedBallisticHit(inf, zone, ke, 2, fwd.x, fwd.z, this.player.x, this.player.z, this.infected, meleeGoreCapable);
       if (hitOutcome.lungeStopped) {
         anyLungeStopped = true;
         inf.vx = fwd.x * 5.2;
@@ -7928,12 +9029,14 @@ export class HighlineGameEngine {
         this.mpClient.send({ type: 'ai_damage', kind: 'infected', id: inf.id, damage: res.damageDealt });
       }
       this.spawnBloodSplatterBurst(inf.x, inf.y + (zone === 'head' ? 1.52 : 1.08), inf.z, fwd.x, fwd.y, fwd.z, heavyCleave ? 14 : 9);
-      if (res.goreLimb) {
+      if (meleeGoreCapable && res.goreLimb) {
+        if (res.goreLimb === 'head') this.audio.playBoneCrunch(false);
         this.spawnGoreGib(inf.x, inf.y + (zone === 'head' ? 1.52 : 1.08), inf.z, fwd.x, Math.max(0.35, fwd.y + 0.35), fwd.z, res.goreLimb);
-      } else if (heavyCleave || res.killed) {
+      } else if (meleeGoreCapable && (heavyCleave || res.killed)) {
         const goreKinds: Array<'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> =
           zone === 'head' ? ['head'] : ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
         const gKind = goreKinds[Math.floor(Math.random() * goreKinds.length)];
+        if (gKind === 'head') this.audio.playBoneCrunch(false);
         this.spawnGoreGib(inf.x, inf.y + (zone === 'head' ? 1.52 : 1.08), inf.z, fwd.x, 0.42, fwd.z, gKind);
       }
       this.hitMarkerTimer = 0.2;
@@ -7996,18 +9099,72 @@ export class HighlineGameEngine {
         this.mpClient.send({ type: 'ai_damage', kind: 'raider', id: r.id, damage: res.damageDealt });
       }
       this.spawnBloodSplatterBurst(r.x, r.y + 1.1, r.z, fwd.x, fwd.y, fwd.z, heavyCleave ? 12 : 8);
-      if (heavyCleave || res.killed || Math.random() < 0.42) {
+      const rMeleeGore = isGoreCapableWeapon({ meleeId: toolId, heavyCleave, damage: dmg });
+      if (rMeleeGore) {
         const rZoneHead = dy > 0.15;
         const rGoreKinds: Array<'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> =
           rZoneHead ? ['head'] : ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
         const rgKind = rGoreKinds[Math.floor(Math.random() * rGoreKinds.length)];
-        this.spawnGoreGib(r.x, r.y + (rZoneHead ? 1.52 : 1.08), r.z, fwd.x, 0.42, fwd.z, rgKind);
+        r.severedLimbs ??= {};
+        if (!r.severedLimbs[rgKind]) {
+          const hits = (r.goreLimbHits ??= {});
+          const evalRes = evaluateLimbDismemberment({
+            targetKind: 'raider',
+            meleeId: toolId,
+            heavyCleave,
+            damage: dmg * (heavyCleave ? 1.45 : 1.0),
+            isCorpse: false,
+            isKill: res.killed,
+            priorLimbHits: hits[rgKind],
+          });
+          hits[rgKind] = evalRes.nextLimbHits;
+          if (evalRes.severed) {
+            r.severedLimbs[rgKind] = true;
+            this.spawnGoreGib(r.x, r.y + (rZoneHead ? 1.52 : 1.08), r.z, fwd.x, 0.42, fwd.z, rgKind);
+          }
+        }
       }
       this.hitMarkerTimer = 0.2;
       this.hitstopTimer = Math.max(this.hitstopTimer, heavyCleave ? 0.058 : 0.034);
       this.trauma = Math.min(1, this.trauma + (heavyCleave ? 0.26 : 0.15));
       hitCount++;
       if (res.killed) this.handleRaiderKilled(r);
+    }
+
+    // 2b. Check town/neutral survivors in cleave arc — stealth assassination, witnesses & town-wide aggro
+    for (let ni = this.npcs.length - 1; ni >= 0; ni--) {
+      const npc = this.npcs[ni];
+      if (!npc.alive || hitCount >= maxHits) continue;
+      const ty = npc.y + 1.05;
+      const dx = npc.x - eye.x;
+      const dy = ty - eye.y;
+      const dz = npc.z - eye.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > reach + 0.35) continue;
+      const dot = dist > 0.01 ? (dx * fwd.x + dy * fwd.y + dz * fwd.z) / dist : 1;
+      if (dot < (heavyCleave ? 0.4 : 0.65)) continue;
+      if (!this.hasClearLineOfSight(eye.x, eye.y, eye.z, npc.x, ty, npc.z)) continue;
+      const nMeleeGore = isGoreCapableWeapon({ meleeId: toolId, heavyCleave, damage: dmg });
+      const nRig = this.npcRenderer.raycastEntityRig(npc.id, eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, reach + 0.6);
+      const nIsHead = nRig ? nRig.zone === 'head' : dy > 0.15;
+      const nLimb = nRig?.goreLimb ?? (nIsHead ? 'head' : 'leftArm');
+      this.applyStealthNpcAttack(
+        npc,
+        dmg * (heavyCleave ? 1.35 : 1.0),
+        nIsHead,
+        nLimb,
+        nMeleeGore,
+        true,
+        nRig ? nRig.hx : npc.x,
+        nRig ? nRig.hy : ty,
+        nRig ? nRig.hz : npc.z,
+        fwd.x,
+        fwd.y,
+        fwd.z,
+      );
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.034);
+      this.trauma = Math.min(1, this.trauma + 0.14);
+      hitCount++;
     }
 
     // 3. Check animals in cleave arc (voxel LOS occluded!)
@@ -8034,7 +9191,126 @@ export class HighlineGameEngine {
       }
     }
 
-    // 4. Voxel hit (explosive barrel, instant fragile break, OR HL2-style melee impact decal/sparks/SFX on any solid block!)
+    // 3b. Allow melee dismemberment on downed corpses (infected, raiders, NPCs, wildlife)
+    if (hitCount === 0) {
+      const cGore = isGoreCapableWeapon({ meleeId: toolId, heavyCleave, damage: dmg });
+      if (cGore) {
+        const corpseReach = reach + 0.7;
+        for (const inf of this.infected) {
+          if (inf.alive) continue;
+          const dx = inf.x - eye.x;
+          const dz = inf.z - eye.z;
+          if (dx * dx + dz * dz > (corpseReach + 2.2) * (corpseReach + 2.2)) continue;
+          const h = this.infectedRenderer.raycastEntityRig(inf.id, eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, corpseReach);
+          if (!h) continue;
+          this.spawnBloodSplatterBurst(h.hx, h.hy, h.hz, -fwd.x, 0.25, -fwd.z, 10);
+          this.playFleshImpact(h.hx, h.hy, h.hz, 0.96);
+          this.infectedRenderer.applyRagdollImpulse(inf.id, fwd.x * 2.2, 0.55, fwd.z * 2.2, h.zone);
+          if (h.goreLimb) {
+            inf.severedLimbs ??= {};
+            if (!inf.severedLimbs[h.goreLimb]) {
+              inf.severedLimbs[h.goreLimb] = true;
+              if (h.goreLimb === 'head') this.audio.playBoneCrunch(false);
+              this.spawnGoreGib(h.hx, h.hy, h.hz, fwd.x, 0.42, fwd.z, h.goreLimb);
+            }
+          }
+          hitCount++;
+          break;
+        }
+        if (hitCount === 0) {
+          for (const r of this.raiders) {
+            if (r.alive) continue;
+            const dx = r.x - eye.x;
+            const dz = r.z - eye.z;
+            if (dx * dx + dz * dz > (corpseReach + 2.2) * (corpseReach + 2.2)) continue;
+            const h = this.raiderRenderer.raycastEntityRig(r.id, eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, corpseReach);
+            if (!h) continue;
+            this.spawnBloodSplatterBurst(h.hx, h.hy, h.hz, -fwd.x, 0.25, -fwd.z, 10);
+            this.playFleshImpact(h.hx, h.hy, h.hz, 0.96);
+            this.raiderRenderer.applyRagdollImpulse(r.id, fwd.x * 2.2, 0.55, fwd.z * 2.2, h.zone);
+            if (h.goreLimb) {
+              r.severedLimbs ??= {};
+              if (!r.severedLimbs[h.goreLimb]) {
+                const hits = (r.goreLimbHits ??= {});
+                const evalRes = evaluateLimbDismemberment({
+                  targetKind: 'raider',
+                  meleeId: toolId,
+                  heavyCleave,
+                  damage: dmg,
+                  isCorpse: true,
+                  priorLimbHits: hits[h.goreLimb],
+                });
+                hits[h.goreLimb] = evalRes.nextLimbHits;
+                if (evalRes.severed) {
+                  r.severedLimbs[h.goreLimb] = true;
+                  this.spawnGoreGib(h.hx, h.hy, h.hz, fwd.x, 0.42, fwd.z, h.goreLimb);
+                }
+              }
+            }
+            hitCount++;
+            break;
+          }
+        }
+        if (hitCount === 0) {
+          for (const npc of this.npcs) {
+            if (npc.alive) continue;
+            const dx = npc.x - eye.x;
+            const dz = npc.z - eye.z;
+            if (dx * dx + dz * dz > (corpseReach + 2.2) * (corpseReach + 2.2)) continue;
+            const h = this.npcRenderer.raycastEntityRig(npc.id, eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, corpseReach);
+            if (!h) continue;
+            this.applyStealthNpcAttack(npc, dmg, h.zone === 'head', h.goreLimb, true, true, h.hx, h.hy, h.hz, fwd.x, fwd.y, fwd.z);
+            hitCount++;
+            break;
+          }
+        }
+        if (hitCount === 0) {
+          for (const a of this.wildlife) {
+            if (a.alive || a.harvested) continue;
+            const dx = a.x - eye.x;
+            const dz = a.z - eye.z;
+            if (dx * dx + dz * dz > (corpseReach + 2.5) * (corpseReach + 2.5)) continue;
+            const h = this.wildlifeRenderer.raycastAnimalRig(a.id, eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, corpseReach);
+            if (!h) continue;
+            this.spawnBloodSplatterBurst(h.hx, h.hy, h.hz, -fwd.x, 0.25, -fwd.z, 9);
+            this.playFleshImpact(h.hx, h.hy, h.hz, 0.94);
+            this.wildlifeRenderer.applyRagdollImpulse(a.id, fwd.x * 2.0, 0.48, fwd.z * 2.0);
+            if (h.goreLimb) {
+              a.severedLimbs ??= {};
+              if (!a.severedLimbs[h.goreLimb]) {
+                const aSpec = ANIMAL_SPECS[a.species];
+                const hits = (a.goreLimbHits ??= {});
+                const evalRes = evaluateLimbDismemberment({
+                  targetKind: 'wildlife',
+                  meleeId: toolId,
+                  heavyCleave,
+                  damage: dmg,
+                  isCorpse: true,
+                  priorLimbHits: hits[h.goreLimb],
+                  toughnessScale: Math.max(0.55, Math.min(1.75, 0.55 + aSpec.bodyRadius * 1.4)),
+                });
+                hits[h.goreLimb] = evalRes.nextLimbHits;
+                if (evalRes.severed) {
+                  a.severedLimbs[h.goreLimb] = true;
+                  this.spawnGoreGib(h.hx, h.hy, h.hz, fwd.x, 0.38, fwd.z, h.goreLimb);
+                }
+              }
+            }
+            hitCount++;
+            break;
+          }
+        }
+      }
+    }
+
+    // 4. Vehicle hit (melee strikes dent metal cars with decals, spark/metal burst & SFX!)
+    if (hitCount === 0 && this.checkShotHitVehicle(eye, fwd, reach + 0.55, Math.max(12, dmg * (heavyCleave ? 26 : 18)), 'melee')) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, heavyCleave ? 0.044 : 0.024);
+      this.trauma = Math.min(1, this.trauma + (heavyCleave ? 0.2 : 0.12));
+      hitCount++;
+    }
+
+    // 5. Voxel hit (explosive barrel, instant fragile break, OR HL2-style melee impact decal/sparks/SFX on any solid block!)
     const vox = this.world.raycast(eye.x, eye.y, eye.z, fwd.x, fwd.y, fwd.z, reach + 0.4, true, false);
     if (vox && hitCount === 0) {
       if (vox.blockId === BLOCK_IDS.EXPLOSIVE_FUEL_BARREL) {
@@ -8046,7 +9322,11 @@ export class HighlineGameEngine {
         } else {
           const matKind = classifyBlockMaterial(vox.blockId);
           this.decalManager.spawnImpactDecal(vox.hitX, vox.hitY, vox.hitZ, vox.nx, vox.ny, vox.nz, matKind, true);
-          this.spawnMaterialBurst(vox.hitX, vox.hitY, vox.hitZ, matKind, 'melee');
+          if (matKind === 'wood') {
+            this.spawnWoodChipBurstAt(vox.hitX, vox.hitY, vox.hitZ, vox.nx, vox.ny, vox.nz, vox.blockId, 'melee');
+          } else {
+            this.spawnMaterialBurst(vox.hitX, vox.hitY, vox.hitZ, matKind, 'melee');
+          }
           this.audio.playMaterialImpact(matKind, 'melee');
         }
       }
@@ -8078,7 +9358,8 @@ export class HighlineGameEngine {
     this.buildDragBlockId = blockId;
     this.buildDragPreviewCoords = [[px, py, pz]];
     this.buildLastDragBanner = '';
-    this.pushBanner(mode === 'line' ? 'LINE DRAW · Release RMB to place · Esc/LMB cancel' : 'WALL DRAG · Release RMB to place · Esc/LMB cancel');
+    const modeLabel = mode === 'line' ? 'LINE DRAW' : mode === 'floor' ? 'FLOOR DRAG' : 'WALL DRAG';
+    this.pushBanner(`${modeLabel} · Release RMB to place · Esc/LMB cancel`);
   }
 
   private cancelBuildDrag(): void {
@@ -8096,6 +9377,25 @@ export class HighlineGameEngine {
     const start = this.buildDragStart!;
     _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     this.getLeanedEyePos(_eye);
+
+    // Strictly horizontal plane projection for floor_drag so slopes/walls NEVER warp a floor into a wall!
+    if (this.buildDragMode === 'floor') {
+      const planeY = (start[1] + 0.5) * VOXEL_SIZE;
+      if (Math.abs(_fwd.y) > 1e-4) {
+        const t = (planeY - _eye.y) / _fwd.y;
+        if (t > 0.2 && t <= 22.0) {
+          const ex = Math.floor((_eye.x + _fwd.x * t) / VOXEL_SIZE);
+          const ez = Math.floor((_eye.z + _fwd.z * t) / VOXEL_SIZE);
+          return [
+            start[0] + Math.max(-18, Math.min(18, ex - start[0])),
+            start[1],
+            start[2] + Math.max(-18, Math.min(18, ez - start[2])),
+          ];
+        }
+      }
+      return start;
+    }
+
     const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 18.0, false, false);
     if (hit && (hit.nx !== 0 || hit.ny !== 0 || hit.nz !== 0)) {
       const tx = hit.vx + hit.nx;
@@ -8114,7 +9414,6 @@ export class HighlineGameEngine {
     let pny = 1;
     let pnz = 0;
     if (Math.abs(_fwd.y) < 0.35 || this.buildDragMode === 'wall') {
-      // Vertical plane facing player horizontally so dragging up builds tall walls smoothly
       const hLen = Math.hypot(_fwd.x, _fwd.z);
       if (hLen > 1e-4) {
         pnx = _fwd.x / hLen;
@@ -8192,7 +9491,7 @@ export class HighlineGameEngine {
     this.spawnMaterialBurst(lastX, lastY, lastZ, placeMat, 'place');
     this.audio.playMaterialImpact(placeMat, 'place');
     if (placedCount > 1) {
-      this.pushFeed(`Placed ${placedCount} blocks (${mode === 'line' ? 'line' : 'wall'}).`);
+      this.pushFeed(`Placed ${placedCount} blocks (${mode === 'line' ? 'line' : mode === 'floor' ? 'floor' : 'wall'}).`);
     }
     this.rebuildHotbarWheel();
     this.remeshAllDirtySubchunks(4.5);
@@ -8220,7 +9519,15 @@ export class HighlineGameEngine {
       const coords =
         this.buildDragMode === 'line'
           ? computeVoxelLine(this.buildDragStart, end, MAX_BUILD_DRAG_BLOCKS)
-          : computeVoxelWall(this.buildDragStart, end, this.buildDragNormal, MAX_BUILD_DRAG_BLOCKS);
+          : this.buildDragMode === 'floor'
+            ? computeVoxelFloor(this.buildDragStart, end, MAX_BUILD_DRAG_BLOCKS)
+            : computeVoxelWall(
+                this.buildDragStart,
+                end,
+                this.buildDragNormal,
+                MAX_BUILD_DRAG_BLOCKS,
+                this.buildWandMode === 'wall_drag' ? Math.max(2, this.buildWallScale) : 0,
+              );
       this.buildDragPreviewCoords = coords;
       const stock = this.getAvailableBlockCount(this.buildDragBlockId);
       let validCount = 0;
@@ -8246,7 +9553,7 @@ export class HighlineGameEngine {
       this.buildGhostInstanced.visible = n > 0;
       this.buildWireframe.visible = false;
       this.buildGhostGroup.visible = false;
-      const label = `${this.buildDragMode === 'line' ? 'LINE' : 'WALL'} · ${validCount}/${coords.length}`;
+      const label = `${this.buildDragMode === 'line' ? 'LINE' : this.buildDragMode === 'floor' ? 'FLOOR' : 'WALL'} · ${validCount}/${coords.length}`;
       if (label !== this.buildLastDragBanner) {
         this.buildLastDragBanner = label;
         this.pushBanner(label);
@@ -8296,9 +9603,92 @@ export class HighlineGameEngine {
         }
       }
       this.buildWireframe.visible = false;
+    } else if (this.buildWandMode !== 'single' && !getDoorFamily(blockId) && !isWorkbenchBlock(blockId)) {
+      const matchingFace =
+        this.buildWandMode === 'wand_ext'
+          ? this.findMatchingFaceVoxels(hit.vx, hit.vy, hit.vz, [hit.nx, hit.ny, hit.nz], MAX_BUILD_DRAG_BLOCKS)
+          : undefined;
+      const wandCoords = computeWandPreviewCoords(
+        this.buildWandMode,
+        [px, py, pz],
+        [hit.nx, hit.ny, hit.nz],
+        matchingFace,
+        MAX_BUILD_DRAG_BLOCKS,
+        this.buildWallScale,
+        this.player.yaw,
+      );
+      this.buildWandPreviewCoords = wandCoords;
+      const stock = this.getAvailableBlockCount(blockId);
+      let validCount = 0;
+      const n = Math.min(wandCoords.length, MAX_BUILD_DRAG_BLOCKS);
+      for (let i = 0; i < n; i++) {
+        const [cx, cy, cz] = wandCoords[i];
+        const canPlace =
+          this.world.inBounds(cx, cy, cz) &&
+          this.world.getBlock(cx, cy, cz) === BLOCK_IDS.AIR &&
+          !this.isVoxelBlockedByPlayer(cx, cy, cz) &&
+          validCount < stock;
+        if (canPlace) validCount++;
+        _tmpMat4.makeTranslation((cx + 0.5) * VOXEL_SIZE, (cy + 0.5) * VOXEL_SIZE, (cz + 0.5) * VOXEL_SIZE);
+        this.buildGhostInstanced.setMatrixAt(i, _tmpMat4);
+        _tmpColor.setHex(canPlace ? 0x4ee87a : 0xe84848);
+        this.buildGhostInstanced.setColorAt(i, _tmpColor);
+      }
+      this.buildGhostInstanced.count = n;
+      this.buildGhostInstanced.instanceMatrix.needsUpdate = true;
+      if (this.buildGhostInstanced.instanceColor) {
+        this.buildGhostInstanced.instanceColor.needsUpdate = true;
+      }
+      this.buildGhostInstanced.visible = n > 0;
+      this.buildGhostGroup.visible = false;
+      this.buildWireframe.visible = n === 0;
     } else {
+      this.buildWandPreviewCoords = [];
       this.buildGhostGroup.visible = false;
     }
+  }
+
+  private findMatchingFaceVoxels(
+    startVx: number,
+    startVy: number,
+    startVz: number,
+    normal: [number, number, number],
+    maxCount = 24,
+  ): Array<[number, number, number]> {
+    const targetId = this.world.getBlock(startVx, startVy, startVz);
+    if (targetId === BLOCK_IDS.AIR) return [];
+    const [nx, ny, nz] = normal;
+    const dirs: Array<[number, number, number]> =
+      ny !== 0
+        ? [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]
+        : nx !== 0
+          ? [[0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+          : [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
+    const out: Array<[number, number, number]> = [];
+    const visited = new Set<string>();
+    const queue: Array<[number, number, number]> = [[startVx, startVy, startVz]];
+    visited.add(`${startVx},${startVy},${startVz}`);
+    while (queue.length > 0 && out.length < maxCount) {
+      const [vx, vy, vz] = queue.shift()!;
+      const fx = vx + nx;
+      const fy = vy + ny;
+      const fz = vz + nz;
+      if (!this.world.inBounds(fx, fy, fz)) continue;
+      if (this.world.getBlock(fx, fy, fz) !== BLOCK_IDS.AIR) continue;
+      out.push([vx, vy, vz]);
+      for (const [dx, dy, dz] of dirs) {
+        const ax = vx + dx;
+        const ay = vy + dy;
+        const az = vz + dz;
+        const key = `${ax},${ay},${az}`;
+        if (visited.has(key)) continue;
+        visited.add(key);
+        if (!this.world.inBounds(ax, ay, az)) continue;
+        if (this.world.getBlock(ax, ay, az) !== targetId) continue;
+        queue.push([ax, ay, az]);
+      }
+    }
+    return out;
   }
 
   private findTrapdoor2x2Placement(px: number, py: number, pz: number): Array<[number, number, number]> | null {
@@ -8511,7 +9901,11 @@ export class HighlineGameEngine {
         this.miningAudioAccum = 0.28;
         const matKind = classifyBlockMaterial(hit.blockId);
         this.audio.playMaterialImpact(matKind, 'melee');
-        this.spawnMaterialBurst(hit.hitX, hit.hitY, hit.hitZ, matKind, 'melee');
+        if (matKind === 'wood') {
+          this.spawnWoodChipBurstAt(hit.hitX, hit.hitY, hit.hitZ, hit.nx, hit.ny, hit.nz, hit.blockId, 'melee');
+        } else {
+          this.spawnMaterialBurst(hit.hitX, hit.hitY, hit.hitZ, matKind, 'melee');
+        }
         this.soundStimuli.push({ x: hit.hitX, y: hit.hitY, z: hit.hitZ, db: 56, age: 0 });
       }
     }
@@ -8589,9 +9983,11 @@ export class HighlineGameEngine {
         this.recordVoxelDelta(dv.vx, dv.vy, dv.vz, BLOCK_IDS.AIR);
       }
       const dropDoorId = getDoorClosedItemId(doorFamily);
-      const ok = this.addItemOrDrop(makeBlockInventoryItem(dropDoorId, 1));
-      const cat = getBlockCatalogItem(dropDoorId);
-      this.pushFeed(ok ? `Removed full ${cat?.name ?? 'Door'} → +1 Door.` : `Removed ${cat?.name ?? 'Door'} (dropped at feet).`);
+      if (this.playMode !== 'creative') {
+        const ok = this.addItemOrDrop(makeBlockInventoryItem(dropDoorId, 1));
+        const cat = getBlockCatalogItem(dropDoorId);
+        this.pushFeed(ok ? `Removed full ${cat?.name ?? 'Door'} → +1 Door.` : `Removed ${cat?.name ?? 'Door'} (dropped at feet).`);
+      }
       handledDoorCollect = true;
     } else if (isTrapdoor) {
       // Break entire connected 2x2 trapdoor assembly together so no 1/4th floats!
@@ -8626,8 +10022,10 @@ export class HighlineGameEngine {
           }
         }
       }
-      const ok = this.addItemOrDrop(makeBlockInventoryItem(dropTrapId, 1));
-      this.pushFeed(ok ? `Removed ${getBlockCatalogItem(dropTrapId)?.name ?? 'Trapdoor'} (+1).` : `Removed Trapdoor (dropped at feet).`);
+      if (this.playMode !== 'creative') {
+        const ok = this.addItemOrDrop(makeBlockInventoryItem(dropTrapId, 1));
+        this.pushFeed(ok ? `Removed ${getBlockCatalogItem(dropTrapId)?.name ?? 'Trapdoor'} (+1).` : `Removed Trapdoor (dropped at feet).`);
+      }
       handledDoorCollect = true;
     } else {
       this.world.setBlock(vx, vy, vz, BLOCK_IDS.AIR, true);
@@ -8647,6 +10045,19 @@ export class HighlineGameEngine {
     const by = (vy + 0.5) * VOXEL_SIZE;
     const bz = (vz + 0.5) * VOXEL_SIZE;
     let gatheredMaterial = false;
+    // Creative mode disables ALL block/item/resource/bonus drops from broken blocks!
+    if (this.playMode === 'creative') {
+      if (tr?.isTreeLog) {
+        const felledLogs: Array<{ vx: number; vy: number; vz: number; blockId: number }> = [];
+        const removed = this.world.collapseUnsupportedTreeLeaves(vx, vy, vz, felledLogs, blockId);
+        if (removed > 0) this.spawnLeafBurstAt(bx, (vy + 4) * VOXEL_SIZE, bz, blockId, 12);
+      } else if (blockId === BLOCK_IDS.SAGUARO_CACTUS) {
+        const felledCacti: Array<{ vx: number; vy: number; vz: number; blockId: number }> = [];
+        this.world.collapseDynamicCactus(vx, vy, vz, felledCacti);
+      }
+      this.spawnParticles(bx, by, bz, 6, 0xbab2a6, 2.2, 0.04);
+      return;
+    }
     if (handledDoorCollect) {
       // Complete door / trapdoor item already collected above
     } else if (tr?.isTreeLog) {
@@ -8875,6 +10286,67 @@ export class HighlineGameEngine {
     const placeKey = `${px},${py},${pz}`;
     if (fromRepeat && placeKey === this.buildLastPlacedKey) return;
     this.buildLastPlacedKey = placeKey;
+
+    // Prevent repeat-hold from placing a second block on top of a floor/multi-block mode
+    if (fromRepeat && this.buildWandMode !== 'single') return;
+
+    // Multi-block placement for Alt Radial Build Wand modes
+    if (
+      !fromRepeat &&
+      this.buildWandMode !== 'single' &&
+      this.buildWandMode !== 'line' &&
+      this.buildWandMode !== 'wall_drag' &&
+      this.buildWandMode !== 'floor_drag' &&
+      blockId !== BLOCK_IDS.VAULT_TRAPDOOR_CLOSED &&
+      blockId !== BLOCK_IDS.WOOD_TRAPDOOR_CLOSED &&
+      !getDoorFamily(blockId) &&
+      !isWorkbenchBlock(blockId)
+    ) {
+      const matchingFace =
+        this.buildWandMode === 'wand_ext'
+          ? this.findMatchingFaceVoxels(hit.vx, hit.vy, hit.vz, [hit.nx, hit.ny, hit.nz], MAX_BUILD_DRAG_BLOCKS)
+          : undefined;
+      const coords = computeWandPreviewCoords(
+        this.buildWandMode,
+        [px, py, pz],
+        [hit.nx, hit.ny, hit.nz],
+        matchingFace,
+        MAX_BUILD_DRAG_BLOCKS,
+        this.buildWallScale,
+        this.player.yaw,
+      );
+      let remaining = this.getAvailableBlockCount(blockId);
+      let placedCount = 0;
+      let lastX = (px + 0.5) * VOXEL_SIZE;
+      let lastY = (py + 0.5) * VOXEL_SIZE;
+      let lastZ = (pz + 0.5) * VOXEL_SIZE;
+      for (let i = 0; i < coords.length && remaining > 0; i++) {
+        const [wx, wy, wz] = coords[i];
+        if (!this.world.inBounds(wx, wy, wz)) continue;
+        if (this.world.getBlock(wx, wy, wz) !== BLOCK_IDS.AIR) continue;
+        if (this.isVoxelBlockedByPlayer(wx, wy, wz)) continue;
+        this.world.setBlock(wx, wy, wz, blockId, true);
+        this.world.markPlayerPlaced(wx, wy, wz);
+        this.recordVoxelDelta(wx, wy, wz, blockId);
+        placedCount++;
+        if (this.playMode !== 'creative') remaining--;
+        lastX = (wx + 0.5) * VOXEL_SIZE;
+        lastY = (wy + 0.5) * VOXEL_SIZE;
+        lastZ = (wz + 0.5) * VOXEL_SIZE;
+      }
+      if (placedCount > 0) {
+        if (this.playMode !== 'creative') {
+          removeItemCodeFromGrid(this.inventory.slots, blkCode, placedCount);
+        }
+        const wandMat = classifyBlockMaterial(blockId);
+        this.spawnMaterialBurst(lastX, lastY, lastZ, wandMat, 'place');
+        this.audio.playMaterialImpact(wandMat, 'place');
+        this.rebuildHotbarWheel();
+        this.remeshAllDirtySubchunks(4.5);
+        this.emitHud();
+      }
+      return;
+    }
 
     // Enforce 2×2 hole placement for Vault & Wood Trapdoors (never place as a 1×1 tile!)
     if (blockId === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED || blockId === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED) {
@@ -9145,6 +10617,7 @@ export class HighlineGameEngine {
         }
       }
       this.player.yaw = bike.yaw - Math.PI;
+      this.sendBikeSync(bike);
     }
     const label = bike?.kind === 'moped' ? 'moped' : 'trail bicycle';
     this.mountedBikeId = null;
@@ -9152,7 +10625,7 @@ export class HighlineGameEngine {
     this.bikeHeadYawOffset = 0;
     this.bikeSteerInput = 0;
     this.applyActiveHotbarToViewmodel();
-    this.pushFeed(`Dismounted ${label}.`);
+    this.pushFeed(`Got off the ${label}.`);
     this.emitHud();
   }
 
@@ -9624,8 +11097,8 @@ export class HighlineGameEngine {
     _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     const fwd = _fwd;
 
-    const voxHit = this.world.raycast(eyeX, eyeY, eyeZ, fwd.x, fwd.y, fwd.z, 3.8, true, true);
-    const maxOcclusionDist = voxHit ? voxHit.distanceM + 0.22 : 3.8;
+    const voxHit = this.world.raycast(eyeX, eyeY, eyeZ, fwd.x, fwd.y, fwd.z, 4.6, true, true);
+    const maxOcclusionDist = voxHit ? voxHit.distanceM + 0.22 : 4.6;
 
     // Helper for strict center-crosshair alignment (must aim cleanly at target + occluded by walls!)
     const checkAimRay = (tx: number, ty: number, tz: number, maxRange: number, minDot = 0.945): number | null => {
@@ -9645,10 +11118,16 @@ export class HighlineGameEngine {
     let bestPrompt: string | null = null;
     let bestAction: (() => void) | null = null;
 
-    // If riding a bicycle, allow quick [F] dismount
+    // If riding a bicycle or moped, allow quick [F] dismount with accurate vehicle label
     if (this.mountedBikeId !== null) {
+      const riddenBike = this.bicycles.find((b) => b.id === this.mountedBikeId);
+      const isMoped = riddenBike?.kind === 'moped';
       bestDist = 0.1;
-      bestPrompt = '[F] Dismount Trail Bike';
+      bestPrompt = isMoped
+        ? this.mountedVehicleSeat === 1
+          ? '[F] / [Shift+RMB] Get off Moped Back Seat'
+          : '[F] / [Shift+RMB] Get off Moped'
+        : '[F] Dismount Trail Bike';
       bestAction = () => this.dismountBicycle();
     }
     // If paddling a 2-person kayak, allow quick [F] exit
@@ -9729,14 +11208,20 @@ export class HighlineGameEngine {
         const d = checkAimRay(bike.x, bike.y + 0.65, bike.z, 3.6, 0.91);
         if (d !== null && d < bestDist) {
           const seat = isMoped
-            ? canBoardVehicleSeat(bike.mounted, Boolean(bike.passengerMounted), this.keys.has('ShiftLeft'))
+            ? resolveMopedMountSeat(bike, this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'))
             : bike.mounted ? null : 0;
           if (seat === null) continue;
+          const hasMopedCrate = Boolean(isMoped && bike.hasCrate);
+          const carryingCrate = isMoped && this.inventory.slots.some((s) => s && s.code === 'moped_crate');
           bestDist = d;
           bestPrompt = isMoped
             ? seat === 1
-              ? '[F] Ride Moped (Passenger Seat — Aim & Shoot)'
-              : '[F] Ride 2-Seater Moped (Hold Shift for Passenger)'
+              ? '[F] Ride Moped Back Seat (Aim & Shoot)'
+              : hasMopedCrate
+                ? '[F] Ride Moped · [Shift+RMB] Open Cargo Crate'
+                : carryingCrate
+                  ? '[F] Ride Moped · [Shift+RMB] Strap Cargo Crate'
+                  : '[F] Ride 2-Seater Moped (Shift for Passenger)'
             : '[F] Ride Trail Bike';
           bestAction = () => {
             if (seat === 1) {
@@ -9746,6 +11231,8 @@ export class HighlineGameEngine {
             }
             this.mountedBikeId = bike.id;
             this.mountedVehicleSeat = seat;
+            this.mouseRightDown = false;
+            this.binocularsActive = false;
             this.bikeHeadYawOffset = 0;
             this.bikeSteerInput = 0;
             this.player.pitch = -0.05;
@@ -9753,16 +11240,17 @@ export class HighlineGameEngine {
             this.activeSearch = null;
             if (seat === 1) {
               this.applyActiveHotbarToViewmodel();
-              this.pushFeed('Seated on moped passenger bench — aim & shoot 360°, [F] dismount.');
+              this.pushFeed('On moped back seat — aim & shoot 360°, [F] or [Shift+RMB] get off.');
             } else {
-              this.viewmodel.setMode('bicycle');
+              this.viewmodel.setMode(isMoped ? 'moped' : 'bicycle');
               this.audio.playBikeTick();
               this.pushFeed(
                 isMoped
-                  ? 'Mounted 2-seater moped — W/S throttle, A/D steer & lean, [F] dismount.'
+                  ? 'Mounted moped — W/S throttle, A/D steer, no stamina cost, [F] get off.'
                   : 'Mounted trail bike — W/S pedal, A/D steer & lean, [F] dismount.',
               );
             }
+            this.sendBikeSync(bike);
             this.emitHud();
           };
         }
@@ -9867,6 +11355,8 @@ export class HighlineGameEngine {
             }
             this.mountedKayakId = kayak.id;
             this.mountedVehicleSeat = seat;
+            this.mouseRightDown = false;
+            this.binocularsActive = false;
             this.bikeHeadYawOffset = 0;
             this.kayakSteerInput = 0;
             this.player.pitch = -0.06;
@@ -9889,18 +11379,20 @@ export class HighlineGameEngine {
     // 1c. Lootable Abandoned Cars & Wrecked Ambulances (expanded detection cone for long vehicle meshes)
     for (let i = 0; i < this.props.length; i++) {
       const p = this.props[i];
-      if (p.kind !== 'broken_pickup' && p.kind !== 'broken_sedan' && p.kind !== 'broken_ambulance') continue;
-      const d = checkAimRay(p.x, p.y + 0.95, p.z, 4.9, 0.74);
+      if (!isVehiclePropKind(p.kind)) continue;
+      const d = checkAimRay(p.x, p.y + 0.95, p.z, p.kind === 'moving_truck' ? 5.6 : 4.9, 0.78);
       if (d !== null && d < bestDist) {
         bestDist = d;
         const vehKey = `veh_${p.kind}_${Math.round(p.x * 2)}_${Math.round(p.z * 2)}`;
         const isCharred = p.meta === 'charred';
         const baseVehLabel =
-          p.kind === 'broken_ambulance'
-            ? 'Wrecked Ambulance'
-            : p.kind === 'broken_pickup'
-              ? 'Abandoned Pickup'
-              : 'Rusted Sedan';
+          p.kind === 'moving_truck'
+            ? 'Moving Truck Cargo'
+            : p.kind === 'broken_ambulance'
+              ? 'Wrecked Ambulance'
+              : p.kind === 'broken_pickup'
+                ? 'Abandoned Pickup'
+                : 'Rusted Sedan';
         const vehLabel = isCharred ? `Charred ${baseVehLabel}` : baseVehLabel;
         const alreadySearched = this.openedSearchKeys.has(vehKey);
         bestPrompt = alreadySearched ? `[F] Open ${vehLabel}` : `[F] Search ${vehLabel}`;
@@ -9919,7 +11411,7 @@ export class HighlineGameEngine {
               lootTier:
                 p.kind === 'broken_ambulance'
                   ? 'car_ambulance'
-                  : p.kind === 'broken_pickup'
+                  : p.kind === 'broken_pickup' || p.kind === 'moving_truck'
                     ? 'car_pickup'
                     : 'car_sedan',
               opened: false,
@@ -9973,8 +11465,43 @@ export class HighlineGameEngine {
       }
     }
 
-    // 2. Living Frontier Townsfolk NPCs
+    // Helper for exact rendered-corpse bounding box raycast (so loot target matches visible fallen model!)
+    _corpseRay.origin.set(eyeX, eyeY, eyeZ);
+    _corpseRay.direction.set(fwd.x, fwd.y, fwd.z);
+    const checkCorpseBox = (boxOk: boolean, fx: number, fy: number, fz: number, maxRange: number, fallbackMinDot = 0.91): number | null => {
+      if (boxOk) {
+        _corpseBox.expandByScalar(0.14);
+        const hitPt = _corpseRay.intersectBox(_corpseBox, _corpseHitPt);
+        if (hitPt) {
+          const d = hitPt.distanceTo(_corpseRay.origin);
+          if (d <= Math.min(maxRange, maxOcclusionDist)) return d;
+        }
+        return null;
+      }
+      return checkAimRay(fx, fy, fz, maxRange, fallbackMinDot);
+    };
+
+    // 2. Frontier Townsfolk & Wandering Survivors (talk if alive, loot if dead)
     for (const npc of this.npcs) {
+      if (!npc.alive) {
+        const boxOk = this.npcRenderer.getWorldBounds(npc.id, _corpseBox);
+        const d = checkCorpseBox(boxOk, npc.x, npc.y + 0.25, npc.z, 3.6, 0.91);
+        if (d !== null && d < bestDist) {
+          bestDist = d;
+          const nKey = `npc_${npc.id}`;
+          bestPrompt = this.openedSearchKeys.has(nKey) ? `[F] Open ${npc.name}` : `[F] Search ${npc.name}`;
+          bestAction = () => {
+            const refNpc = npc as FrontierNpc & { lootGrid?: Array<InventorySlotItem | null> };
+            if (!refNpc.lootGrid) {
+              refNpc.lootGrid = generateCorpseLootGrid('zombie', npc.id.length * 31, undefined, undefined, this.lootDifficulty);
+            }
+            this.startTimedSearch(nKey, npc.name, npc.x, npc.z, 1.15, () =>
+              this.openCorpseLootModal(nKey, npc.name, 'Fallen Survivor Corpse', refNpc.lootGrid!),
+            );
+          };
+        }
+        continue;
+      }
       const d = checkAimRay(npc.x, npc.y + 1.25, npc.z, 3.6, 0.945);
       if (d !== null && d < bestDist) {
         bestDist = d;
@@ -9983,10 +11510,11 @@ export class HighlineGameEngine {
       }
     }
 
-    // 3. Fallen Corpses (Infected, Raiders, Animals, Grounded Birds)
+    // 3. Fallen Corpses (Infected, Raiders, Animals, Grounded Birds) — raycast exact 3D body bounds!
     for (const r of this.raiders) {
       if (r.alive) continue;
-      const d = checkAimRay(r.x, r.y + 0.3, r.z, 3.4, 0.93);
+      const boxOk = this.raiderRenderer.getWorldBounds(r.id, _corpseBox);
+      const d = checkCorpseBox(boxOk, r.x, r.y + 0.25, r.z, 3.6, 0.91);
       if (d !== null && d < bestDist) {
         bestDist = d;
         const rKey = `raider_${r.id}`;
@@ -9999,7 +11527,8 @@ export class HighlineGameEngine {
     }
     for (const inf of this.infected) {
       if (inf.alive) continue;
-      const d = checkAimRay(inf.x, inf.y + 0.3, inf.z, 3.4, 0.93);
+      const boxOk = this.infectedRenderer.getWorldBounds(inf.id, _corpseBox);
+      const d = checkCorpseBox(boxOk, inf.x, inf.y + 0.25, inf.z, 3.6, 0.91);
       if (d !== null && d < bestDist) {
         bestDist = d;
         const iKey = `inf_${inf.id}`;
@@ -10020,7 +11549,8 @@ export class HighlineGameEngine {
     }
     for (const a of this.wildlife) {
       if (a.alive) continue;
-      const d = checkAimRay(a.x, a.y + 0.35, a.z, 3.6, 0.91);
+      const boxOk = this.wildlifeRenderer.getAnimalWorldBounds(a.id, _corpseBox);
+      const d = checkCorpseBox(boxOk, a.x, a.y + 0.3, a.z, 3.8, 0.9);
       if (d !== null && d < bestDist) {
         bestDist = d;
         const spec = ANIMAL_SPECS[a.species];
@@ -10234,6 +11764,31 @@ export class HighlineGameEngine {
       }
     }
 
+    // 7. Overhead Trapdoor Assist (standing underneath or climbing a watchtower ladder!)
+    if (!bestAction) {
+      const pvx = Math.floor(this.player.x / VOXEL_SIZE);
+      const pvz = Math.floor(this.player.z / VOXEL_SIZE);
+      const baseVy = Math.floor((this.player.y + 0.6) / VOXEL_SIZE);
+      const maxOff = this.player.onLadder ? 5 : 4;
+      outerTrap:
+      for (let dy = 1; dy <= maxOff; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bid = this.world.getBlock(pvx + dx, baseVy + dy, pvz + dz);
+            const tr = getBlockTrait(bid);
+            if (tr?.isTrapdoor) {
+              const tx = pvx + dx;
+              const ty = baseVy + dy;
+              const tz = pvz + dz;
+              bestPrompt = `[F] ${tr.trapdoorOpen ? 'Close' : 'Open'} ${getBlockCatalogItem(bid)?.name ?? 'Trapdoor'}`;
+              bestAction = () => this.toggleDoorOrTrapdoorAt(tx, ty, tz);
+              break outerTrap;
+            }
+          }
+        }
+      }
+    }
+
     return { prompt: bestPrompt, action: bestAction };
   }
 
@@ -10260,6 +11815,13 @@ export class HighlineGameEngine {
       if (cnt.label === 'Pilot Flight Duffel Bag') {
         addItemToGrid(cnt.slots, makeWeaponInventoryItem('wpn_slingshot', FIREARM_DISPLAY_LABELS.wpn_slingshot));
         addItemToGrid(cnt.slots, makeAmmoInventoryItem('rocks', 8));
+      } else if ((tier === 'campsite_pack' || tier === 'gun_shop' || tier === 'raider_cache' || tier === 'vault_locker') && ((seed >>> 5) % 100) < 12) {
+        addItemToGrid(cnt.slots, makeWeaponInventoryItem('wpn_slingshot_pro', 'Wrist-Brace Metal Slingshot'));
+        addItemToGrid(cnt.slots, makeAmmoInventoryItem('rocks', 10));
+      }
+      // Optional findable Moped Cargo Crate (can be strapped onto any moped's 2nd seat!)
+      if ((tier === 'car_pickup' || tier === 'campsite_pack' || tier === 'silo_crate' || tier === 'raider_cache') && ((seed >>> 3) % 100) < 28) {
+        addItemToGrid(cnt.slots, createMopedCrateItem(`${seed}`));
       }
       // Scarce expansion supplement: 30% (+ luck) chance for 1 bonus item instead of guaranteed 3
       const expRoll = ((seed * 2654435761) >>> 0) / 4294967296;
@@ -11013,11 +12575,13 @@ export class HighlineGameEngine {
         }
         if (rtDown !== this.ctrlPrevRtDown) {
           this.mouseLeftDown = rtDown;
-          if (rtDown && !this.player.isSwimming && this.mountedBikeId === null && this.mountedKayakId === null) {
-            if (active?.kind === 'weapon') {
+          if (rtDown && !this.player.isSwimming && (this.mountedBikeId === null || this.mountedVehicleSeat === 1) && this.mountedKayakId === null) {
+            if (active?.kind === 'food') {
+              // Hold RT eats/drinks equipped food smoothly via mouseLeftDown
+            } else if (active?.kind === 'weapon') {
               if (this.player.isSprinting) {
                 // Sprint blocks firing and bow draw
-              } else if (active.weaponCode === 'wpn_hunting_bow' || active.weaponCode === 'wpn_slingshot') {
+              } else if (active.weaponCode === 'wpn_hunting_bow' || active.weaponCode === 'wpn_slingshot' || active.weaponCode === 'wpn_slingshot_pro') {
                 const wState = this.weaponsByCode[active.weaponCode];
                 if (wState && wState.ammoInMag <= 0) {
                   this.startReload();
@@ -11054,7 +12618,7 @@ export class HighlineGameEngine {
           } else if (!rtDown) {
             this.creativeBreakCooldown = 0;
             if (this.isDrawingBow) {
-              if (active?.kind === 'weapon' && active.weaponCode === 'wpn_slingshot') {
+              if (active?.kind === 'weapon' && (active.weaponCode === 'wpn_slingshot' || active.weaponCode === 'wpn_slingshot_pro')) {
                 this.releaseSlingshot();
               } else if (active?.kind === 'weapon' && active.weaponCode === 'wpn_hunting_bow') {
                 this.releaseHuntingBow();
@@ -11176,6 +12740,9 @@ export class HighlineGameEngine {
       if (streamRes.generatedCols > 0 || streamRes.evictedChunkKeys.length > 0) {
         this.streamedColsSinceLodRebuild += streamRes.generatedCols + streamRes.evictedChunkKeys.length;
         this.lodDirtyFromStream = true;
+        if (streamRes.generatedCols > 0) {
+          this.doorRenderer.forceScan();
+        }
       }
       if (streamRes.newWallDecals.length > 0) {
         this.decalManager.appendWallDecals(streamRes.newWallDecals);
@@ -11206,6 +12773,32 @@ export class HighlineGameEngine {
         const moonHpMult = getMoonPhase(this.climate.dayCount).zombieHpMult;
         maintainInfiniteInfected(this.infected, this.world, this.player.x, this.player.z, 58, diffHpMaintain * moonHpMult);
         maintainInfiniteWildlife(this.wildlife, this.birds, this.world, this.player.x, this.player.z);
+        // Spawn more faction patrols & exploration squads inside/near faction hex territories
+        this.factionSquadSpawnAccum += 1.2;
+        const terrMult = getFactionSpawnMultiplier(this.factionTerritoryState, this.player.x, this.player.z);
+        const spawnIntervalSec = 26 / terrMult;
+        if (this.factionSquadSpawnAccum >= spawnIntervalSec) {
+          this.factionSquadSpawnAccum = 0;
+          const activeSquadNpcs = this.npcs.filter((n) => n.alive && n.id.startsWith('squad_'));
+          const maxSquadNpcs = terrMult > 1.3 ? 9 : 4;
+          if (activeSquadNpcs.length < maxSquadNpcs) {
+            const cellHere = getTerritoryAtWorldPos(this.factionTerritoryState, this.player.x, this.player.z);
+            const chosenFaction = cellHere
+              ? getFactionDef(cellHere.factionId)
+              : FACTIONS[Math.floor(Math.random() * FACTIONS.length)];
+            const sqPt = pickOffFovSpawnPoint(this.player.x, this.player.z, this.player.yaw, 28, 36, 36, 56);
+            const squad = spawnFactionExplorationSquad(
+              this.world,
+              sqPt.x,
+              sqPt.z,
+              chosenFaction.id,
+              chosenFaction.name,
+              chosenFaction.paletteHex,
+              cellHere && cellHere.level >= 2 ? 3 : 2,
+            );
+            this.npcs.push(...squad);
+          }
+        }
       }
     }
 
@@ -11217,6 +12810,10 @@ export class HighlineGameEngine {
       applyMoonPhaseHpScaling(this.infected, moonPhase.zombieHpMult * diffHpRollover);
       if (moonPhase.isFullMoon) {
         this.pushBanner('FULL MOON RISES — Infected & Wolves Empowered!');
+      }
+      const expansions = maybeExpandFactionTerritories(this.factionTerritoryState, this.climate.dayCount);
+      for (const ev of expansions) {
+        this.pushFeed(`${ev.factionName} expanded into ${ev.gainedCount} new sector${ev.gainedCount > 1 ? 's' : ''}!`);
       }
     }
 
@@ -11245,7 +12842,8 @@ export class HighlineGameEngine {
         this.mountedBikeId === null &&
         this.mountedKayakId === null &&
         activeWpn.code !== 'wpn_hunting_bow' &&
-        activeWpn.code !== 'wpn_slingshot'
+        activeWpn.code !== 'wpn_slingshot' &&
+        activeWpn.code !== 'wpn_slingshot_pro'
       ) {
         const curFireMode = resolveFireMode(activeWpn.code, this.fireModeByWeapon[activeWpn.code]);
         if (this.burstRemaining > 0) {
@@ -11269,6 +12867,41 @@ export class HighlineGameEngine {
     }
     if (this.shootAnimTimer > 0) this.shootAnimTimer = Math.max(0, this.shootAnimTimer - dt);
     if (this.interactAnimTimer > 0) this.interactAnimTimer = Math.max(0, this.interactAnimTimer - dt);
+    if (this.shoveCooldownTimer > 0) this.shoveCooldownTimer = Math.max(0, this.shoveCooldownTimer - dt);
+    if (this.shoveAnimTimer > 0) this.shoveAnimTimer = Math.max(0, this.shoveAnimTimer - dt);
+    if (this.discoveryBannerState) {
+      this.discoveryBannerState.timer -= dt;
+      if (this.discoveryBannerState.timer <= 0) this.discoveryBannerState = null;
+    }
+    this.corpseCleanupTimer += dt;
+    if (this.corpseCleanupTimer >= 2.0) {
+      this.corpseCleanupTimer = 0;
+      this.pruneExpiredCorpses();
+    }
+    {
+      const activeFoodSlot = this.hotbarWheel[this.activeHotbarIndex];
+      const canEatNow = Boolean(
+        activeFoodSlot?.kind === 'food' &&
+        activeFoodSlot.foodSlotIndex !== undefined &&
+        this.player.bio.alive &&
+        !this.hasAnyModalOpen() &&
+        !this.player.isSwimming &&
+        this.mountedBikeId === null &&
+        this.mountedKayakId === null,
+      );
+      if (canEatNow && activeFoodSlot!.foodSlotIndex !== undefined) {
+        const fItem = this.inventory.slots[activeFoodSlot!.foodSlotIndex];
+        this.eatDurationSec = getConsumeDurationSec(fItem);
+        const step = stepEatProgress(this.eatElapsedSec, this.eatDurationSec, dt, this.mouseLeftDown, Boolean(fItem));
+        this.eatElapsedSec = step.elapsedSec;
+        if (step.completed) {
+          this.eatElapsedSec = 0;
+          this.consumeFoodInventorySlot(activeFoodSlot!.foodSlotIndex);
+        }
+      } else {
+        this.eatElapsedSec = 0;
+      }
+    }
     if (this.chromaticAberrationTimer > 0) {
       this.chromaticAberrationTimer = Math.max(0, this.chromaticAberrationTimer - dt);
     }
@@ -11511,6 +13144,11 @@ export class HighlineGameEngine {
                   : 'soil',
             );
           }
+          this.bikeSyncAccum += dt;
+          if (this.bikeSyncAccum >= 0.08) {
+            this.bikeSyncAccum = 0;
+            this.sendBikeSync(bike);
+          }
         }
       }
       this.jumpJustPressed = false;
@@ -11644,8 +13282,39 @@ export class HighlineGameEngine {
     if (!this.parachuteActive) {
       if (!this.player.grounded) {
         this.lastAirVy = Math.min(this.lastAirVy, this.player.vy);
+        if (!Number.isFinite(this.peakAirY) || this.player.y > this.peakAirY) {
+          this.peakAirY = this.player.y;
+        }
       } else if (!this.prevGrounded) {
         const impact = Math.max(Math.abs(this.lastAirVy), (phys as { landedImpact?: number }).landedImpact ?? 0);
+        const fallDistM = Number.isFinite(this.peakAirY) ? Math.max(0, this.peakAirY - this.player.y) : 0;
+        // Jumping/dropping from a high ledge/roof (CAR_ALARM_FALL_HEIGHT_M = 4.0m / 8 half-voxels) onto a car triggers its alarm!
+        if (fallDistM >= CAR_ALARM_FALL_HEIGHT_M) {
+          for (const cp of this.props) {
+            if (!isVehiclePropKind(cp.kind)) continue;
+            if (Math.hypot(this.player.x - cp.x, this.player.z - cp.z) > 3.2) continue;
+            if (Math.abs(this.player.y - cp.y) > 3.6) continue;
+            if (shouldFallTriggerCarAlarm(fallDistM, this.carAlarms.has(cp.id), this.explodedCarIds.has(cp.id))) {
+              const alarmEntry = createVehicleAlarmEntry(cp.x, cp.y + 1.0, cp.z);
+              this.carAlarms.set(cp.id, alarmEntry);
+              this.soundStimuli.push({ x: cp.x, y: cp.y + 1.0, z: cp.z, db: 118, age: 0 });
+              attractInfectedToAlarm(this.infected, cp.x, cp.z, 85, 24, this.player.x, this.player.z);
+              this.pushBanner('CAR ALARM TRIGGERED — INFECTED INCOMING!');
+              if (this.mpClient?.getStatus() === 'connected') {
+                this.mpClient.send({
+                  type: 'car_alarm',
+                  propId: cp.id,
+                  x: cp.x,
+                  y: cp.y + 1.0,
+                  z: cp.z,
+                  remaining: alarmEntry.remaining,
+                });
+              }
+              this.spawnOffFovZombiesToward(cp.x, cp.z, 2);
+              break;
+            }
+          }
+        }
         const fb = computeFallFeedback(impact);
         if (fb.landingDip > 0) {
           this.landingDip = Math.min(1, Math.max(this.landingDip, fb.landingDip));
@@ -11660,6 +13329,7 @@ export class HighlineGameEngine {
           }
         }
         this.lastAirVy = 0;
+        this.peakAirY = -Infinity;
       }
     }
     // Spring-damper vertical jump/landing camera bob
@@ -12030,7 +13700,10 @@ export class HighlineGameEngine {
       void i;
     }
 
-    // Ballistics Step (Infected + Raiders + Wildlife + Birds + Voxels)
+    // Check player projectiles hitting neutral/wandering survivors (turns them into hostile raiders!)
+    this.checkPlayerProjectilesVsNpcs(dt);
+
+    // Ballistics Step (Infected + Raiders + Wildlife + Birds + Voxels with exact articulated rig raycasts)
     const ballEvents = stepBallistics(
       this.projectiles,
       this.world,
@@ -12043,6 +13716,7 @@ export class HighlineGameEngine {
       this.player.x,
       this.player.z,
       this.raiders,
+      this.exactRigTester,
     );
     for (const ev of ballEvents) {
       if (ev.type === 'infected_flesh' || ev.type === 'infected_kill') {
@@ -12052,6 +13726,9 @@ export class HighlineGameEngine {
         const isKill = ev.type === 'infected_kill';
         const isHead = ev.hitZone === 'head';
         this.spawnBloodSplatterBurst(ev.x, ev.y, ev.z, bdx, bdy, bdz, isKill ? 20 : isHead ? 16 : 14);
+        if (ev.isCorpse && ev.infectedId !== undefined) {
+          this.infectedRenderer.applyRagdollImpulse(ev.infectedId, -ev.nx * 2.0, 0.52, -ev.nz * 2.0, ev.hitZone ?? 'torso');
+        }
         if (ev.infectedId !== undefined) {
           this.infectedRenderer.addWoundDecal(
             ev.infectedId,
@@ -12065,14 +13742,15 @@ export class HighlineGameEngine {
             isHead ? 0.12 : 0.15,
           );
         }
-        if (ev.goreLimb) {
+        const allowGore = Boolean(ev.goreCapable);
+        if (allowGore && ev.goreLimb) {
           this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.35, ev.ny + 0.35), ev.nz, ev.goreLimb);
-        } else if (ev.hitZone === 'limbs' || isKill || (isHead && Math.random() < 0.72)) {
+        } else if (allowGore && !ev.isCorpse && (ev.hitZone === 'limbs' || isKill || (isHead && Math.random() < 0.72))) {
           const limbPool: Array<'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
           const gKind = isHead ? 'head' : limbPool[Math.floor(Math.random() * limbPool.length)];
           this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.32, ev.ny + 0.36), ev.nz, gKind);
         }
-        if (isKill && Math.random() < 0.65) {
+        if (allowGore && !ev.isCorpse && isKill && Math.random() < 0.65) {
           const extraPool: Array<'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
           this.spawnGoreGib(ev.x, ev.y, ev.z, -ev.nx * 0.7, 0.52, -ev.nz * 0.7, extraPool[Math.floor(Math.random() * extraPool.length)]);
         }
@@ -12103,18 +13781,21 @@ export class HighlineGameEngine {
         const rIsKill = ev.type === 'raider_kill';
         const rIsHead = ev.hitZone === 'head';
         this.spawnBloodSplatterBurst(ev.x, ev.y, ev.z, bdx, bdy, bdz, rIsKill ? 16 : 11);
-        if (rIsKill || ev.hitZone === 'limbs' || rIsHead) {
-          const limbPool: Array<'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
-          const gKind = rIsHead ? 'head' : limbPool[Math.floor(Math.random() * limbPool.length)];
-          this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.35, ev.ny + 0.38), ev.nz, gKind);
-          if (rIsKill) {
-            this.spawnGoreGib(ev.x, ev.y, ev.z, -ev.nx * 0.6, 0.48, -ev.nz * 0.6, limbPool[Math.floor(Math.random() * limbPool.length)]);
-          }
+        if (ev.isCorpse && ev.raiderId !== undefined) {
+          this.raiderRenderer.applyRagdollImpulse(ev.raiderId, -ev.nx * 2.1, 0.52, -ev.nz * 2.1, ev.hitZone ?? 'torso');
         }
-        this.hitMarkerTimer = 0.25;
-        this.hitMarkerKind = rIsKill ? 'kill' : rIsHead ? 'headshot' : 'hit';
+        if (ev.goreCapable && ev.goreLimb) {
+          this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.35, ev.ny + 0.38), ev.nz, ev.goreLimb);
+        } else if (ev.goreCapable && !ev.isCorpse && (rIsKill || ev.hitZone === 'limbs' || rIsHead)) {
+          const gKind = rIsHead ? 'head' : 'leftArm';
+          this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.35, ev.ny + 0.38), ev.nz, gKind);
+        }
+        if (!ev.isCorpse) {
+          this.hitMarkerTimer = 0.25;
+          this.hitMarkerKind = rIsKill ? 'kill' : rIsHead ? 'headshot' : 'hit';
+        }
         this.playFleshImpact(ev.x, ev.y, ev.z, ev.type === 'raider_kill' ? 1.15 : 0.98);
-        if (this.mpClient?.getStatus() === 'connected' && ev.raiderId !== undefined) {
+        if (!ev.isCorpse && this.mpClient?.getStatus() === 'connected' && ev.raiderId !== undefined) {
           this.mpClient.send({
             type: 'ai_damage',
             kind: 'raider',
@@ -12130,10 +13811,20 @@ export class HighlineGameEngine {
         const bdx = -ev.nx;
         const bdy = Math.max(-0.25, Math.min(0.45, -ev.ny + 0.12));
         const bdz = -ev.nz;
-        this.spawnBloodSplatterBurst(ev.x, ev.y, ev.z, bdx, bdy, bdz, ev.type === 'wildlife_kill' ? 13 : 9);
-        this.hitMarkerTimer = 0.22;
-        this.hitMarkerKind = ev.type === 'wildlife_kill' ? 'kill' : ev.hitZone === 'head' ? 'headshot' : 'hit';
-        if (this.mpClient?.getStatus() === 'connected' && ev.wildlifeId !== undefined) {
+        this.spawnBloodSplatterBurst(ev.x, ev.y, ev.z, bdx, bdy, bdz, ev.type === 'wildlife_kill' ? 15 : 10);
+        if (ev.isCorpse && ev.wildlifeId !== undefined) {
+          this.wildlifeRenderer.applyRagdollImpulse(ev.wildlifeId, -ev.nx * 1.9, 0.45, -ev.nz * 1.9);
+        }
+        if (ev.goreCapable && ev.goreLimb) {
+          this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.32, ev.ny + 0.36), ev.nz, ev.goreLimb);
+        } else if (ev.goreCapable && !ev.isCorpse && (ev.type === 'wildlife_kill' || ev.hitZone === 'head')) {
+          this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.32, ev.ny + 0.36), ev.nz, 'head');
+        }
+        if (!ev.isCorpse) {
+          this.hitMarkerTimer = 0.22;
+          this.hitMarkerKind = ev.type === 'wildlife_kill' ? 'kill' : ev.hitZone === 'head' ? 'headshot' : 'hit';
+        }
+        if (!ev.isCorpse && this.mpClient?.getStatus() === 'connected' && ev.wildlifeId !== undefined) {
           this.mpClient.send({
             type: 'ai_damage',
             kind: 'wildlife',
@@ -12175,11 +13866,15 @@ export class HighlineGameEngine {
         } else {
           const matKind = classifyBlockMaterial(ev.blockId);
           this.decalManager.spawnImpactDecal(ev.x, ev.y, ev.z, ev.nx, ev.ny, ev.nz, matKind, false);
-          this.spawnMaterialBurst(ev.x, ev.y, ev.z, matKind, 'bullet');
+          if (matKind === 'wood' && ev.blockId !== undefined) {
+            this.spawnWoodChipBurstAt(ev.x, ev.y, ev.z, ev.nx, ev.ny, ev.nz, ev.blockId, 'bullet');
+          } else {
+            this.spawnMaterialBurst(ev.x, ev.y, ev.z, matKind, 'bullet');
+          }
           if (ev.blockId !== undefined) {
             const hitTr = getBlockTrait(ev.blockId);
-            if (hitTr?.isTreeLeaf || hitTr?.isTreeLog) {
-              this.spawnLeafBurstAt(ev.x, ev.y, ev.z, ev.blockId, hitTr.isTreeLeaf ? 10 : 6);
+            if (hitTr?.isTreeLeaf) {
+              this.spawnLeafBurstAt(ev.x, ev.y, ev.z, ev.blockId, 9);
             }
           }
           if (ev.type === 'ricochet') {
@@ -12192,10 +13887,11 @@ export class HighlineGameEngine {
       }
     }
 
-    // Step active car alarms (dual-tone pulsing horn attracting zombies/raiders)
+    // Step active car alarms (dual-tone pulsing horn, off-FOV zombies, & raider scout escalation)
     if (this.carAlarms.size > 0) {
       for (const [carId, al] of Array.from(this.carAlarms.entries())) {
         al.remaining -= dt;
+        al.elapsed += dt;
         if (al.remaining <= 0 || this.explodedCarIds.has(carId)) {
           this.carAlarms.delete(carId);
           continue;
@@ -12204,8 +13900,12 @@ export class HighlineGameEngine {
         if (al.beepAccum >= 0.42) {
           al.beepAccum = 0;
           al.beepHigh = !al.beepHigh;
+          if (al.beepHigh) {
+            // Subtle amber alarm flash spark at hood/roof
+            this.spawnParticles(al.x, al.y + 0.55, al.z, 2, 0xffaa2b, 0.8, 0.09);
+          }
           const dist = Math.hypot(al.x - this.player.x, al.y - this.player.y, al.z - this.player.z);
-          if (dist < 110) {
+          if (dist < 115) {
             const sp = computeSpatialAudioParams(
               this.player.x,
               this.player.y + this.player.eyeHeight,
@@ -12214,7 +13914,7 @@ export class HighlineGameEngine {
               al.x,
               al.y,
               al.z,
-              110,
+              115,
               this.settings.audioPreset ?? 'headphones',
               this.settings.spatialStrength ?? 1.0,
             );
@@ -12224,9 +13924,169 @@ export class HighlineGameEngine {
           }
         }
         al.alertAccum += dt;
-        if (al.alertAccum >= 1.2) {
+        if (al.alertAccum >= 1.1) {
           al.alertAccum = 0;
-          this.soundStimuli.push({ x: al.x, y: al.y, z: al.z, db: 112, age: 0 });
+          this.soundStimuli.push({ x: al.x, y: al.y, z: al.z, db: 118, age: 0 });
+          attractInfectedToAlarm(this.infected, al.x, al.z, 85, 22, this.player.x, this.player.z);
+        }
+        al.spawnAccum -= dt;
+        if (al.spawnAccum <= 0 && al.spawnedZombies < al.maxSpawnZombies) {
+          al.spawnAccum = 4.2 + Math.random() * 1.8;
+          const batch = Math.min(2, al.maxSpawnZombies - al.spawnedZombies);
+          al.spawnedZombies += batch;
+          this.spawnOffFovZombiesToward(al.x, al.z, batch);
+        }
+        if (!al.raiderScoutQueued && al.elapsed >= 9.5) {
+          al.raiderScoutQueued = true;
+          const nearTown = this.findNearestTownPoi(al.x, al.z, 82);
+          this.pendingScoutWaves.push({
+            id: this.nextScoutWaveId++,
+            kind: 'raider_scout',
+            reason: 'car_alarm',
+            targetX: al.x,
+            targetZ: al.z,
+            delaySec: 4.5 + Math.random() * 3.5,
+            count: 2,
+            nearTownName: nearTown?.name,
+          });
+        }
+      }
+    }
+
+    // Step delayed off-FOV zombie waves & raider scout squads triggered by alarms/explosions
+    if (this.pendingScoutWaves.length > 0 && this.mode === 'playing' && !this.mpStagingActive) {
+      for (let i = this.pendingScoutWaves.length - 1; i >= 0; i--) {
+        const w = this.pendingScoutWaves[i];
+        w.delaySec -= dt;
+        if (w.delaySec > 0) continue;
+        this.pendingScoutWaves.splice(i, 1);
+        if (w.kind === 'zombie_wave') {
+          this.spawnOffFovZombiesToward(w.targetX, w.targetZ, w.count);
+        } else {
+          const aliveRaiders = this.raiders.reduce((acc, r) => acc + (r.alive ? 1 : 0), 0);
+          if (aliveRaiders < 28) {
+            const sp = pickOffFovSpawnPoint(this.player.x, this.player.z, this.player.yaw, w.targetX, w.targetZ, 34, 56);
+            const hpMult = this.difficulty === 'scavenger' ? 0.85 : this.difficulty === 'hardcore' ? 1.3 : 1.0;
+            const squad = spawnRaiderSquadAt(
+              this.world,
+              sp.x,
+              sp.z,
+              w.count,
+              hpMult,
+              { x: w.targetX, z: w.targetZ, kind: 'ambush' },
+              this.playerHasFirearm(),
+            );
+            this.raiders.push(...squad);
+            this.pushFeed(
+              w.reason === 'explosion'
+                ? 'Raider scouts spotted converging on the blast site!'
+                : 'Raiders heard the car alarm and are scouting the area!',
+            );
+          }
+        }
+      }
+    }
+
+    // Evaluate Town Defense events ("DEFEND <TOWN NAME>" ONLY for discovered towns!)
+    if (this.mode === 'playing' && !this.mpStagingActive && this.npcs.length > 0) {
+      const townPoiNow = pickDefendableTownPoi(
+        this.genWorld.pois.map((p, idx) => ({
+          id: `${p.name}_${Math.round(p.x)}_${Math.round(p.z)}`,
+          name: p.name,
+          kind: p.kind,
+          x: p.x,
+          z: p.z,
+          discovered: this.discoveredPoiIds.has(`poi_${idx}`),
+        })),
+        this.player.x,
+        this.player.z,
+        this.activeTownDefense?.townId,
+      );
+      if (townPoiNow) {
+        const defRad = 48;
+        const r2 = defRad * defRad;
+        let zInTown = 0;
+        let rInTown = 0;
+        let npcsAlive = 0;
+        for (const z of this.infected) {
+          if (!z.alive) continue;
+          const dx = z.x - townPoiNow.x;
+          const dz = z.z - townPoiNow.z;
+          if (dx * dx + dz * dz <= r2) zInTown++;
+        }
+        for (const r of this.raiders) {
+          if (!r.alive) continue;
+          const dx = r.x - townPoiNow.x;
+          const dz = r.z - townPoiNow.z;
+          if (dx * dx + dz * dz <= r2) rInTown++;
+        }
+        for (const n of this.npcs) {
+          if (!n.alive || n.isWanderer || n.isTrader) continue;
+          npcsAlive++;
+        }
+        const townPoiKey = `${townPoiNow.name}_${Math.round(townPoiNow.x)}_${Math.round(townPoiNow.z)}`;
+        const initCount = this.townInitialNpcCounts.get(townPoiKey) ?? Math.max(1, npcsAlive);
+        const step = evaluateTownDefenseStep(
+          this.activeTownDefense,
+          { id: townPoiKey, name: townPoiNow.name, x: townPoiNow.x, z: townPoiNow.z, radiusM: defRad },
+          zInTown,
+          rInTown,
+          npcsAlive,
+          initCount,
+          dt,
+        );
+        this.activeTownDefense = step.state;
+        if (step.result.justStarted && step.state) {
+          const threatLabel =
+            step.state.threatKind === 'mixed'
+              ? 'ZOMBIES & RAIDERS'
+              : step.state.threatKind === 'raiders'
+                ? 'RAIDERS'
+                : 'ZOMBIES';
+          this.pushBanner(`DEFEND "${step.state.townName.toUpperCase()}" FROM ${threatLabel}!`);
+          this.pushFeed(`Town Alert: ${step.state.townName} is under attack by ${threatLabel.toLowerCase()}!`);
+          if (this.mpClient?.getStatus() === 'connected') {
+            this.mpClient.send({
+              type: 'town_event',
+              townName: step.state.townName,
+              status: 'started',
+              threatKind: step.state.threatKind,
+            });
+          }
+        } else if (step.result.justWon && step.state) {
+          this.townReputation = Math.min(100, this.townReputation + step.result.repDelta);
+          this.factionTownRep = clampFactionRep(this.factionTownRep + step.result.repDelta * 2);
+          this.scripWallet = clampScripWallet(this.scripWallet + step.result.scripDelta);
+          const standing = getFactionStandingState(this.factionTownRep);
+          this.pushBanner(`${step.state.townName.toUpperCase()} DEFENDED! +${step.result.repDelta} REP`);
+          this.pushFeed(
+            `Saved ${step.state.townName}! Town Rep +${step.result.repDelta} (${standing}), +${step.result.scripDelta} scrip.`,
+          );
+          if (this.mpClient?.getStatus() === 'connected') {
+            this.mpClient.send({
+              type: 'town_event',
+              townName: step.state.townName,
+              status: 'victory',
+              threatKind: step.state.threatKind,
+              repDelta: step.result.repDelta,
+              scripDelta: step.result.scripDelta,
+            });
+          }
+          this.activeTownDefense = null;
+        } else if (step.result.justFailed && step.state) {
+          this.townReputation = Math.max(-100, this.townReputation + step.result.repDelta);
+          this.factionTownRep = clampFactionRep(this.factionTownRep + step.result.repDelta * 2);
+          this.pushBanner(`${step.state.townName.toUpperCase()} OVERRUN!`);
+          if (this.mpClient?.getStatus() === 'connected') {
+            this.mpClient.send({
+              type: 'town_event',
+              townName: step.state.townName,
+              status: 'failed',
+              threatKind: step.state.threatKind,
+              repDelta: step.result.repDelta,
+            });
+          }
+          this.activeTownDefense = null;
         }
       }
     }
@@ -12419,6 +14279,11 @@ export class HighlineGameEngine {
       if (sh.hitPlayer) {
         this.damageFlashTimer = 0.4;
         this.trauma = Math.min(1, this.trauma + (sh.isMelee ? 0.36 : 0.42));
+        if (!sh.isMelee) {
+          this.chromaticAberrationPeak = Math.max(this.chromaticAberrationPeak, 0.46);
+          this.chromaticAberrationDuration = 0.32;
+          this.chromaticAberrationTimer = 0.32;
+        }
         const rad = (bearingDeg * Math.PI) / 180;
         const sideHint = Math.sin(rad) >= 0 ? -1 : 1;
         this.hitJoltPitch = Math.max(-0.14, Math.min(0.14, this.hitJoltPitch + (sh.isMelee ? 0.046 : 0.036)));
@@ -12426,7 +14291,7 @@ export class HighlineGameEngine {
         this.hitJoltRoll = Math.max(-0.14, Math.min(0.14, this.hitJoltRoll + sideHint * (sh.isMelee ? 0.052 : 0.044)));
         this.pushAttackIndicator(bearingDeg, false);
       } else if (!sh.isMelee) {
-        // Bullet whiz-by Doppler sound & subtle directional near-miss arrow when raider shots pass close!
+        // Bullet whiz-by Doppler sound, subtle directional near-miss arrow & CA pulse when raider shots pass close!
         const nm = detectBulletNearMiss(
           sh.fromX,
           sh.fromY,
@@ -12442,6 +14307,14 @@ export class HighlineGameEngine {
         if (nm.nearMiss) {
           this.audio.playBulletWhiz(nm.closestDistM, bearingDeg);
           this.pushAttackIndicator(bearingDeg, true);
+          this.chromaticAberrationPeak = Math.max(this.chromaticAberrationPeak, 0.32);
+          this.chromaticAberrationDuration = 0.24;
+          this.chromaticAberrationTimer = Math.max(this.chromaticAberrationTimer, 0.24);
+        } else if (dist < 18) {
+          const proximity = Math.max(0.12, (1 - dist / 18) * 0.24);
+          this.chromaticAberrationPeak = Math.max(this.chromaticAberrationPeak, proximity);
+          this.chromaticAberrationDuration = 0.18;
+          this.chromaticAberrationTimer = Math.max(this.chromaticAberrationTimer, 0.18);
         }
       }
       if (sh.hitInfectedId !== undefined) {
@@ -12467,11 +14340,8 @@ export class HighlineGameEngine {
       }
     }
 
-    // Armed Frontier Townsfolk Plaza Patrol, Doors, House Visits, Ambient Chatter & Defensive Fire
-    const npcEvents: {
-      doorEvents: Array<{ vx: number; vy: number; vz: number; open: boolean; npcName: string }>;
-      speechEvents: Array<{ npcId: string; speaker: string; text: string; x: number; y: number; z: number }>;
-    } = { doorEvents: [], speechEvents: [] };
+    // Armed Frontier Townsfolk Plaza Patrol, Doors, House Visits, Ambient Chatter, Stealth Investigation & Defensive Fire
+    const npcEvents: TownNpcOutEvents = { doorEvents: [], speechEvents: [], discoveredPlayerEvents: [] };
     const npcShots = stepTownNpcsCombat(
       this.npcs,
       this.infected,
@@ -12481,7 +14351,17 @@ export class HighlineGameEngine {
       this.player.x,
       this.player.z,
       npcEvents,
+      this.player.yaw,
+      this.player.y,
+      this.player.stance,
     );
+    if (npcEvents.discoveredPlayerEvents && npcEvents.discoveredPlayerEvents.length > 0) {
+      for (const dev of npcEvents.discoveredPlayerEvents) {
+        this.townReputation = Math.max(-100, this.townReputation - 25);
+        this.factionTownRep = clampFactionRep(this.factionTownRep - 50);
+        this.pushBanner(`${dev.npcName.toUpperCase()} SPOTTED YOU — TOWN HOSTILE! -25 REP`);
+      }
+    }
     for (const dev of npcEvents.doorEvents) {
       this.setNpcDoorOpen(dev.vx, dev.vy, dev.vz, dev.open);
     }
@@ -12507,8 +14387,28 @@ export class HighlineGameEngine {
       const dist = Math.hypot(sh.fromX - this.player.x, sh.fromZ - this.player.z);
       const bearingDeg = computeRelativeBearingDeg(sh.fromX, sh.fromZ, this.player.x, this.player.z, this.player.yaw);
       this.audio.playNpcGunshot(dist, bearingDeg, false, false, 'semi');
+      if (dist < 16) {
+        const proximity = Math.max(0.10, (1 - dist / 16) * 0.22);
+        this.chromaticAberrationPeak = Math.max(this.chromaticAberrationPeak, proximity);
+        this.chromaticAberrationDuration = 0.16;
+        this.chromaticAberrationTimer = Math.max(this.chromaticAberrationTimer, 0.16);
+      }
       this.soundStimuli.push({ x: sh.fromX, y: sh.fromY, z: sh.fromZ, db: 108, age: 0 });
       this.spawnParticles(sh.fromX, sh.fromY, sh.fromZ, 4, 0xf2cb6c, 2.8, 0.05);
+      if (sh.hitPlayer && this.playMode !== 'creative' && !this.adminGodMode) {
+        const npcArmor = computeGearStats(this.equippedGear, this.skills.endurance.level).totalArmor;
+        const dmg = Math.max(4, Math.round((sh.playerDamage ?? 11) * (1 - npcArmor * 0.6)));
+        applyPlayerTrauma(this.player, 'thorax', dmg, 0.14, 0);
+        this.damageFlashTimer = 0.36;
+        this.localHitTwitchTimer = 0.24;
+        this.trauma = Math.min(1, this.trauma + (sh.isMelee ? 0.28 : 0.34));
+        const rad = (bearingDeg * Math.PI) / 180;
+        const sideHint = Math.sin(rad) >= 0 ? -1 : 1;
+        this.hitJoltPitch = Math.max(-0.14, Math.min(0.14, this.hitJoltPitch + 0.032));
+        this.hitJoltYaw = Math.max(-0.14, Math.min(0.14, this.hitJoltYaw + sideHint * 0.032));
+        this.hitJoltRoll = Math.max(-0.14, Math.min(0.14, this.hitJoltRoll + sideHint * 0.038));
+        this.pushAttackIndicator(bearingDeg, false);
+      }
       if (sh.hitInfectedId !== undefined || sh.hitRaiderId !== undefined) {
         this.spawnBloodSplatterBurst(sh.toX, sh.toY, sh.toZ, sh.toX - sh.fromX, sh.toY - sh.fromY, sh.toZ - sh.fromZ, 8);
         if (sh.killedInfectedId !== undefined) {
@@ -12567,22 +14467,27 @@ export class HighlineGameEngine {
       }
     }
 
-    // Moderate-rare random world encounters: wandering neutral Survivor groups & roaming Raider squads!
+    // Random world encounters: wandering neutral Survivor groups & occasional roaming Raider squads
     this.roamingEncounterTimer -= dt;
     if (this.roamingEncounterTimer <= 0 && !pausedByUi) {
-      this.roamingEncounterTimer = 95 + Math.random() * 85; // ~1.5–3 min moderate-rare cadence
+      this.roamingEncounterTimer = 58 + Math.random() * 48;
       const activeWanderers = this.npcs.filter((n) => n.alive && n.isWanderer).length;
       const activeRoamingRaiders = this.raiders.filter((r) => r.alive).length;
-      const ang = Math.random() * Math.PI * 2;
-      const dist = 54 + Math.random() * 28;
+      // Bias spawn direction subtly into the player's forward hemisphere so wild survivors are actually encountered
+      const baseFwdYaw = Math.atan2(-Math.cos(this.player.yaw), -Math.sin(this.player.yaw));
+      const ang = baseFwdYaw + (Math.random() - 0.5) * 1.9;
+      const dist = 38 + Math.random() * 22;
       const sx = this.player.x + Math.cos(ang) * dist;
       const sz = this.player.z + Math.sin(ang) * dist;
-      if (Math.random() < 0.52 && activeWanderers < 6) {
-        const count = Math.random() < 0.4 ? 2 + (Math.random() < 0.35 ? 1 : 0) : 1;
+      if (Math.random() < 0.72 && activeWanderers < 9) {
+        const count = Math.random() < 0.45 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1;
         const grp = spawnWanderingSurvivorGroup(this.world, sx, sz, count);
         this.npcs.push(...grp);
-      } else if (activeRoamingRaiders < 14) {
-        const squad = spawnRaiderSquadAt(this.world, sx, sz, Math.random() < 0.45 ? 2 : 1, 1.0, undefined, this.playerHasFirearm());
+      } else if (activeRoamingRaiders < 10) {
+        const rDist = 56 + Math.random() * 26;
+        const rx = this.player.x + Math.cos(ang) * rDist;
+        const rz = this.player.z + Math.sin(ang) * rDist;
+        const squad = spawnRaiderSquadAt(this.world, rx, rz, Math.random() < 0.35 ? 2 : 1, 1.0, undefined, this.playerHasFirearm());
         this.raiders.push(...squad);
       }
     }
@@ -12672,16 +14577,18 @@ export class HighlineGameEngine {
       }
     }
 
-    // Update Discovery & Map Fog of War (throttled: 0.5s or >= 4m movement)
-    this.discoveryCheckAccum += dt;
-    const discMoved =
-      !Number.isFinite(this.lastDiscoveryX) ||
-      Math.hypot(this.player.x - this.lastDiscoveryX, this.player.z - this.lastDiscoveryZ) >= 4.0;
-    if (this.discoveryCheckAccum >= 0.5 || discMoved) {
-      this.discoveryCheckAccum = 0;
-      this.lastDiscoveryX = this.player.x;
-      this.lastDiscoveryZ = this.player.z;
-      this.updateDiscoveryAroundPlayer();
+    // Update Discovery & Map Fog of War ONLY during active gameplay (never in title/menu/staging!)
+    if (this.mode === 'playing' && !this.mpStagingActive) {
+      this.discoveryCheckAccum += dt;
+      const discMoved =
+        !Number.isFinite(this.lastDiscoveryX) ||
+        Math.hypot(this.player.x - this.lastDiscoveryX, this.player.z - this.lastDiscoveryZ) >= 4.0;
+      if (this.discoveryCheckAccum >= 0.5 || discMoved) {
+        this.discoveryCheckAccum = 0;
+        this.lastDiscoveryX = this.player.x;
+        this.lastDiscoveryZ = this.player.z;
+        this.updateDiscoveryAroundPlayer(false);
+      }
     }
 
     // Crosshair-only interact prompt updated once per rendered frame outside fixed-timestep loop
@@ -12733,7 +14640,7 @@ export class HighlineGameEngine {
     if (isFinalSubstep) {
       const groundSample = (wx: number, wz: number) => this.world.getGroundHeightAt(wx, wz);
       this.infectedRenderer.sync(this.infected, undefined, this.player.x, this.player.z, groundSample);
-      this.wildlifeRenderer.sync(this.wildlife, this.birds, undefined, this.player.x, this.player.z);
+      this.wildlifeRenderer.sync(this.wildlife, this.birds, undefined, this.player.x, this.player.z, groundSample);
       this.raiderRenderer.sync(this.raiders, this.player.x, this.player.z, groundSample);
       this.npcRenderer.sync(this.npcs, this.quests, this.player.x, this.player.z, this.simTime, groundSample);
       this.doorRenderer.syncAndAnimate(this.world, this.player.x, this.player.z, visualDt);
@@ -12744,7 +14651,11 @@ export class HighlineGameEngine {
         this.scanNearbyWorkbenchesAndLights();
       }
       this.workbenchRenderer.update(this.simTime);
-      this.bicycleRenderer.sync(this.bicycles);
+      const hideHandlebarId =
+        this.mountedBikeId !== null && this.mountedVehicleSeat === 0 && this.cameraMode === 'first'
+          ? this.mountedBikeId
+          : null;
+      this.bicycleRenderer.sync(this.bicycles, hideHandlebarId);
       this.tumbleweedRenderer.update(this.world, this.player.x, this.player.z, visualDt, 0.8 + this.climate.windSpeedMs * 0.12);
       this.syncCampfireMeshes(false, visualDt);
       this.updateDistantLodRings(false);
@@ -12786,7 +14697,9 @@ export class HighlineGameEngine {
 
     // Camera Placement, Effective Attachment Scope FOV Zoom & Viewmodel Rig
     const activeSlotMode = this.hotbarWheel[this.activeHotbarIndex];
-    const isAimingNow = this.mouseRightDown && activeSlotMode?.kind === 'weapon' && !pausedByUi;
+    const isMountedVehicle = this.mountedBikeId !== null || this.mountedKayakId !== null;
+    if (isMountedVehicle && this.mouseRightDown) this.mouseRightDown = false;
+    const isAimingNow = this.mouseRightDown && activeSlotMode?.kind === 'weapon' && !pausedByUi && !isMountedVehicle;
     const effCamStats = activeWpn ? this.getEffectiveFirearmStats(activeWpn.code) : null;
     const scopeVisual = effCamStats?.scopeVisual ?? 'none';
     const meleeChargeAlphaNow = this.isChargingMelee ? computeMeleeChargeAlpha(this.meleeChargeTime) : 0;
@@ -12918,9 +14831,9 @@ export class HighlineGameEngine {
     if (this.mode === 'playing' && !pausedByUi) {
       this.worldEventTimer -= dt;
       if (this.worldEventTimer <= 0 && this.playMode !== 'creative') {
-        this.worldEventTimer = 110 + Math.random() * 65;
+        this.worldEventTimer = 175 + Math.random() * 95;
         const r = Math.random();
-        this.triggerWorldEvent(r < 0.44 ? 'airdrop' : r < 0.72 ? 'distress_cache' : 'raider_ambush');
+        this.triggerWorldEvent(r < 0.48 ? 'airdrop' : r < 0.82 ? 'distress_cache' : 'raider_ambush');
       }
       const evRes = stepAirdrops(this.airdrops, this.pdaEventPings, dt);
       for (const sm of evRes.smokeSpawns) {
@@ -12957,8 +14870,8 @@ export class HighlineGameEngine {
         if (!landed.raidersDispatched) {
           landed.raidersDispatched = true;
           const rAng = Math.random() * Math.PI * 2;
-          const rx = landed.x + Math.cos(rAng) * 24;
-          const rz = landed.z + Math.sin(rAng) * 24;
+          const rx = landed.x + Math.cos(rAng) * 38;
+          const rz = landed.z + Math.sin(rAng) * 38;
           const squad = spawnRaiderSquadAt(this.world, rx, rz, 3, 1.0, { x: landed.x, z: landed.z, kind: 'airdrop' }, this.playerHasFirearm());
           this.raiders.push(...squad);
           this.pdaEventPings.push(createAirdropRaidersPing(rx, rz, 'Raiders Chasing Airdrop'));
@@ -13135,38 +15048,31 @@ export class HighlineGameEngine {
         const targetCamY = eyeOriginY + upShift + bY * distBack;
         const targetCamZ = eyeOriginZ + rZ * rightShift + bZ * distBack;
 
-        // Pull camera smoothly in front of solid walls (ignoring water)
+        // Pull camera forward in front of ANY solid block INCLUDING tree leaves (includeFoliage = true)
+        // with asymmetric exponential smoothing & deadband to eliminate vibration/jitter
         const dcx = targetCamX - eyeOriginX;
         const dcy = targetCamY - eyeOriginY;
         const dcz = targetCamZ - eyeOriginZ;
         const dcLen = Math.hypot(dcx, dcy, dcz) || 1;
-        const camWall = this.world.raycast(eyeOriginX, eyeOriginY, eyeOriginZ, dcx / dcLen, dcy / dcLen, dcz / dcLen, dcLen, false, false);
-        const pullT = camWall ? Math.max(0.28, (camWall.distanceM - 0.18) / dcLen) : 1.0;
+        const camDirX = dcx / dcLen;
+        const camDirY = dcy / dcLen;
+        const camDirZ = dcz / dcLen;
+        const camWall = this.world.raycast(eyeOriginX, eyeOriginY, eyeOriginZ, camDirX, camDirY, camDirZ, dcLen + 0.16, true, false);
+        const clampedDist = computeCameraClampTarget(Boolean(camWall), camWall ? camWall.distanceM : dcLen, dcLen, 0.28, 0.56);
+        this.thirdCamDistSmoothed = smoothCameraDistance(this.thirdCamDistSmoothed, clampedDist, visualDt, Boolean(camWall));
+        const safeT = Math.min(1.0, Math.max(0.20, this.thirdCamDistSmoothed / dcLen));
 
         this.camera.position.set(
-          eyeOriginX + dcx * pullT,
-          eyeOriginY + dcy * pullT,
-          eyeOriginZ + dcz * pullT,
+          eyeOriginX + dcx * safeT,
+          eyeOriginY + dcy * safeT,
+          eyeOriginZ + dcz * safeT,
         );
 
         _euler.set(lookPitch, lookYaw, lookRoll * 0.55, 'YXZ');
         this.camera.quaternion.setFromEuler(_euler);
-        // Converge 3rd-person shoulder crosshair onto true eye aim hit point
-        _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
-        const aimHit = this.world.raycast(eyeOriginX, eyeOriginY, eyeOriginZ, _fwd.x, _fwd.y, _fwd.z, 60, false, false);
-        const aimDist = aimHit ? Math.max(2.0, aimHit.distanceM) : 40;
-        const convPt = new THREE.Vector3(
-          eyeOriginX + _fwd.x * aimDist,
-          eyeOriginY + _fwd.y * aimDist,
-          eyeOriginZ + _fwd.z * aimDist,
-        );
-        convPt.project(this.camera);
-        const cw = this.renderer.domElement.clientWidth || 1280;
-        const ch = this.renderer.domElement.clientHeight || 720;
-        if (convPt.z > -1 && convPt.z < 1) {
-          this.thirdCrosshairOffX = Math.max(-140, Math.min(140, convPt.x * cw * 0.5));
-          this.thirdCrosshairOffY = Math.max(-100, Math.min(100, -convPt.y * ch * 0.5));
-        }
+        // Keep crosshair dead-center in 3P; bullets & arrows now converge directly onto the camera center ray!
+        this.thirdCrosshairOffX = 0;
+        this.thirdCrosshairOffY = 0;
       } else {
         this.camera.position.set(
           eyeOriginX + camRightX * this.player.bobOffsetX,
@@ -13271,6 +15177,13 @@ export class HighlineGameEngine {
         laserColor: effCamStats?.laserColor ?? null,
         laserDistM,
         adsSpeedMult: effCamStats?.adsSpeedMult ?? 1.0,
+        shovePhase: this.shoveAnimTimer > 0 ? 1 - this.shoveAnimTimer / SHOVE_CONFIG.animDurationSec : 0,
+        eatProgress: this.eatElapsedSec > 0 ? Math.min(1, this.eatElapsedSec / Math.max(0.4, this.eatDurationSec)) : 0,
+        foodPropKind: (() => {
+          const sl = this.hotbarWheel[this.activeHotbarIndex];
+          if (sl?.kind !== 'food' || sl.foodSlotIndex === undefined) return 'none';
+          return this.getFoodPropKind(this.inventory.slots[sl.foodSlotIndex]);
+        })(),
       });
       this.lookDeltaYawAccum = 0;
       this.lookDeltaPitchAccum = 0;
@@ -13314,6 +15227,26 @@ export class HighlineGameEngine {
         });
       }
 
+      // Update landing edge detection, subtle hit twitch & realistic head/body dead-zone solver (used in 3P & MP)
+      if (!this.wasGroundedPrev && this.player.grounded && !this.player.isSwimming && !this.player.creativeFlying) {
+        this.localLandTimer = 0.22;
+        this.localLandStrength = Math.max(0.4, Math.min(1.0, Math.abs(this.player.vy) / 6.5 + 0.45));
+      }
+      this.wasGroundedPrev = this.player.grounded;
+      if (this.localLandTimer > 0) this.localLandTimer = Math.max(0, this.localLandTimer - visualDt);
+      if (this.damageFlashTimer > 0.26) this.localHitTwitchTimer = Math.max(this.localHitTwitchTimer, 0.22);
+      if (this.localHitTwitchTimer > 0) this.localHitTwitchTimer = Math.max(0, this.localHitTwitchTimer - visualDt);
+      const localMovingNow = moveSpeedMs > 0.35;
+      const hbLocal = computeHeadBodyAngles({
+        aimYaw: this.player.yaw,
+        aimPitch: this.player.pitch,
+        currentBodyYaw: this.localBodyYaw,
+        moving: localMovingNow || this.player.isSprinting || this.mouseRightDown || this.shootAnimTimer > 0,
+        dt: visualDt,
+      });
+      this.localBodyYaw = hbLocal.bodyYaw;
+      this.localHeadYaw = hbLocal.headYaw;
+
       // Local 3rd-Person Body (PlayerRig) shown cleanly in 3P shoulder cam & Free Cam
       this.localPlayerRig.root.visible = inThirdOrFree;
       if (inThirdOrFree) {
@@ -13321,27 +15254,36 @@ export class HighlineGameEngine {
         let localHeld = 'empty_hand';
         if (activeSlotLocal?.kind === 'weapon' && activeSlotLocal.weaponCode) localHeld = activeSlotLocal.weaponCode;
         else if (activeSlotLocal?.kind === 'block' && activeSlotLocal.blockId !== undefined) localHeld = `block:${activeSlotLocal.blockId}`;
+        else if (activeSlotLocal?.kind === 'food') localHeld = `food:${activeSlotLocal.foodItemKey ?? 'ration'}`;
         else if (activeSlotLocal?.kind === 'melee' && activeSlotLocal.meleeId) localHeld = activeSlotLocal.meleeId;
-        if (moveSpeedMs > 0.3) this.localStridePhase += visualDt * (this.player.isSprinting ? 12.5 : 7.8);
+        if (moveSpeedMs > 0.3) this.localStridePhase += visualDt * (this.player.isSprinting ? 12.8 : this.player.stance === 'crouch' ? 6.2 : 8.2);
+        const isReloadLocal = Boolean(activeWpn && activeWpn.reloadTimer > 0);
+        const isAimLocal = this.mouseRightDown && activeSlotLocal?.kind === 'weapon';
+        const isShootLocal = this.shootAnimTimer > 0;
+        const isAirborneLocal = !this.player.grounded && !this.player.creativeFlying && this.mountedBikeId === null && this.mountedKayakId === null;
         let localAnim: PlayerAnimState = 'idle';
         if (!this.player.bio.alive) localAnim = 'dead';
         else if (this.mpSleepRequested || this.sleepTimer > 0) localAnim = 'sleep';
         else if (this.damageFlashTimer > 0.1) localAnim = 'hurt';
-        else if (activeWpn && activeWpn.reloadTimer > 0) localAnim = 'reload';
+        else if (this.shoveAnimTimer > 0) localAnim = 'shove';
+        else if (this.eatElapsedSec > 0 && activeSlotLocal?.kind === 'food') localAnim = 'eat';
+        else if (isReloadLocal) localAnim = 'reload';
         else if (this.activeSearch !== null || this.openLootTarget !== null) localAnim = 'loot';
         else if (this.interactAnimTimer > 0) localAnim = 'interact';
         else if (this.swingAnimTimer > 0) localAnim = 'swing';
-        else if (this.shootAnimTimer > 0) localAnim = 'shoot';
+        else if (isShootLocal) localAnim = 'shoot';
         else if (this.player.isSwimming) localAnim = 'swim';
         else if (this.player.onLadder) localAnim = 'ladder';
-        else if (this.mouseRightDown && activeSlotLocal?.kind === 'weapon') localAnim = 'aim';
+        else if (isAirborneLocal) localAnim = 'jump';
+        else if (this.localLandTimer > 0) localAnim = 'land';
+        else if (isAimLocal) localAnim = 'aim';
         else if (this.player.stance === 'prone') localAnim = 'prone';
         else if (this.player.stance === 'crouch') localAnim = 'crouch';
         else if (this.player.isSprinting && moveSpeedMs > 3.5) localAnim = 'sprint';
-        else if (moveSpeedMs > 0.35) localAnim = 'walk';
+        else if (localMovingNow) localAnim = 'walk';
         this.localPlayerRig.root.position.set(this.player.x, this.player.y + this.player.visualStepOffset, this.player.z);
-        // Flip PI because PlayerRig forward is +Z while camera forward at yaw=0 is -Z
-        this.localPlayerRig.bodyGroup.rotation.y = this.player.yaw + Math.PI;
+        // Flip PI because PlayerRig forward is +Z while camera forward at yaw=0 is -Z; body follows head dead-zone
+        this.localPlayerRig.bodyGroup.rotation.y = this.localBodyYaw + Math.PI;
         this.localPlayerRig.applyGear(serializeNetGearSignature(this.equippedGear), DEFAULT_OUTFIT_HEX);
         this.localPlayerRig.setTeamColor(null);
         const lAtt = activeSlotLocal?.kind === 'weapon' && activeSlotLocal.weaponCode ? sanitizeNetWeaponAttachments(this.weaponAttachments[activeSlotLocal.weaponCode]) : undefined;
@@ -13356,9 +15298,24 @@ export class HighlineGameEngine {
           anim: this.player.isSliding ? 'slide' : localAnim,
           stance: this.player.stance,
           pitch: this.player.pitch,
+          headYaw: this.localHeadYaw,
           stridePhase: this.localStridePhase,
           swingPhase: this.swingAnimTimer > 0 ? (1 - this.swingAnimTimer / 0.28) * Math.PI : 0,
           reloadPhase: wpnReloadAlpha,
+          shovePhase: this.shoveAnimTimer > 0 ? 1 - this.shoveAnimTimer / SHOVE_CONFIG.animDurationSec : 0,
+          eatPhase: this.eatElapsedSec > 0 ? Math.min(1, this.eatElapsedSec / Math.max(0.4, this.eatDurationSec)) : 0,
+          moving: localMovingNow,
+          sprinting: this.player.isSprinting && moveSpeedMs > 3.5,
+          isSwimming: this.player.isSwimming,
+          onLadder: this.player.onLadder,
+          reloading: isReloadLocal,
+          aiming: isAimLocal,
+          shooting: isShootLocal,
+          landing: this.localLandTimer > 0,
+          landStrength: this.localLandStrength,
+          hitTwitch: this.localHitTwitchTimer / 0.22,
+          horizSpeed: moveSpeedMs,
+          vy: this.player.vy,
           dt: visualDt,
           timeSec: this.simTime,
           hitFlash: this.damageFlashTimer,
@@ -13545,9 +15502,9 @@ export class HighlineGameEngine {
         this.distantScreamAccum = 28 + Math.random() * 24;
         this.audio.playDistantWoodsScream(Math.random() < 0.5 ? 0 : 1);
       }
-      this.distantWolfAccum -= visualDt * moonPhase.wolfHowlMult;
+      this.distantWolfAccum -= visualDt * (1 + (moonPhase.wolfHowlMult - 1) * 0.45);
       if (this.distantWolfAccum <= 0) {
-        this.distantWolfAccum = 22 + Math.random() * 20;
+        this.distantWolfAccum = 80 + Math.random() * 65;
         this.audio.playDistantWolfHowl(Math.random() < 0.5 ? 0 : 1);
       }
       this.zombieRaspAccum -= visualDt;
@@ -13602,6 +15559,7 @@ export class HighlineGameEngine {
         let heldItem = 'empty_hand';
         if (activeSlot?.kind === 'weapon' && activeSlot.weaponCode) heldItem = activeSlot.weaponCode;
         else if (activeSlot?.kind === 'block' && activeSlot.blockId !== undefined) heldItem = `block:${activeSlot.blockId}`;
+        else if (activeSlot?.kind === 'food') heldItem = `food:${activeSlot.foodItemKey ?? 'ration'}`;
         else if (activeSlot?.kind === 'melee' && activeSlot.meleeId) heldItem = activeSlot.meleeId;
         const hSpeed = Math.hypot(this.player.vx, this.player.vz);
         const activeWpnMp = this.getActiveWeaponState();
@@ -13609,6 +15567,8 @@ export class HighlineGameEngine {
         if (!this.player.bio.alive) anim = 'dead';
         else if (this.mpSleepRequested || this.sleepTimer > 0) anim = 'sleep';
         else if (this.damageFlashTimer > 0.1) anim = 'hurt';
+        else if (this.shoveAnimTimer > 0) anim = 'shove';
+        else if (this.eatElapsedSec > 0 && activeSlot?.kind === 'food') anim = 'eat';
         else if (activeWpnMp && activeWpnMp.reloadTimer > 0) anim = 'reload';
         else if (this.activeSearch !== null || this.openLootTarget !== null) anim = 'loot';
         else if (this.interactAnimTimer > 0) anim = 'interact';
@@ -13616,6 +15576,7 @@ export class HighlineGameEngine {
         else if (this.shootAnimTimer > 0) anim = 'shoot';
         else if (this.player.isSwimming) anim = 'swim';
         else if (this.player.onLadder) anim = 'ladder';
+        else if (!this.player.grounded && !this.player.creativeFlying && this.mountedBikeId === null && this.mountedKayakId === null) anim = 'jump';
         else if (this.mouseRightDown && activeSlot?.kind === 'weapon') anim = 'aim';
         else if (this.player.stance === 'prone') anim = 'prone';
         else if (this.player.stance === 'crouch') anim = 'crouch';
@@ -13660,6 +15621,20 @@ export class HighlineGameEngine {
           vehicleSeat: this.mountedVehicleSeat,
           vehicleLean: activeMpBike ? activeMpBike.leanRoll : 0,
           pedalPhase: activeMpBike ? activeMpBike.pedalPhase : 0,
+          bodyYaw: this.localBodyYaw,
+          headYaw: this.localHeadYaw,
+          reloading: Boolean(activeWpnMp && activeWpnMp.reloadTimer > 0),
+          reloadPhase: activeWpnMp && activeWpnMp.reloadTimer > 0 ? Math.max(0, Math.min(1, 1 - activeWpnMp.reloadTimer / Math.max(0.1, this.activeReloadTotal))) : 0,
+          swingPhase: this.swingAnimTimer > 0 ? (1 - this.swingAnimTimer / 0.28) * Math.PI : 0,
+          shovePhase: this.shoveAnimTimer > 0 ? 1 - this.shoveAnimTimer / SHOVE_CONFIG.animDurationSec : 0,
+          eatPhase: this.eatElapsedSec > 0 ? Math.min(1, this.eatElapsedSec / Math.max(0.4, this.eatDurationSec)) : 0,
+          landing: this.localLandTimer > 0,
+          hitTwitch: this.localHitTwitchTimer / 0.22,
+          sprinting: this.player.isSprinting && hSpeed > 3.5,
+          isSwimming: this.player.isSwimming,
+          onLadder: this.player.onLadder,
+          aiming: this.mouseRightDown && activeSlot?.kind === 'weapon',
+          shooting: this.shootAnimTimer > 0,
           anim,
           heldItem,
           attachments: this.cachedMpAtt,
@@ -13985,6 +15960,13 @@ export class HighlineGameEngine {
     }
     const zSkill = addSkillXp(this.skills, 'zombies', 28);
     if (zSkill.leveledUp) this.pushFeed(`${zSkill.skillLabel} Lv.${zSkill.newLevel}!`);
+    if (this.activeTownDefense && this.activeTownDefense.status === 'active') {
+      const dx = inf.x - this.activeTownDefense.centerX;
+      const dz = inf.z - this.activeTownDefense.centerZ;
+      if (dx * dx + dz * dz <= this.activeTownDefense.radiusM * this.activeTownDefense.radiusM) {
+        this.activeTownDefense.killsByPlayer += 1;
+      }
+    }
     this.pushFeed(`Downed ${inf.archetype.replace(/_/g, ' ')} — [F] loot corpse.`);
   }
 
@@ -13994,6 +15976,13 @@ export class HighlineGameEngine {
     for (const q of this.quests) {
       if (q.status === 'active' && q.kind === 'clear_raiders') {
         q.currentCount = Math.min(q.targetCount, q.currentCount + 1);
+      }
+    }
+    if (this.activeTownDefense && this.activeTownDefense.status === 'active') {
+      const dx = r.x - this.activeTownDefense.centerX;
+      const dz = r.z - this.activeTownDefense.centerZ;
+      if (dx * dx + dz * dz <= this.activeTownDefense.radiusM * this.activeTownDefense.radiusM) {
+        this.activeTownDefense.killsByPlayer += 1;
       }
     }
     this.pushFeed(`Defeated ${r.name} — aim & press [F] to loot EFT gear!`);
@@ -14033,7 +16022,8 @@ export class HighlineGameEngine {
     return bestKind;
   }
 
-  private updateDiscoveryAroundPlayer(): void {
+  private updateDiscoveryAroundPlayer(silent = false): void {
+    if (!silent && (this.mode !== 'playing' || this.mpStagingActive)) return;
     const cellX = Math.floor(this.player.x / 16);
     const cellZ = Math.floor(this.player.z / 16);
     for (let dx = -2; dx <= 2; dx++) {
@@ -14050,7 +16040,17 @@ export class HighlineGameEngine {
       const dz = poi.z - this.player.z;
       if (dx * dx + dz * dz < poiRadiusSq) {
         this.discoveredPoiIds.add(pid);
-        this.pushFeed(`Discovered ${poi.name}!`);
+        if (!silent) {
+          this.discoveryBannerState = {
+            title: poi.name,
+            role: poi.role,
+            kind: poi.kind,
+            timer: 4.5,
+            maxTimer: 4.5,
+          };
+          this.audio.playDiscoverySparkle();
+          this.pushFeed(`Discovered ${poi.name}!`);
+        }
       }
     }
   }
@@ -14501,6 +16501,80 @@ export class HighlineGameEngine {
     }
   }
 
+  private spawnWoodChipBurstAt(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    blockId: number,
+    mode: 'bullet' | 'melee',
+  ): void {
+    const pal = resolveWoodChipPalette(blockId);
+    if (!pal) {
+      this.spawnMaterialBurst(x, y, z, 'wood', mode);
+      return;
+    }
+    const chipCount = mode === 'bullet' ? 6 : 5;
+    const dustCount = mode === 'bullet' ? 2 : 1;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    const ux = nx / nLen;
+    const uy = ny / nLen;
+    const uz = nz / nLen;
+    // Flat elongated bark flakes (slightly wider) vs crisp narrow wood/plank splinters
+    const speedBase = mode === 'bullet' ? 2.15 : 1.7;
+    for (let i = 0; i < chipCount; i++) {
+      const p = this.particles[this.particleCursor];
+      this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+      const isOuter = i < Math.ceil(chipCount * 0.55);
+      const spread = 0.68;
+      p.active = true;
+      p.x = x + ux * 0.025 + (Math.random() - 0.5) * 0.05;
+      p.y = y + uy * 0.025 + (Math.random() - 0.5) * 0.05;
+      p.z = z + uz * 0.025 + (Math.random() - 0.5) * 0.05;
+      const spd = speedBase * (0.72 + Math.random() * 0.65);
+      p.vx = (ux + (Math.random() - 0.5) * spread * 2) * spd;
+      p.vy = (uy * 0.75 + 0.42 + (Math.random() - 0.3) * 0.65) * spd;
+      p.vz = (uz + (Math.random() - 0.5) * spread * 2) * spd;
+      p.life = 0;
+      p.maxLife = 0.42 + Math.random() * 0.34;
+      p.size = pal.isBark ? 0.044 + Math.random() * 0.018 : 0.038 + Math.random() * 0.016;
+      p.gravity = 10.2;
+      p.colorHex = isOuter ? pal.outerColor : pal.innerColor;
+      p.aspectX = pal.isBark ? 1.35 : 1.85;
+      p.aspectY = pal.isBark ? 0.42 : 0.34;
+      p.aspectZ = pal.isBark ? 0.78 : 0.52;
+      p.rx = Math.random() * 6.28;
+      p.ry = Math.random() * 6.28;
+      p.rz = Math.random() * 6.28;
+      p.spinX = (Math.random() - 0.5) * 14;
+      p.spinY = (Math.random() - 0.5) * 12;
+    }
+    // Subtle tiny sawdust puff drifting off the impact spot
+    for (let i = 0; i < dustCount; i++) {
+      const p = this.particles[this.particleCursor];
+      this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+      p.active = true;
+      p.x = x + ux * 0.03;
+      p.y = y + uy * 0.03;
+      p.z = z + uz * 0.03;
+      p.vx = (ux + (Math.random() - 0.5) * 0.9) * 0.95;
+      p.vy = (uy * 0.5 + 0.35 + Math.random() * 0.4) * 0.85;
+      p.vz = (uz + (Math.random() - 0.5) * 0.9) * 0.95;
+      p.life = 0;
+      p.maxLife = 0.28 + Math.random() * 0.16;
+      p.size = 0.026;
+      p.gravity = 2.6;
+      p.colorHex = pal.dustColor;
+      p.aspectX = 1;
+      p.aspectY = 1;
+      p.aspectZ = 1;
+      p.spinX = 0;
+      p.spinY = 0;
+    }
+  }
+
   private spawnParticles(x: number, y: number, z: number, count: number, colorHex: number, speed = 3.0, size = 0.06): void {
     for (let i = 0; i < count; i++) {
       const p = this.particles[this.particleCursor];
@@ -14517,6 +16591,11 @@ export class HighlineGameEngine {
       p.size = size;
       p.gravity = 9.5;
       p.colorHex = colorHex;
+      p.aspectX = 1;
+      p.aspectY = 1;
+      p.aspectZ = 1;
+      p.spinX = 0;
+      p.spinY = 0;
     }
   }
 
@@ -14703,7 +16782,18 @@ export class HighlineGameEngine {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       const sc = p.size * (1 - p.life / p.maxLife);
-      _m4.makeTranslation(p.x, p.y, p.z).scale(_s.set(sc, sc, sc));
+      const ax = p.aspectX ?? 1;
+      const ay = p.aspectY ?? 1;
+      const az = p.aspectZ ?? 1;
+      if (p.spinX || p.spinY) {
+        p.rx = (p.rx ?? 0) + (p.spinX ?? 0) * dt;
+        p.ry = (p.ry ?? 0) + (p.spinY ?? 0) * dt;
+        _euler.set(p.rx, p.ry, p.rz ?? 0);
+        _q.setFromEuler(_euler);
+        _m4.compose(_eye.set(p.x, p.y, p.z), _q, _s.set(sc * ax, sc * ay, sc * az));
+      } else {
+        _m4.makeTranslation(p.x, p.y, p.z).scale(_s.set(sc * ax, sc * ay, sc * az));
+      }
       this.particleMesh.setMatrixAt(i, _m4);
       this.particleMesh.setColorAt(i, _c.setHex(p.colorHex));
     }
@@ -15265,6 +17355,35 @@ export class HighlineGameEngine {
             label: p.label,
           }))
         : [],
+      factionHexes: this.mapModalOpen
+        ? Array.from(this.factionTerritoryState.hexes.values()).map((hx) => {
+            const f = getFactionDef(hx.factionId);
+            return {
+              q: hx.q,
+              r: hx.r,
+              factionId: hx.factionId,
+              factionName: f.name,
+              colorCss: factionColorCss(hx.factionId),
+              level: hx.level,
+              contested: hx.contested,
+            };
+          })
+        : [],
+      factionLegend: this.mapModalOpen
+        ? (() => {
+            const counts = getFactionHexCounts(this.factionTerritoryState);
+            return FACTIONS.map((f) => ({
+              id: f.id,
+              name: f.name,
+              colorCss: factionColorCss(f.id),
+              count: counts[f.id] ?? 0,
+            }));
+          })()
+        : [],
+      currentFactionName: (() => {
+        const cell = getTerritoryAtWorldPos(this.factionTerritoryState, this.player.x, this.player.z);
+        return cell ? getFactionDef(cell.factionId).name : null;
+      })(),
       waypoint: this.waypoint,
     };
 
@@ -15275,7 +17394,7 @@ export class HighlineGameEngine {
     const usedSlots = this.inventory.slots.filter(Boolean).length;
     const bloom = getAccuracyBloomFactor(this.player);
 
-    const isAimingNow = this.mouseRightDown && activeSlot?.kind === 'weapon' && !this.hasAnyModalOpen();
+    const isAimingNow = this.mouseRightDown && activeSlot?.kind === 'weapon' && !this.hasAnyModalOpen() && this.mountedBikeId === null && this.mountedKayakId === null;
     const eq = this.equippedGear;
     const eqKey = `${eq.head?.gearId ?? ''}:${eq.head?.durability ?? 0}|${eq.face?.gearId ?? ''}:${eq.face?.durability ?? 0}|${eq.vest?.gearId ?? ''}:${eq.vest?.durability ?? 0}|${eq.jacket?.gearId ?? ''}:${eq.jacket?.durability ?? 0}|${eq.undersuit?.gearId ?? ''}:${eq.undersuit?.durability ?? 0}|${eq.pants?.gearId ?? ''}:${eq.pants?.durability ?? 0}|${eq.boots?.gearId ?? ''}:${eq.boots?.durability ?? 0}|${eq.backpack?.gearId ?? ''}:${eq.backpack?.durability ?? 0}|${eq.watch?.gearId ?? ''}:${eq.watch?.durability ?? 0}|${eq.trinket1?.gearId ?? ''}|${eq.trinket2?.gearId ?? ''}|${eq.trinket3?.gearId ?? ''}|${eq.trinket4?.gearId ?? ''}|${this.skills.endurance.level}`;
     if (eqKey !== this.cachedGearHudKey || !this.cachedGearStatsHud || !this.cachedEquippedGearHud || this.cachedGearHudVersion !== this.gearHudVersion) {
@@ -15532,6 +17651,11 @@ export class HighlineGameEngine {
       miningBlockName: this.miningBlockName,
       searchProgress: this.activeSearch ? Math.min(1, this.activeSearch.elapsedSec / Math.max(0.1, this.activeSearch.durationSec)) : 0,
       searchLabel: this.activeSearch?.label ?? null,
+      eatProgress: this.eatElapsedSec > 0 ? Math.min(1, this.eatElapsedSec / Math.max(0.4, this.eatDurationSec)) : 0,
+      eatLabel:
+        this.eatElapsedSec > 0 && activeSlot?.kind === 'food'
+          ? `${this.getFoodPropKind(activeSlot.foodSlotIndex !== undefined ? this.inventory.slots[activeSlot.foodSlotIndex] : null) === 'bottle' ? 'DRINKING' : 'EATING'} ${activeSlot.label.toUpperCase()}`
+          : null,
       creativeFlying: this.player.creativeFlying,
       creativeNoclip: this.player.creativeNoclip,
       buildMode: activeSlot?.kind === 'block',
@@ -15553,6 +17677,26 @@ export class HighlineGameEngine {
       biomeLabel: BIOME_LABELS[biomeId],
       nearestPoi,
       compassDeg,
+      compassPois: computeVisibleCompassPois(mapPois, this.player.x, this.player.z),
+      discoveryBanner: this.discoveryBannerState
+        ? {
+            title: this.discoveryBannerState.title,
+            role: this.discoveryBannerState.role,
+            kind: this.discoveryBannerState.kind,
+            alpha: Math.max(
+              0,
+              Math.min(
+                1,
+                this.discoveryBannerState.timer > this.discoveryBannerState.maxTimer - 0.55
+                  ? (this.discoveryBannerState.maxTimer - this.discoveryBannerState.timer) / 0.55
+                  : this.discoveryBannerState.timer < 0.85
+                    ? this.discoveryBannerState.timer / 0.85
+                    : 1,
+              ),
+            ),
+          }
+        : null,
+      buildWallScale: this.buildWallScale,
       waypointBearingDeg,
       waypointDistM,
       deathPackBearingDeg,
@@ -15659,6 +17803,18 @@ export class HighlineGameEngine {
       mpSleepStatus: this.mpClient?.getStatus() === 'connected' ? this.mpClient.getSleepStatus() : null,
       activeCookingStationKey: this.activeCookingStationKey,
       weaponCustomizerOpen: this.weaponCustomizerOpen,
+      townReputation: this.townReputation,
+      scripWallet: this.scripWallet,
+      townDefense:
+        this.activeTownDefense && this.activeTownDefense.status === 'active'
+          ? {
+              townName: this.activeTownDefense.townName,
+              threatKind: this.activeTownDefense.threatKind,
+              remaining: this.activeTownDefense.remainingZombies + this.activeTownDefense.remainingRaiders,
+              npcsAlive: this.activeTownDefense.npcsAlive,
+              repReward: this.activeTownDefense.repReward,
+            }
+          : null,
     };
 
     this.onHudUpdate(snap);
@@ -15754,6 +17910,8 @@ export class HighlineGameEngine {
     this.goreLegGeo.dispose();
     this.goreGibMat.dispose();
     this.goreBoneMat.dispose();
+    this.goreFleshTex?.dispose();
+    this.goreBoneTex?.dispose();
     this.airdropCrateGeo?.dispose();
     this.airdropStrapGeo?.dispose();
     this.airdropChuteGeo?.dispose();

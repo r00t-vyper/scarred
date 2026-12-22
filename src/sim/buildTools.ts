@@ -5,9 +5,35 @@
  */
 
 export type VoxelCoord = [number, number, number];
-export type BuildDragMode = 'none' | 'wall' | 'line';
+export type BuildDragMode = 'none' | 'wall' | 'line' | 'floor';
 
 export const MAX_BUILD_DRAG_BLOCKS = 128;
+
+/**
+ * Strictly flat horizontal floor/ceiling slab locked to `start[1]` (never tilts into a wall!).
+ */
+export function computeVoxelFloor(
+  start: VoxelCoord,
+  end: VoxelCoord,
+  maxBlocks = MAX_BUILD_DRAG_BLOCKS,
+): VoxelCoord[] {
+  const x1 = Math.trunc(start[0]);
+  const y1 = Math.trunc(start[1]);
+  const z1 = Math.trunc(start[2]);
+  const x2 = Math.trunc(end[0]);
+  const z2 = Math.trunc(end[2]);
+  const dx = Math.abs(x2 - x1);
+  const dz = Math.abs(z2 - z1);
+  const sx = x2 >= x1 ? 1 : -1;
+  const sz = z2 >= z1 ? 1 : -1;
+  const out: VoxelCoord[] = [];
+  for (let ix = 0; ix <= dx && out.length < maxBlocks; ix++) {
+    for (let iz = 0; iz <= dz && out.length < maxBlocks; iz++) {
+      out.push([x1 + ix * sx, y1, z1 + iz * sz]);
+    }
+  }
+  return out;
+}
 
 /**
  * Exact 3D Bresenham voxel line from `start` to `end` (inclusive).
@@ -93,17 +119,18 @@ export function computeVoxelLine(
 
 /**
  * Smart rectangular wall or floor slab between `start` and `end`:
- * - If dragging purely horizontally (`y1 === y2`), builds a flat floor/roof slab (dx × dz).
+ * - When `minWallHeight > 1` (e.g. radial `wall_drag` mode), even a flat horizontal drag
+ *   extrudes upward into a true wall panel of at least `minWallHeight` blocks tall.
+ * - Otherwise if dragging purely horizontally (`y1 === y2`), builds a flat floor/roof slab.
  * - If dragging with vertical delta (`y1 !== y2`), builds a vertical wall spanning
- *   height (dy) × the dominant horizontal axis (or perpendicular to the hit normal on ties).
- *   When `dx > 0` and `dz > 0`, pairs height with a diagonal 2D line if the player
- *   pulled diagonally — keeping walls crisp and single-voxel thick.
+ *   height (dy) × the horizontal span line.
  */
 export function computeVoxelWall(
   start: VoxelCoord,
   end: VoxelCoord,
   faceNormal: VoxelCoord = [0, 1, 0],
   maxBlocks = MAX_BUILD_DRAG_BLOCKS,
+  minWallHeight = 0,
 ): VoxelCoord[] {
   const x1 = Math.trunc(start[0]);
   const y1 = Math.trunc(start[1]);
@@ -113,16 +140,19 @@ export function computeVoxelWall(
   const z2 = Math.trunc(end[2]);
 
   const dx = Math.abs(x2 - x1);
-  const dy = Math.abs(y2 - y1);
+  let dy = Math.abs(y2 - y1);
   const dz = Math.abs(z2 - z1);
   const sx = x2 >= x1 ? 1 : -1;
-  const sy = y2 >= y1 ? 1 : -1;
+  let sy = y2 >= y1 ? 1 : -1;
   const sz = z2 >= z1 ? 1 : -1;
 
   const out: VoxelCoord[] = [];
 
-  if (dy === 0) {
-    // Pure horizontal drag: floor / ceiling / platform slab (dx × dz)
+  if (dy === 0 && minWallHeight > 1) {
+    dy = Math.min(8, Math.round(minWallHeight) - 1);
+    sy = 1;
+  } else if (dy === 0) {
+    // Pure horizontal drag (Shift-drag fallback): floor / ceiling / platform slab (dx × dz)
     for (let ix = 0; ix <= dx && out.length < maxBlocks; ix++) {
       for (let iz = 0; iz <= dz && out.length < maxBlocks; iz++) {
         out.push([x1 + ix * sx, y1, z1 + iz * sz]);

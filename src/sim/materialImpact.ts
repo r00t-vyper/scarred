@@ -381,6 +381,58 @@ export function classifyBlockMaterial(blockId: number | undefined): ImpactMateri
   return 'stone';
 }
 
+export interface WoodChipPalette {
+  isBark: boolean;
+  /** Bark / outer wood color hex */
+  outerColor: number;
+  /** Inner sapwood / splinter color hex */
+  innerColor: number;
+  /** Subtle fine sawdust puff color hex */
+  dustColor: number;
+}
+
+/**
+ * Selects realistic bark-flake vs milled-plank wood-chip tones for a given wood block ID.
+ * Returns null if the block is not wood.
+ */
+export function resolveWoodChipPalette(blockId: number | undefined): WoodChipPalette | null {
+  if (!blockId || classifyBlockMaterial(blockId) !== 'wood') return null;
+  if (blockId === BLOCK_IDS.SILVER_BIRCH_LOG || blockId === BLOCK_IDS.QUAKING_ASPEN_LOG || blockId === BLOCK_IDS.SILVER_BIRCH_LOG_SLAB || blockId === BLOCK_IDS.QUAKING_ASPEN_LOG_SLAB) {
+    return { isBark: true, outerColor: 0xcfc8bc, innerColor: 0xd4b68a, dustColor: 0xe0cfb0 };
+  }
+  if (blockId === BLOCK_IDS.RED_CEDAR_LOG || blockId === BLOCK_IDS.RED_CEDAR_LOG_SLAB) {
+    return { isBark: true, outerColor: 0x6e3d28, innerColor: 0xb2734e, dustColor: 0x9b6647 };
+  }
+  const tr = getBlockTrait(blockId);
+  if (
+    tr?.isTreeLog ||
+    blockId === BLOCK_IDS.LODGEPOLE_LOG ||
+    blockId === BLOCK_IDS.PONDEROSA_LOG ||
+    blockId === BLOCK_IDS.ENGELMANN_SPRUCE_LOG ||
+    blockId === BLOCK_IDS.DOUGLAS_FIR_LOG ||
+    blockId === BLOCK_IDS.PLAINS_COTTONWOOD_LOG ||
+    blockId === BLOCK_IDS.LODGEPOLE_LOG_SLAB ||
+    blockId === BLOCK_IDS.PONDEROSA_LOG_SLAB ||
+    blockId === BLOCK_IDS.COTTONWOOD_LOG_SLAB ||
+    blockId === BLOCK_IDS.ENGELMANN_SPRUCE_LOG_SLAB ||
+    blockId === BLOCK_IDS.TREE_SIDE_BRANCH ||
+    blockId === BLOCK_IDS.FALLEN_BRANCH_NODE
+  ) {
+    return { isBark: true, outerColor: 0x4b3526, innerColor: 0xb58d5e, dustColor: 0x96754f };
+  }
+  if (blockId === BLOCK_IDS.CEDAR_SHINGLE_ROOF || blockId === BLOCK_IDS.CEDAR_ROOF_STAIRS) {
+    return { isBark: false, outerColor: 0x7c5038, innerColor: 0xa67352, dustColor: 0x946a4e };
+  }
+  if (blockId === BLOCK_IDS.WEATHERED_SHIPLAP || blockId === BLOCK_IDS.BARN_WOOD_WALL) {
+    return { isBark: false, outerColor: 0x705844, innerColor: 0x9c8266, dustColor: 0x8e7964 };
+  }
+  if (blockId === BLOCK_IDS.WHITE_PICKET_FENCE) {
+    return { isBark: false, outerColor: 0xd8d2c6, innerColor: 0xb89668, dustColor: 0xcbc2b2 };
+  }
+  // Default milled planks, lumber walls, timber posts, doors, crates, stairs, workbenches
+  return { isBark: false, outerColor: 0x9e7447, innerColor: 0xc7a170, dustColor: 0xb89468 };
+}
+
 export interface NearMissResult {
   nearMiss: boolean;
   closestDistM: number;

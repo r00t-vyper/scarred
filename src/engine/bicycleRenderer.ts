@@ -20,21 +20,41 @@ export class BicycleSceneRenderer {
     pedalAssembly: THREE.Group;
     handlebarAssembly: THREE.Group;
     seat: THREE.Mesh;
+    crateMesh?: THREE.Group;
     ownedGeos: THREE.BufferGeometry[];
   }>();
   private readonly activeIds = new Set<number>();
 
   private readonly frameMat: THREE.MeshStandardMaterial;
+  private readonly mopedTrimMat: THREE.MeshStandardMaterial;
+  private readonly mopedPaintMat: THREE.MeshStandardMaterial;
   private readonly tireMat: THREE.MeshStandardMaterial;
   private readonly spokeMat: THREE.MeshStandardMaterial;
   private readonly seatMat: THREE.MeshStandardMaterial;
   private readonly metalMat: THREE.MeshStandardMaterial;
+  private readonly crateMat: THREE.MeshStandardMaterial;
+  private readonly strapMat: THREE.MeshStandardMaterial;
+  private readonly headlightLensMat: THREE.MeshBasicMaterial;
+  private readonly tailLensMat: THREE.MeshBasicMaterial;
+  private readonly blinkerLensMat: THREE.MeshBasicMaterial;
+  private readonly mirrorGlassMat: THREE.MeshStandardMaterial;
+  private readonly gaugeFaceMat: THREE.MeshBasicMaterial;
 
   constructor(scene: THREE.Scene) {
     this.frameMat = new THREE.MeshStandardMaterial({
       map: this.makePixelTex(16, [132, 46, 38], 14, 101),
       roughness: 0.48,
       metalness: 0.32,
+    });
+    this.mopedPaintMat = new THREE.MeshStandardMaterial({
+      map: this.makePixelTex(16, [168, 52, 42], 12, 111),
+      roughness: 0.42,
+      metalness: 0.28,
+    });
+    this.mopedTrimMat = new THREE.MeshStandardMaterial({
+      map: this.makePixelTex(16, [214, 204, 180], 10, 121),
+      roughness: 0.52,
+      metalness: 0.14,
     });
     this.tireMat = new THREE.MeshStandardMaterial({
       map: this.makePixelTex(16, [34, 36, 38], 10, 202),
@@ -54,7 +74,91 @@ export class BicycleSceneRenderer {
       roughness: 0.38,
       metalness: 0.68,
     });
+    this.crateMat = new THREE.MeshStandardMaterial({
+      map: this.makeCrateTex(),
+      roughness: 0.78,
+      metalness: 0.18,
+    });
+    this.strapMat = new THREE.MeshStandardMaterial({
+      map: this.makePixelTex(16, [186, 112, 44], 10, 616),
+      roughness: 0.72,
+    });
+    this.headlightLensMat = new THREE.MeshBasicMaterial({ color: 0xffeeb0 });
+    this.tailLensMat = new THREE.MeshBasicMaterial({ color: 0xd9382c });
+    this.blinkerLensMat = new THREE.MeshBasicMaterial({ color: 0xe69934 });
+    this.mirrorGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xb7cad6,
+      roughness: 0.14,
+      metalness: 0.92,
+    });
+    this.gaugeFaceMat = new THREE.MeshBasicMaterial({
+      map: this.makeSpeedoGaugeTex(),
+    });
     scene.add(this.group);
+  }
+
+  private makeCrateTex(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d')!;
+    // Slatted olive-drab wooden cargo crate with hard 1px border outline
+    ctx.fillStyle = '#5c6b43';
+    ctx.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) {
+      if (y === 0 || y === 15 || y === 5 || y === 10) {
+        ctx.fillStyle = '#3b452a';
+        ctx.fillRect(0, y, 16, 1);
+      } else {
+        ctx.fillStyle = y % 2 === 0 ? '#65754a' : '#56643e';
+        ctx.fillRect(1, y, 14, 1);
+      }
+    }
+    ctx.fillStyle = '#313a23';
+    ctx.fillRect(0, 0, 1, 16);
+    ctx.fillRect(15, 0, 1, 16);
+    // Corner bolts
+    ctx.fillStyle = '#9aa38e';
+    ctx.fillRect(2, 2, 1, 1);
+    ctx.fillRect(13, 2, 1, 1);
+    ctx.fillRect(2, 13, 1, 1);
+    ctx.fillRect(13, 13, 1, 1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestMipmapLinearFilter;
+    return tex;
+  }
+
+  private makeSpeedoGaugeTex(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#1b1d1e';
+    ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = '#dce2d5';
+    ctx.fillRect(2, 2, 12, 12);
+    ctx.fillStyle = '#25292b';
+    ctx.fillRect(3, 10, 10, 3);
+    // Tick marks
+    ctx.fillStyle = '#3b4042';
+    ctx.fillRect(3, 5, 1, 2);
+    ctx.fillRect(7, 3, 2, 1);
+    ctx.fillRect(12, 5, 1, 2);
+    // Orange speedometer needle
+    ctx.fillStyle = '#e0582c';
+    ctx.fillRect(8, 8, 1, 1);
+    ctx.fillRect(9, 7, 1, 1);
+    ctx.fillRect(10, 6, 1, 1);
+    ctx.fillRect(11, 5, 1, 1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    return tex;
   }
 
   private makePixelTex(
@@ -269,6 +373,36 @@ export class BicycleSceneRenderer {
     return { root, frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat, ownedGeos };
   }
 
+  private buildMopedWheel(geoOut: THREE.BufferGeometry[]): THREE.Group {
+    const wheel = new THREE.Group();
+    // Chunky 8-sided voxel scooter tire built with unstretched UV-scaled boxes around a dark core
+    const radius = 0.255;
+    const width = 0.115;
+    const segLen = 0.22;
+    const tireCoreGeo = new THREE.CylinderGeometry(radius - 0.045, radius - 0.045, width - 0.015, 8);
+    geoOut.push(tireCoreGeo);
+    const core = new THREE.Mesh(tireCoreGeo, this.spokeMat);
+    core.rotation.z = Math.PI / 2;
+    wheel.add(core);
+
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const tread = this.makeBox(width, 0.072, segLen, this.tireMat, true, geoOut);
+      tread.position.set(0, Math.cos(ang) * radius, Math.sin(ang) * radius);
+      tread.rotation.x = ang;
+      wheel.add(tread);
+    }
+
+    const hub = this.makeBox(width + 0.032, 0.09, 0.09, this.metalMat, false, geoOut);
+    wheel.add(hub);
+    for (let i = 0; i < 3; i++) {
+      const sp = this.makeBox(width - 0.03, 0.39, 0.042, this.metalMat, false, geoOut);
+      sp.rotation.x = (i * Math.PI) / 3;
+      wheel.add(sp);
+    }
+    return wheel;
+  }
+
   private createMopedMesh(): {
     root: THREE.Group;
     frontWheel: THREE.Group;
@@ -276,80 +410,250 @@ export class BicycleSceneRenderer {
     pedalAssembly: THREE.Group;
     handlebarAssembly: THREE.Group;
     seat: THREE.Mesh;
+    crateMesh: THREE.Group;
     ownedGeos: THREE.BufferGeometry[];
   } {
     const root = new THREE.Group();
     const ownedGeos: THREE.BufferGeometry[] = [];
-    const bodyMat = this.metalMat;
 
-    // Wider 8-sided moped wheels
-    const frontWheel = this.buildWheel(ownedGeos);
-    frontWheel.position.set(0, 0.30, 0.62);
-    frontWheel.scale.set(1.45, 0.92, 0.92);
-    const rearWheel = this.buildWheel(ownedGeos);
-    rearWheel.position.set(0, 0.30, -0.66);
-    rearWheel.scale.set(1.55, 0.92, 0.92);
+    // Chunky unstretched voxel scooter wheels
+    const frontWheel = this.buildMopedWheel(ownedGeos);
+    frontWheel.position.set(0, 0.29, 0.62);
+    const rearWheel = this.buildMopedWheel(ownedGeos);
+    rearWheel.position.set(0, 0.29, -0.64);
     root.add(frontWheel, rearWheel);
 
-    // Step-through chassis, rear fender & engine block
-    const floorboard = this.makeBox(0.32, 0.06, 0.72, this.seatMat, true, ownedGeos);
-    floorboard.position.set(0, 0.31, 0.04);
-    const rearBody = this.makeBox(0.30, 0.28, 0.66, this.frameMat, true, ownedGeos);
-    rearBody.position.set(0, 0.48, -0.44);
-    const frontShield = this.makeBox(0.34, 0.56, 0.14, this.frameMat, true, ownedGeos);
-    frontShield.position.set(0, 0.58, 0.40);
-    frontShield.rotation.x = -0.22;
-    const engine = this.makeBox(0.24, 0.20, 0.28, this.spokeMat, true, ownedGeos);
-    engine.position.set(0, 0.34, -0.44);
-    const exhaust = this.makeBox(0.06, 0.06, 0.52, bodyMat, false, ownedGeos);
-    exhaust.position.set(0.17, 0.26, -0.58);
-    exhaust.rotation.x = -0.06;
-    const rearRack = this.makeBox(0.28, 0.035, 0.26, bodyMat, false, ownedGeos);
-    rearRack.position.set(0, 0.76, -0.78);
-    root.add(floorboard, rearBody, frontShield, engine, exhaust, rearRack);
+    // Front dual fork legs + fender + steering neck
+    const forkL = this.connectTube(
+      new THREE.Vector3(-0.085, 0.29, 0.62),
+      new THREE.Vector3(-0.085, 0.64, 0.44),
+      0.036,
+      this.metalMat,
+      true,
+      ownedGeos,
+    );
+    const forkR = this.connectTube(
+      new THREE.Vector3(0.085, 0.29, 0.62),
+      new THREE.Vector3(0.085, 0.64, 0.44),
+      0.036,
+      this.metalMat,
+      true,
+      ownedGeos,
+    );
+    const frontFenderTop = this.makeBox(0.18, 0.06, 0.34, this.mopedPaintMat, true, ownedGeos);
+    frontFenderTop.position.set(0, 0.60, 0.61);
+    const frontFenderBack = this.makeBox(0.18, 0.14, 0.07, this.mopedPaintMat, false, ownedGeos);
+    frontFenderBack.position.set(0, 0.51, 0.44);
+    root.add(forkL, forkR, frontFenderTop, frontFenderBack);
 
-    // Dual-passenger bench seat (seat 0 driver front, seat 1 passenger rear!)
-    const seat = this.makeBox(0.28, 0.12, 0.76, this.seatMat, true, ownedGeos);
-    seat.position.set(0, 0.68, -0.34);
-    root.add(seat);
+    // Step-through chassis & cream inner leg shield fairing
+    const floorboard = this.makeBox(0.38, 0.065, 0.62, this.seatMat, true, ownedGeos);
+    floorboard.position.set(0, 0.30, 0.05);
+    const floorEdge = this.makeBox(0.41, 0.03, 0.64, this.mopedTrimMat, false, ownedGeos);
+    floorEdge.position.set(0, 0.28, 0.05);
+    const keelBeam = this.makeBox(0.18, 0.09, 0.66, this.mopedPaintMat, true, ownedGeos);
+    keelBeam.position.set(0, 0.23, 0.04);
 
-    // Handlebars + headlight + twin rear-view mirrors
+    // Front apron & two-tone trim strip
+    const frontApron = this.makeBox(0.40, 0.52, 0.13, this.mopedPaintMat, true, ownedGeos);
+    frontApron.position.set(0, 0.56, 0.38);
+    frontApron.rotation.x = -0.22;
+    const frontInnerShield = this.makeBox(0.36, 0.46, 0.06, this.mopedTrimMat, false, ownedGeos);
+    frontInnerShield.position.set(0, 0.56, 0.31);
+    frontInnerShield.rotation.x = -0.22;
+    const neckColumn = this.connectTube(
+      new THREE.Vector3(0, 0.54, 0.38),
+      new THREE.Vector3(0, 0.88, 0.31),
+      0.07,
+      this.mopedTrimMat,
+      false,
+      ownedGeos,
+    );
+    const badgePlate = this.makeBox(0.12, 0.06, 0.02, this.metalMat, false, ownedGeos);
+    badgePlate.position.set(0, 0.63, 0.46);
+    badgePlate.rotation.x = -0.22;
+    root.add(floorboard, floorEdge, keelBeam, frontApron, frontInnerShield, neckColumn, badgePlate);
+
+    // Rear cowling, twin shocks, vented engine cover & exhaust muffler
+    const rearCenterBody = this.makeBox(0.36, 0.28, 0.68, this.mopedPaintMat, true, ownedGeos);
+    rearCenterBody.position.set(0, 0.48, -0.44);
+    const sidePanelL = this.makeBox(0.08, 0.24, 0.52, this.mopedTrimMat, true, ownedGeos);
+    sidePanelL.position.set(-0.20, 0.46, -0.46);
+    const sidePanelR = this.makeBox(0.08, 0.24, 0.52, this.mopedTrimMat, true, ownedGeos);
+    sidePanelR.position.set(0.20, 0.46, -0.46);
+    const rearFender = this.makeBox(0.22, 0.14, 0.16, this.mopedPaintMat, false, ownedGeos);
+    rearFender.position.set(0, 0.42, -0.82);
+    const tailLight = this.makeBox(0.14, 0.07, 0.04, this.tailLensMat, false, ownedGeos);
+    tailLight.position.set(0, 0.54, -0.80);
+    const blinkerRL = this.makeBox(0.055, 0.045, 0.04, this.blinkerLensMat, false, ownedGeos);
+    blinkerRL.position.set(-0.14, 0.54, -0.79);
+    const blinkerRR = this.makeBox(0.055, 0.045, 0.04, this.blinkerLensMat, false, ownedGeos);
+    blinkerRR.position.set(0.14, 0.54, -0.79);
+    const engine = this.makeBox(0.24, 0.18, 0.28, this.spokeMat, true, ownedGeos);
+    engine.position.set(0, 0.30, -0.44);
+    const shockL = this.connectTube(
+      new THREE.Vector3(-0.14, 0.29, -0.62),
+      new THREE.Vector3(-0.14, 0.54, -0.56),
+      0.03,
+      this.metalMat,
+      false,
+      ownedGeos,
+    );
+    const shockR = this.connectTube(
+      new THREE.Vector3(0.14, 0.29, -0.62),
+      new THREE.Vector3(0.14, 0.54, -0.56),
+      0.03,
+      this.metalMat,
+      false,
+      ownedGeos,
+    );
+    const exhaustPipe = this.makeBox(0.065, 0.065, 0.48, this.metalMat, false, ownedGeos);
+    exhaustPipe.position.set(0.22, 0.26, -0.56);
+    exhaustPipe.rotation.x = -0.06;
+    const exhaustGuard = this.makeBox(0.025, 0.075, 0.24, this.seatMat, false, ownedGeos);
+    exhaustGuard.position.set(0.258, 0.268, -0.52);
+    exhaustGuard.rotation.x = -0.06;
+    const rearRack = this.makeBox(0.32, 0.035, 0.26, this.metalMat, false, ownedGeos);
+    rearRack.position.set(0, 0.67, -0.84);
+    const grabRailL = this.makeBox(0.026, 0.03, 0.42, this.metalMat, false, ownedGeos);
+    grabRailL.position.set(-0.17, 0.68, -0.54);
+    const grabRailR = this.makeBox(0.026, 0.03, 0.42, this.metalMat, false, ownedGeos);
+    grabRailR.position.set(0.17, 0.68, -0.54);
+    const grabRailBack = this.makeBox(0.36, 0.03, 0.026, this.metalMat, false, ownedGeos);
+    grabRailBack.position.set(0, 0.68, -0.75);
+    root.add(
+      rearCenterBody,
+      sidePanelL,
+      sidePanelR,
+      rearFender,
+      tailLight,
+      blinkerRL,
+      blinkerRR,
+      engine,
+      shockL,
+      shockR,
+      exhaustPipe,
+      exhaustGuard,
+      rearRack,
+      grabRailL,
+      grabRailR,
+      grabRailBack,
+    );
+
+    // Dual-passenger quilted bench seat (seat 0 driver front, seat 1 passenger rear!)
+    const seat = this.makeBox(0.31, 0.115, 0.78, this.seatMat, true, ownedGeos);
+    seat.position.set(0, 0.665, -0.34);
+    const seatTrim = this.makeBox(0.32, 0.024, 0.78, this.mopedTrimMat, false, ownedGeos);
+    seatTrim.position.set(0, 0.612, -0.34);
+    root.add(seat, seatTrim);
+
+    // Optional cargo storage crate strapped onto the 2nd seat (toggled via b.hasCrate)
+    const crateMesh = new THREE.Group();
+    crateMesh.position.set(0, 0.87, -0.56);
+    const crateBody = this.makeBox(0.38, 0.30, 0.38, this.crateMat, true, ownedGeos);
+    const crateLid = this.makeBox(0.41, 0.05, 0.41, this.crateMat, true, ownedGeos);
+    crateLid.position.set(0, 0.16, 0);
+    const strapL = this.makeBox(0.045, 0.34, 0.42, this.strapMat, false, ownedGeos);
+    strapL.position.set(-0.12, 0.01, 0);
+    const strapR = this.makeBox(0.045, 0.34, 0.42, this.strapMat, false, ownedGeos);
+    strapR.position.set(0.12, 0.01, 0);
+    const latch = this.makeBox(0.07, 0.06, 0.03, this.metalMat, false, ownedGeos);
+    latch.position.set(0, 0.07, -0.205);
+    crateMesh.add(crateBody, crateLid, strapL, strapR, latch);
+    crateMesh.visible = false;
+    root.add(crateMesh);
+
+    // Dedicated Moped Handlebar Cowl + Speedometer + Headlight + Blinkers + Mirrors
     const handlebarAssembly = new THREE.Group();
-    handlebarAssembly.position.set(0, 0.90, 0.34);
-    const bar = this.makeBox(0.62, 0.04, 0.04, bodyMat, false, ownedGeos);
-    const leftGrip = this.makeBox(0.13, 0.048, 0.048, this.seatMat, false, ownedGeos);
-    leftGrip.position.set(-0.28, 0, -0.02);
-    const rightGrip = this.makeBox(0.13, 0.048, 0.048, this.seatMat, false, ownedGeos);
-    rightGrip.position.set(0.28, 0, -0.02);
-    const headlight = this.makeBox(0.14, 0.11, 0.08, bodyMat, false, ownedGeos);
-    headlight.position.set(0, -0.04, 0.10);
-    const lensMat = new THREE.MeshBasicMaterial({ color: 0xffeeb0 });
-    const lens = this.makeBox(0.10, 0.075, 0.02, lensMat, false, ownedGeos);
-    lens.position.set(0, -0.04, 0.145);
-    const mirrorLStem = this.makeBox(0.018, 0.16, 0.018, bodyMat, false, ownedGeos);
-    mirrorLStem.position.set(-0.22, 0.09, 0);
-    const mirrorRStem = this.makeBox(0.018, 0.16, 0.018, bodyMat, false, ownedGeos);
-    mirrorRStem.position.set(0.22, 0.09, 0);
-    const mirrorL = this.makeBox(0.09, 0.055, 0.02, this.spokeMat, false, ownedGeos);
-    mirrorL.position.set(-0.25, 0.17, 0);
-    const mirrorR = this.makeBox(0.09, 0.055, 0.02, this.spokeMat, false, ownedGeos);
-    mirrorR.position.set(0.25, 0.17, 0);
-    handlebarAssembly.add(bar, leftGrip, rightGrip, headlight, lens, mirrorLStem, mirrorRStem, mirrorL, mirrorR);
+    handlebarAssembly.position.set(0, 0.90, 0.30);
+    const cowl = this.makeBox(0.26, 0.12, 0.16, this.mopedPaintMat, true, ownedGeos);
+    cowl.position.set(0, 0.0, 0.02);
+    // Pod tilted at 0.38 rad: surface normal is (0, cos(0.38), sin(0.38)).
+    // Place gaugeFace cleanly on top of pod (+0.022m along normal) so zero coplanar Z-fighting occurs.
+    const gaugeTilt = 0.38;
+    const gaugePod = this.makeBox(0.11, 0.028, 0.09, this.seatMat, false, ownedGeos);
+    gaugePod.position.set(0, 0.068, -0.012);
+    gaugePod.rotation.x = gaugeTilt;
+    const gaugeFace = this.makeBox(0.086, 0.012, 0.066, this.gaugeFaceMat, false, ownedGeos);
+    const dialOff = 0.022;
+    gaugeFace.position.set(
+      0,
+      0.068 + Math.cos(gaugeTilt) * dialOff,
+      -0.012 + Math.sin(gaugeTilt) * dialOff,
+    );
+    gaugeFace.rotation.x = gaugeTilt;
+    // Inner metal bar ends inside grip collars so caps never z-fight
+    const bar = this.makeBox(0.46, 0.034, 0.034, this.metalMat, false, ownedGeos);
+    bar.position.set(0, -0.005, -0.02);
+    const leftGrip = this.makeBox(0.135, 0.05, 0.05, this.seatMat, false, ownedGeos);
+    leftGrip.position.set(-0.295, -0.005, -0.02);
+    const rightGrip = this.makeBox(0.135, 0.05, 0.05, this.seatMat, false, ownedGeos);
+    rightGrip.position.set(0.295, -0.005, -0.02);
+    const leverL = this.makeBox(0.11, 0.014, 0.018, this.metalMat, false, ownedGeos);
+    leverL.position.set(-0.25, -0.01, 0.036);
+    leverL.rotation.y = 0.12;
+    const leverR = this.makeBox(0.11, 0.014, 0.018, this.metalMat, false, ownedGeos);
+    leverR.position.set(0.25, -0.01, 0.036);
+    leverR.rotation.y = -0.12;
+    // Headlight housing back face at z = 0.102 clears cowl front face (z = 0.100); lens sits outside housing
+    const headlightHousing = this.makeBox(0.16, 0.115, 0.056, this.mopedTrimMat, false, ownedGeos);
+    headlightHousing.position.set(0, -0.01, 0.13);
+    const lens = this.makeBox(0.125, 0.086, 0.018, this.headlightLensMat, false, ownedGeos);
+    lens.position.set(0, -0.01, 0.169);
+    // Blinkers clear cowl left/right edges (x = ±0.13)
+    const blinkerFL = this.makeBox(0.052, 0.04, 0.044, this.blinkerLensMat, false, ownedGeos);
+    blinkerFL.position.set(-0.162, -0.015, 0.075);
+    const blinkerFR = this.makeBox(0.052, 0.04, 0.044, this.blinkerLensMat, false, ownedGeos);
+    blinkerFR.position.set(0.162, -0.015, 0.075);
+    // Mirror stems start inside top bar (y = 0.01) and stop cleanly beneath mirror bottom (y = 0.1425)
+    const mirrorLStem = this.makeBox(0.016, 0.132, 0.016, this.metalMat, false, ownedGeos);
+    mirrorLStem.position.set(-0.23, 0.076, -0.005);
+    const mirrorRStem = this.makeBox(0.016, 0.132, 0.016, this.metalMat, false, ownedGeos);
+    mirrorRStem.position.set(0.23, 0.076, -0.005);
+    const mirrorL = this.makeBox(0.10, 0.065, 0.024, this.seatMat, false, ownedGeos);
+    mirrorL.position.set(-0.26, 0.175, -0.005);
+    const mirrorR = this.makeBox(0.10, 0.065, 0.024, this.seatMat, false, ownedGeos);
+    mirrorR.position.set(0.26, 0.175, -0.005);
+    // Mirror glass back face at z = -0.019 clears mirror housing rear face (z = -0.017)
+    const mirrorGlassL = this.makeBox(0.082, 0.048, 0.008, this.mirrorGlassMat, false, ownedGeos);
+    mirrorGlassL.position.set(-0.26, 0.175, -0.023);
+    const mirrorGlassR = this.makeBox(0.082, 0.048, 0.008, this.mirrorGlassMat, false, ownedGeos);
+    mirrorGlassR.position.set(0.26, 0.175, -0.023);
+    handlebarAssembly.add(
+      cowl,
+      gaugePod,
+      gaugeFace,
+      bar,
+      leftGrip,
+      rightGrip,
+      leverL,
+      leverR,
+      headlightHousing,
+      lens,
+      blinkerFL,
+      blinkerFR,
+      mirrorLStem,
+      mirrorRStem,
+      mirrorL,
+      mirrorR,
+      mirrorGlassL,
+      mirrorGlassR,
+    );
     root.add(handlebarAssembly);
 
-    // Dummy pedal group for interface symmetry (mopeds use footrest pegs)
+    // Footrest pegs (dummy pedalAssembly for interface symmetry)
     const pedalAssembly = new THREE.Group();
-    const pegL = this.makeBox(0.12, 0.03, 0.04, this.seatMat, false, ownedGeos);
-    pegL.position.set(-0.20, 0.34, -0.36);
-    const pegR = this.makeBox(0.12, 0.03, 0.04, this.seatMat, false, ownedGeos);
-    pegR.position.set(0.20, 0.34, -0.36);
+    const pegL = this.makeBox(0.12, 0.032, 0.044, this.seatMat, false, ownedGeos);
+    pegL.position.set(-0.24, 0.31, -0.44);
+    const pegR = this.makeBox(0.12, 0.032, 0.044, this.seatMat, false, ownedGeos);
+    pegR.position.set(0.24, 0.31, -0.44);
     pedalAssembly.add(pegL, pegR);
     root.add(pedalAssembly);
 
-    return { root, frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat, ownedGeos };
+    return { root, frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat, crateMesh, ownedGeos };
   }
 
-  sync(bicycles: BicycleEntity[]): void {
+  sync(bicycles: BicycleEntity[], hideHandlebarBikeId: number | null = null): void {
     this.activeIds.clear();
     for (const b of bicycles) {
       this.activeIds.add(b.id);
@@ -364,9 +668,13 @@ export class BicycleSceneRenderer {
       meshData.root.position.set(b.x, b.y, b.z);
       meshData.root.rotation.set(0, b.yaw, b.leanRoll, 'YXZ');
 
-      // Keep seat & handlebars visible when unmounted or in 3rd-person; hide only handlebar overlap on bikes in 1P
-      meshData.handlebarAssembly.visible = isMoped || !b.mounted;
+      // Hide world handlebars only for the local 1st-person driver so dedicated FP handlebars never double up!
+      meshData.handlebarAssembly.visible = hideHandlebarBikeId !== b.id && (isMoped || !b.mounted);
       meshData.seat.visible = isMoped || !b.mounted;
+      meshData.handlebarAssembly.rotation.y = -(b.steerInput ?? 0) * 0.28;
+      if (meshData.crateMesh) {
+        meshData.crateMesh.visible = Boolean(b.hasCrate);
+      }
 
       meshData.frontWheel.rotation.x = b.spokePhase;
       meshData.rearWheel.rotation.x = b.spokePhase;
@@ -394,9 +702,24 @@ export class BicycleSceneRenderer {
     }
     this.bikeMeshes.clear();
     this.activeIds.clear();
-    const sharedMats = [this.frameMat, this.tireMat, this.spokeMat, this.seatMat, this.metalMat];
+    const sharedMats = [
+      this.frameMat,
+      this.mopedPaintMat,
+      this.mopedTrimMat,
+      this.tireMat,
+      this.spokeMat,
+      this.seatMat,
+      this.metalMat,
+      this.crateMat,
+      this.strapMat,
+      this.headlightLensMat,
+      this.tailLensMat,
+      this.blinkerLensMat,
+      this.mirrorGlassMat,
+      this.gaugeFaceMat,
+    ];
     for (const mat of sharedMats) {
-      mat.map?.dispose();
+      if ('map' in mat && mat.map) mat.map.dispose();
       mat.dispose();
     }
     this.group.parent?.remove(this.group);

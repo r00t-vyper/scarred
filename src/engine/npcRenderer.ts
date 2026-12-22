@@ -12,7 +12,14 @@ import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import {
   HumanoidRagdollState,
+  RigHitResult,
+  applyHumanoidRagdollImpulse,
+  createGoreStumpCap,
   createHumanoidRagdoll,
+  createSharedGoreStumpAssets,
+  isDescendantOf,
+  raycastRigHierarchy,
+  sampleBodySlope,
   snapShadowPlaneToGround,
   stepHumanoidRagdoll,
 } from './ragdollHelper';
@@ -31,6 +38,11 @@ interface NpcVisualNode {
   leftKnee: THREE.Group;
   rightLeg: THREE.Group;
   rightKnee: THREE.Group;
+  neckStump: THREE.Group;
+  lArmStump: THREE.Group;
+  rArmStump: THREE.Group;
+  lLegStump: THREE.Group;
+  rLegStump: THREE.Group;
   muzzleFlash: BillboardMuzzleFlash;
   questPip: THREE.Mesh;
   shadow: THREE.Mesh;
@@ -286,6 +298,7 @@ export class NpcSceneRenderer {
     hatMat: THREE.MeshStandardMaterial | null;
   }>();
   private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.26, 0.25));
+  private readonly stumpAssets = createSharedGoreStumpAssets();
   private readonly skinTileTex = makeSolidSkinTileTex(0xd2a884);
   private readonly shadowGeo = new THREE.CircleGeometry(0.28, 14);
   private readonly shadowMat = new THREE.MeshBasicMaterial({
@@ -435,6 +448,15 @@ export class NpcSceneRenderer {
       const sidePouch = makeWorldBox(0.09, 0.14, 0.12, beltMat, false, geoCache);
       sidePouch.position.set(0.20, 1.02, -0.21);
       bodyGroup.add(pack, bedroll, strapL, strapR, sidePouch);
+      if (npc.isTrader) {
+        // Larger trader caravan pack with lantern tin & top supply crate
+        const cargoMat = new THREE.MeshStandardMaterial({ color: 0x8d6c44, roughness: 0.9 });
+        const pouchL = makeWorldBox(0.11, 0.19, 0.15, beltMat, false, geoCache);
+        pouchL.position.set(-0.21, 1.04, -0.21);
+        const topCrate = makeWorldBox(0.30, 0.16, 0.22, cargoMat, false, geoCache);
+        topCrate.position.set(0, 1.44, -0.21);
+        bodyGroup.add(pouchL, topCrate);
+      }
     }
 
     // Neck + separate Head Pivot (single draw call via packed 48x32 head atlas!)
@@ -498,6 +520,7 @@ export class NpcSceneRenderer {
     // Aligned Weapon Mount at right palm (rotated accurately downrange during aim!)
     const weaponMount = new THREE.Group();
     weaponMount.position.set(-0.02, -0.22, 0.02);
+    weaponMount.userData.ignoreRaycast = true;
     rightElbow.add(weaponMount);
 
     const mkPart = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
@@ -593,9 +616,23 @@ export class NpcSceneRenderer {
     const rightKnee = rightLegParts.knee;
     bodyGroup.add(leftLeg, rightLeg);
 
+    // Bloody gore stump caps revealed when limbs or head are dismembered
+    const neckStump = createGoreStumpCap(this.stumpAssets, true, 'up');
+    neckStump.position.set(0, 1.38, 0);
+    const lArmStump = createGoreStumpCap(this.stumpAssets, false, 'left');
+    lArmStump.position.set(-0.24, 1.28, 0);
+    const rArmStump = createGoreStumpCap(this.stumpAssets, false, 'right');
+    rArmStump.position.set(0.24, 1.28, 0);
+    const lLegStump = createGoreStumpCap(this.stumpAssets, false, 'down');
+    lLegStump.position.set(-0.11, 0.78, 0);
+    const rLegStump = createGoreStumpCap(this.stumpAssets, false, 'down');
+    rLegStump.position.set(0.11, 0.78, 0);
+    bodyGroup.add(neckStump, lArmStump, rArmStump, lLegStump, rLegStump);
+
     // Soft grounded contact shadow disc beneath feet with polygonOffset (zero Z-fighting!)
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.castShadow = false;
+    shadow.userData.ignoreRaycast = true;
     shadow.rotation.x = -Math.PI * 0.5;
     shadow.position.set(0, 0.016, 0);
     root.add(shadow);
@@ -603,6 +640,7 @@ export class NpcSceneRenderer {
     const questPip = makeWorldBox(0.1, 0.22, 0.1, this.pipMat, false, geoCache);
     questPip.position.set(0, 2.06, 0);
     questPip.visible = false;
+    questPip.userData.ignoreRaycast = true;
     root.add(questPip);
 
     const hitMeshes: THREE.Mesh[] = [head, lUpperSleeve, lForearm, rUpperSleeve, rForearm];
@@ -621,6 +659,11 @@ export class NpcSceneRenderer {
       leftKnee,
       rightLeg,
       rightKnee,
+      neckStump,
+      lArmStump,
+      rArmStump,
+      lLegStump,
+      rLegStump,
       muzzleFlash,
       questPip,
       shadow,
@@ -691,34 +734,64 @@ export class NpcSceneRenderer {
           }
         }
       }
+      // Reflect severed gore limbs immediately on both alive and settled dead NPCs
+      const sev = npc.severedLimbs;
+      node.headPivot.visible = !sev?.head;
+      node.neckStump.visible = !!sev?.head;
+      node.leftArm.visible = !sev?.leftArm;
+      node.lArmStump.visible = !!sev?.leftArm;
+      node.rightArm.visible = !sev?.rightArm;
+      node.rArmStump.visible = !!sev?.rightArm;
+      node.leftLeg.visible = !sev?.leftLeg;
+      node.lLegStump.visible = !!sev?.leftLeg;
+      node.rightLeg.visible = !sev?.rightLeg;
+      node.rLegStump.visible = !!sev?.rightLeg;
+      if (sev?.rightArm) {
+        node.muzzleFlash.sprite.visible = false;
+        node.lastMuzzleActive = false;
+      }
+
       if (ext.alive === false) {
         let rg = node.ragdoll;
         if (!rg) {
           let idHash = 0;
           for (let i = 0; i < npc.id.length; i++) idHash = (idHash * 31 + npc.id.charCodeAt(i)) | 0;
-          rg = createHumanoidRagdoll(Math.abs(idHash), npc.yaw, 0, 0, 'torso', false);
+          rg = createHumanoidRagdoll(
+            Math.abs(idHash),
+            npc.yaw,
+            npc.deathImpulseX ?? 0,
+            npc.deathImpulseZ ?? 0,
+            npc.severedLimbs?.head ? 'head' : 'torso',
+            false,
+            false,
+            1.08,
+          );
           node.ragdoll = rg;
         }
         node.root.rotation.set(0, npc.yaw, 0);
         node.muzzleFlash.sprite.visible = false;
         node.lastMuzzleActive = false;
         node.questPip.visible = false;
-        if (rg.settled) continue;
 
-        let localGroundDelta = 0;
-        if (sampleGroundY) {
-          const cosY = Math.cos(npc.yaw);
-          const sinY = Math.sin(npc.yaw);
-          const twx = npc.x + rg.x * cosY + (rg.z + Math.sin(rg.rx) * 0.5) * sinY;
-          const twz = npc.z - rg.x * sinY + (rg.z + Math.sin(rg.rx) * 0.5) * cosY;
-          const gY = sampleGroundY(twx, twz);
-          if (Number.isFinite(gY)) {
-            const d = gY - npc.y;
-            if (d >= -2.5 && d <= 1.25) localGroundDelta = d;
+        const slope = sampleBodySlope(
+          npc.x, npc.y, npc.z, npc.yaw,
+          rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+          0.68, 0.28, sampleGroundY,
+        );
+        if (rg.settled) {
+          const flushY = slope.floorDeltaY + rg.restOffsetY;
+          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
+            rg.y = flushY;
+            rg.slopePitch = slope.slopePitch;
+            rg.slopeRoll = slope.slopeRoll;
+            node.bodyGroup.position.y = flushY;
+            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
           }
+          continue;
         }
-        const { poseE } = stepHumanoidRagdoll(rg, dt, localGroundDelta);
-        node.bodyGroup.rotation.set(rg.rx, rg.yawOffset * poseE, rg.rz);
+
+        const { poseE } = stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
+        node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85 * poseE, rg.yawOffset * poseE, rg.rz + rg.slopeRoll * 0.65 * poseE);
         node.bodyGroup.position.set(rg.x, rg.y, rg.z);
         node.headPivot.rotation.set(rg.headPitch * poseE, rg.headYaw * poseE, -rg.dirSign * 0.14 * poseE);
         node.leftArm.rotation.set(-0.32 * rg.fallBack * poseE, 0, -rg.splayL * poseE);
@@ -774,61 +847,81 @@ export class NpcSceneRenderer {
         node.muzzleFlash.sprite.position.z = wKey === 'pistol' ? 0.25 : wKey === 'smg' ? 0.44 : 0.72;
       }
 
-      // Clamped natural head tracking toward player only when conversing close (no owl necks!)
+      // Clamped realistic head tracking driven by AI mind dead-zone (zero owl necks!)
       const dx = playerX - npc.x;
       const dz = playerZ - npc.z;
-      const isStanding = (ext.moveSpeed ?? 0) < 0.25;
+      const moveSpd = ext.moveSpeed ?? 0;
+      const isStanding = moveSpd < 0.25;
+      const isSprintingNpc = moveSpd > 2.6;
       const isShop = Boolean(npc.isShopkeeper);
-      node.root.rotation.y = npc.yaw;
+      const displayYaw = npc.bodyYaw !== undefined ? npc.bodyYaw : npc.yaw;
+      node.root.rotation.y = displayYaw;
       const isChatting = npc.routineState === 'chat' && !ext.isAiming;
       const chatNod = isChatting ? Math.sin(timeSec * 4.2 + npc.x * 1.7) * 0.11 : 0;
       const chatYawOff = isChatting ? Math.sin(timeSec * 1.8 + npc.z * 1.3) * 0.12 : 0;
+      const twitchAmt = Math.max(0, Math.min(1, (npc.hitTwitchTimer ?? 0) / 0.24));
+      const twitchWave = twitchAmt > 0 ? Math.sin(timeSec * 44) * twitchAmt : 0;
+      const organicW = (v: number, p = 0.78) => Math.sign(v) * Math.pow(Math.abs(v), p);
+
+      let headYawTarget = Math.max(-1.02, Math.min(1.02, npc.headYaw ?? 0));
+      let headPitchTarget = chatNod;
       if (!ext.isAiming && !isChatting && dx * dx + dz * dz < (isShop ? 4.5 * 4.5 : 3.2 * 3.2)) {
         const lookYaw = Math.atan2(dx, dz);
-        let relYaw = lookYaw - npc.yaw;
+        let relYaw = lookYaw - displayYaw;
         while (relYaw > Math.PI) relYaw -= Math.PI * 2;
         while (relYaw < -Math.PI) relYaw += Math.PI * 2;
-        const clamped = Math.max(-1.05, Math.min(1.05, relYaw));
+        const clamped = Math.max(-1.02, Math.min(1.02, relYaw));
         if (isShop && isStanding && Math.abs(relYaw) > 0.85) {
           node.root.rotation.y = lookYaw;
-          node.headPivot.rotation.set(0, 0, 0);
+          headYawTarget = 0;
         } else {
-          node.headPivot.rotation.set(0, clamped, 0);
+          headYawTarget = clamped;
         }
-      } else {
-        node.headPivot.rotation.set(
-          chatNod,
-          ext.isAiming ? 0 : isChatting ? chatYawOff : Math.sin(timeSec * 0.65 + npc.x) * 0.16,
-          0,
-        );
+      } else if (!ext.isAiming) {
+        headYawTarget = isChatting ? chatYawOff : Math.max(-0.4, Math.min(0.4, Math.sin(timeSec * 0.65 + npc.x) * 0.18));
       }
+      node.headPivot.rotation.set(
+        headPitchTarget + twitchAmt * 0.14,
+        Math.max(-1.02, Math.min(1.02, headYawTarget + twitchWave * 0.16)),
+        twitchWave * 0.05,
+      );
 
       if (npc.isSwimming) {
-        const sp = timeSec * 5.2 + npc.x;
-        const sw = Math.sin(sp);
-        node.root.position.y = npc.y + Math.sin(timeSec * 2.8 + npc.z) * 0.06;
-        node.root.rotation.x = 0.52;
-        node.leftLeg.rotation.set(sw * 0.65 + 0.18, 0, 0);
-        node.leftKnee.rotation.set(0.28 + Math.max(0, -sw) * 0.35, 0, 0);
-        node.rightLeg.rotation.set(-sw * 0.65 + 0.18, 0, 0);
-        node.rightKnee.rotation.set(0.28 + Math.max(0, sw) * 0.35, 0, 0);
-        node.leftArm.rotation.set(-1.35 + sw * 0.9, 0, 0.25);
-        node.leftElbow.rotation.set(-0.45, 0, 0);
-        node.rightArm.rotation.set(-1.35 - sw * 0.9, 0, -0.25);
-        node.rightElbow.rotation.set(-0.45, 0, 0);
+        const sp = timeSec * 5.0 + npc.x;
+        const swL = organicW(Math.sin(sp), 0.82);
+        const swR = organicW(Math.sin(sp + Math.PI), 0.82);
+        const catchL = Math.max(0, Math.cos(sp));
+        const catchR = Math.max(0, -Math.cos(sp));
+        node.root.position.y = npc.y + Math.sin(timeSec * 2.6 + npc.z) * 0.055;
+        node.root.rotation.x = 0.68;
+        node.bodyGroup.rotation.z = Math.sin(sp) * 0.12;
+        node.leftLeg.rotation.set(swL * 0.52 + 0.16, 0, 0);
+        node.leftKnee.rotation.set(0.24 + Math.max(0, -swL) * 0.42, 0, 0);
+        node.rightLeg.rotation.set(swR * 0.52 + 0.16, 0, 0);
+        node.rightKnee.rotation.set(0.24 + Math.max(0, -swR) * 0.42, 0, 0);
+        node.leftArm.rotation.set(-1.55 + swL * 0.78, -catchL * 0.2, 0.22 + catchL * 0.26);
+        node.leftElbow.rotation.set(-0.32 - catchL * 0.48, 0, 0);
+        node.rightArm.rotation.set(-1.55 + swR * 0.78, catchR * 0.2, -0.22 - catchR * 0.26);
+        node.rightElbow.rotation.set(-0.32 - catchR * 0.48, 0, 0);
         node.weaponMount.rotation.set(1.05, 0, 0);
         node.muzzleFlash.sprite.visible = false;
         node.lastMuzzleActive = false;
       } else {
-        const strideRaw = Math.sin(ext.stridePhase ?? 0);
-        const moveWeight = Math.min(1, (ext.moveSpeed ?? 0) / 1.4);
-        const stride = strideRaw * moveWeight;
-        const liftL = Math.max(0, Math.cos(ext.stridePhase ?? 0)) * moveWeight;
-        const liftR = Math.max(0, -Math.cos(ext.stridePhase ?? 0)) * moveWeight;
-        node.leftLeg.rotation.set(stride * 0.45, 0, 0);
-        node.leftKnee.rotation.set(0.04 + liftL * 0.62, 0, 0);
-        node.rightLeg.rotation.set(-stride * 0.45, 0, 0);
-        node.rightKnee.rotation.set(0.04 + liftR * 0.62, 0, 0);
+        const sp = ext.stridePhase ?? 0;
+        const moveWeight = Math.min(1, moveSpd / 1.4);
+        const stride = organicW(Math.sin(sp), isSprintingNpc ? 0.72 : 0.8) * moveWeight;
+        const liftL = Math.pow(Math.max(0, Math.cos(sp - 0.4)), 1.2) * moveWeight;
+        const liftR = Math.pow(Math.max(0, -Math.cos(sp - 0.4)), 1.2) * moveWeight;
+        const doubleBob = (1 - Math.cos(sp * 2)) * moveWeight;
+        const breathe = Math.sin(timeSec * 2.1 + npc.x * 0.7);
+        node.bodyGroup.position.y = doubleBob * (isSprintingNpc ? 0.038 : 0.020) + (isStanding ? breathe * 0.008 : 0);
+        node.bodyGroup.rotation.x = (isSprintingNpc ? 0.22 : moveWeight * 0.06) - twitchAmt * 0.1;
+        node.bodyGroup.rotation.z = stride * (isSprintingNpc ? 0.036 : 0.018) + twitchWave * 0.1;
+        const legAmp = isSprintingNpc ? 0.74 : 0.50;
+        node.leftLeg.rotation.set(stride * legAmp - 0.03 * moveWeight, 0, 0);
+        node.leftKnee.rotation.set(0.06 + liftL * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
+        node.rightLeg.rotation.set(-stride * legAmp - 0.03 * moveWeight, 0, 0);
+        node.rightKnee.rotation.set(0.06 + liftR * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
 
         const firingFlash = !isMeleeWpn && (ext.muzzleFlashTimer ?? 0) > 0;
         if (firingFlash && !node.lastMuzzleActive) {
@@ -839,7 +932,6 @@ export class NpcSceneRenderer {
         }
         node.lastMuzzleActive = firingFlash;
         if (ext.isAiming && !isMeleeWpn) {
-          // Mathematically true shoulder-aimed stance (gun barrel points dead forward!)
           node.rightArm.rotation.set(-1.25 + (firingFlash ? -0.12 : 0), -0.04, 0);
           node.rightElbow.rotation.set(-0.18, 0, 0);
           node.weaponMount.rotation.set(1.43, 0, 0);
@@ -851,10 +943,9 @@ export class NpcSceneRenderer {
           node.rightArm.rotation.set(-1.25 + sw, 0, 0);
           node.rightElbow.rotation.set(-0.32, 0, 0);
           node.weaponMount.rotation.set(0.65, 0, 0);
-          node.leftArm.rotation.set(-0.2 + stride * 0.25, 0, 0.1);
+          node.leftArm.rotation.set(-0.2 + stride * 0.28, 0, 0.1);
           node.leftElbow.rotation.set(-0.32, 0, 0);
         } else if (isChatting) {
-          // Friendly conversational posture: gentle left-hand gesture while talking
           const g = Math.sin(timeSec * 3.4 + npc.z * 2.1);
           const g2 = Math.cos(timeSec * 2.1 + npc.x * 1.9);
           node.rightArm.rotation.set(-0.22 + g2 * 0.04, -0.1, -0.04);
@@ -862,14 +953,19 @@ export class NpcSceneRenderer {
           node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, 0.14, 0);
           node.leftArm.rotation.set(-0.48 + g * 0.22, -0.12 + g2 * 0.14, 0.18 + Math.max(0, g) * 0.14);
           node.leftElbow.rotation.set(-0.78 + g * 0.24, 0, 0);
+        } else if (npc.gunLowered) {
+          node.rightArm.rotation.set(0.06, -0.14, -0.06);
+          node.rightElbow.rotation.set(-0.22, 0, 0);
+          node.weaponMount.rotation.set(isMeleeWpn ? 1.15 : 1.52, 0.18, 0.08);
+          node.leftArm.rotation.set(-0.08 + breathe * 0.025, 0, 0.10);
+          node.leftElbow.rotation.x = -0.22;
         } else {
-          // Natural low-ready relaxed hold while strolling/standing
-          node.rightArm.rotation.set(-0.24 + stride * 0.12, -0.12, -0.04);
-          node.rightElbow.rotation.set(-0.36, 0, 0);
+          node.rightArm.rotation.set(-0.24 + stride * (isSprintingNpc ? 0.28 : 0.14), -0.12, -0.04);
+          node.rightElbow.rotation.set(isSprintingNpc ? -0.68 : -0.36, 0, 0);
           node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, 0.14, 0);
-          node.leftArm.rotation.set(-0.14 - stride * 0.22, 0, 0.08);
+          node.leftArm.rotation.set(-0.14 - stride * (isSprintingNpc ? 0.62 : 0.28), 0, 0.08);
           node.leftArm.rotation.z = 0.08;
-          node.leftElbow.rotation.x = -0.26 - Math.max(0, -stride) * 0.24;
+          node.leftElbow.rotation.x = (isSprintingNpc ? -0.66 : -0.26) - Math.max(0, -stride) * 0.34;
         }
       }
 
@@ -895,6 +991,55 @@ export class NpcSceneRenderer {
     }
   }
 
+  getWorldBounds(id: string, out: THREE.Box3): boolean {
+    const node = this.nodes.get(id);
+    if (!node || !node.root.visible) return false;
+    node.bodyGroup.updateWorldMatrix(true, true);
+    out.setFromObject(node.bodyGroup);
+    return !out.isEmpty();
+  }
+
+  raycastEntityRig(
+    id: string,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ): RigHitResult | null {
+    const node = this.nodes.get(id);
+    if (!node || !node.root.visible) return null;
+    return raycastRigHierarchy(node.root, node.bodyGroup, ox, oy, oz, dx, dy, dz, maxDist, (obj) => {
+      if (isDescendantOf(obj, node.headPivot)) return { zone: 'head', goreLimb: 'head' };
+      if (isDescendantOf(obj, node.leftArm)) return { zone: 'limbs', goreLimb: 'leftArm' };
+      if (isDescendantOf(obj, node.rightArm)) return { zone: 'limbs', goreLimb: 'rightArm' };
+      if (isDescendantOf(obj, node.leftLeg)) return { zone: 'limbs', goreLimb: 'leftLeg' };
+      if (isDescendantOf(obj, node.rightLeg)) return { zone: 'limbs', goreLimb: 'rightLeg' };
+      return { zone: 'torso' };
+    });
+  }
+
+  applyRagdollImpulse(
+    id: string,
+    worldIx: number,
+    worldIy: number,
+    worldIz: number,
+    zone: 'head' | 'torso' | 'limbs' = 'torso',
+  ): void {
+    const node = this.nodes.get(id);
+    if (!node?.ragdoll) return;
+    applyHumanoidRagdollImpulse(
+      node.ragdoll,
+      node.root.rotation.y,
+      worldIx,
+      worldIy,
+      worldIz,
+      zone === 'limbs' ? 'limb' : zone,
+    );
+  }
+
   dispose(): void {
     for (const node of this.nodes.values()) {
       this.disposeNode(node);
@@ -915,6 +1060,7 @@ export class NpcSceneRenderer {
     for (const t of this.clothTexCache.values()) t.dispose();
     this.clothTexCache.clear();
     this.headGeo.dispose();
+    this.stumpAssets.dispose();
     this.skinTileTex.dispose();
     this.shadowGeo.dispose();
     this.shadowMat.dispose();

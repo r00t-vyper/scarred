@@ -11,11 +11,24 @@
 
 import { BLOCK_IDS } from './catalog';
 import { InfectedEntity, applyInfectedBallisticHit } from './infected';
-import { RaiderEntity, applyRaiderHit } from './raiders';
+import { RaiderEntity, applyRaiderHit, pickRaiderWeaponForRole, type RaiderRole } from './raiders';
 import { HalfVoxelWorld, VOXEL_SIZE, findSafeTerrainSpawnY } from './voxelWorld';
 import { sharedNpcTrappedRegister } from './aiTrappedRegister';
 import { sharedNpcPathCache, resolveEntityVerticalMove } from './aiPathfinding';
 import { computeStuckBlockJump } from './tacticsRules';
+import {
+  createAiMind,
+  provokeAiMind,
+  stepAiMindMemory,
+  selectAiTactic,
+  computeHeadBodyAngles,
+  type AiMindState,
+} from './aiMind';
+import {
+  classifyStealthLineOfSight,
+  shouldInvestigatorDiscoverPlayer,
+  type StealthCoverKind,
+} from './stealthRules';
 
 export type QuestStatus = 'available' | 'active' | 'completed';
 
@@ -91,6 +104,42 @@ export interface FrontierNpc {
   hostileToPlayer?: boolean;
   backpackHex?: number;
   gearVariant?: number;
+  /** True for traveling merchant survivors walking town-to-town wearing heavy backpacks. */
+  isTrader?: boolean;
+  /** Town-to-town route waypoints for traveling traders. */
+  tradeRoute?: Array<{ x: number; z: number }>;
+  tradeRouteIdx?: number;
+  /** True when the player is looking at this town/neutral NPC so they lower their weapon. */
+  gunLowered?: boolean;
+  /** Seconds since death (for corpse cleanup TTL). */
+  deadAgeSec?: number;
+  /** Modular AI mind decoupled from appearance/model/texture/weapon. */
+  mind?: AiMindState;
+  /** Relative head yaw in radians (clamped inside dead-zone solver). */
+  headYaw?: number;
+  /** World-space torso yaw in radians. */
+  bodyYaw?: number;
+  /** Subtle damage recoil twitch timer (seconds). */
+  hitTwitchTimer?: number;
+  /** Town identifier so all townsfolk in the same town react together. */
+  townId?: string;
+  /** Last suspected shooter / disturbance position when investigating stealth attacks or trees. */
+  investigateX?: number;
+  investigateZ?: number;
+  investigateTimer?: number;
+  investigateReason?: 'witness_kill' | 'foliage_spot' | 'sound';
+  /** Severed gore limbs (hidden on rig & excluded from raycasts). */
+  severedLimbs?: {
+    head?: boolean;
+    leftArm?: boolean;
+    rightArm?: boolean;
+    leftLeg?: boolean;
+    rightLeg?: boolean;
+  };
+  /** Accumulated gore-capable hits per limb (living/town NPCs are tougher to dismember than zombies). */
+  goreLimbHits?: Partial<Record<'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg', number>>;
+  deathImpulseX?: number;
+  deathImpulseZ?: number;
 }
 
 export interface PlantGuideEntry {
@@ -457,6 +506,7 @@ export function spawnFrontierTownNpcs(
       homeZ: z,
       townCenterX,
       townCenterZ,
+      townId: `town_${Math.round(townCenterX)}_${Math.round(townCenterZ)}`,
       streetY: y,
       vy: 0,
       routineState: idx % 2 === 0 ? 'stroll' : 'pause',
@@ -508,6 +558,9 @@ export interface TownNpcShotEvent {
   killedInfectedId?: number;
   hitRaiderId?: number;
   killedRaiderId?: number;
+  hitPlayer?: boolean;
+  playerDamage?: number;
+  isMelee?: boolean;
   npcName: string;
 }
 
@@ -531,6 +584,13 @@ export interface TownNpcSpeechEvent {
 export interface TownNpcOutEvents {
   doorEvents: TownNpcDoorEvent[];
   speechEvents: TownNpcSpeechEvent[];
+  discoveredPlayerEvents?: Array<{
+    npcId: string;
+    npcName: string;
+    townId?: string;
+    reason: string;
+    newlyHostileCount: number;
+  }>;
 }
 
 interface TownDoorwayEntry {
@@ -592,6 +652,10 @@ export function spawnWanderingSurvivorGroup(
     const grounded = findSafeTerrainSpawnY(world, sx, sz, 0.24, 1.72);
     const name = WANDERER_NAMES[seq % WANDERER_NAMES.length];
     const role = WANDERER_ROLES[seq % WANDERER_ROLES.length];
+    // Dynamic rarity-weighted weapon assignment (common gear frequent, top-tier rare!)
+    const roleClasses: RaiderRole[] = ['pistol', 'lever', 'shotgunner', 'rifle', 'smg', 'sniper', 'bat', 'axe'];
+    const pickedRole = roleClasses[seq % roleClasses.length];
+    const dynWeapon = pickRaiderWeaponForRole(pickedRole);
     out.push({
       id: `wanderer_${seq}`,
       name,
@@ -629,7 +693,7 @@ export function spawnWanderingSurvivorGroup(
       maxHp: 95,
       alive: true,
       hitFlashTimer: 0,
-      weaponCode: WANDERER_WEAPONS[seq % WANDERER_WEAPONS.length],
+      weaponCode: dynWeapon,
       isWanderer: true,
       groupId,
       isLeader: i === 0,
@@ -640,33 +704,308 @@ export function spawnWanderingSurvivorGroup(
 }
 
 /**
- * Applies damage to a Frontier/Wandering NPC. If attacked by the player, wandering survivors
- * and their groupmates turn hostile!
+ * Spawns a roaming faction exploration squad (2-3 armed scouts in matching faction colors).
+ * Uses the existing FrontierNpc renderer & modular AI mind.
+ */
+export function spawnFactionExplorationSquad(
+  world: HalfVoxelWorld,
+  cx: number,
+  cz: number,
+  factionId: string,
+  factionName: string,
+  paletteHex: number,
+  count = 3,
+): FrontierNpc[] {
+  const out: FrontierNpc[] = [];
+  const groupId = `faction_squad_${factionId}_${nextWandererSeq}`;
+  const clampedCount = Math.max(2, Math.min(4, count));
+  const darkPants = 0x2c3035;
+  for (let i = 0; i < clampedCount; i++) {
+    const seq = nextWandererSeq++;
+    const ang = (i / clampedCount) * Math.PI * 2;
+    const sx = cx + (i === 0 ? 0 : Math.cos(ang) * 2.1);
+    const sz = cz + (i === 0 ? 0 : Math.sin(ang) * 2.1);
+    world.ensureColumn(Math.floor(sx / 8), Math.floor(sz / 8));
+    const grounded = findSafeTerrainSpawnY(world, sx, sz, 0.24, 1.72);
+    const name = WANDERER_NAMES[seq % WANDERER_NAMES.length];
+    const roleClasses: RaiderRole[] = ['pistol', 'lever', 'shotgunner', 'rifle', 'smg'];
+    const pickedRole = roleClasses[(seq + i) % roleClasses.length];
+    const dynWeapon = pickRaiderWeaponForRole(pickedRole);
+    const isCinder = factionId === 'cinder_pact';
+    out.push({
+      id: `squad_${factionId}_${seq}`,
+      name,
+      role: i === 0 ? `${factionName} Scout Lead` : `${factionName} Patrol`,
+      x: grounded.x,
+      y: grounded.y,
+      z: grounded.z,
+      yaw: ang,
+      shirtHex: paletteHex,
+      pantsHex: darkPants,
+      hatHex: paletteHex,
+      backpackHex: 0x3b3830,
+      gearVariant: (seq + i) % 4,
+      questIds: [],
+      greeting: isCinder
+        ? `Cinder Pact holds this sector. Keep moving.`
+        : `${factionName} survey squad — watching the borders.`,
+      idleLines: [
+        `Mapping frontier ground for ${factionName}.`,
+        'Border hexes shift every couple days out here.',
+        'Watch for raiders crossing into claimed turf.',
+      ],
+      homeX: cx,
+      homeZ: cz,
+      targetX: grounded.x,
+      targetZ: grounded.z,
+      patrolTimer: 1.5 + (seq % 4),
+      stridePhase: 0,
+      moveSpeed: 1.75,
+      isAiming: false,
+      fireCooldown: 0.55,
+      muzzleFlashTimer: 0,
+      hp: 105,
+      maxHp: 105,
+      alive: true,
+      hitFlashTimer: 0,
+      weaponCode: dynWeapon,
+      isWanderer: true,
+      groupId,
+      isLeader: i === 0,
+      hostileToPlayer: false,
+      mind: createAiMind(isCinder ? 'hostile_raider' : 'neutral_guard'),
+    });
+  }
+  return out;
+}
+
+const TRADER_NAMES = ['Silas', 'Mae', 'Cal', 'June', 'Hector', 'Nell'];
+
+/**
+ * Pure helper to advance a traveling trader's route waypoint when reached.
+ */
+export function advanceTraderRouteWaypoint(
+  npc: Pick<FrontierNpc, 'x' | 'z' | 'tradeRoute' | 'tradeRouteIdx' | 'targetX' | 'targetZ'>,
+  reachDistM = 4.5,
+): boolean {
+  const route = npc.tradeRoute;
+  if (!route || route.length === 0) return false;
+  const idx = Math.max(0, Math.min(route.length - 1, npc.tradeRouteIdx ?? 0));
+  const wp = route[idx];
+  const dist = Math.hypot(wp.x - npc.x, wp.z - npc.z);
+  if (dist <= reachDistM) {
+    const nextIdx = (idx + 1) % route.length;
+    npc.tradeRouteIdx = nextIdx;
+    npc.targetX = route[nextIdx].x;
+    npc.targetZ = route[nextIdx].z;
+    return true;
+  }
+  npc.targetX = wp.x;
+  npc.targetZ = wp.z;
+  return false;
+}
+
+/**
+ * Spawns a neutral traveling trader survivor wearing a heavy expedition backpack
+ * who walks between frontier town centers and offers shop trade.
+ */
+export function spawnTravelingTraderSurvivor(
+  world: HalfVoxelWorld,
+  routeWaypoints: Array<{ x: number; z: number }>,
+  startIndex = 0,
+): FrontierNpc {
+  const seq = nextWandererSeq++;
+  const safeRoute = routeWaypoints.length > 0 ? routeWaypoints : [{ x: 0, z: 0 }];
+  const sIdx = Math.max(0, startIndex % safeRoute.length);
+  const start = safeRoute[sIdx];
+  const nextIdx = (sIdx + 1) % safeRoute.length;
+  world.ensureColumn(Math.floor(start.x / 8), Math.floor(start.z / 8));
+  const grounded = findSafeTerrainSpawnY(world, start.x, start.z, 0.24, 1.72);
+  const name = TRADER_NAMES[seq % TRADER_NAMES.length];
+  const dynWeapon = pickRaiderWeaponForRole(seq % 3 === 0 ? 'shotgunner' : seq % 2 === 0 ? 'lever' : 'pistol');
+  return {
+    id: `trader_${seq}`,
+    name: `${name} (Caravan)`,
+    role: 'Traveling Trader',
+    x: grounded.x,
+    y: grounded.y,
+    z: grounded.z,
+    yaw: 0,
+    shirtHex: 0x6f5538,
+    pantsHex: 0x3c4348,
+    hatHex: 0x4b3824,
+    backpackHex: 0x7b5630,
+    gearVariant: 3,
+    questIds: [],
+    greeting: 'Hauling supplies between towns. Need ammo, meds, or trail rations?',
+    idleLines: [
+      'Road between towns gets rougher after dusk.',
+      'Got fresh cartridges and canned goods in the pack.',
+      'Keep your iron holstered and we can trade fair.',
+    ],
+    homeX: start.x,
+    homeZ: start.z,
+    targetX: safeRoute[nextIdx].x,
+    targetZ: safeRoute[nextIdx].z,
+    patrolTimer: 12,
+    stridePhase: 0,
+    moveSpeed: 1.45,
+    isAiming: false,
+    gunLowered: true,
+    fireCooldown: 0.7,
+    muzzleFlashTimer: 0,
+    hp: 115,
+    maxHp: 115,
+    alive: true,
+    hitFlashTimer: 0,
+    isShopkeeper: true,
+    isWanderer: true,
+    isTrader: true,
+    tradeRoute: safeRoute,
+    tradeRouteIdx: nextIdx,
+    weaponCode: dynWeapon,
+    hostileToPlayer: false,
+  };
+}
+
+/**
+ * Returns true when two NPCs belong to the same settlement town (excludes wanderers & traveling traders).
+ */
+export function areNpcsSameTown(a: FrontierNpc, b: FrontierNpc): boolean {
+  if (a.isWanderer || b.isWanderer || a.isTrader || b.isTrader) return false;
+  if (a.townId && b.townId) return a.townId === b.townId;
+  if (
+    a.townCenterX !== undefined &&
+    a.townCenterZ !== undefined &&
+    b.townCenterX !== undefined &&
+    b.townCenterZ !== undefined
+  ) {
+    return Math.hypot(a.townCenterX - b.townCenterX, a.townCenterZ - b.townCenterZ) <= 18;
+  }
+  return false;
+}
+
+/**
+ * Computes stealth cover kind between two 3D points using world voxel raycasts.
+ * Solid blocks ('solid') completely conceal the player for stealth assassination;
+ * tree leaves/bushes ('foliage') conceal at range but draw AI to walk over and inspect!
+ */
+export function getNpcStealthCover(
+  world: HalfVoxelWorld,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+): StealthCoverKind {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.25) return 'open';
+  const ndx = dx / dist;
+  const ndy = dy / dist;
+  const ndz = dz / dist;
+  const solidHit = world.raycast(ax, ay, az, ndx, ndy, ndz, dist, false);
+  const foliageHit = world.raycast(ax, ay, az, ndx, ndy, ndz, dist, true);
+  return classifyStealthLineOfSight(
+    solidHit ? solidHit.distanceM : null,
+    foliageHit ? foliageHit.distanceM : null,
+    dist,
+  );
+}
+
+/**
+ * Turns ALL living NPCs in the same town (and same squad groupId) hostile toward `(targetX, targetZ)`.
+ */
+export function turnTownHostile(
+  anchorNpc: FrontierNpc,
+  allNpcs: FrontierNpc[],
+  targetX: number,
+  targetZ: number,
+): FrontierNpc[] {
+  const newlyHostile: FrontierNpc[] = [];
+  const ensureMind = (target: FrontierNpc): AiMindState => {
+    if (!target.mind) {
+      const hasRanged = !target.weaponCode || !target.weaponCode.startsWith('melee_');
+      target.mind = createAiMind(target.isShopkeeper ? 'neutral_guard' : 'defensive_survivor', {
+        hostileToPlayer: Boolean(target.hostileToPlayer),
+        hasRangedWeapon: hasRanged,
+        bodyYaw: target.bodyYaw ?? target.yaw,
+      });
+    }
+    return target.mind;
+  };
+  for (const other of allNpcs) {
+    if (!other.alive) continue;
+    const sameTown = areNpcsSameTown(anchorNpc, other);
+    const sameGroup = Boolean(anchorNpc.groupId && other.groupId === anchorNpc.groupId);
+    if (other.id !== anchorNpc.id && !sameTown && !sameGroup) continue;
+    const wasHostile = Boolean(other.hostileToPlayer || other.mind?.hostileToPlayer);
+    other.hostileToPlayer = true;
+    other.investigateTimer = 0;
+    other.investigateX = undefined;
+    other.investigateZ = undefined;
+    other.investigateReason = undefined;
+    provokeAiMind(ensureMind(other), targetX, targetZ);
+    if (!wasHostile) newlyHostile.push(other);
+  }
+  return newlyHostile;
+}
+
+/**
+ * Applies damage to a Frontier/Wandering NPC.
+ * - If attacked loudly / seen (`!opts?.stealthAssassination`), ALL living NPCs in the same town AND groupmates turn hostile!
+ * - If executed via unseen stealth assassination (`opts?.stealthAssassination === true`), the rest of the town stays calm unless they discover you.
  */
 export function applyNpcHit(
   npc: FrontierNpc,
   damage: number,
   allNpcs?: FrontierNpc[],
   fromPlayer = false,
-): { killed: boolean } {
-  if (!npc.alive) return { killed: false };
+  attackerX?: number,
+  attackerZ?: number,
+  opts?: { stealthAssassination?: boolean },
+): { killed: boolean; provoked: FrontierNpc[] } {
+  const provoked: FrontierNpc[] = [];
+  if (!npc.alive) return { killed: false, provoked };
   npc.hp = Math.max(0, npc.hp - Math.max(1, damage));
   npc.hitFlashTimer = 0.14;
-  if (fromPlayer && npc.isWanderer) {
-    npc.hostileToPlayer = true;
-    if (allNpcs && npc.groupId) {
-      for (const mate of allNpcs) {
-        if (mate.alive && mate.groupId === npc.groupId) {
-          mate.hostileToPlayer = true;
-        }
+  npc.hitTwitchTimer = 0.24;
+  const ensureMind = (target: FrontierNpc): AiMindState => {
+    if (!target.mind) {
+      const hasRanged = !target.weaponCode || !target.weaponCode.startsWith('melee_');
+      target.mind = createAiMind(target.isShopkeeper ? 'neutral_guard' : 'defensive_survivor', {
+        hostileToPlayer: Boolean(target.hostileToPlayer),
+        hasRangedWeapon: hasRanged,
+        bodyYaw: target.bodyYaw ?? target.yaw,
+      });
+    }
+    return target.mind;
+  };
+  if (fromPlayer) {
+    const tx = attackerX ?? npc.x;
+    const tz = attackerZ ?? npc.z;
+    const isStealth = Boolean(opts?.stealthAssassination);
+    const wasHostile = Boolean(npc.hostileToPlayer || npc.mind?.hostileToPlayer);
+    if (!isStealth || npc.hp > 0) {
+      npc.hostileToPlayer = true;
+      provokeAiMind(ensureMind(npc), tx, tz);
+      if (!wasHostile) provoked.push(npc);
+    }
+    if (!isStealth && allNpcs) {
+      const mates = turnTownHostile(npc, allNpcs, tx, tz);
+      for (const m of mates) {
+        if (!provoked.some((p) => p.id === m.id)) provoked.push(m);
       }
     }
   }
   if (npc.hp <= 0) {
     npc.alive = false;
-    return { killed: true };
+    return { killed: true, provoked };
   }
-  return { killed: false };
+  return { killed: false, provoked };
 }
 
 /**
@@ -675,7 +1014,7 @@ export function applyNpcHit(
  */
 let npcAiTick = 0;
 let globalNpcChatCooldown = 0;
-const npcThreatCache = new Map<string, { kind: 'none' | 'infected' | 'raider'; infId?: number; raiderId?: number; dist: number }>();
+const npcThreatCache = new Map<string, { kind: 'none' | 'infected' | 'raider' | 'player'; infId?: number; raiderId?: number; dist: number }>();
 const townDoorwayCache = new Map<string, { lastScanTick: number; doors: TownDoorwayEntry[] }>();
 const npcGroundCache = new Map<string, { floorY: number; wSurf: number }>();
 
@@ -813,6 +1152,9 @@ export function stepTownNpcsCombat(
   playerX?: number,
   playerZ?: number,
   outEvents?: TownNpcOutEvents,
+  playerYaw?: number,
+  playerY?: number,
+  playerStance: 'stand' | 'crouch' | 'prone' = 'stand',
 ): TownNpcShotEvent[] {
   npcAiTick = (npcAiTick + 1) | 0;
   if (globalNpcChatCooldown > 0) globalNpcChatCooldown = Math.max(0, globalNpcChatCooldown - dt);
@@ -837,7 +1179,11 @@ export function stepTownNpcsCombat(
     }
     const inWater = cached.wSurf > 0 && cached.wSurf - cached.floorY > 0.62;
     npc.isSwimming = inWater;
-    resolveEntityVerticalMove(npc, inWater ? Math.max(cached.floorY, cached.wSurf - 0.94) : cached.floorY, 0.58, inWater, dt);
+    if (!inWater || (npc.vy ?? 0) <= 0.25) {
+      resolveEntityVerticalMove(npc, inWater ? Math.max(cached.floorY, cached.wSurf - 0.94) : cached.floorY, 0.58, inWater, dt);
+    } else {
+      resolveEntityVerticalMove(npc, cached.floorY + 0.5, 0.58, false, dt);
+    }
   };
 
   const isWalkableTownSurface = (wx: number, wy: number, wz: number, streetBaseY: number): boolean => {
@@ -871,10 +1217,28 @@ export function stepTownNpcsCombat(
     if (!npc.alive) {
       npc.moveSpeed = 0;
       npc.isAiming = false;
+      npc.deadAgeSec = (npc.deadAgeSec ?? 0) + dt;
       npcThreatCache.delete(npc.id);
       sharedNpcTrappedRegister.clear(npc.id);
       sharedNpcPathCache.clear(npc.id);
       continue;
+    }
+    // Town & neutral NPCs lower their weapon when the player looks directly at them
+    if (playerX !== undefined && playerZ !== undefined && playerYaw !== undefined && !npc.hostileToPlayer) {
+      const dxp = npc.x - playerX;
+      const dzp = npc.z - playerZ;
+      const d2p = dxp * dxp + dzp * dzp;
+      if (d2p > 0.2 && d2p < 225) {
+        const dp = Math.sqrt(d2p);
+        const fxp = -Math.sin(playerYaw);
+        const fzp = -Math.cos(playerYaw);
+        const dot = (dxp * fxp + dzp * fzp) / dp;
+        npc.gunLowered = dot >= 0.9;
+      } else {
+        npc.gunLowered = false;
+      }
+    } else if (!npc.hostileToPlayer) {
+      npc.gunLowered = false;
     }
     if (npc.muzzleFlashTimer > 0) npc.muzzleFlashTimer = Math.max(0, npc.muzzleFlashTimer - dt);
     if (npc.fireCooldown > 0) npc.fireCooldown = Math.max(0, npc.fireCooldown - dt);
@@ -912,16 +1276,116 @@ export function stepTownNpcsCombat(
       }
     }
 
-    // Throttled closest threat scan within 22m (recasts every 3 ticks unless target died/missing)
-    let threatKind: 'none' | 'infected' | 'raider' = 'none';
+    // Ensure modular AI mind is initialized without touching model/texture/weapon
+    if (!npc.mind) {
+      const hasRanged = !npc.weaponCode || !npc.weaponCode.startsWith('melee_');
+      npc.mind = createAiMind(npc.isShopkeeper ? 'neutral_guard' : 'defensive_survivor', {
+        hostileToPlayer: Boolean(npc.hostileToPlayer),
+        hasRangedWeapon: hasRanged,
+        bodyYaw: npc.bodyYaw ?? npc.yaw,
+      });
+    }
+    if (npc.hitTwitchTimer && npc.hitTwitchTimer > 0) {
+      npc.hitTwitchTimer = Math.max(0, npc.hitTwitchTimer - dt);
+    }
+    const isHostileToPlayer = Boolean(npc.hostileToPlayer || npc.mind.hostileToPlayer);
+
+    // Throttled closest threat scan within 22m (or 30m for a provoked player target)
+    let threatKind: 'none' | 'infected' | 'raider' | 'player' = 'none';
     let targetInf: InfectedEntity | null = null;
     let targetRaider: RaiderEntity | null = null;
-    let bestD = 22.0;
+    let bestD = isHostileToPlayer ? 30.0 : 22.0;
     const eyeY = npc.y + 1.48;
     const cached = npcThreatCache.get(npc.id);
     const shouldRescan = !cached || ((nIdx + npcAiTick) % 3 === 0);
 
-    if (!shouldRescan && cached && cached.kind !== 'none') {
+    // Provoked NPCs target the player respecting crouch/prone + solid walls & tree concealment!
+    if (isHostileToPlayer && playerX !== undefined && playerZ !== undefined) {
+      const pTargetY = (playerY ?? npc.y) + (playerStance === 'prone' ? 0.38 : playerStance === 'crouch' ? 0.92 : 1.25);
+      const pd = Math.hypot(playerX - npc.x, playerZ - npc.z);
+      const cover = pd < 30.0 ? getNpcStealthCover(world, npc.x, eyeY, npc.z, playerX, pTargetY, playerZ) : 'solid';
+      const canSeePlayer =
+        pd < 30.0 &&
+        (cover === 'open' || (cover === 'foliage' && pd < (playerStance === 'stand' ? 9.5 : 5.5)));
+      stepAiMindMemory(npc.mind, dt, canSeePlayer, playerX, playerZ, false);
+      if (canSeePlayer) {
+        threatKind = 'player';
+        bestD = pd;
+      } else if (cover === 'foliage' && pd < 24) {
+        // Walk toward the tree/foliage where the player ducked!
+        npc.investigateX = playerX;
+        npc.investigateZ = playerZ;
+        npc.investigateTimer = Math.max(npc.investigateTimer ?? 0, 5.5);
+        npc.investigateReason = 'foliage_spot';
+      }
+    }
+
+    // Non-hostile investigating town NPCs walk toward witnessed kills / trees to discover the shooter!
+    if (!isHostileToPlayer && npc.investigateTimer && npc.investigateTimer > 0 && npc.investigateX !== undefined && npc.investigateZ !== undefined) {
+      npc.investigateTimer = Math.max(0, npc.investigateTimer - dt);
+      if (playerX !== undefined && playerZ !== undefined) {
+        const pTargetY = (playerY ?? npc.y) + (playerStance === 'prone' ? 0.38 : playerStance === 'crouch' ? 0.92 : 1.25);
+        const pd = Math.hypot(playerX - npc.x, playerZ - npc.z);
+        const cover = getNpcStealthCover(world, npc.x, eyeY, npc.z, playerX, pTargetY, playerZ);
+        if (shouldInvestigatorDiscoverPlayer(pd, cover, playerStance)) {
+          const newlyHostile = turnTownHostile(npc, npcs, playerX, playerZ);
+          if (outEvents) {
+            (outEvents.discoveredPlayerEvents ??= []).push({
+              npcId: npc.id,
+              npcName: npc.name,
+              townId: npc.townId,
+              reason: npc.investigateReason ?? 'witness_kill',
+              newlyHostileCount: newlyHostile.length,
+            });
+          }
+          threatKind = 'player';
+          bestD = pd;
+        }
+      }
+      if (threatKind === 'none') {
+        const idx = npc.investigateX - npc.x;
+        const idz = npc.investigateZ - npc.z;
+        const iDist = Math.hypot(idx, idz);
+        if (iDist > 1.65) {
+          const baseAng = Math.atan2(idx, idz);
+          const invSpeed = 2.65;
+          const streetBaseY = npc.streetY ?? npc.y;
+          let movedInv = false;
+          for (const off of [0, 0.52, -0.52, 1.05, -1.05]) {
+            const ang = baseAng + off;
+            const nx = npc.x + Math.sin(ang) * invSpeed * dt;
+            const nz = npc.z + Math.cos(ang) * invSpeed * dt;
+            if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
+            const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
+            if (
+              floorY - npc.y <= 0.58 &&
+              npc.y - floorY <= 2.2 &&
+              isWalkableTownSurface(nx, floorY, nz, streetBaseY + 3.0) &&
+              !world.collidesBox(nx, Math.max(npc.y, floorY) + 0.03, nz, npcRadius, 1.72)
+            ) {
+              npc.x = nx;
+              npc.z = nz;
+              resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
+              npc.yaw = ang;
+              npc.moveSpeed = invSpeed;
+              npc.stridePhase += invSpeed * dt * 2.4;
+              npc.isAiming = true;
+              movedInv = true;
+              break;
+            }
+          }
+          if (!movedInv) applyNpcGravity(npc);
+        } else {
+          // Arrived at suspected spot — look around carefully!
+          npc.moveSpeed = 0;
+          npc.yaw += Math.sin(npcAiTick * 0.08 + nIdx) * dt * 1.4;
+          applyNpcGravity(npc);
+        }
+        continue;
+      }
+    }
+
+    if (threatKind === 'none' && !shouldRescan && cached && cached.kind !== 'none' && cached.kind !== 'player') {
       if (cached.kind === 'raider' && cached.raiderId !== undefined) {
         const r = raiderById.get(cached.raiderId);
         if (r && r.alive) {
@@ -945,7 +1409,7 @@ export function stepTownNpcsCombat(
       }
     }
 
-    if (shouldRescan) {
+    if (threatKind === 'none' && shouldRescan) {
       let c1Kind: 'none' | 'raider' | 'infected' = 'none';
       let c1Dist = 22.0;
       let c1R: RaiderEntity | null = null;
@@ -1018,20 +1482,29 @@ export function stepTownNpcsCombat(
 
     if (threatKind !== 'none') {
       npc.isAiming = true;
+      npc.gunLowered = false;
       npc.moveSpeed = 0;
       npc.chatPartnerId = undefined;
       npc.chatReplyPending = undefined;
-      const tx = threatKind === 'raider' ? targetRaider!.x : targetInf!.x;
-      const ty = threatKind === 'raider' ? targetRaider!.y + 1.2 : targetInf!.y + (targetInf!.archetype === 'crawler' ? 0.35 : 1.2);
-      const tz = threatKind === 'raider' ? targetRaider!.z : targetInf!.z;
+      const tx = threatKind === 'player' ? playerX! : threatKind === 'raider' ? targetRaider!.x : targetInf!.x;
+      const ty =
+        threatKind === 'player'
+          ? (playerY ?? npc.y) + 1.2
+          : threatKind === 'raider'
+            ? targetRaider!.y + 1.2
+            : targetInf!.y + (targetInf!.archetype === 'crawler' ? 0.35 : 1.2);
+      const tz = threatKind === 'player' ? playerZ! : threatKind === 'raider' ? targetRaider!.z : targetInf!.z;
 
-      // Kite / retreat safely with A* & gravity when wounded (<50% HP) or closed inside 5.0m
-      const shouldRetreat = npc.hp < npc.maxHp * 0.5 || bestD < 5.0;
-      if (shouldRetreat) {
+      const hpRatio = npc.hp / Math.max(1, npc.maxHp);
+      const tactic = selectAiTactic(npc.mind, hpRatio, bestD, true, true);
+      const shouldRetreat = tactic === 'retreat' || tactic === 'flee' || bestD < 4.5;
+      const shouldAdvance = tactic === 'engage_melee' && bestD > 1.9 || (tactic === 'engage_ranged' && bestD > 16.5 && threatKind === 'player');
+
+      if (shouldRetreat || shouldAdvance) {
         const streetBaseY = npc.streetY ?? npc.y;
-        const awayYaw = Math.atan2(npc.x - tx, npc.z - tz);
-        const goalX = npc.x + Math.sin(awayYaw) * 6.0;
-        const goalZ = npc.z + Math.cos(awayYaw) * 6.0;
+        const moveYaw = shouldRetreat ? Math.atan2(npc.x - tx, npc.z - tz) : Math.atan2(tx - npc.x, tz - npc.z);
+        const goalX = npc.x + Math.sin(moveYaw) * 6.0;
+        const goalZ = npc.z + Math.cos(moveYaw) * 6.0;
         const wp = sharedNpcPathCache.getNextWaypoint(npc.id, world, npc.x, npc.y, npc.z, goalX, goalZ, dt, {
           radius: npcRadius,
           height: 1.72,
@@ -1045,13 +1518,13 @@ export function stepTownNpcsCombat(
           maxRadiusM: 10,
         });
         const rBaseYaw = Math.atan2(wp.x - npc.x, wp.z - npc.z);
-        const retreatSpeed = 2.05;
+        const combatMoveSpeed = tactic === 'flee' ? 3.5 : shouldAdvance ? 2.85 : 2.15;
         const steerAngles = [0, 0.55, -0.55, 1.15, -1.15];
-        let retreated = false;
+        let moved = false;
         for (const off of steerAngles) {
           const ang = rBaseYaw + off;
-          const nx = npc.x + Math.sin(ang) * retreatSpeed * dt;
-          const nz = npc.z + Math.cos(ang) * retreatSpeed * dt;
+          const nx = npc.x + Math.sin(ang) * combatMoveSpeed * dt;
+          const nz = npc.z + Math.cos(ang) * combatMoveSpeed * dt;
           if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
           const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
           if (
@@ -1063,13 +1536,13 @@ export function stepTownNpcsCombat(
             npc.x = nx;
             npc.z = nz;
             resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
-            npc.moveSpeed = retreatSpeed;
-            npc.stridePhase += retreatSpeed * dt * 2.5;
-            retreated = true;
+            npc.moveSpeed = combatMoveSpeed;
+            npc.stridePhase += combatMoveSpeed * dt * 2.5;
+            moved = true;
             break;
           }
         }
-        if (!retreated) applyNpcGravity(npc);
+        if (!moved) applyNpcGravity(npc);
       } else {
         applyNpcGravity(npc);
       }
@@ -1077,10 +1550,19 @@ export function stepTownNpcsCombat(
       const aimYaw = Math.atan2(tx - npc.x, tz - npc.z);
       const rawDyaw = aimYaw - npc.yaw;
       const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-      npc.yaw = (Number.isFinite(npc.yaw) ? npc.yaw : 0) + dyaw * Math.min(1, dt * 6.5);
+      const hb = computeHeadBodyAngles({
+        aimYaw,
+        aimPitch: 0,
+        currentBodyYaw: npc.bodyYaw ?? npc.yaw,
+        moving: npc.moveSpeed > 0.25,
+        dt,
+      });
+      npc.bodyYaw = hb.bodyYaw;
+      npc.headYaw = hb.headYaw;
+      npc.yaw = (Number.isFinite(npc.yaw) ? npc.yaw : 0) + dyaw * Math.min(1, dt * 7.2);
 
       const isMeleeNpc = Boolean(npc.weaponCode && npc.weaponCode.startsWith('melee_'));
-      const maxAttackDist = isMeleeNpc ? 2.2 : 26;
+      const maxAttackDist = isMeleeNpc ? 2.2 : 28;
 
       if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.35 && bestD <= maxAttackDist) {
         // Re-verify LOS right before attacking
@@ -1089,9 +1571,9 @@ export function stepTownNpcsCombat(
         const sdz = tz - npc.z;
         const sLen = Math.hypot(sdx, sdy, sdz) || 1;
         if (isMeleeNpc || !world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
-          npc.fireCooldown = isMeleeNpc ? 0.92 + Math.random() * 0.25 : 0.72 + Math.random() * 0.45;
+          npc.fireCooldown = isMeleeNpc ? 0.92 + Math.random() * 0.25 : 0.68 + Math.random() * 0.45;
           npc.muzzleFlashTimer = isMeleeNpc ? 0 : 0.08;
-          const hitRoll = isMeleeNpc ? Math.abs(sdy) <= 1.7 : Math.random() < 0.62;
+          const hitRoll = isMeleeNpc ? Math.abs(sdy) <= 1.7 : Math.random() < (threatKind === 'player' ? 0.48 : 0.62);
           const shot: TownNpcShotEvent = {
             fromX: npc.x,
             fromY: eyeY,
@@ -1099,12 +1581,16 @@ export function stepTownNpcsCombat(
             toX: tx + (hitRoll ? 0 : (Math.random() - 0.5) * 1.4),
             toY: ty + (hitRoll ? 0 : (Math.random() - 0.5) * 0.5),
             toZ: tz + (hitRoll ? 0 : (Math.random() - 0.5) * 1.4),
+            isMelee: isMeleeNpc,
             npcName: npc.name,
           };
           if (hitRoll) {
             const dx = sdx / Math.max(0.1, bestD);
             const dz = sdz / Math.max(0.1, bestD);
-            if (threatKind === 'infected' && targetInf) {
+            if (threatKind === 'player') {
+              shot.hitPlayer = true;
+              shot.playerDamage = isMeleeNpc ? 14 : 11;
+            } else if (threatKind === 'infected' && targetInf) {
               const hit = applyInfectedBallisticHit(
                 targetInf,
                 Math.random() < 0.25 ? 'head' : 'torso',
@@ -1131,7 +1617,7 @@ export function stepTownNpcsCombat(
               if (hit.killed) shot.killedRaiderId = targetRaider.id;
             }
           }
-          if (!isMeleeNpc) shots.push(shot);
+          if (!isMeleeNpc || threatKind === 'player') shots.push(shot);
         }
       }
       continue;
@@ -1281,6 +1767,10 @@ export function stepTownNpcsCombat(
           npc.targetX = centerX + (Math.random() * 2 - 1) * 16.5;
           npc.targetZ = centerZ + (Math.random() * 2 - 1) * 5.2;
         }
+      } else if (npc.isTrader && npc.tradeRoute && npc.tradeRoute.length > 0) {
+        advanceTraderRouteWaypoint(npc, 5.5);
+        npc.routineState = 'stroll';
+        npc.patrolTimer = 10.0;
       } else {
         npc.routineState = 'stroll';
         npc.patrolTimer = 6.0 + Math.random() * 7.5;
@@ -1392,35 +1882,49 @@ export function stepTownNpcsCombat(
       const speed = trapState?.trapped ? 0.65 : isShopkeeper ? 0.85 : 1.24;
       const steerOffsets = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
       let moved = false;
+      const curWaterY = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+      const curInWater = Boolean(npc.isSwimming) || (curWaterY > 0 && curWaterY - npc.y > -0.25);
+      const isRisingFromWater = curInWater && (npc.vy ?? 0) > 0.15;
       for (const off of steerOffsets) {
         const ang = baseAng + off;
         const nx = npc.x + Math.sin(ang) * speed * dt;
         const nz = npc.z + Math.cos(ang) * speed * dt;
         world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
-        const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
+        const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, (curInWater || isRisingFromWater) ? 1.72 : 0.58);
         const waterY = world.getWaterSurfaceY(nx, npc.y + 0.45, nz, 2.8, true);
         const inWater = waterY > 0 && waterY - solidFloor > 0.62;
         const floorY = inWater ? Math.max(solidFloor, waterY - 0.94) : solidFloor;
         const climb = floorY - npc.y;
         const drop = npc.y - floorY;
+        const exitingWater = (curInWater || isRisingFromWater) && !inWater;
+        const maxAllowedClimb = exitingWater ? 1.72 : 0.58;
+        const destCheckY = climb > 0.58 ? floorY + 0.03 : Math.max(npc.y, floorY) + 0.03;
         if (
-          climb <= 0.58 &&
+          climb <= maxAllowedClimb &&
           (drop <= 1.8 || inWater) &&
-          (inWater || isWalkableTownSurface(nx, floorY, nz, streetBaseY)) &&
-          !world.collidesBox(nx, Math.max(npc.y, floorY) + 0.03, nz, npcRadius, 1.72)
+          (inWater || npc.isWanderer || isWalkableTownSurface(nx, floorY, nz, streetBaseY)) &&
+          !world.collidesBox(nx, destCheckY, nz, npcRadius, 1.72)
         ) {
           const effSpeed = inWater ? speed * 0.64 : speed;
-          npc.x = npc.x + Math.sin(ang) * effSpeed * dt;
-          npc.z = npc.z + Math.cos(ang) * effSpeed * dt;
-          npc.isSwimming = inWater;
-          resolveEntityVerticalMove(npc, floorY, 0.58, inWater, dt);
+          const vRes = resolveEntityVerticalMove(npc, floorY, 0.58, exitingWater ? true : inWater, dt);
+          if (exitingWater && vRes.jumping) {
+            npc.isSwimming = npc.y < floorY - 0.18;
+          } else {
+            npc.isSwimming = inWater;
+          }
+          if (vRes.horizontalAllowed) {
+            npc.x = npc.x + Math.sin(ang) * effSpeed * dt;
+            npc.z = npc.z + Math.cos(ang) * effSpeed * dt;
+            npc.moveSpeed = effSpeed;
+          } else {
+            npc.moveSpeed = 0;
+          }
           let dyaw = ang - npc.yaw;
           while (dyaw > Math.PI) dyaw -= Math.PI * 2;
           while (dyaw < -Math.PI) dyaw += Math.PI * 2;
           npc.yaw += dyaw * Math.min(1, dt * 5.2);
-          npc.moveSpeed = effSpeed;
-          npc.stridePhase += effSpeed * dt * (inWater ? 3.5 : 2.5);
-          moved = true;
+          npc.stridePhase += (vRes.horizontalAllowed ? effSpeed : effSpeed * 0.3) * dt * (inWater ? 3.5 : 2.5);
+          moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
           break;
         }
       }

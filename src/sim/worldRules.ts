@@ -181,7 +181,9 @@ export type BuildWandMode =
   | 'single'
   | 'line'
   | 'wall'
+  | 'wall_drag'
   | 'floor'
+  | 'floor_drag'
   | 'column'
   | 'wand_ext'
   | 'hollow_box'
@@ -197,12 +199,14 @@ export interface BuildWandModeSpec {
 export const BUILD_WAND_MODES: readonly BuildWandModeSpec[] = [
   { id: 'single', label: 'Single Block', shortLabel: 'Single', description: 'Place one block precisely.' },
   { id: 'wand_ext', label: 'Face Extend', shortLabel: 'Extend', description: 'Auto-extends matching surface like a Builder Wand.' },
-  { id: 'line', label: 'Line Span', shortLabel: 'Line', description: 'Drag a straight voxel line.' },
-  { id: 'wall', label: 'Vertical Wall', shortLabel: 'Wall', description: 'Drag a vertical sheet or partition wall.' },
-  { id: 'floor', label: 'Flat Floor', shortLabel: 'Floor', description: 'Place a 3x3 horizontal deck plane.' },
-  { id: 'column', label: 'Pillar Stack', shortLabel: 'Pillar', description: 'Raise a vertical support column (4 high).' },
-  { id: 'hollow_box', label: 'Frame Box', shortLabel: 'Frame', description: 'Hollow 3x3 structural shell outline.' },
-  { id: 'fill_box', label: 'Solid Cube', shortLabel: 'Cube', description: 'Fill a 2x2x2 structural block.' },
+  { id: 'line', label: 'Line Span', shortLabel: 'Line', description: 'Click-drag a straight voxel line.' },
+  { id: 'wall', label: 'Scaled Wall', shortLabel: 'Wall', description: 'Vertical wall panel (Scroll / [ ] scales 1–5).' },
+  { id: 'wall_drag', label: 'Drag Wall', shortLabel: 'W-Drag', description: 'Drag from corner to corner for tall walls.' },
+  { id: 'floor', label: 'Flat Floor', shortLabel: 'Floor', description: 'Horizontal deck plane strictly on target face.' },
+  { id: 'floor_drag', label: 'Drag Floor', shortLabel: 'F-Drag', description: 'Drag across ground for custom floor slabs.' },
+  { id: 'column', label: 'Pillar Stack', shortLabel: 'Pillar', description: 'Raise a vertical support column (height scales).' },
+  { id: 'hollow_box', label: 'Frame Box', shortLabel: 'Frame', description: 'Hollow structural shell outline.' },
+  { id: 'fill_box', label: 'Solid Cube', shortLabel: 'Cube', description: 'Fill a solid structural block volume.' },
 ] as const;
 
 /**
@@ -214,16 +218,19 @@ export function computeWandPreviewCoords(
   anchor: [number, number, number],
   normal: [number, number, number],
   matchingFace?: Array<[number, number, number]>,
-  maxBlocks = 64,
+  maxBlocks = 128,
+  scale = 3,
+  playerYaw?: number,
 ): Array<[number, number, number]> {
   const [ax, ay, az] = anchor;
   const [nx, ny, nz] = normal;
+  const s = Math.max(1, Math.min(5, Math.round(scale)));
   const out: Array<[number, number, number]> = [];
   const push = (x: number, y: number, z: number) => {
     if (out.length < maxBlocks) out.push([x, y, z]);
   };
 
-  if (mode === 'single' || mode === 'line') {
+  if (mode === 'single' || mode === 'line' || mode === 'wall_drag' || mode === 'floor_drag') {
     push(ax, ay, az);
     return out;
   }
@@ -236,31 +243,48 @@ export function computeWandPreviewCoords(
     return out;
   }
   if (mode === 'column') {
-    for (let i = 0; i < 4; i++) push(ax, ay + i, az);
+    const colH = Math.max(2, s + 1);
+    for (let i = 0; i < colH; i++) push(ax, ay + i, az);
     return out;
   }
   if (mode === 'floor') {
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
+    // Strictly flat single Y layer (never places an accidental block on top!)
+    const r = Math.floor((s - 1) / 2);
+    const maxOff = s % 2 === 0 ? r + 1 : r;
+    for (let dx = -r; dx <= maxOff; dx++) {
+      for (let dz = -r; dz <= maxOff; dz++) {
         push(ax + dx, ay, az + dz);
       }
     }
     return out;
   }
   if (mode === 'wall') {
-    const alongZ = Math.abs(nx) > 0;
-    for (let h = 0; h < 3; h++) {
-      for (let w = -1; w <= 1; w++) {
+    // On a side face, spread perpendicular to the hit normal.
+    // On a ground/ceiling face (ny !== 0), spread perpendicular to the player's gaze!
+    let alongZ = Math.abs(nx) > 0;
+    if (nx === 0 && nz === 0 && playerYaw !== undefined) {
+      const fwdX = Math.abs(Math.sin(playerYaw));
+      const fwdZ = Math.abs(Math.cos(playerYaw));
+      alongZ = fwdX > fwdZ;
+    }
+    const halfW = Math.floor((s - 1) / 2);
+    const maxW = s % 2 === 0 ? halfW + 1 : halfW;
+    for (let h = 0; h < s; h++) {
+      for (let w = -halfW; w <= maxW; w++) {
         push(alongZ ? ax : ax + w, ay + h, alongZ ? az + w : az);
       }
     }
     return out;
   }
   if (mode === 'hollow_box') {
-    for (let dy = 0; dy < 3; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dz = -1; dz <= 1; dz++) {
-          const onShell = dy === 0 || dy === 2 || dx === -1 || dx === 1 || dz === -1 || dz === 1;
+    // Scale 1..2 -> 3x2x3, Scale 3 -> 3x3x3 (clean doorway/room cube = 26 blocks),
+    // Scale 4..5 -> 5x4x5 (full shelter shell = 82 blocks, never truncated!)
+    const r = s >= 4 ? 2 : 1;
+    const hMax = Math.max(2, Math.min(4, s === 1 ? 2 : s === 2 ? 2 : s === 3 ? 3 : 4));
+    for (let dy = 0; dy < hMax; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          const onShell = dy === 0 || dy === hMax - 1 || dx === -r || dx === r || dz === -r || dz === r;
           if (onShell) push(ax + dx, ay + dy, az + dz);
         }
       }
@@ -268,16 +292,18 @@ export function computeWandPreviewCoords(
     return out;
   }
   if (mode === 'fill_box') {
-    for (let dy = 0; dy < 2; dy++) {
-      for (let dx = 0; dx < 2; dx++) {
-        for (let dz = 0; dz < 2; dz++) {
+    // Scale 1..5 -> 2x2x2 (1,2), 3x3x3 (3), 4x4x4 (4,5 = 64 blocks!)
+    const dim = s <= 2 ? 2 : s === 3 ? 3 : 4;
+    for (let dy = 0; dy < dim; dy++) {
+      for (let dx = 0; dx < dim; dx++) {
+        for (let dz = 0; dz < dim; dz++) {
           push(ax + dx, ay + dy, az + dz);
         }
       }
     }
     return out;
   }
-  // Suppress unused warning for nz
+  void ny;
   void nz;
   push(ax, ay, az);
   return out;

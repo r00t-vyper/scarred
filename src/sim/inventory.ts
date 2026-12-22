@@ -276,6 +276,18 @@ export function makeMeleeInventoryItem(meleeId: MeleeWeaponId): InventorySlotIte
       color: '#9c7448',
       summary: 'Fire-hardened thrusting spear with extended reach against infected.',
     },
+    copper_pipe_club: {
+      name: 'Flanged Copper Pipe Club',
+      glyph: 'CPC',
+      color: '#b87344',
+      summary: 'Heavy salvaged copper plumbing pipe capped with brass fittings.',
+    },
+    copper_blade: {
+      name: 'Hammered Copper Blade',
+      glyph: 'CBL',
+      color: '#c47b47',
+      summary: 'Hand-forged makeshift copper knife blade lashed to a leather grip.',
+    },
   };
   const d = defs[meleeId];
   return {

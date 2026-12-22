@@ -332,20 +332,20 @@ export function stampCampsite(ctx: StructureContext, cx: number, cz: number, tit
   const plan = generateProceduralCampLayout(cx, cz, 'survivor');
   ctx.levelPad(cx - 8, cz - 8, cx + 8, cz + 8, baseY, 12, naturalGround);
 
-  // Central campfire with seating logs oriented around it
+  // Central campfire with milled timber seating oriented around it
   world.setBlock(cx, baseY, cz, BLOCK_IDS.CAMPFIRE_HEARTH, false);
   const fireWx = cx * VOXEL_SIZE;
   const fireWz = cz * VOXEL_SIZE;
   const seatOff = (plan.seed % 2 === 0 ? 2 : -2);
-  world.setBlock(cx + seatOff, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - seatOff, baseY, cz + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+  world.setBlock(cx + seatOff, baseY, cz - 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx - seatOff, baseY, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
   world.setBlock(cx + 3, baseY, cz + (plan.seed % 3) - 1, BLOCK_IDS.TORCH_POST, false);
   world.setBlock(cx - 3, baseY, cz + 3, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   world.setBlock(cx + 4, baseY, cz - 2, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  // Stacked spare firewood
-  world.setBlock(cx - 4, baseY, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
+  // Stacked spare cribbing timber
+  world.setBlock(cx - 4, baseY, cz + 1, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
   if (plan.seed % 3 !== 0) {
-    world.setBlock(cx - 4, baseY + 1, cz + 1, BLOCK_IDS.LODGEPOLE_LOG, false);
+    world.setBlock(cx - 4, baseY + 1, cz + 1, BLOCK_IDS.PINE_LUMBER_WALL, false);
   }
 
   // Procedurally positioned tents (varied A-frame, tan, pup/dome, lean-to tarp, or worn torn variant!)
@@ -358,10 +358,36 @@ export function stampCampsite(ctx: StructureContext, cx: number, cz: number, tit
     const tentProp = makeProp('canvas_tent', tx, ty, tz, tyaw, 'Canvas Survival Tent');
     tentProp.meta = t.style;
     ctx.registerProp(tentProp);
-    if (i === 0) {
-      // Primary tent always houses a sleepable & pickupable bedroll!
-      ctx.registerContainer(
-        makeContainer('bedroll', 'Canvas Survival Bedroll', tx, ty + 0.04, tz, tyaw, 'civilian', false),
+    // Spawn single loose items inside the tent (never containers clipping tent walls!)
+    const itemKinds: Array<'ration' | 'bandage' | 'ammo' | 'medkit' | 'water'> = ['ration', 'bandage', 'ammo', 'water', 'medkit'];
+    const kPick = itemKinds[(plan.seed + i * 2) % itemKinds.length];
+    ctx.registerLoot(
+      createWorldLootItem({
+        kind: kPick === 'water' ? 'ration' : kPick,
+        x: tx + (i === 0 ? 0.25 : -0.2),
+        y: ty + 0.04,
+        z: tz + 0.15,
+        yaw: tyaw + 0.4,
+        label:
+          kPick === 'bandage'
+            ? 'Field Gauze Roll'
+            : kPick === 'medkit'
+              ? 'Trail First Aid Kit'
+              : kPick === 'ammo'
+                ? 'Loose Cartridges'
+                : 'Trail Ration Pack',
+      }),
+    );
+    if (i === 0 && (plan.seed % 3 === 0)) {
+      ctx.registerLoot(
+        createWorldLootItem({
+          kind: 'bandage',
+          x: tx - 0.32,
+          y: ty + 0.04,
+          z: tz - 0.25,
+          yaw: tyaw - 0.5,
+          label: 'Sterile Bandage',
+        }),
       );
     }
   }
@@ -435,14 +461,25 @@ export function stampRaiderCamp(ctx: StructureContext, cx: number, cz: number, t
   world.setBlock(cx + 4, baseY, cz - 3, BLOCK_IDS.RUBBLE_DEBRIS, false);
   world.setBlock(cx - 4, baseY, cz + 3, BLOCK_IDS.SANDBAG_BARRICADE, false);
 
-  // Torn & salvaged tents (mostly alpha-cutout torn holes & patched tarps!)
-  for (const t of plan.tents) {
+  // Torn & salvaged tents (mostly alpha-cutout torn holes & patched tarps!) with loose single items inside
+  for (let ri = 0; ri < plan.tents.length; ri++) {
+    const t = plan.tents[ri];
     const tx = fireWx + t.dxM;
     const tz = fireWz + t.dzM;
     const tyaw = Math.atan2(fireWx - tx, fireWz - tz) + t.yawOffset;
     const tentProp = makeProp('canvas_tent', tx, baseY * VOXEL_SIZE, tz, tyaw, 'Torn Raider Tent');
     tentProp.meta = t.style;
     ctx.registerProp(tentProp);
+    ctx.registerLoot(
+      createWorldLootItem({
+        kind: ri % 2 === 0 ? 'ammo' : 'ration',
+        x: tx,
+        y: baseY * VOXEL_SIZE + 0.04,
+        z: tz,
+        yaw: tyaw,
+        label: ri % 2 === 0 ? 'Salvaged Ammo Box' : 'Canned Ration',
+      }),
+    );
   }
 
   // Impaled survivor heads on sticks (exact same pixel texture as dead body heads!)
@@ -675,10 +712,10 @@ export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, 
     );
   }
 
-  // V10 Trailer Park courtyard picnic campfire, log seating, cinderblock clutter & extra derelict sedan
+  // V10 Trailer Park courtyard picnic campfire, timber seating, cinderblock clutter & extra derelict sedan
   world.setBlock(cx - 12, baseY, cz + 7, BLOCK_IDS.CAMPFIRE_HEARTH, false);
-  world.setBlock(cx - 14, baseY, cz + 7, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 14, baseY, cz + 8, BLOCK_IDS.LODGEPOLE_LOG, false);
+  world.setBlock(cx - 14, baseY, cz + 7, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx - 14, baseY, cz + 8, BLOCK_IDS.PINE_TIMBER_POST, false);
   world.setBlock(cx - 1, baseY, cz - 9, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
   world.setBlock(cx - 1, baseY, cz - 10, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
   world.setBlock(cx + 18, baseY, cz - 9, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
@@ -820,22 +857,74 @@ export function stampVaultBunker(
     }
   }
 
-  // Wide concrete staircase descending deep underground straight into the procedural dungeon!
-  const stairs = Math.max(10, surfY - layout.floorY);
-  for (let s = 0; s <= stairs; s++) {
-    const sy = Math.max(layout.floorY, surfY - s);
-    const sz = entryVz + s;
+  // Enclosed 2x2 vertical ladder shaft strictly UNDERGROUND (y <= surfY - 2) so the shed above
+  // (floor, walls, doorway, roof, porch) AND surface bunker cap remain 100% intact!
+  const shaftFloorY = Math.max(layout.floorY, surfY - 7);
+  for (let y = shaftFloorY; y <= surfY - 2; y++) {
+    for (let dx = -1; dx <= 2; dx++) {
+      for (let dz = -1; dz <= 2; dz++) {
+        const insideShaft = dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1;
+        world.setBlock(
+          entryVx + dx,
+          y,
+          entryVz + dz,
+          insideShaft ? BLOCK_IDS.AIR : BLOCK_IDS.VAULT_STEEL_WALL,
+          false,
+        );
+      }
+    }
+    world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+    world.setBlockFacing(entryVx, y, entryVz, 0);
+  }
+
+  // Subterranean concrete landing vestibule directly beneath the hatch (ceiling capped at surfY - 2, shaft hole kept open!)
+  for (let y = shaftFloorY - 1; y <= Math.min(surfY - 2, shaftFloorY + 5); y++) {
     for (let dx = -2; dx <= 2; dx++) {
-      // Steel stairwell walls & ceiling
+      for (let dz = -1; dz <= 2; dz++) {
+        const isFloor = y === shaftFloorY - 1;
+        const isCeil = y === Math.min(surfY - 2, shaftFloorY + 5);
+        const inShaftHole = dx >= 0 && dx <= 1 && dz >= 0 && dz <= 1;
+        const isWall = dx === -2 || dx === 2 || dz === -1;
+        if (isCeil && inShaftHole) {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.AIR, false);
+        } else if (isFloor || isCeil) {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        } else if (isWall) {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        } else if (y === shaftFloorY && dx === 0 && dz === 0) {
+          world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+          world.setBlockFacing(entryVx, y, entryVz, 0);
+        } else {
+          world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.AIR, false);
+        }
+      }
+    }
+  }
+  world.setBlock(entryVx + 1, Math.min(surfY - 3, shaftFloorY + 4), entryVz + 1, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+  // Re-ensure ladder climbs cleanly right up to the underside of the 2x2 vault trapdoor hatch
+  for (let y = shaftFloorY; y < surfY - 1; y++) {
+    world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
+    world.setBlockFacing(entryVx, y, entryVz, 0);
+  }
+
+  // Wide concrete staircase descending STRICTLY underground (ceiling stays <= surfY - 2, zero breach into shed!)
+  const stairs = Math.max(0, shaftFloorY - layout.floorY);
+  const stairOriginZ = entryVz + 2;
+  for (let s = 0; s <= stairs; s++) {
+    const sy = Math.max(layout.floorY, shaftFloorY - s);
+    const sz = stairOriginZ + s;
+    const ceilY = Math.min(surfY - 2, sy + 5);
+    for (let dx = -2; dx <= 2; dx++) {
       if (dx === -2 || dx === 2) {
-        for (let dy = -1; dy <= 5; dy++) {
+        for (let dy = -1; dy <= ceilY - sy; dy++) {
           world.setBlock(entryVx + dx, sy + dy, sz, BLOCK_IDS.VAULT_STEEL_WALL, false);
         }
       } else {
-        for (let dy = 0; dy <= 4; dy++) {
+        for (let dy = 0; dy < ceilY - sy; dy++) {
           world.setBlock(entryVx + dx, sy + dy, sz, BLOCK_IDS.AIR, false);
         }
-        world.setBlock(entryVx + dx, sy + 5, sz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        world.setBlock(entryVx + dx, ceilY, sz, BLOCK_IDS.REINFORCED_CONCRETE, false);
         if (s < stairs) {
           world.setBlock(entryVx + dx, sy - 1, sz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
           world.setBlockFacing(entryVx + dx, sy - 1, sz, 0); // descends +Z deeper underground
@@ -844,15 +933,9 @@ export function stampVaultBunker(
         }
       }
     }
-    if (s % 4 === 2) {
-      world.setBlock(entryVx, sy + 4, sz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    if (s % 4 === 2 && ceilY - 1 > sy) {
+      world.setBlock(entryVx, ceilY - 1, sz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
     }
-  }
-
-  // Also carve vertical ladder bypass down entry hatch for instant vertical climb
-  for (let y = layout.floorY; y < surfY - 1; y++) {
-    world.setBlock(entryVx, y, entryVz, BLOCK_IDS.METAL_LADDER, false);
-    world.setBlockFacing(entryVx, y, entryVz, 0);
   }
 
   // 1) Carve & texture EVERY procedural dungeon room shell FIRST so corridors always cut cleanly through walls!
@@ -941,7 +1024,7 @@ export function stampVaultBunker(
   // 3) Punch grand entrance tunnel & mount true realistic Vault Blast Door at bottom of descending stairs!
   const hub = layout.rooms[0];
   if (hub) {
-    const stairEndZ = entryVz + stairs;
+    const stairEndZ = stairOriginZ + stairs;
     const minEntryZ = Math.min(stairEndZ - 2, hub.z0 - 2);
     const maxEntryZ = hub.z0 + 2;
     for (let y = hub.floorY; y <= hub.floorY + 4; y++) {
@@ -1321,26 +1404,44 @@ export function stampOutfitterLodge(ctx: StructureContext, cx: number, cz: numbe
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const ground = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
   ctx.levelPad(cx - 10, cz - 9, cx + 10, cz + 9, baseY, 12, ground);
+  const lodgeWallChoices = [
+    BLOCK_IDS.WEATHERED_SHIPLAP,
+    BLOCK_IDS.PINE_LUMBER_WALL,
+    BLOCK_IDS.HOUSE_SIDING_SAGE,
+    BLOCK_IDS.HOUSE_SIDING_SAND,
+    BLOCK_IDS.HOUSE_SIDING_SLATE,
+    BLOCK_IDS.BARN_WOOD_WALL,
+    BLOCK_IDS.HOUSE_SIDING_CREAM,
+    BLOCK_IDS.HOUSE_SIDING_CHARCOAL,
+  ];
+  const lodgeHash = Math.abs(Math.imul(cx, 374761393) + Math.imul(cz, 668265263));
+  const lodgeWall = lodgeWallChoices[lodgeHash % lodgeWallChoices.length];
+  const lodgeRoof = lodgeHash % 2 === 0 ? BLOCK_IDS.CEDAR_ROOF_STAIRS : BLOCK_IDS.SLATE_ROOF_STAIRS;
   // Porch & floor deck
   for (let x = cx - 7; x <= cx + 7; x++) {
     for (let z = cz - 5; z <= cz + 6; z++) {
-      world.setBlock(x, baseY - 1, z, BLOCK_IDS.PONDEROSA_LOG, false);
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.PINE_FLOOR_PLANK, false);
     }
   }
-  // Log cabin walls
+  // Framed architectural cabin walls with corner timber pilasters & stone base trim
   for (let y = 0; y <= 6; y++) {
     for (let x = cx - 6; x <= cx + 6; x++) {
       for (let z = cz - 4; z <= cz + 3; z++) {
         const isWall = x === cx - 6 || x === cx + 6 || z === cz - 4 || z === cz + 3;
+        const isCorner = (x === cx - 6 || x === cx + 6) && (z === cz - 4 || z === cz + 3);
         if (y === 6) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.CEDAR_ROOF_STAIRS, false);
+          world.setBlock(x, baseY + y, z, lodgeRoof, false);
         } else if (isWall) {
           if (z === cz + 3 && x >= cx - 1 && x <= cx && y <= 3) {
             world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
           } else if ((z === cz + 3 || z === cz - 4) && Math.abs(x - cx) === 4 && y === 2) {
             world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
+          } else if (isCorner || y === 5) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
+          } else if (y === 0) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.COBBLESTONE_WALL, false);
           } else {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+            world.setBlock(x, baseY + y, z, lodgeWall, false);
           }
         } else {
           world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
@@ -1358,7 +1459,7 @@ export function stampOutfitterLodge(ctx: StructureContext, cx: number, cz: numbe
     world.setBlock(px, baseY, cz + 6, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
     world.setBlock(px, baseY + 1, cz + 6, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
     world.setBlock(px, baseY + 2, cz + 6, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
-    world.setBlock(px, baseY + 3, cz + 6, BLOCK_IDS.PONDEROSA_LOG, false);
+    world.setBlock(px, baseY + 3, cz + 6, BLOCK_IDS.PINE_TIMBER_POST, false);
   }
   for (let x = cx - 6; x <= cx + 6; x++) {
     for (let z = cz + 4; z <= cz + 6; z++) {
@@ -1424,11 +1525,11 @@ export function stampMineAdit(ctx: StructureContext, cx: number, cz: number, tit
     }
     if (z % 2 === 0) {
       for (let y = 0; y <= 4; y++) {
-        world.setBlock(cx - 2, baseY + y, z, BLOCK_IDS.LODGEPOLE_LOG, false);
-        world.setBlock(cx + 2, baseY + y, z, BLOCK_IDS.LODGEPOLE_LOG, false);
+        world.setBlock(cx - 2, baseY + y, z, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+        world.setBlock(cx + 2, baseY + y, z, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
       }
       for (let x = cx - 2; x <= cx + 2; x++) {
-        world.setBlock(x, baseY + 4, z, BLOCK_IDS.LODGEPOLE_LOG, false);
+        world.setBlock(x, baseY + 4, z, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
       }
     }
     world.setBlock(cx, baseY - 1, z, BLOCK_IDS.CREEK_GRAVEL, false);
@@ -1512,7 +1613,7 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
       }
       // Raised chancel altar platform at north end (no door collision!)
       if (!isEdge && z >= zMin + 1 && z <= zMin + 2 && x >= xMin + 1 && x <= xMax - 1) {
-        world.setBlock(x, baseY - 1, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.PINE_LUMBER_WALL, false);
       }
       // Clear full interior air volume
       for (let y = 0; y <= wallTop + 5; y++) {
@@ -1540,11 +1641,11 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
         }
         // Timber arch frame flanking the centered entry door
         if (z === zMax && (x === cx - 2 || x === cx + 1) && y <= 4) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
           continue;
         }
         if (z === zMax && x >= cx - 2 && x <= cx + 1 && y === 4) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
           continue;
         }
         // Transom stained glass above the double doors
@@ -1569,7 +1670,7 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
         }
 
         if (isCorner || isEaveBeam || isMidTrim) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.RED_CEDAR_LOG, false);
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
         } else if (isLowerPlinth) {
           world.setBlock(x, baseY + y, z, BLOCK_IDS.COBBLESTONE_WALL, false);
         } else {
@@ -1581,8 +1682,8 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
 
   // Entry portico porch columns + pitched wooden canopy + warm flanking lanterns
   for (let y = 0; y <= 4; y++) {
-    world.setBlock(cx - 3, baseY + y, zMax + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
-    world.setBlock(cx + 3, baseY + y, zMax + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+    world.setBlock(cx - 3, baseY + y, zMax + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+    world.setBlock(cx + 3, baseY + y, zMax + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
   }
   for (let x = cx - 3; x <= cx + 3; x++) {
     world.setBlock(x, baseY + 5, zMax + 1, BLOCK_IDS.SLATE_ROOF_TILE, false);
@@ -1607,7 +1708,7 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
     }
     if (lx === rx) {
       for (let z = zMin - 1; z <= zMax + 1; z++) {
-        world.setBlock(cx, ry, z, BLOCK_IDS.RED_CEDAR_LOG, false); // dark timber ridge beam
+        world.setBlock(cx, ry, z, BLOCK_IDS.PINE_TIMBER_POST, false); // milled timber ridge beam
       }
     }
   }
@@ -1618,9 +1719,9 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
     for (let dz = -1; dz <= 1; dz++) {
       const isPost = Math.abs(dx) === 1 && Math.abs(dz) === 1;
       for (let y = 0; y <= 2; y++) {
-        world.setBlock(cx + dx, bBaseY + y, cz + 2 + dz, y === 0 ? BLOCK_IDS.RED_CEDAR_LOG : isPost ? BLOCK_IDS.RED_CEDAR_LOG : BLOCK_IDS.AIR, false);
+        world.setBlock(cx + dx, bBaseY + y, cz + 2 + dz, y === 0 ? BLOCK_IDS.PINE_TIMBER_POST : isPost ? BLOCK_IDS.PINE_TIMBER_POST : BLOCK_IDS.AIR, false);
       }
-      world.setBlock(cx + dx, bBaseY + 3, cz + 2 + dz, BLOCK_IDS.RED_CEDAR_LOG, false);
+      world.setBlock(cx + dx, bBaseY + 3, cz + 2 + dz, BLOCK_IDS.PINE_TIMBER_POST, false);
     }
   }
   // Hanging brass/copper bell inside open belfry
@@ -1632,11 +1733,11 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
       if (Math.abs(dx) + Math.abs(dz) === 1) world.setBlock(cx + dx, bBaseY + 4, cz + 2 + dz, BLOCK_IDS.SLATE_ROOF_TILE, false);
     }
   }
-  world.setBlock(cx, bBaseY + 5, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
-  world.setBlock(cx, bBaseY + 6, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
-  world.setBlock(cx - 1, bBaseY + 6, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
-  world.setBlock(cx + 1, bBaseY + 6, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
-  world.setBlock(cx, bBaseY + 7, cz + 2, BLOCK_IDS.RED_CEDAR_LOG, false);
+  world.setBlock(cx, bBaseY + 5, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx - 1, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx + 1, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(cx, bBaseY + 7, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
 
   // Orderly interior pews flanking the wide central aisle (clear from entrance!)
   for (const pz of [cz - 3, cz - 1, cz + 1, cz + 3]) {
@@ -1647,7 +1748,7 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
   }
   // Wooden altar table & warm interior ceiling lights
   for (let x = cx - 1; x <= cx + 1; x++) {
-    world.setBlock(x, baseY, zMin + 1, BLOCK_IDS.RED_CEDAR_LOG, false);
+    world.setBlock(x, baseY, zMin + 1, BLOCK_IDS.PINE_LUMBER_WALL, false);
   }
   world.setBlock(cx, baseY + 6, cz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
   world.setBlock(cx, baseY + 6, cz + 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);

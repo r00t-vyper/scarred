@@ -85,10 +85,13 @@ export function getRegionalTheme(biome: string): RegionalTheme {
       return {
         id: 'colorado_alpine',
         wallPrimary: [
-          BLOCK_IDS.LODGEPOLE_LOG,
+          BLOCK_IDS.PINE_LUMBER_WALL,
           BLOCK_IDS.WEATHERED_SHIPLAP,
           BLOCK_IDS.HOUSE_SIDING_SLATE,
           BLOCK_IDS.HOUSE_SIDING_CHARCOAL,
+          BLOCK_IDS.HOUSE_SIDING_SAGE,
+          BLOCK_IDS.HOUSE_SIDING_CREAM,
+          BLOCK_IDS.COBBLESTONE_WALL,
         ],
         wallSecondary: BLOCK_IDS.COBBLESTONE_WALL,
         foundation: BLOCK_IDS.WIND_RIVER_GRANITE,

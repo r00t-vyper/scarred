@@ -34,11 +34,13 @@ export function testCrawlerHitbox(
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
 
-  // Sample 3 overlapping anatomical spheres along crawler's horizontal spine
+  // Exact anatomical spheres matching infectedRenderer crawler pose:
+  // bodyGroup.rotation.x = Math.PI/2 - 0.10, position = (0, 0.28, -0.58)
   const parts: ReadonlyArray<{ offF: number; offY: number; r: number; zone: 'head' | 'torso' | 'limbs' }> = [
-    { offF: 0.42, offY: 0.34, r: 0.28, zone: 'head' },
-    { offF: 0.04, offY: 0.26, r: 0.34, zone: 'torso' },
-    { offF: -0.36, offY: 0.20, r: 0.28, zone: 'limbs' },
+    { offF: 0.84, offY: 0.42, r: 0.24, zone: 'head' },
+    { offF: 0.40, offY: 0.36, r: 0.29, zone: 'torso' },
+    { offF: 0.06, offY: 0.31, r: 0.25, zone: 'torso' },
+    { offF: -0.34, offY: 0.26, r: 0.23, zone: 'limbs' },
   ];
 
   let best: CrawlerHitResult | null = null;
@@ -328,7 +330,7 @@ export function computeCarDamageOutcome(
   if (nextHp <= 0) {
     return { nextHp: 0, triggeredAlarm: false, exploded: true };
   }
-  const triggeredAlarm = !alreadyAlarmed && (hitCount >= 2 || alarmRoll01 < 0.45);
+  const triggeredAlarm = !alreadyAlarmed && hitCount >= 2;
   return { nextHp, triggeredAlarm, exploded: false };
 }
 

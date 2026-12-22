@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { BLOOD_DECAL_TTL_SEC, TIRE_DECAL_TTL_SEC, computeDecalFadeScale } from '../sim/combatRules';
 import { ImpactMaterialKind, MATERIAL_IMPACT_SPECS } from '../sim/materialImpact';
 import { WallDecalPlacement } from '../sim/worldGen';
 
@@ -369,7 +370,23 @@ export class WorldDecalManager {
   private readonly wallGeo = new THREE.PlaneGeometry(0.68, 0.68);
   private readonly bloodInstanced: THREE.InstancedMesh[] = [];
   private readonly bloodInstMats: THREE.MeshLambertMaterial[] = [];
-  private readonly bloodSlots: Array<{ texIdx: number; instIdx: number; x: number; y: number; z: number; active: boolean }> = [];
+  private readonly bloodSlots: Array<{
+    texIdx: number;
+    instIdx: number;
+    x: number;
+    y: number;
+    z: number;
+    px: number;
+    py: number;
+    pz: number;
+    rx: number;
+    ry: number;
+    rz: number;
+    baseScale: number;
+    age: number;
+    maxAge: number;
+    active: boolean;
+  }> = [];
   private readonly bloodTexCursors: number[] = [];
   private readonly impactPool: ActiveImpactDecal[] = [];
   private readonly footInstanced: THREE.InstancedMesh;
@@ -392,7 +409,15 @@ export class WorldDecalManager {
   private pawInstCursor = 0;
   private readonly tireTrackInstanced: THREE.InstancedMesh;
   private readonly tireTrackMat: THREE.MeshLambertMaterial;
-  private readonly tireTrackSlots: Array<{ x: number; y: number; z: number; active: boolean }> = [];
+  private readonly tireTrackSlots: Array<{
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    age: number;
+    maxAge: number;
+    active: boolean;
+  }> = [];
   private readonly tireTrackTex: THREE.CanvasTexture;
   private readonly pawPrintTex: THREE.CanvasTexture;
   private readonly tireTrackGeo = new THREE.PlaneGeometry(0.28, 0.48);
@@ -573,11 +598,40 @@ export class WorldDecalManager {
     if (texCount === 0) return;
     const texIdx = Math.floor(Math.random() * texCount);
 
-    let slot: { texIdx: number; instIdx: number; x: number; y: number; z: number; active: boolean };
+    const d = this.dummyObj;
+    if (ny > 0.72) {
+      d.position.set(x, y + 0.012, z);
+      d.rotation.set(-Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
+    } else {
+      d.position.set(x + nx * 0.014, y + ny * 0.014, z + nz * 0.014);
+      d.lookAt(x + nx * 2, y + ny * 2, z + nz * 2);
+      d.rotation.z = (Math.random() - 0.5) * 1.4;
+    }
+    const s = scale * (0.76 + Math.random() * 0.46);
+    d.scale.set(s, s, 1);
+    d.updateMatrix();
+
+    let slot: (typeof this.bloodSlots)[number];
     if (this.bloodSlots.length < MAX_BLOOD_DECALS) {
       const instIdx = this.bloodTexCursors[texIdx] % MAX_BLOOD_DECALS;
       this.bloodTexCursors[texIdx] = (instIdx + 1) % MAX_BLOOD_DECALS;
-      slot = { texIdx, instIdx, x, y, z, active: true };
+      slot = {
+        texIdx,
+        instIdx,
+        x,
+        y,
+        z,
+        px: d.position.x,
+        py: d.position.y,
+        pz: d.position.z,
+        rx: d.rotation.x,
+        ry: d.rotation.y,
+        rz: d.rotation.z,
+        baseScale: s,
+        age: 0,
+        maxAge: BLOOD_DECAL_TTL_SEC,
+        active: true,
+      };
       this.bloodSlots.push(slot);
     } else {
       slot = this.bloodSlots[this.bloodCursor];
@@ -594,21 +648,18 @@ export class WorldDecalManager {
       slot.x = x;
       slot.y = y;
       slot.z = z;
+      slot.px = d.position.x;
+      slot.py = d.position.y;
+      slot.pz = d.position.z;
+      slot.rx = d.rotation.x;
+      slot.ry = d.rotation.y;
+      slot.rz = d.rotation.z;
+      slot.baseScale = s;
+      slot.age = 0;
+      slot.maxAge = BLOOD_DECAL_TTL_SEC;
       slot.active = true;
     }
 
-    const d = this.dummyObj;
-    if (ny > 0.72) {
-      d.position.set(x, y + 0.012, z);
-      d.rotation.set(-Math.PI * 0.5, 0, Math.random() * Math.PI * 2);
-    } else {
-      d.position.set(x + nx * 0.014, y + ny * 0.014, z + nz * 0.014);
-      d.lookAt(x + nx * 2, y + ny * 2, z + nz * 2);
-      d.rotation.z = (Math.random() - 0.5) * 1.4;
-    }
-    const s = scale * (0.76 + Math.random() * 0.46);
-    d.scale.set(s, s, 1);
-    d.updateMatrix();
     const inst = this.bloodInstanced[texIdx];
     inst.setMatrixAt(slot.instIdx, d.matrix);
     inst.instanceMatrix.needsUpdate = true;
@@ -681,7 +732,7 @@ export class WorldDecalManager {
 
     const baseScale = isMelee ? spec.meleeDecalScale : spec.decalScale;
     const s = baseScale * (0.85 + Math.random() * 0.3);
-    mesh.scale.set(s, isMelee ? s * 1.15 : s, 1);
+    mesh.scale.set(s, s, 1);
     mesh.visible = true;
   }
 
@@ -809,6 +860,56 @@ export class WorldDecalManager {
         (slot.mesh.material as THREE.MeshLambertMaterial).opacity = slot.baseOpacity * t;
       }
     }
+    // Clean up blood splatters over time for performance
+    const bloodDirty: boolean[] = new Array(this.bloodInstanced.length).fill(false);
+    for (let i = 0; i < this.bloodSlots.length; i++) {
+      const slot = this.bloodSlots[i];
+      if (!slot.active) continue;
+      slot.age += dt;
+      const inst = this.bloodInstanced[slot.texIdx];
+      if (slot.age >= slot.maxAge) {
+        slot.active = false;
+        inst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        bloodDirty[slot.texIdx] = true;
+        continue;
+      }
+      const fade = computeDecalFadeScale(slot.age, slot.maxAge);
+      if (fade < 0.999) {
+        const s = Math.max(0.01, slot.baseScale * fade);
+        d.position.set(slot.px, slot.py, slot.pz);
+        d.rotation.set(slot.rx, slot.ry, slot.rz);
+        d.scale.set(s, s, 1);
+        d.updateMatrix();
+        inst.setMatrixAt(slot.instIdx, d.matrix);
+        bloodDirty[slot.texIdx] = true;
+      }
+    }
+    for (let ti = 0; ti < bloodDirty.length; ti++) {
+      if (bloodDirty[ti]) this.bloodInstanced[ti].instanceMatrix.needsUpdate = true;
+    }
+    // Clean up tire tracks over time
+    let trackDirty = false;
+    for (let i = 0; i < this.tireTrackSlots.length; i++) {
+      const slot = this.tireTrackSlots[i];
+      if (!slot.active) continue;
+      slot.age += dt;
+      if (slot.age >= slot.maxAge) {
+        slot.active = false;
+        this.tireTrackInstanced.setMatrixAt(i, this.hiddenMatrix);
+        trackDirty = true;
+        continue;
+      }
+      const fade = computeDecalFadeScale(slot.age, slot.maxAge);
+      if (fade < 0.999) {
+        d.position.set(slot.x, slot.y, slot.z);
+        d.rotation.set(-Math.PI * 0.5, 0, slot.yaw);
+        d.scale.set(Math.max(0.01, fade), Math.max(0.01, fade), 1);
+        d.updateMatrix();
+        this.tireTrackInstanced.setMatrixAt(i, d.matrix);
+        trackDirty = true;
+      }
+    }
+    if (trackDirty) this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
   }
 
   spawnTireTrack(x: number, y: number, z: number, yaw: number, surface: 'snow' | 'mud' | 'soil'): void {
@@ -821,9 +922,12 @@ export class WorldDecalManager {
       slot.x = x;
       slot.y = y + 0.012;
       slot.z = z;
+      slot.yaw = yaw;
+      slot.age = 0;
+      slot.maxAge = TIRE_DECAL_TTL_SEC;
       slot.active = true;
     } else {
-      this.tireTrackSlots.push({ x, y: y + 0.012, z, active: true });
+      this.tireTrackSlots.push({ x, y: y + 0.012, z, yaw, age: 0, maxAge: TIRE_DECAL_TTL_SEC, active: true });
     }
     const d = this.dummyObj;
     d.position.set(x, y + 0.012, z);

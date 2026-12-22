@@ -525,7 +525,7 @@ export interface HotbarWheelItem {
   id: string;
   label: string;
   shortLabel: string;
-  kind: 'empty_hand' | 'melee' | 'weapon' | 'block' | 'medkit';
+  kind: 'empty_hand' | 'melee' | 'weapon' | 'block' | 'medkit' | 'food';
   weaponCode?: string;
   meleeId?: MeleeWeaponId;
   blockId?: number;
@@ -533,6 +533,8 @@ export interface HotbarWheelItem {
   expansionItemId?: string;
   effectKind?: string;
   cookwareId?: string;
+  foodSlotIndex?: number;
+  foodItemKey?: string;
   count?: number;
   durability?: number;
   maxDurability?: number;
@@ -565,6 +567,16 @@ export interface MapWaypoint {
   label: string;
 }
 
+export interface MapFactionHex {
+  q: number;
+  r: number;
+  factionId: string;
+  factionName: string;
+  colorCss: string;
+  level: number;
+  contested: boolean;
+}
+
 export interface WorldMapSnapshot {
   playerX: number;
   playerZ: number;
@@ -573,6 +585,9 @@ export interface WorldMapSnapshot {
   pois: MapPoiEntry[];
   npcs: Array<{ id: string; name: string; role: string; x: number; z: number; hasQuest: boolean }>;
   eventPings?: Array<{ id: number; kind: 'airdrop' | 'raider_ambush' | 'airdrop_raiders' | 'distress_cache'; x: number; z: number; label: string }>;
+  factionHexes?: MapFactionHex[];
+  factionLegend?: Array<{ id: string; name: string; colorCss: string; count: number }>;
+  currentFactionName?: string | null;
   waypoint: MapWaypoint | null;
 }
 
@@ -661,6 +676,10 @@ export interface HudSnapshot {
   miningBlockName: string | null;
   searchProgress: number; // 0..1 7DTD-style timed container/vehicle search wait bar
   searchLabel: string | null;
+  eatProgress?: number; // 0..1 hold-LMB/RT food/drink consumption bar matching looting bar style
+  eatLabel?: string | null;
+  discoveryBanner?: { title: string; role: string; kind: string; alpha: number } | null;
+  buildWallScale?: number;
   creativeFlying: boolean;
   creativeNoclip: boolean;
   buildMode: boolean;
@@ -748,6 +767,7 @@ export interface HudSnapshot {
   hudMinimalF1: boolean;
   compassTeammates: Array<{ id: string; name: string; colorCss: string; bearingDeg: number; distM: number }>;
   compassPings?: Array<{ id: string; kind: 'airdrop' | 'distress'; label: string; colorCss: string; bearingDeg: number; distM: number }>;
+  compassPois?: Array<{ id: string; name: string; kind: string; bearingDeg: number; distanceM: number }>;
   deathPackBearingDeg?: number | null;
   deathPackDistM?: number | null;
   worldMarkers?: HudWorldMarker[];
@@ -767,4 +787,13 @@ export interface HudSnapshot {
   crosshairOffsetY?: number;
   mpStagingActive?: boolean;
   mpWorldName?: string;
+  townReputation?: number;
+  scripWallet?: number;
+  townDefense?: {
+    townName: string;
+    threatKind: 'zombies' | 'raiders' | 'mixed';
+    remaining: number;
+    npcsAlive: number;
+    repReward: number;
+  } | null;
 }

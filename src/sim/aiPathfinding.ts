@@ -535,11 +535,11 @@ export function resolveEntityVerticalMove(
   const climb = targetFloorY - entity.y;
   const curVy = entity.vy ?? 0;
   if (inWater && curVy <= 0.25) {
-    if (climb > 0.36 && climb <= 1.72) {
+    if (climb > 0.25 && climb <= 1.72) {
       // Pressing against a climbable shoreline bank while swimming -> leap onto land!
-      entity.vy = Math.max(6.4, Math.min(8.2, Math.sqrt(2 * 18.0 * (climb + 0.28))));
+      entity.vy = Math.max(6.8, Math.min(8.6, Math.sqrt(2 * 18.0 * (climb + 0.34))));
       entity.y += entity.vy * stepDt;
-      return { horizontalAllowed: entity.y >= targetFloorY - 0.65, jumping: true };
+      return { horizontalAllowed: entity.y >= targetFloorY - 0.72, jumping: true };
     }
     entity.y += climb * (1 - Math.exp(-8.5 * stepDt));
     entity.vy = 0;

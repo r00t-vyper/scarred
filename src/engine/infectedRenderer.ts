@@ -14,7 +14,18 @@
 import * as THREE from 'three';
 import { INFECTED_ARCHETYPES, InfectedArchetypeId, InfectedEntity, ZOMBIE_OUTFITS, ZombieOutfitId } from '../sim/infected';
 import { applyWorldBoxUVs } from './propsRenderer';
-import { snapShadowPlaneToGround } from './ragdollHelper';
+import {
+  HumanoidRagdollState,
+  RigHitResult,
+  applyHumanoidRagdollImpulse,
+  createHumanoidRagdoll,
+  isDescendantOf,
+  raycastRigHierarchy,
+  sampleBodySlope,
+  snapShadowPlaneToGround,
+  stepHumanoidRagdoll,
+} from './ragdollHelper';
+import { makePixelatedRoughnessMap, makePixelatedRoughnessMapFromCanvas } from './pixelMaterials';
 
 interface InfectedTextures {
   face: THREE.CanvasTexture;
@@ -89,31 +100,7 @@ export function packHeadAtlasTexture(
   return tex;
 }
 
-interface InfectedRagdollState {
-  settled: boolean;
-  settleTime: number;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  rx: number;
-  rz: number;
-  vrx: number;
-  vrz: number;
-  dirSign: number;
-  fallBack: number;
-  splayL: number;
-  splayR: number;
-  kneeL: number;
-  kneeR: number;
-  elbowL: number;
-  elbowR: number;
-  headYaw: number;
-  headPitch: number;
-  yawOffset: number;
-}
+// Ragdoll physics state imported from ./ragdollHelper (shared pure solver in src/sim/ragdollPhysics.ts)
 
 interface InfectedVisualNode {
   root: THREE.Group;
@@ -153,7 +140,7 @@ interface InfectedVisualNode {
   shadowDisc: THREE.Mesh;
   limpSide: number;
   lastEmissiveState: number;
-  ragdoll?: InfectedRagdollState;
+  ragdoll?: HumanoidRagdollState;
   lastSyncTime: number;
 }
 
@@ -573,14 +560,19 @@ export class InfectedSceneRenderer {
       emissiveState === 1 ? 0xe8dfd0 : emissiveState === 2 ? 0x7c1d16 : emissiveState === 3 ? 0x2c4a26 : 0x000000;
     const emissiveIntensity = emissiveState === 1 ? 0.65 : emissiveState === 2 ? 0.42 : emissiveState === 3 ? 0.055 : 0;
 
+    const roughFromTex = (t: THREE.CanvasTexture, baseR: number, spread: number, seed: number) =>
+      t.image instanceof HTMLCanvasElement
+        ? makePixelatedRoughnessMapFromCanvas(t.image, baseR, spread, seed, 5)
+        : makePixelatedRoughnessMap(16, baseR, spread, seed, 5);
     set = {
-      skin: new THREE.MeshStandardMaterial({ map: tex.skin, roughness: 0.88, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
-      head: new THREE.MeshStandardMaterial({ map: tex.headAtlas, roughness: 0.88, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
-      shirt: new THREE.MeshStandardMaterial({ map: tex.shirt, roughness: 0.9, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
-      pants: new THREE.MeshStandardMaterial({ map: tex.pants, roughness: 0.92, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      skin: new THREE.MeshStandardMaterial({ map: tex.skin, roughnessMap: roughFromTex(tex.skin, 0.84, 0.24, 11), roughness: 1.0, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      head: new THREE.MeshStandardMaterial({ map: tex.headAtlas, roughnessMap: roughFromTex(tex.headAtlas, 0.84, 0.24, 19), roughness: 1.0, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      shirt: new THREE.MeshStandardMaterial({ map: tex.shirt, roughnessMap: roughFromTex(tex.shirt, 0.9, 0.16, 23), roughness: 1.0, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
+      pants: new THREE.MeshStandardMaterial({ map: tex.pants, roughnessMap: roughFromTex(tex.pants, 0.92, 0.14, 29), roughness: 1.0, metalness: 0.02, emissive: emissiveHex, emissiveIntensity }),
       gear: new THREE.MeshStandardMaterial({
         map: tex.gear,
-        roughness: spec.hasHelmet ? 0.42 : 0.74,
+        roughnessMap: roughFromTex(tex.gear, spec.hasHelmet ? 0.44 : 0.74, spec.hasHelmet ? 0.34 : 0.2, 41),
+        roughness: 1.0,
         metalness: spec.hasHelmet === 'ballistic' ? 0.34 : 0.1,
         emissive: emissiveHex,
         emissiveIntensity,
@@ -650,15 +642,18 @@ export class InfectedSceneRenderer {
 
     const hitMeshes: THREE.Mesh[] = [pelvisMesh, torsoMesh, headMesh];
 
-    // Vault zombie / mutated ghoul variant gear: deterministic black jumpsuit, SWAT armor (rare helmet), and voxel gas mask
+    // Vault zombie / mutated ghoul / biome sub-variant gear (deterministic per zombie ID)
     const ghoulSeed = Math.abs(Math.imul(inf.id, 2654435761)) % 100;
+    const subVariant = ghoulSeed % 3;
     const isVaultMutant = inf.archetype === 'uranium_ghoul';
     const isRiotOrHaz = inf.archetype === 'riot_officer' || inf.archetype === 'hazmat_bio';
     const wearsSwatVest = isVaultMutant && ghoulSeed >= 38 && ghoulSeed < 82;
     const wearsRareFullHelmet = isVaultMutant && ghoulSeed >= 82;
     const wearsGasMask =
-      (isVaultMutant && (ghoulSeed % 3 === 0)) ||
-      (inf.archetype === 'hazmat_bio' && ghoulSeed % 2 === 0);
+      inf.archetype === 'hazmat_bio' ||
+      (isVaultMutant && ghoulSeed % 2 === 0) ||
+      (inf.archetype === 'ash_walker' && subVariant === 0);
+    const dualCanisterMask = wearsGasMask && (isVaultMutant || subVariant === 2);
 
     // Darken jumpsuit garments for vault zombies (tactical black coveralls!)
     const blackSuitMat = isVaultMutant
@@ -678,38 +673,111 @@ export class InfectedSceneRenderer {
         helmMesh.scale.set(1.06, 1.18, 1.12);
         const visor = new THREE.Mesh(
           new THREE.BoxGeometry(0.28, 0.12, 0.03),
-          new THREE.MeshStandardMaterial({ color: 0x1a2430, roughness: 0.16, metalness: 0.72, transparent: true, opacity: 0.78 }),
+          new THREE.MeshStandardMaterial({ color: 0x1a2430, roughnessMap: makePixelatedRoughnessMap(16, 0.24, 0.26, 61, 4), roughness: 1.0, metalness: 0.72, transparent: true, opacity: 0.78 }),
         );
         visor.position.set(0, -0.1, 0.16);
         helmMesh.add(visor);
       } else if (spec.hasHelmet === 'hazmat') {
         helmMesh.scale.set(1.04, 1.1, 1.04);
+      } else if (inf.archetype === 'miner_industrial' && subVariant !== 2) {
+        // Miner headlamp sub-variant (amber or dim white lamp on hardhat)
+        const lampColor = subVariant === 0 ? 0xe6c87a : 0xaad4e6;
+        const lamp = new THREE.Mesh(
+          new THREE.BoxGeometry(0.085, 0.055, 0.045),
+          new THREE.MeshStandardMaterial({ color: lampColor, emissive: lampColor, emissiveIntensity: 0.45, roughness: 0.25 }),
+        );
+        lamp.position.set(0, -0.02, 0.165);
+        helmMesh.add(lamp);
       }
       neckPivot.add(helmMesh);
       hitMeshes.push(helmMesh);
     }
 
-    // Real 3D Voxel Gas Mask (dual tinted eye lenses, rubberized respirator snout & offset filter canister!)
+    // Biome sub-variant head accents (matching existing SCARRED voxel style)
+    if (inf.archetype === 'winter_trapper' && subVariant !== 2) {
+      // Fur-trimmed alpine hood collar / goggles sub-variant
+      const furMat = new THREE.MeshStandardMaterial({ color: subVariant === 0 ? 0xc2b9a8 : 0x8b7c68, roughness: 0.94 });
+      const furTrim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.29), furMat);
+      furTrim.position.set(0, 0.25, -0.01);
+      neckPivot.add(furTrim);
+    } else if (inf.archetype === 'ash_walker' && !wearsGasMask) {
+      // Ash/salt-flats dust scarf & goggles sub-variant
+      const scarfMat = new THREE.MeshStandardMaterial({ color: subVariant === 1 ? 0x5c5349 : 0x736c62, roughness: 0.92 });
+      const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.075, 0.275), scarfMat);
+      scarf.position.set(0, 0.055, 0.012);
+      neckPivot.add(scarf);
+    } else if (inf.archetype === 'logger_brute' && subVariant === 1) {
+      // Woodsman beanie sub-variant
+      const beanie = new THREE.Mesh(
+        new THREE.BoxGeometry(0.295, 0.095, 0.295),
+        new THREE.MeshStandardMaterial({ color: 0x6e2824, roughness: 0.9 }),
+      );
+      beanie.position.set(0, 0.26, 0);
+      neckPivot.add(beanie);
+    }
+
+    // Real Strapped-On 3D Voxel Gas Mask (wrap-around head straps, dual beveled goggles, rubber snout, exhale valve & filter canister(s)!)
     if (wearsGasMask) {
       const gmGroup = new THREE.Group();
-      const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1f2326, roughness: 0.62, metalness: 0.18 });
-      const lensMat = new THREE.MeshStandardMaterial({ color: 0x2a3b42, roughness: 0.12, metalness: 0.85, transparent: true, opacity: 0.82 });
-      const canisterMat = new THREE.MeshStandardMaterial({ color: 0x454f44, roughness: 0.52, metalness: 0.45 });
-      const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.18, 0.045), rubberMat);
-      facePlate.position.set(0, 0.11, 0.125);
+      const maskTint = isVaultMutant ? 0x1a1e22 : subVariant === 1 ? 0x2e352d : 0x222628;
+      const rubberMat = new THREE.MeshStandardMaterial({ color: maskTint, roughness: 0.62, metalness: 0.14 });
+      const strapMat = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.78, metalness: 0.06 });
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: isVaultMutant ? 0x3b5848 : 0x2d3f46,
+        roughness: 0.12,
+        metalness: 0.85,
+        transparent: true,
+        opacity: 0.86,
+      });
+      const canisterMat = new THREE.MeshStandardMaterial({ color: subVariant === 0 ? 0x4b5646 : 0x3c4348, roughness: 0.48, metalness: 0.48 });
+      const brassRingMat = new THREE.MeshStandardMaterial({ color: 0x8d7244, roughness: 0.36, metalness: 0.75 });
+
+      // Full face shell flush against front of head
+      const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.215, 0.055), rubberMat);
+      facePlate.position.set(0, 0.12, 0.128);
       gmGroup.add(facePlate);
-      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.068, 0.025), lensMat);
-      lensL.position.set(-0.062, 0.155, 0.15);
-      const lensR = lensL.clone();
-      lensR.position.x = 0.062;
-      gmGroup.add(lensL, lensR);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.085, 0.08), rubberMat);
-      snout.position.set(0, 0.065, 0.175);
-      gmGroup.add(snout);
-      const filterCan = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.065, 8), canisterMat);
-      filterCan.rotation.x = Math.PI * 0.5;
-      filterCan.position.set(0.075, 0.055, 0.215);
-      gmGroup.add(filterCan);
+
+      // Wrap-around head harness straps (side + rear band + crown strap) so mask never looks floating
+      const sideStrapL = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.044, 0.28), strapMat);
+      sideStrapL.position.set(-0.136, 0.15, 0.0);
+      const sideStrapR = sideStrapL.clone();
+      sideStrapR.position.x = 0.136;
+      const backStrap = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.052, 0.026), strapMat);
+      backStrap.position.set(0, 0.15, -0.136);
+      const crownStrap = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.024, 0.27), strapMat);
+      crownStrap.position.set(0, 0.272, 0.0);
+      gmGroup.add(sideStrapL, sideStrapR, backStrap, crownStrap);
+
+      // Dual raised goggle frames + tinted lenses
+      for (const side of [-1, 1]) {
+        const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.082, 0.032), strapMat);
+        bezel.position.set(side * 0.064, 0.16, 0.158);
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.06, 0.02), lensMat);
+        lens.position.set(side * 0.064, 0.16, 0.172);
+        gmGroup.add(bezel, lens);
+      }
+
+      // Respirator snout + front exhale valve disc
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.098, 0.085), rubberMat);
+      snout.position.set(0, 0.068, 0.178);
+      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.024, 8), brassRingMat);
+      valve.rotation.x = Math.PI * 0.5;
+      valve.position.set(0, 0.068, 0.224);
+      gmGroup.add(snout, valve);
+
+      // Offset cheek filter canister(s) with brass collar rings
+      const canSides = dualCanisterMask ? [-1, 1] : [1];
+      for (const s of canSides) {
+        const filterCan = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.043, 0.075, 10), canisterMat);
+        filterCan.rotation.z = -s * 0.35;
+        filterCan.rotation.x = Math.PI * 0.5;
+        filterCan.position.set(s * 0.086, 0.056, 0.212);
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.016, 10), brassRingMat);
+        collar.rotation.z = -s * 0.35;
+        collar.rotation.x = Math.PI * 0.5;
+        collar.position.set(s * 0.08, 0.058, 0.19);
+        gmGroup.add(filterCan, collar);
+      }
       neckPivot.add(gmGroup);
     }
 
@@ -812,22 +880,27 @@ export class InfectedSceneRenderer {
 
     const neckStump = this.createStumpCap(true, 'up');
     neckStump.position.set(0, 0.49, 0.02);
+    neckStump.userData.ignoreRaycast = true;
     torsoPivot.add(neckStump);
 
     const lArmStump = this.createStumpCap(false, 'left');
     lArmStump.position.set(-0.215, 0.42, 0);
+    lArmStump.userData.ignoreRaycast = true;
     torsoPivot.add(lArmStump);
 
     const rArmStump = this.createStumpCap(false, 'right');
     rArmStump.position.set(0.215, 0.42, 0);
+    rArmStump.userData.ignoreRaycast = true;
     torsoPivot.add(rArmStump);
 
     const lLegStump = this.createStumpCap(false, 'down');
     lLegStump.position.set(-0.11, -0.075, 0);
+    lLegStump.userData.ignoreRaycast = true;
     pelvis.add(lLegStump);
 
     const rLegStump = this.createStumpCap(false, 'down');
     rLegStump.position.set(0.11, -0.075, 0);
+    rLegStump.userData.ignoreRaycast = true;
     pelvis.add(rLegStump);
 
     const shadowDisc = new THREE.Mesh(this.shadowGeo, this.shadowMat);
@@ -1065,65 +1138,41 @@ export class InfectedSceneRenderer {
       node.rLegStump.visible = !!sev?.rightLeg;
 
       if (!inf.alive) {
+        const isCrawler = inf.archetype === 'crawler';
         let rg = node.ragdoll;
         if (!rg) {
-          // Initialize simple deterministic physics ragdoll from death impulse & hit zone
-          const h = ((inf.id * 2654435761) >>> 0) / 4294967296;
-          const h2 = (((inf.id + 17) * 2246822519) >>> 0) / 4294967296;
-          const dirSign = h > 0.5 ? 1 : -1;
-          // Project world impulse into body-local X/Z (root is rotated by inf.yaw)
-          const cosY = Math.cos(inf.yaw);
-          const sinY = Math.sin(inf.yaw);
-          const impX = inf.deathImpulseX ?? 0;
-          const impZ = inf.deathImpulseZ ?? 0;
-          const localImpX = impX * cosY - impZ * sinY;
-          const localImpZ = impX * sinY + impZ * cosY;
-          const hasImp = Math.hypot(localImpX, localImpZ) > 0.05;
-          // Fall backward (-1) when hit from front or headshot; otherwise bias from impulse or id
-          const fallBack = hasImp
-            ? localImpZ >= 0 ? 1 : -1
-            : inf.deathZone === 'head' ? -1 : h2 > 0.42 ? -1 : 1;
-          const pushScale = inf.deathZone === 'head' ? 1.35 : inf.deathZone === 'limb' ? 0.9 : 1.1;
-          const startVx = hasImp ? Math.max(-2.6, Math.min(2.6, localImpX * 0.65)) : dirSign * (0.25 + h * 0.35);
-          const startVz = hasImp ? Math.max(-2.8, Math.min(2.8, localImpZ * 0.72)) : fallBack * (0.3 + h2 * 0.35);
           const alreadyLongDead = inf.koTimer > 2.2;
-          rg = {
-            settled: alreadyLongDead,
-            settleTime: alreadyLongDead ? 1 : 0,
-            x: alreadyLongDead ? startVx * 0.16 : 0,
-            y: alreadyLongDead ? 0.13 : 0.0,
-            z: alreadyLongDead ? startVz * 0.14 : 0,
-            vx: alreadyLongDead ? 0 : startVx * pushScale,
-            vy: alreadyLongDead ? 0 : (inf.deathZone === 'head' ? 1.65 : 1.15) + h * 0.45,
-            vz: alreadyLongDead ? 0 : startVz * pushScale,
-            rx: alreadyLongDead ? fallBack * (Math.PI * 0.5 - 0.09) : 0,
-            rz: alreadyLongDead ? dirSign * (0.14 + h * 0.22) : 0,
-            vrx: alreadyLongDead ? 0 : fallBack * (4.2 + h2 * 2.2) * pushScale,
-            vrz: alreadyLongDead ? 0 : dirSign * (0.65 + h * 0.85),
-            dirSign,
-            fallBack,
-            splayL: 0.42 + h * 0.48,
-            splayR: 0.36 + h2 * 0.52,
-            kneeL: 0.22 + (inf.id % 3) * 0.28,
-            kneeR: 0.14 + ((inf.id + 1) % 3) * 0.26,
-            elbowL: -0.45 - h * 0.55,
-            elbowR: -0.35 - h2 * 0.55,
-            headYaw: dirSign * (0.28 + h * 0.48),
-            headPitch: fallBack * -0.24,
-            yawOffset: dirSign * (h2 - 0.5) * 0.24,
-          };
+          const dZone = inf.deathZone === 'head' ? 'head' : inf.deathZone === 'limb' ? 'limb' : 'torso';
+          const mass = inf.maxHp >= 160 ? 1.55 : isCrawler ? 0.85 : 1.0;
+          rg = createHumanoidRagdoll(
+            inf.id,
+            inf.yaw,
+            inf.deathImpulseX ?? 0,
+            inf.deathImpulseZ ?? 0,
+            dZone,
+            alreadyLongDead,
+            isCrawler,
+            mass,
+          );
           node.ragdoll = rg;
 
           if (alreadyLongDead) {
-            // Apply frozen pose immediately (zero wobble/physics for long-dead corpses!)
-            node.bodyGroup.rotation.set(rg.rx, rg.yawOffset, rg.rz);
+            const slope = sampleBodySlope(
+              inf.x, inf.y, inf.z, inf.yaw,
+              rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+              0.68, 0.28, sampleGroundY,
+            );
+            rg.y = slope.floorDeltaY + rg.restOffsetY;
+            rg.slopePitch = slope.slopePitch;
+            rg.slopeRoll = slope.slopeRoll;
+            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
             node.bodyGroup.position.set(rg.x, rg.y, rg.z);
             node.pelvis.position.set(0, 0.72, 0);
             node.pelvis.rotation.set(0.08 * rg.fallBack, rg.dirSign * 0.22, rg.dirSign * 0.09);
             node.torsoPivot.rotation.set(-0.14 * rg.fallBack, -rg.dirSign * 0.18, rg.dirSign * 0.1);
-            node.neckPivot.rotation.set(rg.headPitch, rg.headYaw, -rg.dirSign * 0.18);
-            node.leftShoulder.rotation.set(-0.32 * rg.fallBack, 0, -rg.splayL);
-            node.rightShoulder.rotation.set(-0.55 * rg.fallBack, 0, rg.splayR);
+            node.neckPivot.rotation.set(isCrawler ? -0.45 : rg.headPitch, rg.headYaw, -rg.dirSign * 0.18);
+            node.leftShoulder.rotation.set(isCrawler ? -1.85 : -0.32 * rg.fallBack, 0, -rg.splayL);
+            node.rightShoulder.rotation.set(isCrawler ? -1.95 : -0.55 * rg.fallBack, 0, rg.splayR);
             node.leftElbow.rotation.x = rg.elbowL;
             node.rightElbow.rotation.x = rg.elbowR;
             node.leftHip.rotation.set(0.14, 0, -0.18);
@@ -1140,30 +1189,20 @@ export class InfectedSceneRenderer {
           }
         }
 
-        const sampleCorpseFloorDelta = (): number => {
-          if (!sampleGroundY) return 0;
-          const cosY = Math.cos(inf.yaw);
-          const sinY = Math.sin(inf.yaw);
-          let bestDelta = -999;
-          const offsets = [0, Math.sin(rg.rx) * 0.55, Math.sin(rg.rx) * 1.15];
-          for (const offZ of offsets) {
-            const wx = inf.x + rg.x * cosY + (rg.z + offZ) * sinY;
-            const wz = inf.z - rg.x * sinY + (rg.z + offZ) * cosY;
-            const gY = sampleGroundY(wx, wz);
-            if (Number.isFinite(gY)) {
-              const d = gY - inf.y;
-              if (d >= -2.5 && d <= 1.25 && d > bestDelta) bestDelta = d;
-            }
-          }
-          return bestDelta > -998 ? bestDelta : 0;
-        };
+        const slope = sampleBodySlope(
+          inf.x, inf.y, inf.z, inf.yaw,
+          rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+          0.68, 0.28, sampleGroundY,
+        );
 
         if (rg.settled) {
-          // Keep dead zombies strictly grounded on slopes/blocks (never floating or clipping!)
-          const flushY = sampleCorpseFloorDelta() + 0.11;
+          const flushY = slope.floorDeltaY + rg.restOffsetY;
           if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
             rg.y = flushY;
+            rg.slopePitch = slope.slopePitch;
+            rg.slopeRoll = slope.slopeRoll;
             node.bodyGroup.position.y = flushY;
+            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
             snapShadowPlaneToGround(
               node.shadowDisc,
               inf.x, inf.y, inf.z, inf.yaw,
@@ -1175,67 +1214,15 @@ export class InfectedSceneRenderer {
           continue;
         }
 
-        // Integrate simple rigid-body tumble + damped ground bounce until glued stiff
-        rg.vy -= 14.0 * dt;
-        rg.x += rg.vx * dt;
-        rg.y += rg.vy * dt;
-        rg.z += rg.vz * dt;
-
-        rg.vrx += rg.fallBack * 13.5 * dt;
-        rg.rx += rg.vrx * dt;
-        rg.rz += rg.vrz * dt;
-
-        // Clamp body tilt flat onto ground plane (no sinking or spinning through floor!)
-        const targetRx = rg.fallBack * (Math.PI * 0.5 - 0.09);
-        const passedFlat = rg.fallBack > 0 ? rg.rx >= targetRx : rg.rx <= targetRx;
-        if (passedFlat) {
-          rg.rx = targetRx;
-          if (Math.abs(rg.vrx) > 1.4) {
-            // Single small damped thud bounce
-            rg.vrx *= -0.18;
-            rg.vy = Math.max(rg.vy, 0.45);
-          } else {
-            rg.vrx = 0;
-          }
-        }
-        const maxRz = 0.36;
-        if (Math.abs(rg.rz) > maxRz) {
-          rg.rz = Math.sign(rg.rz) * maxRz;
-          rg.vrz *= -0.2;
-        }
-
-        // Clamp grounded height against underlying ground surface (never float or sink into dirt/slopes)
-        const flatFrac = Math.min(1, Math.abs(rg.rx) / (Math.PI * 0.5));
-        const localGroundDelta = sampleCorpseFloorDelta();
-        const floorY = localGroundDelta + 0.11 * flatFrac;
-        if (rg.y <= floorY) {
-          rg.y = floorY;
-          if (Math.abs(rg.vy) > 1.35) {
-            rg.vy = Math.abs(rg.vy) * 0.22;
-          } else {
-            rg.vy = 0;
-          }
-          // Heavy terrain friction once contacting ground
-          const drag = Math.exp(-8.5 * dt);
-          rg.vx *= drag;
-          rg.vz *= drag;
-          rg.vrz *= drag;
-        } else {
-          const airDrag = Math.exp(-1.5 * dt);
-          rg.vx *= airDrag;
-          rg.vz *= airDrag;
-        }
-
-        // Pose joints progressively as zombie crumples
-        const poseE = flatFrac * flatFrac * (3 - 2 * flatFrac);
-        node.bodyGroup.rotation.set(rg.rx, rg.yawOffset * poseE, rg.rz);
+        const { poseE } = stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
+        node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85 * poseE, rg.yawOffset * poseE, rg.rz + rg.slopeRoll * 0.65 * poseE);
         node.bodyGroup.position.set(rg.x, rg.y, rg.z);
         node.pelvis.position.set(0, 0.74 - 0.02 * poseE, 0);
         node.pelvis.rotation.set(0.08 * rg.fallBack * poseE, rg.dirSign * 0.22 * poseE, rg.dirSign * 0.09 * poseE);
         node.torsoPivot.rotation.set(-0.14 * rg.fallBack * poseE, -rg.dirSign * 0.18 * poseE, rg.dirSign * 0.1 * poseE);
-        node.neckPivot.rotation.set(rg.headPitch * poseE, rg.headYaw * poseE, -rg.dirSign * 0.18 * poseE);
-        node.leftShoulder.rotation.set(-0.32 * rg.fallBack * poseE, 0, -rg.splayL * poseE);
-        node.rightShoulder.rotation.set(-0.55 * rg.fallBack * poseE, 0, rg.splayR * poseE);
+        node.neckPivot.rotation.set((isCrawler ? -0.45 : rg.headPitch) * poseE, rg.headYaw * poseE, -rg.dirSign * 0.18 * poseE);
+        node.leftShoulder.rotation.set((isCrawler ? -1.85 : -0.32 * rg.fallBack) * poseE, 0, -rg.splayL * poseE);
+        node.rightShoulder.rotation.set((isCrawler ? -1.95 : -0.55 * rg.fallBack) * poseE, 0, rg.splayR * poseE);
         node.leftElbow.rotation.x = rg.elbowL * poseE;
         node.rightElbow.rotation.x = rg.elbowR * poseE;
         node.leftHip.rotation.set(0.14 * poseE, 0, -0.18 * poseE);
@@ -1243,7 +1230,6 @@ export class InfectedSceneRenderer {
         node.leftKnee.rotation.x = rg.kneeL * poseE;
         node.rightKnee.rotation.x = rg.kneeR * poseE;
 
-        // Torso-centered feathered contact shadow elongated cleanly upright on ground block underneath
         snapShadowPlaneToGround(
           node.shadowDisc,
           inf.x, inf.y, inf.z, inf.yaw,
@@ -1251,19 +1237,6 @@ export class InfectedSceneRenderer {
           0.86 + 0.36 * poseE, 0.86 + 1.02 * poseE, -rg.rz,
           sampleGroundY,
         );
-
-        // Once flat and nearly still, glue stiff to the ground permanently!
-        const speedSq = rg.vx * rg.vx + rg.vy * rg.vy + rg.vz * rg.vz;
-        if (passedFlat && rg.y <= floorY + 0.01 && speedSq < 0.015 && Math.abs(rg.vrx) < 0.08 && Math.abs(rg.vrz) < 0.08) {
-          rg.settleTime += dt;
-          if (rg.settleTime >= 0.22) {
-            rg.settled = true;
-            rg.vx = 0; rg.vy = 0; rg.vz = 0;
-            rg.vrx = 0; rg.vrz = 0;
-          }
-        } else {
-          rg.settleTime = 0;
-        }
         continue;
       }
 
@@ -1427,6 +1400,55 @@ export class InfectedSceneRenderer {
         this.nodes.delete(id);
       }
     }
+  }
+
+  getWorldBounds(id: number, out: THREE.Box3): boolean {
+    const node = this.nodes.get(id);
+    if (!node || !node.root.visible) return false;
+    node.bodyGroup.updateWorldMatrix(true, true);
+    out.setFromObject(node.bodyGroup);
+    return !out.isEmpty();
+  }
+
+  raycastEntityRig(
+    id: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ): RigHitResult | null {
+    const node = this.nodes.get(id);
+    if (!node || !node.root.visible) return null;
+    return raycastRigHierarchy(node.root, node.bodyGroup, ox, oy, oz, dx, dy, dz, maxDist, (obj) => {
+      if (isDescendantOf(obj, node.neckPivot)) return { zone: 'head', goreLimb: 'head' };
+      if (isDescendantOf(obj, node.leftShoulder)) return { zone: 'limbs', goreLimb: 'leftArm' };
+      if (isDescendantOf(obj, node.rightShoulder)) return { zone: 'limbs', goreLimb: 'rightArm' };
+      if (isDescendantOf(obj, node.leftHip)) return { zone: 'limbs', goreLimb: 'leftLeg' };
+      if (isDescendantOf(obj, node.rightHip)) return { zone: 'limbs', goreLimb: 'rightLeg' };
+      return { zone: 'torso' };
+    });
+  }
+
+  applyRagdollImpulse(
+    id: number,
+    worldIx: number,
+    worldIy: number,
+    worldIz: number,
+    zone: 'head' | 'torso' | 'limbs' = 'torso',
+  ): void {
+    const node = this.nodes.get(id);
+    if (!node?.ragdoll) return;
+    applyHumanoidRagdollImpulse(
+      node.ragdoll,
+      node.root.rotation.y,
+      worldIx,
+      worldIy,
+      worldIz,
+      zone === 'limbs' ? 'limb' : zone,
+    );
   }
 
   dispose(): void {

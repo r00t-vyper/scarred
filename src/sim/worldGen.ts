@@ -2014,9 +2014,9 @@ export function generateWyomingWorld(
     world.setBlock(cx - 2, deckY + 1, cz + 1, BLOCK_IDS.BOOKSHELF_CABINET, false);
 
     // V10 Base Details: stacked timber woodpile, supply crate, torch post & split-rail perimeter corner posts
-    world.setBlock(cx - 2, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(cx - 1, baseY, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(cx - 2, baseY + 1, cz - 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+    world.setBlock(cx - 2, baseY, cz - 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(cx - 1, baseY, cz - 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(cx - 2, baseY + 1, cz - 2, BLOCK_IDS.PINE_TIMBER_POST, false);
     world.setBlock(cx + 2, baseY, cz - 2, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
     world.setBlock(cx - 2, baseY, cz + 2, BLOCK_IDS.TORCH_POST, false);
     world.setBlock(cx - 4, baseY, cz - 4, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
@@ -2164,9 +2164,9 @@ export function generateWyomingWorld(
     for (let cy = 0; cy <= 8; cy++) {
       world.setBlock(x0 + 1, y0 + cy, z0, BLOCK_IDS.COBBLESTONE_WALL, false);
     }
-    world.setBlock(x0 - 1, y0, z0 + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(x0 - 1, y0, z0 + 3, BLOCK_IDS.LODGEPOLE_LOG, false);
-    world.setBlock(x0 - 1, y0 + 1, z0 + 2, BLOCK_IDS.LODGEPOLE_LOG, false);
+    world.setBlock(x0 - 1, y0, z0 + 2, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(x0 - 1, y0, z0 + 3, BLOCK_IDS.MINE_CRIBBING_TIMBER, false);
+    world.setBlock(x0 - 1, y0 + 1, z0 + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
     world.setBlock(lm.vx - 1, y0, z1 + 1, BLOCK_IDS.TORCH_POST, false);
     registerContainer(
       makeContainer('footlocker', 'Trailhead Gear Locker', (x1 - 1.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, (z0 + 1.5) * VOXEL_SIZE, 0, 'civilian'),
@@ -3139,7 +3139,7 @@ export function generateWyomingWorld(
             vx,
             localDeckY - 1,
             vz,
-            isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.PONDEROSA_LOG,
+            isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.MINE_CRIBBING_TIMBER,
             false,
           );
           // Generous headroom above deck
@@ -3163,7 +3163,7 @@ export function generateWyomingWorld(
             }
             const isBankAbutment = negDist <= 1 || posDist <= 1;
             if (isBankAbutment) {
-              const pierBlock = isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.LODGEPOLE_LOG;
+              const pierBlock = isBig || isMed ? BLOCK_IDS.REINFORCED_CONCRETE : BLOCK_IDS.PINE_TIMBER_POST;
               for (let py = localDeckY - 2; py >= Math.max(1, gy); py--) {
                 world.setBlock(vx, py, vz, pierBlock, false);
               }

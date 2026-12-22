@@ -108,6 +108,9 @@ export interface MpClientCallbacks {
   onWorldDrop?: (drop: NetWorldDrop, byPlayerId: string) => void;
   onProjectile?: (proj: NetProjectileEvent) => void;
   onExplosion?: (x: number, y: number, z: number, radiusM: number, byPlayerId: string) => void;
+  onCarAlarm?: (propId: string, x: number, y: number, z: number, remaining: number, byPlayerId: string) => void;
+  onTownEvent?: (msg: Extract<ServerNetMessage, { type: 'town_event' }>) => void;
+  onBikeSync?: (msg: Extract<ServerNetMessage, { type: 'bike_sync' }>) => void;
   onPlayerDamage?: (msg: Extract<ServerNetMessage, { type: 'player_damage' }>) => void;
   onSleepState?: (status: NetSleepStatus, wakeupHours?: number) => void;
   onPlayerRespawn?: (msg: Extract<ServerNetMessage, { type: 'player_respawn' }>) => void;
@@ -463,6 +466,15 @@ export class ScarredMpClient {
         break;
       case 'explosion':
         this.callbacks.onExplosion?.(msg.x, msg.y, msg.z, msg.radiusM, msg.byPlayerId);
+        break;
+      case 'car_alarm':
+        this.callbacks.onCarAlarm?.(msg.propId, msg.x, msg.y, msg.z, msg.remaining, msg.byPlayerId);
+        break;
+      case 'town_event':
+        this.callbacks.onTownEvent?.(msg);
+        break;
+      case 'bike_sync':
+        this.callbacks.onBikeSync?.(msg);
         break;
       case 'player_damage':
         this.callbacks.onPlayerDamage?.(msg);

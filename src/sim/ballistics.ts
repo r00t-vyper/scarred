@@ -16,6 +16,53 @@ import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
 import { testSegmentAgainstAnimalHitbox } from './worldPolish';
 import { ANIMAL_SPECS, SkyBirdEntity, WildlifeEntity, applyAnimalHit, applyBirdHit } from './wildlife';
 import { testCrawlerHitbox } from './tacticsRules';
+import { evaluateLimbDismemberment, isGoreCapableWeapon } from './combatRules';
+import { GoreLimbKind, resolveLocationalGoreLimb } from './polishRules';
+
+export interface ExactRigHitResult {
+  dist: number;
+  zone: 'head' | 'torso' | 'limbs';
+  goreLimb?: GoreLimbKind;
+  hx: number;
+  hy: number;
+  hz: number;
+  nx: number;
+  ny: number;
+  nz: number;
+}
+
+export interface ExactRigHitTester {
+  raycastInfected?: (
+    id: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ) => ExactRigHitResult | null;
+  raycastRaider?: (
+    id: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ) => ExactRigHitResult | null;
+  raycastWildlife?: (
+    id: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ) => ExactRigHitResult | null;
+}
 
 export interface ActiveProjectile {
   id: number;
@@ -36,6 +83,8 @@ export interface ActiveProjectile {
   alive: boolean;
   ricocheted: boolean;
   isArrow?: boolean;
+  energyScale?: number;
+  weaponCode?: string;
 }
 
 export interface BallisticImpactEvent {
@@ -67,6 +116,8 @@ export interface BallisticImpactEvent {
   birdId?: number;
   hitZone?: 'head' | 'torso' | 'limbs';
   goreLimb?: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+  goreCapable?: boolean;
+  isCorpse?: boolean;
   remainingEnergyJ: number;
 }
 
@@ -179,7 +230,7 @@ export function spawnFirearmProjectiles(
   dirZ: number,
   ambientTempC: number,
   swayRad = 0,
-  opts?: { velocityOverrideMs?: number; spreadOverrideRad?: number; penBonus?: number },
+  opts?: { velocityOverrideMs?: number; spreadOverrideRad?: number; penBonus?: number; energyScale?: number; weaponCode?: string },
 ): ActiveProjectile[] {
   const pellets = firearm.pellets ?? 1;
   const cSound = speedOfSoundAtTempC(ambientTempC);
@@ -259,6 +310,8 @@ export function spawnFirearmProjectiles(
       alive: true,
       ricocheted: false,
       isArrow: cal.includes('Arrow'),
+      energyScale: opts?.energyScale ?? (cal.includes('Arrow') || cal.includes('Bolt') ? 8.2 : 1.0),
+      weaponCode: opts?.weaponCode,
     });
   }
   return out;
@@ -280,6 +333,7 @@ export function stepBallistics(
   attackerX?: number,
   attackerZ?: number,
   raidersList?: RaiderEntity[],
+  exactRigTester?: ExactRigHitTester,
 ): BallisticImpactEvent[] {
   const events: BallisticImpactEvent[] = [];
   const G = 9.81;
@@ -372,12 +426,27 @@ export function stepBallistics(
     const ndz = segDz / segLen;
     const maxEntityDist = Math.min(segLen, voxDist);
 
-    // 2. Check infected anatomical hitboxes using true 3D segment projection (handles steep angles!)
-    let closestInf: { ent: InfectedEntity; dist: number; zone: 'head' | 'torso' | 'limbs'; hx: number; hy: number; hz: number } | null = null;
+    // 2. Check infected anatomical hitboxes (exact Three.js rig raycast when available, else calibrated sim fallback!)
+    let closestInf: { ent: InfectedEntity; dist: number; zone: 'head' | 'torso' | 'limbs'; goreLimb?: GoreLimbKind; hx: number; hy: number; hz: number; nx?: number; ny?: number; nz?: number } | null = null;
     for (const inf of infectedList) {
-      if (!inf.alive) continue;
+      if (exactRigTester?.raycastInfected) {
+        // Quick broad-phase distance cull before exact bone raycast
+        const quickMidY = inf.y + (inf.alive && inf.archetype !== 'crawler' ? 0.95 : 0.35);
+        const qProj = (inf.x - p.x) * ndx + (quickMidY - p.y) * ndy + (inf.z - p.z) * ndz;
+        if (qProj < -1.8 || qProj > maxEntityDist + 1.8) continue;
+        const qt = Math.max(0, Math.min(maxEntityDist, qProj));
+        const qdx = p.x + ndx * qt - inf.x;
+        const qdy = p.y + ndy * qt - quickMidY;
+        const qdz = p.z + ndz * qt - inf.z;
+        if (qdx * qdx + qdy * qdy + qdz * qdz > 3.6) continue;
+        const rHit = exactRigTester.raycastInfected(inf.id, p.x, p.y, p.z, ndx, ndy, ndz, Math.min(maxEntityDist, closestInf ? closestInf.dist : maxEntityDist));
+        if (rHit && (!closestInf || rHit.dist < closestInf.dist)) {
+          closestInf = { ent: inf, dist: rHit.dist, zone: rHit.zone, goreLimb: rHit.goreLimb, hx: rHit.hx, hy: rHit.hy, hz: rHit.hz, nx: rHit.nx, ny: rHit.ny, nz: rHit.nz };
+        }
+        continue;
+      }
       const isCrawler = inf.archetype === 'crawler';
-      if (isCrawler) {
+      if (inf.alive && isCrawler) {
         const hit = testCrawlerHitbox(
           p.x,
           p.y,
@@ -393,6 +462,35 @@ export function stepBallistics(
         );
         if (hit.hit && (!closestInf || hit.dist < closestInf.dist)) {
           closestInf = { ent: inf, dist: hit.dist, zone: hit.zone, hx: hit.hx, hy: hit.hy, hz: hit.hz };
+        }
+        continue;
+      }
+      if (!inf.alive) {
+        // Low downed-corpse oriented hitbox so players can shoot dead zombies & sever limbs!
+        const fx = Math.sin(inf.yaw);
+        const fz = Math.cos(inf.yaw);
+        const corpseParts: ReadonlyArray<{ offF: number; offY: number; r: number; zone: 'head' | 'torso' | 'limbs'; limb: GoreLimbKind }> = [
+          { offF: 0.68, offY: 0.24, r: 0.22, zone: 'head', limb: 'head' },
+          { offF: 0.14, offY: 0.22, r: 0.28, zone: 'torso', limb: 'leftArm' },
+          { offF: -0.46, offY: 0.18, r: 0.24, zone: 'limbs', limb: 'leftLeg' },
+        ];
+        const sev = inf.severedLimbs;
+        for (const cp of corpseParts) {
+          if (cp.limb === 'head' && sev?.head) continue;
+          const px = inf.x + fx * cp.offF;
+          const py = inf.y + cp.offY;
+          const pz = inf.z + fz * cp.offF;
+          const proj = (px - p.x) * ndx + (py - p.y) * ndy + (pz - p.z) * ndz;
+          if (proj < -cp.r || proj > maxEntityDist + cp.r) continue;
+          const clampedT = Math.max(0, Math.min(maxEntityDist, proj));
+          const cx = p.x + ndx * clampedT;
+          const cy = p.y + ndy * clampedT;
+          const cz = p.z + ndz * clampedT;
+          if ((cx - px) ** 2 + (cy - py) ** 2 + (cz - pz) ** 2 <= cp.r * cp.r) {
+            if (!closestInf || clampedT < closestInf.dist) {
+              closestInf = { ent: inf, dist: clampedT, zone: cp.zone, goreLimb: cp.limb, hx: cx, hy: cy, hz: cz };
+            }
+          }
         }
         continue;
       }
@@ -418,11 +516,42 @@ export function stepBallistics(
       }
     }
 
-    // 2b. Check hostile raiders with true 3D segment projection + armor/voxel clamping
-    let closestRaider: { ent: RaiderEntity; dist: number; zone: 'head' | 'torso' | 'limbs'; hx: number; hy: number; hz: number } | null = null;
+    // 2b. Check hostile raiders (plus downed corpses!) with exact rig raycast or calibrated fallback
+    let closestRaider: { ent: RaiderEntity; dist: number; zone: 'head' | 'torso' | 'limbs'; goreLimb?: GoreLimbKind; hx: number; hy: number; hz: number; nx?: number; ny?: number; nz?: number } | null = null;
     if (raidersList) {
       for (const r of raidersList) {
-        if (!r.alive) continue;
+        if (exactRigTester?.raycastRaider) {
+          const quickMidY = r.y + (r.alive ? 0.96 : 0.32);
+          const qProj = (r.x - p.x) * ndx + (quickMidY - p.y) * ndy + (r.z - p.z) * ndz;
+          if (qProj < -1.8 || qProj > maxEntityDist + 1.8) continue;
+          const qt = Math.max(0, Math.min(maxEntityDist, qProj));
+          const qdx = p.x + ndx * qt - r.x;
+          const qdy = p.y + ndy * qt - quickMidY;
+          const qdz = p.z + ndz * qt - r.z;
+          if (qdx * qdx + qdy * qdy + qdz * qdz > 3.6) continue;
+          const rHit = exactRigTester.raycastRaider(r.id, p.x, p.y, p.z, ndx, ndy, ndz, Math.min(maxEntityDist, closestRaider ? closestRaider.dist : maxEntityDist));
+          if (rHit && (!closestRaider || rHit.dist < closestRaider.dist)) {
+            closestRaider = { ent: r, dist: rHit.dist, zone: rHit.zone, goreLimb: rHit.goreLimb, hx: rHit.hx, hy: rHit.hy, hz: rHit.hz, nx: rHit.nx, ny: rHit.ny, nz: rHit.nz };
+          }
+          continue;
+        }
+        if (!r.alive) {
+          const fx = Math.sin(r.yaw);
+          const fz = Math.cos(r.yaw);
+          const midY = r.y + 0.24;
+          const proj = (r.x - p.x) * ndx + (midY - p.y) * ndy + (r.z - p.z) * ndz;
+          if (proj < -0.4 || proj > maxEntityDist + 0.85) continue;
+          const clampedT = Math.max(0, Math.min(maxEntityDist, proj));
+          const cx = p.x + ndx * clampedT;
+          const cy = p.y + ndy * clampedT;
+          const cz = p.z + ndz * clampedT;
+          if (Math.hypot(cx - (r.x + fx * 0.1), cz - (r.z + fz * 0.1)) <= 0.72 && cy >= r.y - 0.08 && cy <= r.y + 0.52) {
+            if (!closestRaider || clampedT < closestRaider.dist) {
+              closestRaider = { ent: r, dist: clampedT, zone: 'torso', hx: cx, hy: cy, hz: cz };
+            }
+          }
+          continue;
+        }
         const midY = r.y + 0.96;
         const proj = (r.x - p.x) * ndx + (midY - p.y) * ndy + (r.z - p.z) * ndz;
         if (proj < -0.35 || proj > maxEntityDist + 0.36) continue;
@@ -431,7 +560,7 @@ export function stepBallistics(
         const cy = p.y + ndy * clampedT;
         const cz = p.z + ndz * clampedT;
         const radDist = Math.hypot(cx - r.x, cz - r.z);
-        if (radDist <= 0.36 && cy >= r.y && cy <= r.y + 1.84) {
+        if (radDist <= 0.34 && cy >= r.y && cy <= r.y + 1.84) {
           const relY = cy - r.y;
           const zone: 'head' | 'torso' | 'limbs' = relY > 1.44 ? 'head' : relY > 0.78 ? 'torso' : 'limbs';
           if (!closestRaider || clampedT < closestRaider.dist) {
@@ -441,14 +570,44 @@ export function stepBallistics(
       }
     }
 
-    // 3. Check biome wildlife oriented 3D hitboxes (torso + neck/head + legs aligned to animal yaw!)
-    let closestAnimal: { ent: WildlifeEntity; dist: number; zone: 'head' | 'torso'; hx: number; hy: number; hz: number } | null = null;
+    // 3. Check biome wildlife exact rig raycast or oriented 3D hitboxes (plus downed carcasses!)
+    let closestAnimal: { ent: WildlifeEntity; dist: number; zone: 'head' | 'torso' | 'limbs'; goreLimb?: GoreLimbKind; hx: number; hy: number; hz: number; nx?: number; ny?: number; nz?: number } | null = null;
     if (wildlifeList) {
       const segEndX = p.x + ndx * maxEntityDist;
       const segEndY = p.y + ndy * maxEntityDist;
       const segEndZ = p.z + ndz * maxEntityDist;
       for (const a of wildlifeList) {
-        if (!a.alive) continue;
+        if (exactRigTester?.raycastWildlife) {
+          const spec = ANIMAL_SPECS[a.species];
+          const quickMidY = a.y + (a.alive ? spec.bodyHeight * 0.5 : spec.bodyRadius * 0.65);
+          const qProj = (a.x - p.x) * ndx + (quickMidY - p.y) * ndy + (a.z - p.z) * ndz;
+          if (qProj < -2.4 || qProj > maxEntityDist + 2.4) continue;
+          const qt = Math.max(0, Math.min(maxEntityDist, qProj));
+          const qdx = p.x + ndx * qt - a.x;
+          const qdy = p.y + ndy * qt - quickMidY;
+          const qdz = p.z + ndz * qt - a.z;
+          if (qdx * qdx + qdy * qdy + qdz * qdz > 5.8) continue;
+          const rHit = exactRigTester.raycastWildlife(a.id, p.x, p.y, p.z, ndx, ndy, ndz, Math.min(maxEntityDist, closestAnimal ? closestAnimal.dist : maxEntityDist));
+          if (rHit && (!closestAnimal || rHit.dist < closestAnimal.dist)) {
+            closestAnimal = { ent: a, dist: rHit.dist, zone: rHit.zone, goreLimb: rHit.goreLimb, hx: rHit.hx, hy: rHit.hy, hz: rHit.hz, nx: rHit.nx, ny: rHit.ny, nz: rHit.nz };
+          }
+          continue;
+        }
+        if (!a.alive) {
+          const midY = a.y + 0.25;
+          const proj = (a.x - p.x) * ndx + (midY - p.y) * ndy + (a.z - p.z) * ndz;
+          if (proj < -0.4 || proj > maxEntityDist + 1.0) continue;
+          const clampedT = Math.max(0, Math.min(maxEntityDist, proj));
+          const cx = p.x + ndx * clampedT;
+          const cy = p.y + ndy * clampedT;
+          const cz = p.z + ndz * clampedT;
+          if (Math.hypot(cx - a.x, cz - a.z) <= 0.85 && cy >= a.y - 0.1 && cy <= a.y + 0.6) {
+            if (!closestAnimal || clampedT < closestAnimal.dist) {
+              closestAnimal = { ent: a, dist: clampedT, zone: 'torso', hx: cx, hy: cy, hz: cz };
+            }
+          }
+          continue;
+        }
         const spec = ANIMAL_SPECS[a.species];
         const hit = testSegmentAgainstAnimalHitbox(
           p.x, p.y, p.z,
@@ -515,18 +674,81 @@ export function stepBallistics(
 
     if (closestRaider && raiDist <= infDist && raiDist <= aniDist) {
       const speedNow = Math.hypot(p.vx, p.vy, p.vz);
-      const keJ = 0.5 * p.bulletMassKg * speedNow * speedNow;
-      // Armor mitigation on raiders unless defeated by rifle/high penClass
-      const armorMit = closestRaider.zone === 'torso' && p.armorPenClass < 3 ? 0.62 : 1.0;
-      const res = applyRaiderHit(closestRaider.ent, closestRaider.zone, keJ * armorMit, ndx, ndz, world);
-      events.push({
-        type: res.killed ? 'raider_kill' : 'raider_hit',
-        x: closestRaider.hx, y: closestRaider.hy, z: closestRaider.hz,
-        nx: -ndx, ny: 0.2, nz: -ndz,
-        raiderId: closestRaider.ent.id,
-        hitZone: closestRaider.zone,
-        remainingEnergyJ: Math.max(0, keJ * (res.killed ? 0.25 : 0)),
-      });
+      const eScale = p.energyScale ?? 1.0;
+      const keJ = 0.5 * p.bulletMassKg * speedNow * speedNow * eScale;
+      const wasDead = !closestRaider.ent.alive;
+      const goreCapable = !p.isArrow && isGoreCapableWeapon({ weaponCode: p.weaponCode, kineticEnergyJ: keJ });
+      const locLimb: GoreLimbKind = closestRaider.goreLimb ?? resolveLocationalGoreLimb(
+        closestRaider.hx, closestRaider.hy, closestRaider.hz,
+        closestRaider.ent.x, closestRaider.ent.y, closestRaider.ent.z,
+        closestRaider.ent.yaw, 1.84, wasDead,
+      );
+      if (wasDead) {
+        let severedNow: GoreLimbKind | undefined;
+        if (goreCapable) {
+          const sev = (closestRaider.ent.severedLimbs ??= {});
+          if (!sev[locLimb]) {
+            const hits = (closestRaider.ent.goreLimbHits ??= {});
+            const evalRes = evaluateLimbDismemberment({
+              targetKind: 'raider',
+              weaponCode: p.weaponCode,
+              kineticEnergyJ: keJ,
+              isCorpse: true,
+              priorLimbHits: hits[locLimb],
+            });
+            hits[locLimb] = evalRes.nextLimbHits;
+            if (evalRes.severed) {
+              sev[locLimb] = true;
+              severedNow = locLimb;
+            }
+          }
+        }
+        events.push({
+          type: 'raider_hit',
+          x: closestRaider.hx, y: closestRaider.hy, z: closestRaider.hz,
+          nx: closestRaider.nx ?? -ndx, ny: closestRaider.ny ?? 0.3, nz: closestRaider.nz ?? -ndz,
+          raiderId: closestRaider.ent.id,
+          hitZone: locLimb === 'head' ? 'head' : locLimb.includes('Leg') ? 'limbs' : 'torso',
+          goreLimb: severedNow,
+          goreCapable,
+          isCorpse: true,
+          remainingEnergyJ: 0,
+        });
+      } else {
+        // Armor mitigation on raiders unless defeated by rifle/high penClass
+        const armorMit = closestRaider.zone === 'torso' && p.armorPenClass < 3 ? 0.62 : 1.0;
+        const res = applyRaiderHit(closestRaider.ent, closestRaider.zone, keJ * armorMit, ndx, ndz, world);
+        let severedNow: GoreLimbKind | undefined;
+        if (goreCapable && (res.killed || closestRaider.zone === 'limbs' || closestRaider.zone === 'head')) {
+          const sev = (closestRaider.ent.severedLimbs ??= {});
+          if (!sev[locLimb]) {
+            const hits = (closestRaider.ent.goreLimbHits ??= {});
+            const evalRes = evaluateLimbDismemberment({
+              targetKind: 'raider',
+              weaponCode: p.weaponCode,
+              kineticEnergyJ: keJ * armorMit,
+              isCorpse: false,
+              isKill: res.killed,
+              priorLimbHits: hits[locLimb],
+            });
+            hits[locLimb] = evalRes.nextLimbHits;
+            if (evalRes.severed) {
+              sev[locLimb] = true;
+              severedNow = locLimb;
+            }
+          }
+        }
+        events.push({
+          type: res.killed ? 'raider_kill' : 'raider_hit',
+          x: closestRaider.hx, y: closestRaider.hy, z: closestRaider.hz,
+          nx: closestRaider.nx ?? -ndx, ny: closestRaider.ny ?? 0.2, nz: closestRaider.nz ?? -ndz,
+          raiderId: closestRaider.ent.id,
+          hitZone: closestRaider.zone,
+          goreLimb: severedNow,
+          goreCapable,
+          remainingEnergyJ: Math.max(0, keJ * (res.killed ? 0.25 : 0)),
+        });
+      }
       p.alive = false;
       const lastR = projectiles.length - 1;
       if (i !== lastR) projectiles[i] = projectiles[lastR];
@@ -536,17 +758,84 @@ export function stepBallistics(
 
     if (closestAnimal && aniDist <= infDist) {
       const speedNow = Math.hypot(p.vx, p.vy, p.vz);
-      const keJ = 0.5 * p.bulletMassKg * speedNow * speedNow;
-      const zoneMult = closestAnimal.zone === 'head' ? 1.85 : 1.0;
-      const res = applyAnimalHit(closestAnimal.ent, keJ * zoneMult, p.x, p.z);
-      events.push({
-        type: res.killed ? 'wildlife_kill' : 'wildlife_hit',
-        x: closestAnimal.hx, y: closestAnimal.hy, z: closestAnimal.hz,
-        nx: -ndx, ny: 0.2, nz: -ndz,
-        wildlifeId: closestAnimal.ent.id,
-        hitZone: closestAnimal.zone,
-        remainingEnergyJ: Math.max(0, keJ - 400),
-      });
+      const eScale = p.energyScale ?? 1.0;
+      const keJ = 0.5 * p.bulletMassKg * speedNow * speedNow * eScale;
+      const wasDead = !closestAnimal.ent.alive;
+      const goreCapable = !p.isArrow && isGoreCapableWeapon({ weaponCode: p.weaponCode, kineticEnergyJ: keJ });
+      const locLimb: GoreLimbKind = closestAnimal.goreLimb ?? resolveLocationalGoreLimb(
+        closestAnimal.hx, closestAnimal.hy, closestAnimal.hz,
+        closestAnimal.ent.x, closestAnimal.ent.y, closestAnimal.ent.z,
+        closestAnimal.ent.yaw, 1.35, wasDead,
+      );
+      const animalSpec = ANIMAL_SPECS[closestAnimal.ent.species];
+      const animalToughness = Math.max(0.55, Math.min(1.75, 0.55 + animalSpec.bodyRadius * 1.4));
+      if (wasDead) {
+        let severedNow: GoreLimbKind | undefined;
+        if (goreCapable) {
+          const sev = (closestAnimal.ent.severedLimbs ??= {});
+          if (!sev[locLimb]) {
+            const hits = (closestAnimal.ent.goreLimbHits ??= {});
+            const evalRes = evaluateLimbDismemberment({
+              targetKind: 'wildlife',
+              weaponCode: p.weaponCode,
+              kineticEnergyJ: keJ,
+              isCorpse: true,
+              priorLimbHits: hits[locLimb],
+              toughnessScale: animalToughness,
+            });
+            hits[locLimb] = evalRes.nextLimbHits;
+            if (evalRes.severed) {
+              sev[locLimb] = true;
+              severedNow = locLimb;
+            }
+          }
+        }
+        events.push({
+          type: 'wildlife_hit',
+          x: closestAnimal.hx, y: closestAnimal.hy, z: closestAnimal.hz,
+          nx: closestAnimal.nx ?? -ndx, ny: closestAnimal.ny ?? 0.3, nz: closestAnimal.nz ?? -ndz,
+          wildlifeId: closestAnimal.ent.id,
+          hitZone: closestAnimal.zone,
+          goreLimb: severedNow,
+          goreCapable,
+          isCorpse: true,
+          remainingEnergyJ: 0,
+        });
+      } else {
+        const zoneMult = closestAnimal.zone === 'head' ? 1.85 : 1.0;
+        const res = applyAnimalHit(closestAnimal.ent, keJ * zoneMult, p.x, p.z);
+        let severedNow: GoreLimbKind | undefined;
+        if (goreCapable && (res.killed || closestAnimal.zone === 'head' || closestAnimal.zone === 'limbs')) {
+          const sev = (closestAnimal.ent.severedLimbs ??= {});
+          if (!sev[locLimb]) {
+            const hits = (closestAnimal.ent.goreLimbHits ??= {});
+            const evalRes = evaluateLimbDismemberment({
+              targetKind: 'wildlife',
+              weaponCode: p.weaponCode,
+              kineticEnergyJ: keJ * zoneMult,
+              isCorpse: false,
+              isKill: res.killed,
+              priorLimbHits: hits[locLimb],
+              toughnessScale: animalToughness,
+            });
+            hits[locLimb] = evalRes.nextLimbHits;
+            if (evalRes.severed) {
+              sev[locLimb] = true;
+              severedNow = locLimb;
+            }
+          }
+        }
+        events.push({
+          type: res.killed ? 'wildlife_kill' : 'wildlife_hit',
+          x: closestAnimal.hx, y: closestAnimal.hy, z: closestAnimal.hz,
+          nx: closestAnimal.nx ?? -ndx, ny: closestAnimal.ny ?? 0.2, nz: closestAnimal.nz ?? -ndz,
+          wildlifeId: closestAnimal.ent.id,
+          hitZone: closestAnimal.zone,
+          goreLimb: severedNow,
+          goreCapable,
+          remainingEnergyJ: Math.max(0, keJ - 400),
+        });
+      }
       p.alive = false;
       const lastA = projectiles.length - 1;
       if (i !== lastA) projectiles[i] = projectiles[lastA];
@@ -556,7 +845,41 @@ export function stepBallistics(
 
     if (closestInf) {
       const speedNow = Math.hypot(p.vx, p.vy, p.vz);
-      const keJ = 0.5 * p.bulletMassKg * speedNow * speedNow;
+      const eScale = p.energyScale ?? 1.0;
+      const keJ = 0.5 * p.bulletMassKg * speedNow * speedNow * eScale;
+      const wasDead = !closestInf.ent.alive;
+      const goreCapable = !p.isArrow && isGoreCapableWeapon({ weaponCode: p.weaponCode, kineticEnergyJ: keJ });
+      const locLimb: GoreLimbKind = closestInf.goreLimb ?? resolveLocationalGoreLimb(
+        closestInf.hx, closestInf.hy, closestInf.hz,
+        closestInf.ent.x, closestInf.ent.y, closestInf.ent.z,
+        closestInf.ent.yaw, closestInf.ent.isSwimming ? 1.56 : 1.82, wasDead,
+      );
+      if (wasDead) {
+        let severedNow: GoreLimbKind | undefined;
+        if (goreCapable) {
+          const sev = (closestInf.ent.severedLimbs ??= {});
+          if (!sev[locLimb]) {
+            sev[locLimb] = true;
+            severedNow = locLimb;
+          }
+        }
+        events.push({
+          type: 'infected_flesh',
+          x: closestInf.hx, y: closestInf.hy, z: closestInf.hz,
+          nx: closestInf.nx ?? -ndx, ny: closestInf.ny ?? 0.3, nz: closestInf.nz ?? -ndz,
+          infectedId: closestInf.ent.id,
+          hitZone: locLimb === 'head' ? 'head' : locLimb.includes('Leg') ? 'limbs' : 'torso',
+          goreLimb: severedNow,
+          goreCapable,
+          isCorpse: true,
+          remainingEnergyJ: 0,
+        });
+        p.alive = false;
+        const lastI = projectiles.length - 1;
+        if (i !== lastI) projectiles[i] = projectiles[lastI];
+        projectiles.pop();
+        continue;
+      }
       const hitRes = applyInfectedBallisticHit(
         closestInf.ent,
         closestInf.zone,
@@ -567,18 +890,20 @@ export function stepBallistics(
         attackerX,
         attackerZ,
         infectedList,
+        goreCapable,
       );
       events.push({
         type: hitRes.killed ? 'infected_kill' : hitRes.stoppedByArmor ? 'infected_armor_stop' : 'infected_flesh',
         x: closestInf.hx, y: closestInf.hy, z: closestInf.hz,
-        nx: -ndx, ny: 0.2, nz: -ndz,
+        nx: closestInf.nx ?? -ndx, ny: closestInf.ny ?? 0.2, nz: closestInf.nz ?? -ndz,
         infectedId: closestInf.ent.id,
         hitZone: closestInf.zone,
-        goreLimb: hitRes.goreLimb,
+        goreLimb: goreCapable ? (hitRes.goreLimb ?? locLimb) : hitRes.goreLimb,
+        goreCapable,
         remainingEnergyJ: hitRes.remainingEnergyJ,
       });
-      if (!hitRes.stoppedByArmor && hitRes.remainingEnergyJ > 350) {
-        const newSpeed = Math.sqrt((2 * hitRes.remainingEnergyJ) / p.bulletMassKg);
+      if (!hitRes.stoppedByArmor && hitRes.remainingEnergyJ > 350 && !p.isArrow) {
+        const newSpeed = Math.sqrt((2 * (hitRes.remainingEnergyJ / eScale)) / p.bulletMassKg);
         const scale = newSpeed / Math.max(1, speedNow);
         p.vx *= scale; p.vy *= scale; p.vz *= scale;
         p.x = closestInf.hx + ndx * 0.42;

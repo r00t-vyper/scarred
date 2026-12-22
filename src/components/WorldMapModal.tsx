@@ -7,6 +7,7 @@ import {
   SUPPLY_DROP_MARKER_CSS,
   WAYPOINT_MARKER_CSS,
 } from '../sim/teams';
+import { getHexCorners, territoryHexToWorld, TERRITORY_HEX_RADIUS_M } from '../sim/factionTerritory';
 
 interface WorldMapModalProps {
   map: WorldMapSnapshot;
@@ -34,7 +35,74 @@ const POI_COLORS: Record<string, string> = {
   ranch: '#c98e5b',
   farm: '#b8965a',
   checkpoint: '#8c99a6',
+  raider_camp: '#d65242',
 };
+
+function renderPoiIcon(kind: string, sx: number, sy: number, color: string): React.ReactNode {
+  const stroke = '#0a0d10';
+  switch (kind) {
+    case 'town':
+      return (
+        <g>
+          <rect x={sx - 6} y={sy - 1} width="5" height="6" fill={color} stroke={stroke} strokeWidth="1" />
+          <polygon points={`${sx - 7},${sy - 1} ${sx - 3.5},${sy - 5} ${sx},${sy - 1}`} fill={color} stroke={stroke} strokeWidth="1" />
+          <rect x={sx} y={sy - 3} width="5" height="8" fill={color} stroke={stroke} strokeWidth="1" />
+        </g>
+      );
+    case 'watchtower':
+      return (
+        <g>
+          <polygon points={`${sx - 4},${sy + 6} ${sx - 2},${sy - 2} ${sx + 2},${sy - 2} ${sx + 4},${sy + 6}`} fill="none" stroke={color} strokeWidth="1.6" />
+          <rect x={sx - 4} y={sy - 6} width="8" height="4" fill={color} stroke={stroke} strokeWidth="1" />
+        </g>
+      );
+    case 'ranch':
+    case 'farm':
+    case 'suburb':
+      return (
+        <g>
+          <polygon points={`${sx - 5.5},${sy - 0.5} ${sx},${sy - 6} ${sx + 5.5},${sy - 0.5}`} fill={color} stroke={stroke} strokeWidth="1" />
+          <rect x={sx - 4} y={sy - 0.5} width="8" height="5.5" fill={color} stroke={stroke} strokeWidth="1" />
+        </g>
+      );
+    case 'campsite':
+    case 'raider_camp':
+      return (
+        <polygon points={`${sx},${sy - 6} ${sx + 6},${sy + 5} ${sx - 6},${sy + 5}`} fill={color} stroke={stroke} strokeWidth="1.2" />
+      );
+    case 'mine':
+    case 'vault':
+      return (
+        <path d={`M ${sx - 5} ${sy + 5} L ${sx - 5} ${sy - 1} A 5 5 0 0 1 ${sx + 5} ${sy - 1} L ${sx + 5} ${sy + 5} Z`} fill={color} stroke={stroke} strokeWidth="1.2" />
+      );
+    case 'ambulance':
+      return (
+        <g>
+          <circle cx={sx} cy={sy} r="5.5" fill="#181212" stroke={color} strokeWidth="1.4" />
+          <rect x={sx - 1.2} y={sy - 3.6} width="2.4" height="7.2" fill={color} />
+          <rect x={sx - 3.6} y={sy - 1.2} width="7.2" height="2.4" fill={color} />
+        </g>
+      );
+    case 'crash':
+      return (
+        <g stroke={color} strokeWidth="2.2">
+          <line x1={sx - 5} y1={sy - 5} x2={sx + 5} y2={sy + 5} />
+          <line x1={sx + 5} y1={sy - 5} x2={sx - 5} y2={sy + 5} />
+        </g>
+      );
+    case 'checkpoint':
+    case 'silo':
+      return (
+        <rect x={sx - 4.5} y={sy - 4.5} width="9" height="9" fill={color} stroke={stroke} strokeWidth="1.2" />
+      );
+    case 'weed_farm':
+      return (
+        <polygon points={`${sx},${sy - 6} ${sx + 5},${sy} ${sx},${sy + 6} ${sx - 5},${sy}`} fill={color} stroke={stroke} strokeWidth="1.2" />
+      );
+    default:
+      return <circle cx={sx} cy={sy} r="5" fill={color} stroke={stroke} strokeWidth="1.4" />;
+  }
+}
 
 const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
   map,
@@ -156,6 +224,50 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
                   );
                 })}
 
+                {/* Faction Hexagon Territory Overlay */}
+                {(map.factionHexes ?? []).map((hx) => {
+                  const centerWorld = territoryHexToWorld(hx.q, hx.r, TERRITORY_HEX_RADIUS_M);
+                  const corners = getHexCorners(centerWorld.x, centerWorld.z, TERRITORY_HEX_RADIUS_M - 0.8);
+                  const svgPts = corners.map(([wx, wz]) => toSvg(wx, wz));
+                  const inView = svgPts.some(
+                    (p) => p.sx >= -36 && p.sx <= SVG_SIZE + 36 && p.sy >= -36 && p.sy <= SVG_SIZE + 36,
+                  );
+                  if (!inView) return null;
+                  const cSvg = toSvg(centerWorld.x, centerWorld.z);
+                  const polyStr = svgPts.map((p) => `${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(' ');
+                  const fillOp = hx.level >= 3 ? 0.34 : hx.level === 2 ? 0.25 : 0.18;
+                  return (
+                    <g key={`hex_${hx.q}_${hx.r}`}>
+                      <polygon
+                        points={polyStr}
+                        fill={hx.colorCss}
+                        fillOpacity={fillOp}
+                        stroke={hx.contested ? '#f5b041' : hx.colorCss}
+                        strokeWidth={hx.contested ? 1.8 : hx.level >= 3 ? 1.6 : 1.05}
+                        strokeOpacity={hx.contested ? 0.92 : 0.72}
+                        strokeDasharray={hx.contested ? '4 2.5' : undefined}
+                      />
+                      {hx.level >= 3 && (
+                        <text
+                          x={cSvg.sx}
+                          y={cSvg.sy + 3}
+                          textAnchor="middle"
+                          fill="#f0eadf"
+                          fillOpacity="0.88"
+                          fontSize="7.5"
+                          fontFamily="monospace"
+                          fontWeight="bold"
+                          stroke="#0d0b0a"
+                          strokeWidth="2"
+                          paintOrder="stroke"
+                        >
+                          {hx.factionName.toUpperCase()}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+
               {/* Spotted / Tagged uncharted POIs (press [X] at distance!) */}
               {taggedPois.map((poi) => {
                 const { sx, sy } = toSvg(poi.x, poi.z);
@@ -189,9 +301,9 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
                 const col = POI_COLORS[poi.kind] ?? '#c95a2e';
                 return (
                   <g key={poi.id}>
-                    <circle cx={sx} cy={sy} r="5" fill={col} stroke="#0a0d10" strokeWidth="1.5" />
+                    {renderPoiIcon(poi.kind, sx, sy, col)}
                     <text
-                      x={sx + 8}
+                      x={sx + 9}
                       y={sy + 3}
                       fill="#e7e1d5"
                       fontSize="9"
@@ -327,12 +439,42 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
               <span>
                 POS: {Math.round(map.playerX)}E, {Math.round(map.playerZ)}S
               </span>
-              <span>EXPLORED CELLS: {map.discoveredCells.length}</span>
+              {map.currentFactionName ? (
+                <span className="text-[#e6cf9f]">SECTOR: {map.currentFactionName.toUpperCase()}</span>
+              ) : (
+                <span>UNCLAIMED FRONTIER</span>
+              )}
+              <span>EXPLORED: {map.discoveredCells.length}</span>
             </div>
           </div>
 
-          {/* Right Sidebar: Discovered Landmarks & Fast Travel */}
+          {/* Right Sidebar: Factions, Discovered Landmarks & Fast Travel */}
           <div className="flex flex-col gap-3">
+            {(map.factionLegend ?? []).length > 0 && (
+              <div className="border border-[#3f352d] bg-[#13100e] p-3">
+                <div className="mb-2 flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-[#d4cabd]">
+                  <span>Faction Sectors</span>
+                  <span className="text-[9px] font-normal text-[#8f8479]">Hex Grid</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(map.factionLegend ?? []).map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex items-center justify-between border border-[#2c2520] bg-[#1a1613] px-2 py-1 font-mono text-[9.5px]"
+                    >
+                      <span className="flex items-center gap-1.5 truncate text-[#e5dccb]">
+                        <span
+                          className="inline-block h-2.5 w-2.5 shrink-0 border border-black/40"
+                          style={{ backgroundColor: f.colorCss }}
+                        />
+                        <span className="truncate">{f.name}</span>
+                      </span>
+                      <span className="ml-1 text-[#9e9386]">{f.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="border border-[#3f352d] bg-[#13100e] p-3">
               <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#e6b85c]">
                 <Navigation className="h-3.5 w-3.5" />

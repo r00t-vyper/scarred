@@ -3459,8 +3459,40 @@ const SLINGSHOT_CATALOG_ITEM: CatalogItem = {
   },
 };
 
+const SLINGSHOT_PRO_CATALOG_ITEM: CatalogItem = {
+  id: 2002,
+  code: 'wpn_slingshot_pro',
+  name: 'Wrist-Brace Metal Slingshot',
+  category: 'weapons_ammo',
+  subcategory: 'Bows & Silent Hunting',
+  massKg: 0.48,
+  volumeL: 0.8,
+  durability: 140,
+  thermalInsulationClo: 0,
+  hardness: 6.2,
+  acousticLossDb: 0,
+  summary: 'Steel-fork hunting slingshot with wrist stabilizer, high-tension yellow bands, and fiber sight.',
+  firearm: {
+    action: 'bow',
+    caliber: 'Pocket Rock',
+    magCapacity: 1,
+    barrelLengthM: 0.28,
+    muzzleVelocityMs: 112,
+    bulletMassG: 48.0,
+    suppressed: true,
+    subsonic: true,
+    rpm: 92,
+    adsFov: 52,
+    recoilImpulseNs: 0.42,
+    baseSway: 0.0018,
+    spreadRad: 0.0028,
+    scopeType: 'iron',
+  },
+};
+
 export function getCatalogItemByCode(code: string): CatalogItem | undefined {
   if (code === 'wpn_slingshot') return SLINGSHOT_CATALOG_ITEM;
+  if (code === 'wpn_slingshot_pro') return SLINGSHOT_PRO_CATALOG_ITEM;
   return itemByCode.get(code);
 }
 

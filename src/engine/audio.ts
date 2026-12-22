@@ -11,9 +11,9 @@
 import type { ImpactMaterialKind } from '../sim/materialImpact';
 import { HighlineAudioAssets } from './audioAssets';
 
-export const MAX_3D_VOICES = 28;
-export const MAX_ZOMBIE_GROANS = 4;
-export const MAX_GUNSHOT_VOICES = 6;
+export const MAX_3D_VOICES = 56;
+export const MAX_ZOMBIE_GROANS = 6;
+export const MAX_GUNSHOT_VOICES = 14;
 export const HRTF_MAX_DIST_M = 28;
 export const MAX_AUDIO_DIST_M = 96;
 
@@ -148,7 +148,7 @@ export class HighlineAudio {
         this.gritCurve = curve;
         this.gritShaper = this.ctx.createWaveShaper();
         this.gritShaper.curve = curve;
-        this.gritShaperPool = [0, 1, 2, 3].map(() => {
+        this.gritShaperPool = Array.from({ length: 24 }, () => {
           const ws = this.ctx!.createWaveShaper();
           ws.curve = curve;
           ws.oversample = this.gritShaper!.oversample;
@@ -1534,7 +1534,8 @@ export class HighlineAudio {
     gain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.13 : shotgun ? 0.44 : 0.34));
 
     if (this.gritShaperPool.length > 0 && !suppressed) {
-      const shotShaper = this.gritShaperPool[this.gritShaperCursor++ & 3];
+      const idx = this.gritShaperCursor++ % this.gritShaperPool.length;
+      const shotShaper = this.gritShaperPool[idx];
       try { shotShaper.disconnect(); } catch { /* already disconnected */ }
       noise.connect(filter).connect(shotShaper).connect(gain);
     } else {
@@ -1974,6 +1975,28 @@ export class HighlineAudio {
     this.routeSfx(g, 0.3, osc);
     osc.start(now);
     osc.stop(now + 0.12);
+  }
+
+  /** Subtle muted chime when discovering a town or structure during active gameplay. */
+  playDiscoverySparkle(): void {
+    if (!this.canPlaySfx() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const notes = [440, 659.25, 880];
+    for (let i = 0; i < notes.length; i++) {
+      const t = now + i * 0.085;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[i], t);
+      osc.frequency.exponentialRampToValueAtTime(notes[i] * 1.003, t + 0.32);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0005, t);
+      g.gain.linearRampToValueAtTime(0.024 * (1 - i * 0.16), t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.42 + i * 0.05);
+      osc.connect(g);
+      this.routeSfx(g, 0.4, osc);
+      osc.start(t);
+      osc.stop(t + 0.5 + i * 0.05);
+    }
   }
 
   playArmorClang(): void {

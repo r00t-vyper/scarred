@@ -477,14 +477,35 @@ export function generateProceduralCampLayout(cx: number, cz: number, kind: 'surv
   const crates: CampLayoutPlan['crates'] = [];
   const crateCount = kind === 'raider' ? 2 + Math.floor(rng() * 2) : 2;
   for (let i = 0; i < crateCount; i++) {
-    const ang = baseAng + Math.PI * 0.7 + i * 1.15 + (rng() - 0.5) * 0.5;
-    const dist = 1.9 + rng() * 1.8;
-    crates.push({
-      dxM: Math.cos(ang) * dist,
-      dzM: Math.sin(ang) * dist,
-      yaw: rng() * Math.PI * 2,
-      containerKind: kind === 'raider' ? (i % 2 === 0 ? 'crate' : 'footlocker') : (i === 0 ? 'footlocker' : 'luggage'),
-    });
+    let placed = false;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const ang = baseAng + Math.PI * 0.7 + i * 1.15 + attempt * 0.48 + (rng() - 0.5) * 0.35;
+      const dist = 2.0 + rng() * 1.6;
+      const cdx = Math.cos(ang) * dist;
+      const cdz = Math.sin(ang) * dist;
+      // Guarantee crate never spawns inside or clipping through any tent canvas footprint
+      const tooCloseToTent = tents.some((t) => Math.hypot(t.dxM - cdx, t.dzM - cdz) < 2.9);
+      const tooCloseToCrate = crates.some((c) => Math.hypot(c.dxM - cdx, c.dzM - cdz) < 1.35);
+      if (tooCloseToTent || tooCloseToCrate) continue;
+      crates.push({
+        dxM: cdx,
+        dzM: cdz,
+        yaw: rng() * Math.PI * 2,
+        containerKind: kind === 'raider' ? (i % 2 === 0 ? 'crate' : 'footlocker') : (i === 0 ? 'footlocker' : 'luggage'),
+      });
+      placed = true;
+      break;
+    }
+    if (!placed) {
+      // Fallback strictly opposite primary tent cluster near campfire edge
+      const safeAng = baseAng + Math.PI + i * 0.65;
+      crates.push({
+        dxM: Math.cos(safeAng) * 2.1,
+        dzM: Math.sin(safeAng) * 2.1,
+        yaw: rng() * Math.PI * 2,
+        containerKind: kind === 'raider' ? 'crate' : 'luggage',
+      });
+    }
   }
 
   const headStakes: CampLayoutPlan['headStakes'] = [];

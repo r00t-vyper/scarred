@@ -454,25 +454,47 @@ export class FurnitureRenderer {
         root.add(egg);
       }
     } else if (c.kind === 'ambulance_med') {
-      addShadow(1.02, 0.72);
-      // Enameled steel med cabinet body + plinth feet
-      box(0.76, 0.08, 0.46, 0.04, this.mats.darkSteel);
-      box(0.78, 0.80, 0.46, 0.48, this.mats.med);
-      box(0.82, 0.05, 0.50, 0.90, this.mats.darkSteel);
-      // Front embossed medical cross door panel
-      const frontPlate = box(0.68, 0.46, 0.026, 0.42, this.mats.medCross, 0, 0.238);
-      frontPlate.castShadow = false;
-      // Upper glass specimen display window + tinted medical bottles inside
-      box(0.66, 0.20, 0.04, 0.76, this.mats.darkSteel, 0, 0.21);
-      box(0.58, 0.16, 0.018, 0.76, this.mats.glass, 0, 0.238).castShadow = false;
-      cyl(0.03, 0.03, 0.11, 8, 0.73, this.mats.canAmber, -0.18, 0.20);
-      cyl(0.032, 0.032, 0.12, 8, 0.735, this.mats.canBlue, -0.05, 0.20);
-      cyl(0.028, 0.028, 0.10, 8, 0.725, this.mats.medRed, 0.08, 0.20);
-      cyl(0.03, 0.03, 0.11, 8, 0.73, this.mats.pillow, 0.20, 0.20);
-      // Chrome latch handle & hinges
-      box(0.03, 0.14, 0.036, 0.44, this.mats.brass, 0.28, 0.258);
-      box(0.025, 0.07, 0.022, 0.56, this.mats.darkSteel, -0.35, 0.244);
-      box(0.025, 0.07, 0.022, 0.28, this.mats.darkSteel, -0.35, 0.244);
+      addShadow(1.06, 0.74);
+      // Heavy enameled base plinth & corner leveling feet
+      box(0.80, 0.07, 0.48, 0.035, this.mats.darkSteel);
+      // Separate rear/left/right/top/bottom carcass walls so upper display niche is truly recessed (ZERO z-fighting!)
+      box(0.82, 0.90, 0.05, 0.52, this.mats.med, 0, -0.21); // back wall
+      box(0.05, 0.90, 0.46, 0.52, this.mats.med, -0.385, 0.0); // left wall
+      box(0.05, 0.90, 0.46, 0.52, this.mats.med, 0.385, 0.0); // right wall
+      box(0.76, 0.44, 0.42, 0.29, this.mats.med, 0, 0.01); // lower solid storage compartment
+      box(0.76, 0.035, 0.44, 0.535, this.mats.darkSteel, 0, 0.0); // recessed middle shelf deck
+      box(0.86, 0.055, 0.51, 0.995, this.mats.darkSteel, 0, 0.0); // overhanging steel cap top
+      // Lower hinged double doors with strict forward Z clearance (+0.232 vs carcass front +0.220)
+      box(0.35, 0.39, 0.022, 0.29, this.mats.pillow, -0.185, 0.232);
+      box(0.35, 0.39, 0.022, 0.29, this.mats.pillow, 0.185, 0.232);
+      // Center seam bar & brass pulls strictly proud of door face (+0.252)
+      box(0.016, 0.40, 0.012, 0.29, this.mats.darkSteel, 0, 0.246);
+      box(0.022, 0.11, 0.026, 0.31, this.mats.brass, -0.055, 0.254);
+      box(0.022, 0.11, 0.026, 0.31, this.mats.brass, 0.055, 0.254);
+      // Crisp raised medical cross badge on left lower door (strictly proud at +0.248 — ZERO overlap!)
+      box(0.11, 0.036, 0.012, 0.29, this.mats.medRed, -0.20, 0.249).castShadow = false;
+      box(0.036, 0.11, 0.012, 0.29, this.mats.medRed, -0.20, 0.249).castShadow = false;
+      // Upper recessed medical supply shelf contents (amber tincture, saline, gauze roll, red antiseptic)
+      cyl(0.038, 0.038, 0.16, 8, 0.635, this.mats.canAmber, -0.23, 0.0);
+      cyl(0.022, 0.022, 0.04, 8, 0.73, this.mats.darkSteel, -0.23, 0.0);
+      cyl(0.036, 0.036, 0.18, 8, 0.645, this.mats.canBlue, -0.09, -0.02);
+      cyl(0.042, 0.042, 0.14, 8, 0.625, this.mats.medRed, 0.06, 0.03);
+      box(0.15, 0.09, 0.14, 0.60, this.mats.pillow, 0.23, -0.01);
+      box(0.09, 0.025, 0.025, 0.65, this.mats.medRed, 0.23, 0.062).castShadow = false;
+      // Framed glass display door (glass strictly forward of contents at +0.215, frame bars at +0.228)
+      const gPane = box(0.70, 0.36, 0.012, 0.75, this.mats.glass, 0, 0.212);
+      gPane.castShadow = false;
+      box(0.74, 0.026, 0.024, 0.935, this.mats.darkSteel, 0, 0.224);
+      box(0.74, 0.026, 0.024, 0.565, this.mats.darkSteel, 0, 0.224);
+      box(0.026, 0.39, 0.024, 0.75, this.mats.darkSteel, -0.357, 0.224);
+      box(0.026, 0.39, 0.024, 0.75, this.mats.darkSteel, 0.357, 0.224);
+      box(0.02, 0.07, 0.02, 0.85, this.mats.steel, -0.375, 0.238);
+      box(0.02, 0.07, 0.02, 0.64, this.mats.steel, -0.375, 0.238);
+      box(0.02, 0.07, 0.02, 0.40, this.mats.steel, -0.375, 0.244);
+      box(0.02, 0.07, 0.02, 0.18, this.mats.steel, -0.375, 0.244);
+      // Side painted medical stripe on cabinet flanks
+      box(0.012, 0.12, 0.38, 0.29, this.mats.medRed, -0.416, 0.0).castShadow = false;
+      box(0.012, 0.12, 0.38, 0.29, this.mats.medRed, 0.416, 0.0).castShadow = false;
     } else if (c.kind === 'grocery_shelf') {
       addShadow(1.62, 0.74);
       // 4 upright corner angle-iron posts + 3 plank shelves
@@ -543,8 +565,8 @@ export class FurnitureRenderer {
       }
       box(0.96, 0.76, 0.50, 0.46, this.mats.wood);
       box(1.04, 0.06, 0.56, 0.86, this.mats.darkWood);
-      // 3 individually recessed drawers (middle slightly ajar!) with brass knobs
-      const drawerZ = [0.258, 0.315, 0.258];
+      // 3 individually recessed drawers aligned cleanly with brass knobs
+      const drawerZ = [0.258, 0.258, 0.258];
       const drawerY = [0.22, 0.47, 0.71];
       for (let i = 0; i < 3; i++) {
         box(0.84, 0.19, 0.045, drawerY[i], this.mats.pine, 0, drawerZ[i]);

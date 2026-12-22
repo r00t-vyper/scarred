@@ -85,10 +85,11 @@ export default function App() {
     placeholder?: string;
     onSubmit: ((val: string) => void) | null;
   }>({ open: false, title: 'Virtual Keyboard', initialValue: '', maxLength: 120, onSubmit: null });
-  const [buildRadial, setBuildRadial] = useState<{ open: boolean; mode: BuildWandMode; hoverIndex: number }>({
+  const [buildRadial, setBuildRadial] = useState<{ open: boolean; mode: BuildWandMode; hoverIndex: number; wallScale: number }>({
     open: false,
     mode: 'single',
     hoverIndex: 0,
+    wallScale: 3,
   });
 
   const refreshSaveLists = useCallback(() => {
@@ -138,7 +139,7 @@ export default function App() {
 
     engineRef.current = engine;
     engine.setRuntimeInfoCallback((info) => setRuntimeInfo(info));
-    if (typeof (engine as { setBuildRadialListener?: unknown }).setBuildRadialListener === 'function') { engine.setBuildRadialListener((state) => setBuildRadial(state)); }
+    engine.setBuildRadialListener((state) => setBuildRadial(state));
     setSettings(engine.getSettings());
     setRuntimeInfo(engine.getRuntimeGraphicsInfo());
     setSavedCharacters(engine.getSavedCharacters());
@@ -567,6 +568,7 @@ export default function App() {
           open={buildRadial.open}
           activeMode={buildRadial.mode}
           hoverIndex={buildRadial.hoverIndex}
+          wallScale={buildRadial.wallScale}
         />
       )}
 

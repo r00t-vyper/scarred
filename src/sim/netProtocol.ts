@@ -39,7 +39,12 @@ export type PlayerAnimState =
   | 'swing'
   | 'hurt'
   | 'dead'
-  | 'sleep';
+  | 'sleep'
+  | 'jump'
+  | 'land'
+  | 'slide'
+  | 'shove'
+  | 'eat';
 
 export const VALID_HIT_ZONES = new Set([
   'head',
@@ -116,6 +121,20 @@ export interface NetPlayerState {
   vehicleSeat?: 0 | 1;
   vehicleLean?: number;
   pedalPhase?: number;
+  bodyYaw?: number;
+  headYaw?: number;
+  reloading?: boolean;
+  reloadPhase?: number;
+  swingPhase?: number;
+  shovePhase?: number;
+  eatPhase?: number;
+  landing?: boolean;
+  hitTwitch?: number;
+  sprinting?: boolean;
+  isSwimming?: boolean;
+  onLadder?: boolean;
+  aiming?: boolean;
+  shooting?: boolean;
 }
 
 export interface NetAiSnapshot {
@@ -252,6 +271,20 @@ export type ClientNetMessage =
       vehicleSeat?: 0 | 1;
       vehicleLean?: number;
       pedalPhase?: number;
+      bodyYaw?: number;
+      headYaw?: number;
+      reloading?: boolean;
+      reloadPhase?: number;
+      swingPhase?: number;
+      shovePhase?: number;
+      eatPhase?: number;
+      landing?: boolean;
+      hitTwitch?: number;
+      sprinting?: boolean;
+      isSwimming?: boolean;
+      onLadder?: boolean;
+      aiming?: boolean;
+      shooting?: boolean;
     }
   | { type: 'ping'; clientTimeMs: number }
   | { type: 'voxel_edit'; vx: number; vy: number; vz: number; blockId: number }
@@ -278,6 +311,30 @@ export type ClientNetMessage =
   | { type: 'player_hit'; targetId: string; damage: number; zone: string }
   | { type: 'ai_damage'; kind: 'infected' | 'raider' | 'wildlife'; id: number; damage: number }
   | { type: 'explosion'; x: number; y: number; z: number; radiusM: number }
+  | { type: 'car_alarm'; propId: string; x: number; y: number; z: number; remaining: number }
+  | {
+      type: 'town_event';
+      townName: string;
+      status: 'started' | 'victory' | 'failed';
+      threatKind: 'zombies' | 'raiders' | 'mixed';
+      repDelta?: number;
+      scripDelta?: number;
+    }
+  | {
+      type: 'bike_sync';
+      id: number;
+      kind: 'bicycle' | 'moped';
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      speed: number;
+      leanRoll: number;
+      steerInput: number;
+      mounted: boolean;
+      passengerMounted: boolean;
+      hasCrate: boolean;
+    }
   | { type: 'sleep_set'; sleeping: boolean }
   | { type: 'respawn' }
   | { type: 'chat'; text: string }
@@ -354,6 +411,32 @@ export type ServerNetMessage =
   | { type: 'world_drop'; drop: NetWorldDrop; byPlayerId: string }
   | { type: 'projectile'; proj: NetProjectileEvent }
   | { type: 'explosion'; x: number; y: number; z: number; radiusM: number; byPlayerId: string }
+  | { type: 'car_alarm'; propId: string; x: number; y: number; z: number; remaining: number; byPlayerId: string }
+  | {
+      type: 'town_event';
+      townName: string;
+      status: 'started' | 'victory' | 'failed';
+      threatKind: 'zombies' | 'raiders' | 'mixed';
+      repDelta?: number;
+      scripDelta?: number;
+      byPlayerId: string;
+    }
+  | {
+      type: 'bike_sync';
+      id: number;
+      kind: 'bicycle' | 'moped';
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      speed: number;
+      leanRoll: number;
+      steerInput: number;
+      mounted: boolean;
+      passengerMounted: boolean;
+      hasCrate: boolean;
+      byPlayerId: string;
+    }
   | { type: 'player_damage'; targetId: string; attackerId: string; damage: number; hp: number; zone: string }
   | { type: 'sleep_state'; status: NetSleepStatus; wakeupHours?: number }
   | { type: 'player_respawn'; playerId: string; x: number; y: number; z: number; yaw: number; hp: number }
@@ -392,7 +475,7 @@ export function clampFinite(val: unknown, min: number, max: number, fallback: nu
 const TEXT_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
 const VALID_ANIMS: ReadonlySet<PlayerAnimState> = new Set([
-  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'shoot', 'reload', 'interact', 'loot', 'swing', 'hurt', 'dead', 'sleep',
+  'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'shoot', 'reload', 'interact', 'loot', 'swing', 'hurt', 'dead', 'sleep', 'jump', 'shove', 'eat',
 ]);
 
 const VALID_ADMIN_CMDS: ReadonlySet<string> = new Set([
@@ -703,7 +786,7 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
       const anim: PlayerAnimState = typeof animRaw === 'string' && VALID_ANIMS.has(animRaw as PlayerAnimState)
         ? (animRaw as PlayerAnimState)
         : 'idle';
-      const heldItem = typeof obj.heldItem === 'string' ? obj.heldItem.replace(/[^a-zA-Z0-9_:]/g, '').slice(0, 40) : 'empty_hand';
+      const heldItem = typeof obj.heldItem === 'string' ? obj.heldItem.replace(/[^a-zA-Z0-9_:-]/g, '').slice(0, 48) : 'empty_hand';
       return {
         type: 'input',
         seq: Math.floor(clampFinite(obj.seq, 0, 1e9, 0)),
@@ -738,6 +821,41 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
           typeof obj.pedalPhase === 'number' && Number.isFinite(obj.pedalPhase)
             ? obj.pedalPhase % (Math.PI * 200)
             : 0,
+        bodyYaw:
+          typeof obj.bodyYaw === 'number' && Number.isFinite(obj.bodyYaw)
+            ? clampFinite(obj.bodyYaw, -Math.PI * 100, Math.PI * 100, 0)
+            : undefined,
+        headYaw:
+          typeof obj.headYaw === 'number' && Number.isFinite(obj.headYaw)
+            ? clampFinite(obj.headYaw, -1.25, 1.25, 0)
+            : undefined,
+        reloading: Boolean(obj.reloading),
+        reloadPhase:
+          typeof obj.reloadPhase === 'number' && Number.isFinite(obj.reloadPhase)
+            ? clampFinite(obj.reloadPhase, 0, 1, 0)
+            : 0,
+        swingPhase:
+          typeof obj.swingPhase === 'number' && Number.isFinite(obj.swingPhase)
+            ? clampFinite(obj.swingPhase, 0, Math.PI * 2, 0)
+            : 0,
+        shovePhase:
+          typeof obj.shovePhase === 'number' && Number.isFinite(obj.shovePhase)
+            ? clampFinite(obj.shovePhase, 0, 1, 0)
+            : 0,
+        eatPhase:
+          typeof obj.eatPhase === 'number' && Number.isFinite(obj.eatPhase)
+            ? clampFinite(obj.eatPhase, 0, 1, 0)
+            : 0,
+        landing: Boolean(obj.landing),
+        hitTwitch:
+          typeof obj.hitTwitch === 'number' && Number.isFinite(obj.hitTwitch)
+            ? clampFinite(obj.hitTwitch, 0, 1, 0)
+            : 0,
+        sprinting: Boolean(obj.sprinting),
+        isSwimming: Boolean(obj.isSwimming),
+        onLadder: Boolean(obj.onLadder),
+        aiming: Boolean(obj.aiming),
+        shooting: Boolean(obj.shooting),
       };
     }
     case 'voxel_edit': {
@@ -891,6 +1009,60 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         z: clampFinite(obj.z, -50000, 50000, 0),
         radiusM: clampFinite(obj.radiusM, 1, 10, 4),
       };
+    case 'car_alarm': {
+      if (typeof obj.propId !== 'string' || !SAFE_ID_REGEX.test(obj.propId)) return null;
+      return {
+        type: 'car_alarm',
+        propId: obj.propId.slice(0, 64),
+        x: clampFinite(obj.x, -50000, 50000, 0),
+        y: clampFinite(obj.y, -20, 128, 24),
+        z: clampFinite(obj.z, -50000, 50000, 0),
+        remaining: clampFinite(obj.remaining, 2, 30, 18),
+      };
+    }
+    case 'town_event': {
+      if (typeof obj.townName !== 'string') return null;
+      const townName = obj.townName.replace(/[^\x20-\x7E]/g, '').trim().slice(0, 48);
+      if (!townName) return null;
+      const status =
+        obj.status === 'started' || obj.status === 'victory' || obj.status === 'failed'
+          ? obj.status
+          : null;
+      const threatKind =
+        obj.threatKind === 'zombies' || obj.threatKind === 'raiders' || obj.threatKind === 'mixed'
+          ? obj.threatKind
+          : null;
+      if (!status || !threatKind) return null;
+      return {
+        type: 'town_event',
+        townName,
+        status,
+        threatKind,
+        repDelta: typeof obj.repDelta === 'number' ? Math.round(clampFinite(obj.repDelta, -100, 150, 0)) : undefined,
+        scripDelta: typeof obj.scripDelta === 'number' ? Math.round(clampFinite(obj.scripDelta, 0, 500, 0)) : undefined,
+      };
+    }
+    case 'bike_sync': {
+      if (typeof obj.id !== 'number' || !Number.isFinite(obj.id) || obj.id < 1 || obj.id > 99999) return null;
+      const id = Math.floor(obj.id);
+      const kind = obj.kind === 'moped' ? 'moped' : obj.kind === 'bicycle' ? 'bicycle' : null;
+      if (!kind) return null;
+      return {
+        type: 'bike_sync',
+        id,
+        kind,
+        x: clampFinite(obj.x, -50000, 50000, 0),
+        y: clampFinite(obj.y, -20, 160, 24),
+        z: clampFinite(obj.z, -50000, 50000, 0),
+        yaw: clampFinite(obj.yaw, -100, 100, 0),
+        speed: clampFinite(obj.speed, -6, 16, 0),
+        leanRoll: clampFinite(obj.leanRoll, -0.9, 0.9, 0),
+        steerInput: clampFinite(obj.steerInput, -1, 1, 0),
+        mounted: Boolean(obj.mounted),
+        passengerMounted: Boolean(obj.passengerMounted),
+        hasCrate: Boolean(obj.hasCrate),
+      };
+    }
     case 'sleep_set':
       return { type: 'sleep_set', sleeping: Boolean(obj.sleeping) };
     case 'respawn':
@@ -947,5 +1119,22 @@ export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
     ...(p.invisible ? { invisible: true } : {}),
     ...(p.lean ? { lean: round2(p.lean) } : {}),
     ...(p.vehicle && p.vehicle !== 'none' ? { vehicle: p.vehicle } : {}),
+    ...(p.vehicleSeat ? { vehicleSeat: p.vehicleSeat } : {}),
+    ...(p.vehicleLean ? { vehicleLean: round2(p.vehicleLean) } : {}),
+    ...(p.pedalPhase ? { pedalPhase: round2(p.pedalPhase) } : {}),
+    ...(p.bodyYaw !== undefined ? { bodyYaw: round3(p.bodyYaw) } : {}),
+    ...(p.headYaw ? { headYaw: round3(p.headYaw) } : {}),
+    ...(p.reloading ? { reloading: true } : {}),
+    ...(p.reloadPhase ? { reloadPhase: round2(p.reloadPhase) } : {}),
+    ...(p.swingPhase ? { swingPhase: round2(p.swingPhase) } : {}),
+    ...(p.shovePhase ? { shovePhase: round2(p.shovePhase) } : {}),
+    ...(p.eatPhase ? { eatPhase: round2(p.eatPhase) } : {}),
+    ...(p.landing ? { landing: true } : {}),
+    ...(p.hitTwitch ? { hitTwitch: round2(p.hitTwitch) } : {}),
+    ...(p.sprinting ? { sprinting: true } : {}),
+    ...(p.isSwimming ? { isSwimming: true } : {}),
+    ...(p.onLadder ? { onLadder: true } : {}),
+    ...(p.aiming ? { aiming: true } : {}),
+    ...(p.shooting ? { shooting: true } : {}),
   };
 }

@@ -1,156 +1,23 @@
 /**
  * Shared weighty ragdoll physics & upright ground-snapped contact shadow helper.
- * Used across infected, raiders, and frontier NPCs for consistent tumbling,
- * ground collision, permanent sleep/settlement, and slope-safe shadow planes.
+ * Pure physics solver lives in `src/sim/ragdollPhysics.ts` (unit-tested via node:test)
+ * and is re-exported here alongside Three.js raycast & gore stump helpers.
  */
 import * as THREE from 'three';
 
-export interface HumanoidRagdollState {
-  settled: boolean;
-  settleTime: number;
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  rx: number;
-  rz: number;
-  vrx: number;
-  vrz: number;
-  dirSign: number;
-  fallBack: number;
-  splayL: number;
-  splayR: number;
-  kneeL: number;
-  kneeR: number;
-  elbowL: number;
-  elbowR: number;
-  headYaw: number;
-  headPitch: number;
-  yawOffset: number;
-}
-
-export function createHumanoidRagdoll(
-  id: number,
-  yaw: number,
-  impulseX = 0,
-  impulseZ = 0,
-  zone: 'head' | 'torso' | 'limb' = 'torso',
-  alreadyLongDead = false,
-): HumanoidRagdollState {
-  const h = ((id * 2654435761) >>> 0) / 4294967296;
-  const h2 = (((id + 17) * 2246822519) >>> 0) / 4294967296;
-  const dirSign = h > 0.5 ? 1 : -1;
-  const cosY = Math.cos(yaw);
-  const sinY = Math.sin(yaw);
-  const localImpX = impulseX * cosY - impulseZ * sinY;
-  const localImpZ = impulseX * sinY + impulseZ * cosY;
-  const hasImp = Math.hypot(localImpX, localImpZ) > 0.05;
-  const fallBack = hasImp
-    ? localImpZ >= 0 ? 1 : -1
-    : zone === 'head' ? -1 : h2 > 0.42 ? -1 : 1;
-  const pushScale = zone === 'head' ? 1.25 : zone === 'limb' ? 0.85 : 1.05;
-  const startVx = hasImp ? Math.max(-2.2, Math.min(2.2, localImpX * 0.58)) : dirSign * (0.2 + h * 0.3);
-  const startVz = hasImp ? Math.max(-2.4, Math.min(2.4, localImpZ * 0.65)) : fallBack * (0.25 + h2 * 0.32);
-
-  return {
-    settled: alreadyLongDead,
-    settleTime: alreadyLongDead ? 1 : 0,
-    x: alreadyLongDead ? startVx * 0.14 : 0,
-    y: alreadyLongDead ? 0.13 : 0,
-    z: alreadyLongDead ? startVz * 0.12 : 0,
-    vx: alreadyLongDead ? 0 : startVx * pushScale,
-    vy: alreadyLongDead ? 0 : (zone === 'head' ? 1.35 : 0.9) + h * 0.35,
-    vz: alreadyLongDead ? 0 : startVz * pushScale,
-    rx: alreadyLongDead ? fallBack * (Math.PI * 0.5 - 0.09) : 0,
-    rz: alreadyLongDead ? dirSign * (0.14 + h * 0.22) : 0,
-    vrx: alreadyLongDead ? 0 : fallBack * (3.8 + h2 * 2.0) * pushScale,
-    vrz: alreadyLongDead ? 0 : dirSign * (0.55 + h * 0.75),
-    dirSign,
-    fallBack,
-    splayL: 0.42 + h * 0.46,
-    splayR: 0.36 + h2 * 0.5,
-    kneeL: 0.2 + (id % 3) * 0.26,
-    kneeR: 0.14 + ((id + 1) % 3) * 0.24,
-    elbowL: -0.42 - h * 0.52,
-    elbowR: -0.34 - h2 * 0.52,
-    headYaw: dirSign * (0.24 + h * 0.46),
-    headPitch: fallBack * -0.22,
-    yawOffset: dirSign * (h2 - 0.5) * 0.24,
-  };
-}
-
-/**
- * Integrates one weighty ragdoll step with ground collision, single damped thud bounce,
- * heavy terrain drag, and permanent settlement once flat & still.
- */
-export function stepHumanoidRagdoll(
-  rg: HumanoidRagdollState,
-  dt: number,
-  localFloorOffsetY = 0,
-): { poseE: number; passedFlat: boolean } {
-  const clampedDt = Math.min(0.05, Math.max(0.001, dt));
-  rg.vy -= 15.2 * clampedDt;
-  rg.x += rg.vx * clampedDt;
-  rg.y += rg.vy * clampedDt;
-  rg.z += rg.vz * clampedDt;
-
-  rg.vrx += rg.fallBack * 13.8 * clampedDt;
-  rg.rx += rg.vrx * clampedDt;
-  rg.rz += rg.vrz * clampedDt;
-
-  const targetRx = rg.fallBack * (Math.PI * 0.5 - 0.09);
-  const passedFlat = rg.fallBack > 0 ? rg.rx >= targetRx : rg.rx <= targetRx;
-  if (passedFlat) {
-    rg.rx = targetRx;
-    if (Math.abs(rg.vrx) > 1.35) {
-      rg.vrx *= -0.15;
-      rg.vy = Math.max(rg.vy, 0.32);
-    } else {
-      rg.vrx = 0;
-    }
-  }
-  const maxRz = 0.34;
-  if (Math.abs(rg.rz) > maxRz) {
-    rg.rz = Math.sign(rg.rz) * maxRz;
-    rg.vrz *= -0.18;
-  }
-
-  const flatFrac = Math.min(1, Math.abs(rg.rx) / (Math.PI * 0.5));
-  const floorY = localFloorOffsetY + 0.13 * flatFrac;
-  if (rg.y <= floorY) {
-    rg.y = floorY;
-    if (Math.abs(rg.vy) > 1.45) {
-      rg.vy = Math.abs(rg.vy) * 0.18;
-    } else {
-      rg.vy = 0;
-    }
-    const drag = Math.exp(-9.8 * clampedDt);
-    rg.vx *= drag;
-    rg.vz *= drag;
-    rg.vrz *= drag;
-  } else {
-    const airDrag = Math.exp(-1.6 * clampedDt);
-    rg.vx *= airDrag;
-    rg.vz *= airDrag;
-  }
-
-  const speedSq = rg.vx * rg.vx + rg.vy * rg.vy + rg.vz * rg.vz;
-  if (passedFlat && rg.y <= floorY + 0.015 && speedSq < 0.015 && Math.abs(rg.vrx) < 0.08 && Math.abs(rg.vrz) < 0.08) {
-    rg.settleTime += clampedDt;
-    if (rg.settleTime >= 0.2) {
-      rg.settled = true;
-      rg.vx = 0; rg.vy = 0; rg.vz = 0;
-      rg.vrx = 0; rg.vrz = 0;
-    }
-  } else {
-    rg.settleTime = 0;
-  }
-
-  const poseE = flatFrac * flatFrac * (3 - 2 * flatFrac);
-  return { poseE, passedFlat };
-}
+export {
+  type RagdollZone,
+  type HumanoidRagdollState,
+  type QuadrupedRagdollState,
+  type SlopeSample,
+  sampleBodySlope,
+  createHumanoidRagdoll,
+  stepHumanoidRagdoll,
+  applyHumanoidRagdollImpulse,
+  createQuadrupedRagdoll,
+  stepQuadrupedRagdoll,
+  applyQuadrupedRagdollImpulse,
+} from '../sim/ragdollPhysics';
 
 /**
  * Keeps a contact shadow plane strictly upright (flat horizontal on the ground block)
@@ -188,4 +55,187 @@ export function snapShadowPlaneToGround(
   shadow.position.set(localOffX, localY, localOffZ);
   shadow.rotation.set(-Math.PI * 0.5, 0, rotZ);
   shadow.scale.set(scaleX, scaleY, 1);
+}
+
+export type RigGoreLimb = 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
+
+export interface RigHitResult {
+  dist: number;
+  zone: 'head' | 'torso' | 'limbs';
+  goreLimb?: RigGoreLimb;
+  hx: number;
+  hy: number;
+  hz: number;
+  nx: number;
+  ny: number;
+  nz: number;
+}
+
+const _rigRaycaster = new THREE.Raycaster();
+const _rigOrigin = new THREE.Vector3();
+const _rigDir = new THREE.Vector3();
+const _rigNormalMat = new THREE.Matrix3();
+const _rigWorldNormal = new THREE.Vector3();
+const _rigMeshQueue: THREE.Mesh[] = [];
+const _rigIntersects: THREE.Intersection[] = [];
+
+function collectRaycastableMeshes(obj: THREE.Object3D, out: THREE.Mesh[]): void {
+  if (!obj.visible || obj.userData.ignoreRaycast) return;
+  if ((obj as THREE.Mesh).isMesh) {
+    out.push(obj as THREE.Mesh);
+  }
+  const children = obj.children;
+  for (let i = 0; i < children.length; i++) {
+    collectRaycastableMeshes(children[i], out);
+  }
+}
+
+/**
+ * Zero-GC exact world-space raycast against an articulated entity rig.
+ * Strictly skips hidden/severed limb subtrees, stump caps, contact shadows,
+ * muzzle flashes, and objects tagged `userData.ignoreRaycast = true`.
+ */
+export function raycastRigHierarchy(
+  root: THREE.Object3D,
+  bodyGroup: THREE.Object3D,
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  maxDist: number,
+  classify: (hitObj: THREE.Object3D) => { zone: 'head' | 'torso' | 'limbs'; goreLimb?: RigGoreLimb },
+): RigHitResult | null {
+  const dirLen = Math.hypot(dx, dy, dz);
+  if (dirLen < 1e-6 || maxDist <= 0) return null;
+  const invLen = 1 / dirLen;
+
+  root.updateWorldMatrix(true, true);
+  _rigOrigin.set(ox, oy, oz);
+  _rigDir.set(dx * invLen, dy * invLen, dz * invLen);
+  _rigRaycaster.set(_rigOrigin, _rigDir);
+  _rigRaycaster.near = 0;
+  _rigRaycaster.far = maxDist;
+
+  _rigMeshQueue.length = 0;
+  collectRaycastableMeshes(bodyGroup, _rigMeshQueue);
+  if (_rigMeshQueue.length === 0) return null;
+
+  _rigIntersects.length = 0;
+  _rigRaycaster.intersectObjects(_rigMeshQueue, false, _rigIntersects);
+  _rigMeshQueue.length = 0;
+  if (_rigIntersects.length === 0) return null;
+
+  const best = _rigIntersects[0];
+  _rigIntersects.length = 0;
+
+  const cls = classify(best.object);
+  if (best.face) {
+    _rigNormalMat.getNormalMatrix(best.object.matrixWorld);
+    _rigWorldNormal.copy(best.face.normal).applyMatrix3(_rigNormalMat).normalize();
+  } else {
+    _rigWorldNormal.set(-_rigDir.x, -_rigDir.y, -_rigDir.z);
+  }
+
+  return {
+    dist: best.distance,
+    zone: cls.zone,
+    goreLimb: cls.goreLimb,
+    hx: best.point.x,
+    hy: best.point.y,
+    hz: best.point.z,
+    nx: _rigWorldNormal.x,
+    ny: _rigWorldNormal.y,
+    nz: _rigWorldNormal.z,
+  };
+}
+
+export function isDescendantOf(obj: THREE.Object3D, ancestor: THREE.Object3D | null | undefined): boolean {
+  if (!ancestor) return false;
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+export interface SharedGoreStumpAssets {
+  fleshGeo: THREE.BoxGeometry;
+  neckFleshGeo: THREE.BoxGeometry;
+  boneGeo: THREE.BoxGeometry;
+  fleshMat: THREE.MeshStandardMaterial;
+  boneMat: THREE.MeshStandardMaterial;
+  dispose: () => void;
+}
+
+export function createSharedGoreStumpAssets(): SharedGoreStumpAssets {
+  const fleshGeo = new THREE.BoxGeometry(0.115, 0.048, 0.115);
+  const neckFleshGeo = new THREE.BoxGeometry(0.165, 0.056, 0.165);
+  const boneGeo = new THREE.BoxGeometry(0.038, 0.072, 0.038);
+  const fleshMat = new THREE.MeshStandardMaterial({
+    color: 0x6c0b0f,
+    roughness: 0.42,
+    metalness: 0.08,
+    emissive: 0x220203,
+    emissiveIntensity: 0.25,
+  });
+  const boneMat = new THREE.MeshStandardMaterial({
+    color: 0xe6dac2,
+    roughness: 0.62,
+    metalness: 0.02,
+  });
+  return {
+    fleshGeo,
+    neckFleshGeo,
+    boneGeo,
+    fleshMat,
+    boneMat,
+    dispose: () => {
+      fleshGeo.dispose();
+      neckFleshGeo.dispose();
+      boneGeo.dispose();
+      fleshMat.dispose();
+      boneMat.dispose();
+    },
+  };
+}
+
+export function createGoreStumpCap(
+  assets: SharedGoreStumpAssets,
+  isNeck: boolean,
+  dir: 'up' | 'down' | 'left' | 'right' | 'forward' | 'back',
+  scale = 1,
+): THREE.Group {
+  const g = new THREE.Group();
+  g.visible = false;
+  g.userData.ignoreRaycast = true;
+  const flesh = new THREE.Mesh(isNeck ? assets.neckFleshGeo : assets.fleshGeo, assets.fleshMat);
+  const bone = new THREE.Mesh(assets.boneGeo, assets.boneMat);
+  if (dir === 'up') {
+    bone.position.set(0, 0.032, 0);
+  } else if (dir === 'down') {
+    flesh.rotation.z = Math.PI;
+    bone.position.set(0, -0.032, 0);
+  } else if (dir === 'left') {
+    flesh.rotation.z = Math.PI * 0.5;
+    bone.rotation.z = Math.PI * 0.5;
+    bone.position.set(-0.032, 0, 0);
+  } else if (dir === 'right') {
+    flesh.rotation.z = -Math.PI * 0.5;
+    bone.rotation.z = -Math.PI * 0.5;
+    bone.position.set(0.032, 0, 0);
+  } else if (dir === 'forward') {
+    flesh.rotation.x = Math.PI * 0.5;
+    bone.rotation.x = Math.PI * 0.5;
+    bone.position.set(0, 0, 0.032);
+  } else {
+    flesh.rotation.x = -Math.PI * 0.5;
+    bone.rotation.x = -Math.PI * 0.5;
+    bone.position.set(0, 0, -0.032);
+  }
+  if (scale !== 1) g.scale.setScalar(scale);
+  g.add(flesh, bone);
+  return g;
 }

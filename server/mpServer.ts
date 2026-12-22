@@ -596,6 +596,20 @@ export function attachMultiplayerServer(
             client.state.vehicleSeat = msg.vehicleSeat === 1 ? 1 : 0;
             client.state.vehicleLean = msg.vehicleLean ?? 0;
             client.state.pedalPhase = msg.pedalPhase ?? 0;
+            client.state.bodyYaw = msg.bodyYaw;
+            client.state.headYaw = msg.headYaw ?? 0;
+            client.state.reloading = Boolean(msg.reloading);
+            client.state.reloadPhase = msg.reloadPhase ?? 0;
+            client.state.swingPhase = msg.swingPhase ?? 0;
+            client.state.shovePhase = msg.shovePhase ?? 0;
+            client.state.eatPhase = msg.eatPhase ?? 0;
+            client.state.landing = Boolean(msg.landing);
+            client.state.hitTwitch = msg.hitTwitch ?? 0;
+            client.state.sprinting = Boolean(msg.sprinting);
+            client.state.isSwimming = Boolean(msg.isSwimming);
+            client.state.onLadder = Boolean(msg.onLadder);
+            client.state.aiming = Boolean(msg.aiming);
+            client.state.shooting = Boolean(msg.shooting);
             if (msg.team !== undefined) {
               client.state.team = sanitizeTeamId(msg.team);
             }
@@ -839,6 +853,65 @@ export function attachMultiplayerServer(
             if (!client.state.alive || !canDoAction(client, 'explosion', 250)) return;
             if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 100) return;
             broadcast({ type: 'explosion', x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
+            break;
+          }
+
+          case 'car_alarm': {
+            if (!canDoAction(client, 'car_alarm', 600)) return;
+            if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 120) return;
+            broadcast(
+              {
+                type: 'car_alarm',
+                propId: msg.propId,
+                x: msg.x,
+                y: msg.y,
+                z: msg.z,
+                remaining: msg.remaining,
+                byPlayerId: id,
+              },
+              id,
+            );
+            break;
+          }
+
+          case 'town_event': {
+            if (!canDoAction(client, 'town_event', 1500)) return;
+            broadcast(
+              {
+                type: 'town_event',
+                townName: msg.townName,
+                status: msg.status,
+                threatKind: msg.threatKind,
+                repDelta: msg.repDelta,
+                scripDelta: msg.scripDelta,
+                byPlayerId: id,
+              },
+              id,
+            );
+            break;
+          }
+
+          case 'bike_sync': {
+            if (!canDoAction(client, 'bike_sync', 45)) return;
+            broadcast(
+              {
+                type: 'bike_sync',
+                id: msg.id,
+                kind: msg.kind,
+                x: msg.x,
+                y: msg.y,
+                z: msg.z,
+                yaw: msg.yaw,
+                speed: msg.speed,
+                leanRoll: msg.leanRoll,
+                steerInput: msg.steerInput,
+                mounted: msg.mounted,
+                passengerMounted: msg.passengerMounted,
+                hasCrate: msg.hasCrate,
+                byPlayerId: id,
+              },
+              id,
+            );
             break;
           }
 

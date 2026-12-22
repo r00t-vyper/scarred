@@ -11,8 +11,11 @@ import { getEnduranceModifiers } from './progression';
 import { HalfVoxelWorld, VOXEL_SIZE } from './voxelWorld';
 import { BLOCK_IDS } from './catalog';
 import { computeTwoWheelLeanRoll } from './worldPolish';
+import type { InventorySlotItem } from './inventory';
 
 export type TwoWheelKind = 'bicycle' | 'moped';
+
+export const MOPED_CRATE_SLOTS = 8;
 
 export interface BicycleEntity {
   id: number;
@@ -31,6 +34,10 @@ export interface BicycleEntity {
   passengerMounted?: boolean;
   steerInput?: number;
   health: number;
+  /** Optional cargo storage crate strapped onto the moped's 2nd seat. */
+  hasCrate?: boolean;
+  /** 8-slot cargo crate storage persisted while attached to this moped. */
+  crateSlots?: Array<InventorySlotItem | null>;
 }
 
 let nextBicycleId = 1;
@@ -53,6 +60,51 @@ export function createBicycle(x: number, y: number, z: number, yaw = 0, kind: Tw
     passengerMounted: false,
     steerInput: 0,
     health: kind === 'moped' ? 160 : 100,
+    hasCrate: false,
+    crateSlots: kind === 'moped' ? new Array<InventorySlotItem | null>(MOPED_CRATE_SLOTS).fill(null) : undefined,
+  };
+}
+
+export function ensureMopedCrateSlots(bike: BicycleEntity): Array<InventorySlotItem | null> {
+  if (!bike.crateSlots || bike.crateSlots.length < MOPED_CRATE_SLOTS) {
+    const next = new Array<InventorySlotItem | null>(MOPED_CRATE_SLOTS).fill(null);
+    if (bike.crateSlots) {
+      for (let i = 0; i < Math.min(bike.crateSlots.length, MOPED_CRATE_SLOTS); i++) {
+        next[i] = bike.crateSlots[i] ?? null;
+      }
+    }
+    bike.crateSlots = next;
+  }
+  return bike.crateSlots;
+}
+
+/** Pure seat resolver for 2-seater moped (crate blocks seat 1 until removed). */
+export function resolveMopedMountSeat(
+  bike: Pick<BicycleEntity, 'mounted' | 'passengerMounted' | 'hasCrate'>,
+  preferPassenger: boolean,
+): 0 | 1 | null {
+  const passengerOpen = !bike.passengerMounted && !bike.hasCrate;
+  if (preferPassenger) {
+    if (passengerOpen) return 1;
+    return !bike.mounted ? 0 : null;
+  }
+  if (!bike.mounted) return 0;
+  return passengerOpen ? 1 : null;
+}
+
+/** Creates an optional findable Moped Cargo Crate inventory item. */
+export function createMopedCrateItem(uniqueSuffix = `${Date.now()}_${Math.floor(Math.random() * 999)}`): InventorySlotItem {
+  return {
+    id: `moped_crate_${uniqueSuffix}`,
+    code: 'moped_crate',
+    name: 'Moped Cargo Crate',
+    category: 'equipable',
+    quantity: 1,
+    maxStack: 1,
+    iconColor: '#6f7e4e',
+    iconGlyph: 'BOX',
+    summary: 'Optional 8-slot cargo box. Shift+Right Click a moped to strap it onto the 2nd seat for extra storage.',
+    weightKg: 2.2,
   };
 }
 

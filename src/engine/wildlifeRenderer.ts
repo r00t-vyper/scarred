@@ -10,6 +10,19 @@
 import * as THREE from 'three';
 import { ANIMAL_SPECS, AnimalSpecies, BIRD_SPECS, BirdSpecies, SkyBirdEntity, WildlifeEntity } from '../sim/wildlife';
 import { applyWorldBoxUVs } from './propsRenderer';
+import {
+  QuadrupedRagdollState,
+  RigHitResult,
+  applyQuadrupedRagdollImpulse,
+  createGoreStumpCap,
+  createQuadrupedRagdoll,
+  createSharedGoreStumpAssets,
+  isDescendantOf,
+  raycastRigHierarchy,
+  sampleBodySlope,
+  snapShadowPlaneToGround,
+  stepQuadrupedRagdoll,
+} from './ragdollHelper';
 
 interface AnimalNode {
   root: THREE.Group;
@@ -22,6 +35,9 @@ interface AnimalNode {
   shadowMesh: THREE.Mesh;
   lastFlash: boolean;
   lastSkinned?: boolean;
+  neckStump?: THREE.Group;
+  legStumps?: Array<THREE.Group | null>;
+  ragdoll?: QuadrupedRagdollState;
 }
 
 interface BirdNode {
@@ -231,6 +247,7 @@ export class WildlifeSceneRenderer {
   private readonly sharedMatCache = new Map<string, THREE.Material>();
   private readonly boxGeoCache = new Map<string, THREE.BufferGeometry>();
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
+  private readonly stumpAssets = createSharedGoreStumpAssets();
   private readonly shadowGeo = new THREE.PlaneGeometry(1, 1);
   private readonly shadowTex = makeSoftShadowTex();
   private readonly shadowMat: THREE.MeshBasicMaterial;
@@ -1923,13 +1940,19 @@ export class WildlifeSceneRenderer {
     }
   }
 
+  private lastSyncMs = 0;
+
   sync(
     animals: WildlifeEntity[],
     birds: SkyBirdEntity[],
     _sunDir?: THREE.Vector3,
     playerX?: number,
     playerZ?: number,
+    sampleGroundY?: (wx: number, wz: number) => number,
   ): void {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const dt = this.lastSyncMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastSyncMs) * 0.001)) : 0.016;
+    this.lastSyncMs = nowMs;
     this.activeAnimalIds.clear();
     const hasPlayer = typeof playerX === 'number' && typeof playerZ === 'number';
     const cullDistSq = 105 * 105;
@@ -1974,6 +1997,51 @@ export class WildlifeSceneRenderer {
         }
       }
 
+      // Reflect severed gore limbs/head on wildlife (skip leg dismemberment for rattlesnakes whose legs[] are body segments)
+      const sev = a.severedLimbs;
+      const isSnakeRig = a.species === 'rattlesnake';
+      node.root.userData.isSnake = isSnakeRig;
+      if (sev?.head) {
+        if (!node.neckStump) {
+          const capScale = Math.max(0.55, Math.min(1.6, spec.bodyRadius * 2.1));
+          const cap = createGoreStumpCap(this.stumpAssets, true, 'forward', capScale);
+          cap.position.copy(node.neckPivot.position);
+          node.bodyGroup.add(cap);
+          node.neckStump = cap;
+        }
+        node.neckPivot.visible = false;
+        node.neckStump.visible = true;
+      } else {
+        node.neckPivot.visible = true;
+        if (node.neckStump) node.neckStump.visible = false;
+      }
+      if (!isSnakeRig) {
+        const limbKeys: Array<'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = [
+          'leftArm',
+          'rightArm',
+          'leftLeg',
+          'rightLeg',
+        ];
+        for (let li = 0; li < Math.min(4, node.legs.length); li++) {
+          const severed = !!sev?.[limbKeys[li]];
+          node.legs[li].visible = !severed;
+          if (severed) {
+            if (!node.legStumps) node.legStumps = [null, null, null, null];
+            let stump = node.legStumps[li];
+            if (!stump) {
+              const capScale = Math.max(0.5, Math.min(1.25, spec.bodyRadius * 1.4));
+              stump = createGoreStumpCap(this.stumpAssets, false, 'down', capScale);
+              stump.position.copy(node.legs[li].position);
+              node.bodyGroup.add(stump);
+              node.legStumps[li] = stump;
+            }
+            stump.visible = true;
+          } else if (node.legStumps?.[li]) {
+            node.legStumps[li]!.visible = false;
+          }
+        }
+      }
+
       if (!a.alive) {
         if (a.skinned && !node.lastSkinned) {
           node.lastSkinned = true;
@@ -1993,17 +2061,93 @@ export class WildlifeSceneRenderer {
             if (m !== node.shadowMesh) m.material = skinnedMat;
           }
         }
-        const eased = 1 - (1 - a.fallTimer) * (1 - a.fallTimer);
-        const sideHalfW = Math.max(0.12, spec.bodyRadius * 0.62);
-        node.bodyGroup.rotation.z = eased * (Math.PI / 2 - 0.06);
-        node.bodyGroup.position.y = eased * (sideHalfW + 0.03);
-        node.neckPivot.rotation.x = 0;
-        for (const leg of node.legs) leg.rotation.x = 0;
+        let rg = node.ragdoll;
+        if (!rg) {
+          const alreadyLongDead = a.fallTimer > 2.2;
+          rg = createQuadrupedRagdoll(
+            a.id,
+            a.yaw,
+            spec.bodyRadius,
+            isSnakeRig,
+            a.deathImpulseX ?? 0,
+            a.deathImpulseZ ?? 0,
+            alreadyLongDead,
+          );
+          node.ragdoll = rg;
+          if (alreadyLongDead) {
+            const slope = sampleBodySlope(
+              a.x, a.y, a.z, a.yaw,
+              rg.x, rg.z, 0, 1,
+              Math.max(0.32, spec.bodyLength * 0.45),
+              Math.max(0.18, spec.bodyRadius * 0.7),
+              sampleGroundY,
+            );
+            rg.y = slope.floorDeltaY + rg.restOffsetY;
+            rg.slopePitch = slope.slopePitch;
+            rg.slopeRoll = slope.slopeRoll;
+            node.bodyGroup.position.set(rg.x, rg.y, rg.z);
+            node.bodyGroup.rotation.set(rg.slopePitch * 0.85, 0, rg.rz + rg.slopeRoll * 0.5);
+            if (!isSnakeRig) {
+              node.neckPivot.rotation.set(rg.headDroop, rg.headYaw, 0);
+              for (let li = 0; li < node.legs.length; li++) {
+                node.legs[li].rotation.x = rg.legSplay[li % rg.legSplay.length] ?? 0;
+              }
+            }
+            if (node.shadowMesh) {
+              snapShadowPlaneToGround(
+                node.shadowMesh, a.x, a.y, a.z, a.yaw,
+                rg.x, rg.z,
+                Math.max(1.0, spec.bodyRadius * 2.8),
+                Math.max(1.1, spec.bodyLength * 1.15),
+                0,
+                sampleGroundY,
+              );
+            }
+          }
+        }
+        const slope = sampleBodySlope(
+          a.x, a.y, a.z, a.yaw,
+          rg.x, rg.z, 0, 1,
+          Math.max(0.32, spec.bodyLength * 0.45),
+          Math.max(0.18, spec.bodyRadius * 0.7),
+          sampleGroundY,
+        );
+        if (rg.settled) {
+          const flushY = slope.floorDeltaY + rg.restOffsetY;
+          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
+            rg.y = flushY;
+            rg.slopePitch = slope.slopePitch;
+            rg.slopeRoll = slope.slopeRoll;
+            node.bodyGroup.position.y = flushY;
+            node.bodyGroup.rotation.set(rg.slopePitch * 0.85, 0, rg.rz + rg.slopeRoll * 0.5);
+          }
+          continue;
+        }
+        const { poseE } = stepQuadrupedRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
+        node.bodyGroup.position.set(rg.x, rg.y, rg.z);
+        node.bodyGroup.rotation.set(rg.slopePitch * 0.85 * poseE, 0, rg.rz + rg.slopeRoll * 0.5 * poseE);
+        if (!isSnakeRig) {
+          node.neckPivot.rotation.set(rg.headDroop * poseE, rg.headYaw * poseE, 0);
+          for (let li = 0; li < node.legs.length; li++) {
+            node.legs[li].rotation.x = (rg.legSplay[li % rg.legSplay.length] ?? 0) * poseE;
+          }
+        }
+        if (node.shadowMesh) {
+          snapShadowPlaneToGround(
+            node.shadowMesh, a.x, a.y, a.z, a.yaw,
+            rg.x, rg.z,
+            0.9 + 0.3 * poseE,
+            0.95 + 0.3 * poseE,
+            0,
+            sampleGroundY,
+          );
+        }
         continue;
       }
 
-      node.bodyGroup.rotation.z = 0;
-      node.bodyGroup.position.y = 0;
+      if (node.ragdoll) node.ragdoll = undefined;
+      node.bodyGroup.rotation.set(0, 0, 0);
+      node.bodyGroup.position.set(0, 0, 0);
 
       const isSnake = a.species === 'rattlesnake';
       if (isSnake) {
@@ -2151,8 +2295,48 @@ export class WildlifeSceneRenderer {
     }
   }
 
+  getAnimalWorldBounds(id: number, out: THREE.Box3): boolean {
+    const node = this.animalNodes.get(id);
+    if (!node || !node.root.visible) return false;
+    node.bodyGroup.updateWorldMatrix(true, true);
+    out.setFromObject(node.bodyGroup);
+    return !out.isEmpty();
+  }
+
+  raycastAnimalRig(
+    id: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ): RigHitResult | null {
+    const node = this.animalNodes.get(id);
+    if (!node || !node.root.visible) return null;
+    const isSnake = node.root.userData.isSnake === true;
+    return raycastRigHierarchy(node.root, node.bodyGroup, ox, oy, oz, dx, dy, dz, maxDist, (obj) => {
+      if (isDescendantOf(obj, node.neckPivot)) return { zone: 'head', goreLimb: 'head' };
+      if (!isSnake) {
+        if (isDescendantOf(obj, node.legs[0])) return { zone: 'limbs', goreLimb: 'leftArm' };
+        if (isDescendantOf(obj, node.legs[1])) return { zone: 'limbs', goreLimb: 'rightArm' };
+        if (isDescendantOf(obj, node.legs[2])) return { zone: 'limbs', goreLimb: 'leftLeg' };
+        if (isDescendantOf(obj, node.legs[3])) return { zone: 'limbs', goreLimb: 'rightLeg' };
+      }
+      return { zone: 'torso' };
+    });
+  }
+
+  applyRagdollImpulse(id: number, worldIx: number, worldIy: number, worldIz: number): void {
+    const node = this.animalNodes.get(id);
+    if (!node?.ragdoll) return;
+    applyQuadrupedRagdollImpulse(node.ragdoll, node.root.rotation.y, worldIx, worldIy, worldIz);
+  }
+
   dispose(): void {
     this.unitBox.dispose();
+    this.stumpAssets.dispose();
     this.shadowGeo.dispose();
     this.shadowTex.dispose();
     this.shadowMat.dispose();

@@ -11,7 +11,7 @@ import { BLOCK_IDS, getBlockCatalogItem, getBlockTrait } from './catalog';
 import { CharacterState, HitZoneId, applyPlayerTrauma } from './character';
 import { InventorySlotItem } from './inventory';
 import { HalfVoxelWorld, VOXEL_SIZE, packedVoxelKey } from './voxelWorld';
-import { ClimateState } from './worldGen';
+import { ClimateState, getBiomeAt } from './worldGen';
 import { sharedInfectedTrappedRegister } from './aiTrappedRegister';
 import { sharedInfectedPathCache, resolveEntityVerticalMove } from './aiPathfinding';
 import { computeStealthDetectionRate } from './stealthRules';
@@ -649,6 +649,8 @@ export interface InfectedEntity {
     leftLeg?: boolean;
     rightLeg?: boolean;
   };
+  /** Seconds since death (used for corpse cleanup TTL). */
+  deadAgeSec?: number;
 }
 
 let nextInfectedId = 1;
@@ -758,7 +760,69 @@ function findGroundedNpcSpot(
 }
 
 export function pickArchetypeForCoord(vx: number, vz: number, r: number): InfectedArchetypeId {
-  // Deterministic biome-flavored archetype mix (fast sprinters/feral runners kept rare!)
+  const biome = getBiomeAt(vx, vz);
+  // Deterministic biome-flavored archetype pools (fast sprinters/feral runners kept rare!)
+  if (biome === 'ashfall_exclusion_zone') {
+    if (r < 0.28) return 'hazmat_bio';
+    if (r < 0.56) return 'uranium_ghoul';
+    if (r < 0.78) return 'ash_walker';
+    if (r < 0.90) return 'national_guard';
+    if (r < 0.96) return 'miner_industrial';
+    return 'feral_runner';
+  }
+  if (biome === 'scorched_timber_burn') {
+    if (r < 0.34) return 'ash_walker';
+    if (r < 0.58) return 'logger_brute';
+    if (r < 0.74) return 'hazmat_bio';
+    if (r < 0.86) return 'shambler';
+    if (r < 0.95) return 'crawler';
+    return 'fresh_sprinter';
+  }
+  if (biome === 'alpine_ridge' || biome === 'alpine_talus_ridge') {
+    if (r < 0.34) return 'winter_trapper';
+    if (r < 0.54) return 'miner_industrial';
+    if (r < 0.70) return 'ranch_heavy';
+    if (r < 0.84) return 'brisk_jogger';
+    if (r < 0.94) return 'shambler';
+    return 'feral_runner';
+  }
+  if (biome === 'frontier_town') {
+    if (r < 0.18) return 'county_sheriff';
+    if (r < 0.34) return 'riot_officer';
+    if (r < 0.46) return 'national_guard';
+    if (r < 0.64) return 'shambler';
+    if (r < 0.78) return 'brisk_jogger';
+    if (r < 0.90) return 'frail_exposed';
+    if (r < 0.96) return 'crawler';
+    return 'fresh_sprinter';
+  }
+  if (biome === 'flooded_quarry_flats') {
+    if (r < 0.34) return 'miner_industrial';
+    if (r < 0.54) return 'hazmat_bio';
+    if (r < 0.72) return 'ranch_heavy';
+    if (r < 0.86) return 'shambler';
+    if (r < 0.95) return 'crawler';
+    return 'fresh_sprinter';
+  }
+  if (biome === 'peat_bog_mire' || biome === 'river_meadow') {
+    if (r < 0.24) return 'shambler';
+    if (r < 0.42) return 'crawler';
+    if (r < 0.58) return 'logger_brute';
+    if (r < 0.72) return 'frail_exposed';
+    if (r < 0.84) return 'ranch_heavy';
+    if (r < 0.94) return 'brisk_jogger';
+    return 'fresh_sprinter';
+  }
+  if (biome === 'alkali_salt_flats' || biome === 'red_badlands') {
+    if (r < 0.24) return 'ash_walker';
+    if (r < 0.44) return 'frail_exposed';
+    if (r < 0.60) return 'ranch_heavy';
+    if (r < 0.74) return 'miner_industrial';
+    if (r < 0.84) return 'hazmat_bio';
+    if (r < 0.93) return 'brisk_jogger';
+    return 'feral_runner';
+  }
+  // Conifer forest & sage plains fallback + rich mixed frontier distribution
   if (r < 0.14) return 'shambler';
   if (r < 0.25) return 'brisk_jogger';
   if (r < 0.34) return 'crawler';
@@ -838,6 +902,81 @@ function makeInfectedEntity(
     looted: false,
     isSubterranean,
   };
+}
+
+/**
+ * Spawns a pack of alerted surface zombies grounded around `(cx, cz)` that immediately
+ * investigate/converge toward `(targetX, targetZ)` (e.g., car alarm or vehicle explosion).
+ */
+export function spawnAlertedInfectedPack(
+  world: HalfVoxelWorld,
+  cx: number,
+  cz: number,
+  count: number,
+  targetX: number,
+  targetZ: number,
+  hpMult = 1.0,
+): InfectedEntity[] {
+  const spawned: InfectedEntity[] = [];
+  const arches: InfectedArchetypeId[] = ['shambler', 'brisk_jogger', 'fresh_sprinter', 'shambler', 'ranch_heavy'];
+  for (let i = 0; i < count; i++) {
+    const ang = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.45;
+    const spread = 1.6 + Math.random() * 3.8;
+    const rx = cx + Math.cos(ang) * spread;
+    const rz = cz + Math.sin(ang) * spread;
+    world.ensureColumn(Math.floor(rx / 8), Math.floor(rz / 8));
+    const spot = findGroundedNpcSpot(world, rx, rz, 0.3, 1.68, true);
+    if (!spot) continue;
+    const arch = arches[(i + Math.floor(Math.random() * arches.length)) % arches.length];
+    const yawToTarget = Math.atan2(-(targetX - spot.x), -(targetZ - spot.z));
+    const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, yawToTarget, hpMult, false);
+    z.state = 'investigate';
+    z.targetX = targetX;
+    z.targetZ = targetZ;
+    z.alertTimer = 42 + Math.random() * 18;
+    spawned.push(z);
+  }
+  return spawned;
+}
+
+/**
+ * Actively directs living surface infected within `maxDistM` of an alarming car to
+ * switch into `investigate` mode and walk directly toward `(alarmX, alarmZ)`.
+ * Zombies actively chasing/attacking the player at very close range (`<= playerProtectDistM`)
+ * keep fighting the player instead of breaking off unrealistically.
+ */
+export function attractInfectedToAlarm(
+  infectedList: InfectedEntity[],
+  alarmX: number,
+  alarmZ: number,
+  maxDistM = 85,
+  alertDurationSec = 24,
+  playerX?: number,
+  playerZ?: number,
+  playerProtectDistM = 11,
+): number {
+  const maxD2 = maxDistM * maxDistM;
+  const protectD2 = playerProtectDistM * playerProtectDistM;
+  let attracted = 0;
+  for (let i = 0; i < infectedList.length; i++) {
+    const inf = infectedList[i];
+    if (!inf.alive || inf.isSubterranean) continue;
+    const dx = inf.x - alarmX;
+    const dz = inf.z - alarmZ;
+    if (dx * dx + dz * dz > maxD2) continue;
+    if (inf.state === 'windup') continue;
+    if (inf.state === 'chase' && playerX !== undefined && playerZ !== undefined) {
+      const pdx = inf.x - playerX;
+      const pdz = inf.z - playerZ;
+      if (pdx * pdx + pdz * pdz <= protectD2) continue;
+    }
+    inf.state = 'investigate';
+    inf.targetX = alarmX;
+    inf.targetZ = alarmZ;
+    inf.alertTimer = Math.max(inf.alertTimer, alertDurationSec);
+    attracted++;
+  }
+  return attracted;
 }
 
 /**
@@ -1198,6 +1337,7 @@ export function applyInfectedBallisticHit(
   attackerX?: number,
   attackerZ?: number,
   allInfected?: InfectedEntity[],
+  allowGore = true,
 ): {
   stoppedByArmor: boolean;
   damageDealt: number;
@@ -1272,30 +1412,32 @@ export function applyInfectedBallisticHit(
     alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
   }
 
-  // Satisfying gore dismemberment on fatal headshots, limb blasts, and heavy torso kills
+  // Satisfying gore dismemberment ONLY when damage comes from a gore-capable weapon
   let goreLimb: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg' | undefined;
-  const sev = (inf.severedLimbs ??= {});
-  if (zone === 'head' && !sev.head && (killed || dmg >= 70)) {
-    sev.head = true;
-    goreLimb = 'head';
-  } else if (zone === 'limbs' && dmg >= 18) {
-    const allLimbs: Array<'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = [
-      'leftArm',
-      'rightArm',
-      'leftLeg',
-      'rightLeg',
-    ];
-    const candidates = allLimbs.filter((k) => !sev[k]);
-    if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
-      goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
-      sev[goreLimb] = true;
-    }
-  } else if (killed && dmg >= 42 && Math.random() < 0.58) {
-    const armKeys: Array<'leftArm' | 'rightArm'> = ['leftArm', 'rightArm'];
-    const candidates = armKeys.filter((k) => !sev[k]);
-    if (candidates.length > 0) {
-      goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
-      sev[goreLimb] = true;
+  if (allowGore) {
+    const sev = (inf.severedLimbs ??= {});
+    if (zone === 'head' && !sev.head && (killed || dmg >= 70)) {
+      sev.head = true;
+      goreLimb = 'head';
+    } else if (zone === 'limbs' && dmg >= 18) {
+      const allLimbs: Array<'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg'> = [
+        'leftArm',
+        'rightArm',
+        'leftLeg',
+        'rightLeg',
+      ];
+      const candidates = allLimbs.filter((k) => !sev[k]);
+      if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
+        goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
+        sev[goreLimb] = true;
+      }
+    } else if (killed && dmg >= 42 && Math.random() < 0.58) {
+      const armKeys: Array<'leftArm' | 'rightArm'> = ['leftArm', 'rightArm'];
+      const candidates = armKeys.filter((k) => !sev[k]);
+      if (candidates.length > 0) {
+        goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
+        sev[goreLimb] = true;
+      }
     }
   }
 
@@ -1444,6 +1586,7 @@ export function stepInfectedAI(
 
     if (!inf.alive) {
       if (inf.koTimer < 1.0) inf.koTimer = Math.min(1.0, inf.koTimer + dt * 2.2);
+      inf.deadAgeSec = (inf.deadAgeSec ?? 0) + dt;
       if (
         lastLosPlayer.has(inf.id) ||
         lastLosRaiderId.has(inf.id) ||
