@@ -23,6 +23,8 @@ import { getItemIconUrl } from '../sim/itemIcons';
 import {
   getIsometricItemIconUrl,
   getIsometricModelIconUrl,
+  resolveIsoShapeForBlockName,
+  resolveIsoShapeForModelKind,
   resolveIsoStyleForItem,
   subscribeIsoIconReady,
 } from '../sim/isoIcons';
@@ -1443,9 +1445,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               slot.kind === 'block' && typeof slot.wytexTileId === 'number'
                 ? tilePreviews[slot.wytexTileId]
                 : undefined;
+            const vehIso = slot.kind === 'vehicle' && slot.vehicleKind ? resolveIsoShapeForModelKind(slot.vehicleKind) : null;
             const iconSrc =
-              slot.kind === 'block'
-                ? getIsometricModelIconUrl(`hud_blk_${slot.blockId ?? slot.id}`, 'block', { tileDataUrl: blockTile })
+              vehIso
+                ? getIsometricModelIconUrl(`hud_veh_${slot.vehicleKind}`, vehIso)
+                : slot.kind === 'block'
+                  ? getIsometricModelIconUrl(`hud_blk_${slot.blockId ?? slot.id}`, resolveIsoShapeForBlockName(slot.label), { tileDataUrl: blockTile })
                 : getIsometricItemIconUrl(
                     getItemIconUrl(slot),
                     resolveIsoStyleForItem({

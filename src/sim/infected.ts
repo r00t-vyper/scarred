@@ -73,7 +73,15 @@ export type ZombieOutfitId =
   | 'sheriff_kevlar'
   | 'riot_gear'
   | 'guard_plate'
-  | 'vault_hazmat';
+  | 'vault_hazmat'
+  | 'flannel_blue'
+  | 'denim_trucker'
+  | 'emt_bloodied'
+  | 'mechanic_grease'
+  | 'ranger_green'
+  | 'hoodie_charcoal'
+  | 'overalls_tan'
+  | 'sweater_rust';
 
 export interface ZombieOutfitSpec {
   id: ZombieOutfitId;
@@ -83,7 +91,7 @@ export interface ZombieOutfitSpec {
   shirtColor: number;
   pantsColor: number;
   gearAccentColor: number;
-  pattern: 'flannel' | 'plain' | 'coat' | 'hivis' | 'uniform' | 'camo';
+  pattern: 'flannel' | 'plain' | 'coat' | 'hivis' | 'uniform' | 'camo' | 'denim' | 'sweater' | 'overalls' | 'mechanic' | 'hoodie';
 }
 
 export const ZOMBIE_OUTFITS: Record<ZombieOutfitId, ZombieOutfitSpec> = {
@@ -216,6 +224,86 @@ export const ZOMBIE_OUTFITS: Record<ZombieOutfitId, ZombieOutfitSpec> = {
     pantsColor: 0x242120,
     gearAccentColor: 0xa84824,
     pattern: 'plain',
+  },
+  flannel_blue: {
+    id: 'flannel_blue',
+    label: 'Slate Blue Plaid Flannel',
+    summary: 'Faded mountain-blue plaid flannel stiff with dust and dried grime.',
+    armorTier: 'flannel',
+    shirtColor: 0x3b5875,
+    pantsColor: 0x4b443b,
+    gearAccentColor: 0x24384a,
+    pattern: 'flannel',
+  },
+  denim_trucker: {
+    id: 'denim_trucker',
+    label: 'Worn Denim Trucker Jacket',
+    summary: 'Stiff indigo ranch denim jacket with brass rivets and frayed cuffs.',
+    armorTier: 'flannel',
+    shirtColor: 0x3e546d,
+    pantsColor: 0x2c343d,
+    gearAccentColor: 0x8f7754,
+    pattern: 'denim',
+  },
+  emt_bloodied: {
+    id: 'emt_bloodied',
+    label: 'Stained Paramedic Shirt',
+    summary: 'Torn white-and-navy emergency responder shirt marked with dark stains.',
+    armorTier: 'hemp_tunic',
+    shirtColor: 0xb8b2a6,
+    pantsColor: 0x262f3b,
+    gearAccentColor: 0x8f2c28,
+    pattern: 'uniform',
+  },
+  mechanic_grease: {
+    id: 'mechanic_grease',
+    label: 'Grease-Stained Shop Coveralls',
+    summary: 'Heavy slate-blue garage jumpsuit caked in motor oil and road grit.',
+    armorTier: 'flannel',
+    shirtColor: 0x394b52,
+    pantsColor: 0x324147,
+    gearAccentColor: 0x8c5532,
+    pattern: 'mechanic',
+  },
+  ranger_green: {
+    id: 'ranger_green',
+    label: 'Park Service Field Shirt',
+    summary: 'Olive-drab ranger uniform shirt with faded shoulder patches.',
+    armorTier: 'flannel',
+    shirtColor: 0x4f6142,
+    pantsColor: 0x3c3830,
+    gearAccentColor: 0x8a7446,
+    pattern: 'uniform',
+  },
+  hoodie_charcoal: {
+    id: 'hoodie_charcoal',
+    label: 'Frayed Charcoal Hoodie',
+    summary: 'Heavy cotton pullover hoodie with tattered pockets and damp sleeves.',
+    armorTier: 'hemp_tunic',
+    shirtColor: 0x414448,
+    pantsColor: 0x333b4a,
+    gearAccentColor: 0x62666b,
+    pattern: 'hoodie',
+  },
+  overalls_tan: {
+    id: 'overalls_tan',
+    label: 'Canvas Ranch Overalls',
+    summary: 'Duck-canvas work overalls strapped over a faded cotton undershirt.',
+    armorTier: 'flannel',
+    shirtColor: 0x8d724c,
+    pantsColor: 0x6d5739,
+    gearAccentColor: 0xa49988,
+    pattern: 'overalls',
+  },
+  sweater_rust: {
+    id: 'sweater_rust',
+    label: 'Ribbed Rust Wool Sweater',
+    summary: 'Coarse knit rust-orange frontier sweater frayed at the elbows.',
+    armorTier: 'flannel',
+    shirtColor: 0x8b4c30,
+    pantsColor: 0x35373b,
+    gearAccentColor: 0x5c311f,
+    pattern: 'sweater',
   },
 };
 
@@ -906,9 +994,25 @@ function pickOutfitForArchetype(arch: InfectedArchetypeId, id: number): ZombieOu
   if (arch === 'logger_brute') return 'logger_flannel';
   if (arch === 'ash_walker') return 'ash_burnt';
   if (arch === 'winter_trapper') return 'trapper_parka';
-  if (arch === 'ranch_heavy') return id % 2 === 0 ? 'ranch_duster' : 'red_flannel';
+  if (arch === 'ranch_heavy') {
+    const heavyPool: ZombieOutfitId[] = ['ranch_duster', 'red_flannel', 'overalls_tan', 'denim_trucker', 'mechanic_grease'];
+    return heavyPool[Math.abs(id) % heavyPool.length];
+  }
   if (arch === 'uranium_ghoul') return 'vault_hazmat';
-  const civilianPool: ZombieOutfitId[] = ['red_flannel', 'forest_flannel', 'work_tunic', 'ranch_duster'];
+  const civilianPool: ZombieOutfitId[] = [
+    'red_flannel',
+    'forest_flannel',
+    'flannel_blue',
+    'work_tunic',
+    'ranch_duster',
+    'denim_trucker',
+    'emt_bloodied',
+    'mechanic_grease',
+    'ranger_green',
+    'hoodie_charcoal',
+    'overalls_tan',
+    'sweater_rust',
+  ];
   return civilianPool[Math.abs(id) % civilianPool.length];
 }
 

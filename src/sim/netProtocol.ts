@@ -346,11 +346,12 @@ export type ClientNetMessage =
   | { type: 'chat'; text: string }
   | {
       type: 'admin_cmd';
-      cmd: 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'tp_to_player' | 'tp_player_to_me';
+      cmd: 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'set_playmode' | 'heal_player' | 'clear_inv' | 'tp_to_player' | 'tp_player_to_me';
       hours?: number;
       weather?: WeatherPreset;
       targetId?: string;
       enabled?: boolean;
+      playMode?: 'survival' | 'creative';
     };
 
 // ============================================================================
@@ -450,11 +451,12 @@ export type ServerNetMessage =
   | { type: 'chat'; speaker: string; text: string; colorHex: number }
   | {
       type: 'admin_effect';
-      cmd: 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'teleport';
+      cmd: 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'set_playmode' | 'heal_player' | 'clear_inv' | 'teleport';
       hours?: number;
       weather?: WeatherPreset;
       targetId?: string;
       enabled?: boolean;
+      playMode?: 'survival' | 'creative';
       x?: number;
       y?: number;
       z?: number;

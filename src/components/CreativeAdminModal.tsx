@@ -19,6 +19,7 @@ export interface AdminPlayerEntry {
   isSelf: boolean;
   godMode: boolean;
   invisible: boolean;
+  playMode?: 'survival' | 'creative';
   x: number;
   y: number;
   z: number;
@@ -33,6 +34,9 @@ export interface CreativeAdminModalProps {
   onSetWeather: (preset: WeatherPreset) => void;
   onToggleGodMode: (targetId: string, nextVal: boolean) => void;
   onToggleInvisible: (targetId: string, nextVal: boolean) => void;
+  onSetPlayMode?: (targetId: string, mode: 'survival' | 'creative') => void;
+  onHealPlayer?: (targetId: string) => void;
+  onClearInventory?: (targetId: string) => void;
   onTeleportToPlayer: (targetId: string) => void;
   onTeleportPlayerToMe: (targetId: string) => void;
   onTriggerEvent?: (eventKind: 'airdrop' | 'raider_ambush') => void;
@@ -71,6 +75,9 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
   onSetWeather,
   onToggleGodMode,
   onToggleInvisible,
+  onSetPlayMode,
+  onHealPlayer,
+  onClearInventory,
   onTeleportToPlayer,
   onTeleportPlayerToMe,
   onTriggerEvent,
@@ -193,17 +200,49 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
           </div>
         </section>
 
-        {/* Quick Self Flags + Events */}
-        <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div className="rounded-sm border border-[#44382f] bg-[#191513]/90 p-2.5">
+        {/* Quick Self Mode, Status & Events */}
+        <section className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div className="rounded-sm border border-[#44382f] bg-[#191513]/90 p-2">
+            <div className="mb-1.5 text-[10px] font-bold tracking-wider uppercase text-[#c8bba3]">
+              Game Mode
+            </div>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => selfPlayer && onSetPlayMode?.(selfPlayer.id, 'survival')}
+                className="flex-1 cursor-pointer border px-1.5 py-1 text-[10px] font-bold"
+                style={{
+                  borderColor: selfPlayer?.playMode !== 'creative' ? '#d4a259' : '#3e4a56',
+                  backgroundColor: selfPlayer?.playMode !== 'creative' ? 'rgba(180,126,52,0.3)' : '#171f26',
+                  color: selfPlayer?.playMode !== 'creative' ? '#f5d28c' : '#a9b3bd',
+                }}
+              >
+                Survival
+              </button>
+              <button
+                type="button"
+                onClick={() => selfPlayer && onSetPlayMode?.(selfPlayer.id, 'creative')}
+                className="flex-1 cursor-pointer border px-1.5 py-1 text-[10px] font-bold"
+                style={{
+                  borderColor: selfPlayer?.playMode === 'creative' ? '#5fa876' : '#3e4a56',
+                  backgroundColor: selfPlayer?.playMode === 'creative' ? 'rgba(54,112,72,0.35)' : '#171f26',
+                  color: selfPlayer?.playMode === 'creative' ? '#97ebb0' : '#a9b3bd',
+                }}
+              >
+                Creative
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-sm border border-[#44382f] bg-[#191513]/90 p-2">
             <div className="mb-1.5 text-[10px] font-bold tracking-wider uppercase text-[#c8bba3]">
               Your Status
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1">
               <button
                 type="button"
                 onClick={() => selfPlayer && onToggleGodMode(selfPlayer.id, !selfPlayer.godMode)}
-                className="flex-1 cursor-pointer border px-2 py-1 text-[10px] font-bold"
+                className="flex-1 cursor-pointer border px-1.5 py-1 text-[10px] font-bold"
                 style={{
                   borderColor: selfPlayer?.godMode ? '#5fa876' : '#3e4a56',
                   backgroundColor: selfPlayer?.godMode ? 'rgba(54,112,72,0.35)' : '#171f26',
@@ -215,7 +254,7 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
               <button
                 type="button"
                 onClick={() => selfPlayer && onToggleInvisible(selfPlayer.id, !selfPlayer.invisible)}
-                className="flex-1 cursor-pointer border px-2 py-1 text-[10px] font-bold"
+                className="flex-1 cursor-pointer border px-1.5 py-1 text-[10px] font-bold"
                 style={{
                   borderColor: selfPlayer?.invisible ? '#6ca4d9' : '#3e4a56',
                   backgroundColor: selfPlayer?.invisible ? 'rgba(52,88,128,0.35)' : '#171f26',
@@ -224,25 +263,39 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
               >
                 INVIS: {selfPlayer?.invisible ? 'ON' : 'OFF'}
               </button>
+              <button
+                type="button"
+                onClick={() => selfPlayer && onHealPlayer?.(selfPlayer.id)}
+                className="flex-1 cursor-pointer border border-[#4c6f52] bg-[#1a2b1e] px-1.5 py-1 text-[9px] font-bold text-[#9de6aa] hover:border-[#6fd485]"
+              >
+                Heal
+              </button>
+              <button
+                type="button"
+                onClick={() => selfPlayer && onClearInventory?.(selfPlayer.id)}
+                className="flex-1 cursor-pointer border border-[#6b3c35] bg-[#2a1917] px-1.5 py-1 text-[9px] font-bold text-[#f0a599] hover:border-[#d95b50]"
+              >
+                Clear
+              </button>
             </div>
           </div>
 
-          <div className="rounded-sm border border-[#44382f] bg-[#191513]/90 p-2.5">
+          <div className="rounded-sm border border-[#44382f] bg-[#191513]/90 p-2">
             <div className="mb-1.5 text-[10px] font-bold tracking-wider uppercase text-[#c8bba3]">
               PDA World Events
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex gap-1">
               <button
                 type="button"
                 onClick={() => onTriggerEvent?.('airdrop')}
-                className="flex-1 cursor-pointer border border-[#5e4d30] bg-[#241e14] px-2 py-1 text-[10px] font-bold text-[#e6c077] hover:border-[#c95a2e]"
+                className="flex-1 cursor-pointer border border-[#5e4d30] bg-[#241e14] px-1.5 py-1 text-[10px] font-bold text-[#e6c077] hover:border-[#c95a2e]"
               >
                 + Airdrop
               </button>
               <button
                 type="button"
                 onClick={() => onTriggerEvent?.('raider_ambush')}
-                className="flex-1 cursor-pointer border border-[#613432] bg-[#261414] px-2 py-1 text-[10px] font-bold text-[#ec8e85] hover:border-[#d95b50]"
+                className="flex-1 cursor-pointer border border-[#613432] bg-[#261414] px-1.5 py-1 text-[10px] font-bold text-[#ec8e85] hover:border-[#d95b50]"
               >
                 + Ambush
               </button>
@@ -292,6 +345,28 @@ export const CreativeAdminModal: React.FC<CreativeAdminModalProps> = ({
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetPlayMode?.(p.id, p.playMode === 'creative' ? 'survival' : 'creative')
+                    }
+                    className="cursor-pointer border px-1.5 py-0.5 text-[9px] font-bold"
+                    style={{
+                      borderColor: p.playMode === 'creative' ? '#5fa876' : '#8c6d3e',
+                      color: p.playMode === 'creative' ? '#97ebb0' : '#f0c87d',
+                      backgroundColor:
+                        p.playMode === 'creative' ? 'rgba(54,112,72,0.3)' : 'rgba(92,68,32,0.3)',
+                    }}
+                  >
+                    {p.playMode === 'creative' ? 'CRV' : 'SRV'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onHealPlayer?.(p.id)}
+                    className="cursor-pointer border border-[#4c6f52] bg-[#1a2b1e] px-1.5 py-0.5 text-[9px] font-bold text-[#9de6aa]"
+                  >
+                    Heal
+                  </button>
                   <button
                     type="button"
                     onClick={() => onToggleGodMode(p.id, !p.godMode)}

@@ -536,40 +536,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           {/* SINGLEPLAYER EXPEDITION — Left-anchored SCARRED command rail matching Main Menu */}
           {view === 'singleplayer' && (
-            <div className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-3 sm:px-10 sm:py-4">
-              <div className="flex shrink-0 items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+            <div className="fixed inset-0 z-10 flex flex-col px-4 py-3 sm:px-8 sm:py-4 overflow-hidden">
+              <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => setView('main')}
-                    className="scarred-bevel-btn flex items-center gap-1 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6cbbd] cursor-pointer"
+                    className="scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#d6cbbd] cursor-pointer"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     Back
                   </button>
-                  <div className="relative inline-flex items-center justify-center px-3 py-1">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-full"
-                      style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0) 74%)' }}
-                    />
+                  <div className="relative inline-flex items-center justify-center px-2">
                     <img
                       src="./assets/scarred-logo.png"
                       alt="SCARRED"
-                      className="relative h-10 w-auto object-contain [image-rendering:pixelated]"
-                      style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.96)) drop-shadow(0 7px 16px rgba(0,0,0,0.92))' }}
+                      className="relative h-9 w-auto object-contain [image-rendering:pixelated]"
+                      style={{ filter: 'drop-shadow(0 2px 0 rgba(0,0,0,0.96)) drop-shadow(0 4px 10px rgba(0,0,0,0.9))' }}
                     />
                   </div>
                 </div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#9d9286]">
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#9d9286]">
                   Custom Expedition &middot; Solo
                 </span>
               </div>
 
-              <div className="scarred-panel mx-auto my-auto flex w-full max-w-[1000px] max-h-[calc(100vh-76px)] flex-col overflow-hidden p-4 text-[#ebe2d3]">
+              <div className="scarred-panel mx-auto my-auto flex max-h-[calc(100vh-76px)] w-full max-w-[920px] flex-col overflow-hidden p-4 text-[#ebe2d3]">
                 <div className="mb-2.5 shrink-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-display text-xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
+                    <h2 className="font-display text-lg font-bold uppercase tracking-[0.18em] text-[#f5ebdc]">
                       Custom Expedition
                     </h2>
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9d9286]">
@@ -579,10 +574,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <div className="scarred-slash-bar mt-1.5 w-full" />
                 </div>
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-0.5 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
-                <div className="flex flex-col justify-between">
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 overflow-y-auto pr-1 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.92fr)]">
+                <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5">
                   <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#d97646]">
                     <User className="h-3.5 w-3.5" />
                     Survivor Profile
@@ -626,7 +621,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
                 </div>
 
-                <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+                <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5">
                   <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#8fad6d]">
                     <Globe className="h-3.5 w-3.5" />
                     World Slot
@@ -671,7 +666,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <div className="sm:col-span-3">
                   <label className="mb-1 flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
                     <Shield className="h-3 w-3 text-[#c95932]" />
@@ -765,7 +760,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </div>
               </div>
 
-              <div className="mt-3.5 grid grid-cols-1 gap-2.5">
+              <div className="grid grid-cols-1 gap-2">
                 <div>
                   <label className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
                     <span className="flex items-center gap-1">
@@ -837,7 +832,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
 
                 </div>
-                <div className="flex flex-col justify-between gap-2">
+                <div className="flex flex-col justify-between gap-2.5">
                   <AppearancePicker
                     appearance={soloAppearance}
                     onChangeAppearance={setSoloAppearance}
@@ -847,19 +842,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   />
                 </div>
                 </div>
-                <div className="mt-3 shrink-0 border-t border-[#2f2722] pt-2.5">
+                <div className="mt-3 shrink-0 border-t border-[#3a3029] pt-2.5">
                   <button
                     type="button"
                     data-start="true"
                     onClick={handleDeploy}
-                    className="scarred-primary-btn flex w-full items-center justify-center gap-2 py-2.5 font-display text-base font-bold uppercase tracking-[0.22em] cursor-pointer"
+                    className="scarred-primary-btn flex w-full items-center justify-center gap-2 py-2.5 font-display text-base font-bold uppercase tracking-[0.2em] cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     {characterProfileId || worldSlotId ? 'Resume Save' : 'Deploy Expedition'}
                   </button>
                 </div>
               </div>
-              <div />
             </div>
           )}
 
@@ -867,44 +861,39 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {view === 'multiplayer' && (
             <div
               data-testid="multiplayer-menu-layout"
-              className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-3 sm:px-10 sm:py-4"
+              className="fixed inset-0 z-10 flex flex-col px-4 py-3 sm:px-8 sm:py-4 overflow-hidden"
             >
-              <div className="flex shrink-0 items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+              <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       onCancelMultiplayer();
                       setView('main');
                     }}
-                    className="scarred-bevel-btn flex items-center gap-1 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#d6cbbd] cursor-pointer"
+                    className="scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#d6cbbd] cursor-pointer"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     Back
                   </button>
-                  <div className="relative inline-flex items-center justify-center px-3 py-0.5">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-full"
-                      style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0) 74%)' }}
-                    />
+                  <div className="relative inline-flex items-center justify-center px-2">
                     <img
                       src="./assets/scarred-logo.png"
                       alt="SCARRED"
-                      className="relative h-10 w-auto object-contain [image-rendering:pixelated]"
-                      style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.96)) drop-shadow(0 7px 16px rgba(0,0,0,0.92))' }}
+                      className="relative h-9 w-auto object-contain [image-rendering:pixelated]"
+                      style={{ filter: 'drop-shadow(0 2px 0 rgba(0,0,0,0.96)) drop-shadow(0 4px 10px rgba(0,0,0,0.9))' }}
                     />
                   </div>
                 </div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8fad6d]">
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8fad6d]">
                   Co-Op Session &middot; 20 Hz
                 </span>
               </div>
 
-              <div className="scarred-panel mx-auto my-auto flex w-full max-w-[1000px] max-h-[calc(100vh-76px)] flex-col overflow-hidden p-4 text-[#ebe2d3]">
+              <div className="scarred-panel mx-auto my-auto flex max-h-[calc(100vh-76px)] w-full max-w-[920px] flex-col overflow-hidden p-4 text-[#ebe2d3]">
                 <div className="mb-2.5 shrink-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-display text-xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
+                    <h2 className="font-display text-lg font-bold uppercase tracking-[0.18em] text-[#f5ebdc]">
                       Multiplayer
                     </h2>
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8fad6d]">
@@ -914,9 +903,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <div className="scarred-slash-bar mt-1.5 w-full" />
                 </div>
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-0.5 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 overflow-y-auto pr-1 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.92fr)]">
                 <div>
-              <div className="mb-3 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+              <div className="mb-2 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5">
                 <label
                   htmlFor="mp-player-name"
                   className="mb-1 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d97646]"
@@ -1043,7 +1032,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="space-y-3 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3.5">
+                <div className="space-y-2 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5">
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
@@ -1285,7 +1274,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </div>
                 </div>
               </div>
-              <div />
             </div>
           )}
 

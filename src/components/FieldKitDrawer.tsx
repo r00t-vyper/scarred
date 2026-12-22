@@ -27,7 +27,12 @@ import {
   SkillId,
 } from '../sim/progression';
 import { getItemIconUrl } from '../sim/itemIcons';
-import { getIsometricItemIconUrl, getIsometricModelIconUrl } from '../sim/isoIcons';
+import {
+  getIsometricItemIconUrl,
+  getIsometricModelIconUrl,
+  resolveIsoShapeForBlockName,
+  subscribeIsoIconReady,
+} from '../sim/isoIcons';
 import { HudSnapshot } from '../sim/uiTypes';
 import { DecodedWytexArchive } from '../sim/wytex';
 
@@ -69,6 +74,8 @@ export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
   const [craftFilter, setCraftFilter] = useState<'all' | WorkstationKind>('all');
   const [catalogSearch, setCatalogSearch] = useState('');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
+  const [, setIsoTick] = useState(0);
+  React.useEffect(() => subscribeIsoIconReady(() => setIsoTick((t) => t + 1)), []);
 
   const packMeta = BACKPACK_TIERS[hud.equipables.backpackTier];
   const armorMeta = ARMOR_TIERS[hud.equipables.armorTier];
@@ -239,7 +246,7 @@ export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
                         <>
                           {blockTile ? (
                             <img
-                              src={getIsometricModelIconUrl(`fk_blk_${slot.blockId ?? slot.code}`, 'block', { tileDataUrl: blockTile })}
+                              src={getIsometricModelIconUrl(`fk_blk_${slot.blockId ?? slot.code}`, resolveIsoShapeForBlockName(slot.name), { tileDataUrl: blockTile })}
                               alt={slot.name}
                               className="h-8 w-8 object-contain"
                               style={{ imageRendering: 'pixelated' }}

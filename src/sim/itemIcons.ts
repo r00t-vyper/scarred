@@ -2199,6 +2199,20 @@ function applyVariantOverlay(grid: PixelGrid, key: ItemIconKey, variantId: strin
       grid.rect(20, 10, 3, 12, '#5a636e');
       grid.rect(11, 13, 3, 6, '#14171a');
       grid.rect(17, 13, 3, 6, '#14171a');
+    } else if (v.includes('tin_can')) {
+      // Improvised ribbed soup-can suppressor wrapped with rusted wire clamp
+      grid.rect(5, 10, 22, 12, '#8b949c');
+      grid.rect(5, 10, 22, 2, '#bcc6cf');
+      for (const rx of [9, 13, 17, 21]) grid.rect(rx, 10, 1, 12, '#565e66');
+      grid.rect(4, 12, 4, 8, '#30353b'); // threaded adapter
+      grid.rect(10, 10, 2, 12, '#a3522b'); // rusted hose clamp
+    } else if (v.includes('scrap_pipe')) {
+      // Welded galvanized pipe brake with crude angle-grinder slots
+      grid.rect(6, 12, 20, 8, '#6c747a');
+      grid.rect(6, 12, 20, 2, '#9aa3ab');
+      grid.rect(11, 12, 3, 5, '#181b1f');
+      grid.rect(18, 12, 3, 5, '#181b1f');
+      grid.rect(8, 18, 16, 2, '#8a4c2a'); // rust weld bead
     } else if (v.includes('oil')) {
       grid.rect(6, 10, 20, 12, '#3d5870');
       for (const rx of [9, 13, 17, 21]) grid.rect(rx, 10, 2, 12, '#2a3d4f');
@@ -2270,6 +2284,12 @@ function applyVariantOverlay(grid: PixelGrid, key: ItemIconKey, variantId: strin
       grid.line(6, 22, 26, 10, '#7c6a4a', 4);
       grid.rect(5, 20, 4, 4, '#464f57');
       grid.rect(23, 8, 4, 4, '#464f57');
+    } else if (v.includes('rebar')) {
+      // Welded bent steel rebar foregrip with duct tape wrap
+      grid.rect(8, 9, 16, 4, '#6e472f');
+      grid.rect(13, 13, 5, 12, '#7c5339');
+      grid.rect(12, 16, 7, 5, '#8c949c'); // duct tape grip wrap
+      grid.rect(12, 17, 7, 1, '#586066');
     } else if (v.includes('stab')) {
       grid.rect(5, 14, 18, 4, '#2f363d');
       grid.rect(22, 12, 5, 8, '#627a5e');
@@ -2318,6 +2338,13 @@ function applyVariantOverlay(grid: PixelGrid, key: ItemIconKey, variantId: strin
       grid.rect(6, 10, 20, 12, '#4a4e45');
       grid.rect(9, 13, 5, 5, '#2b4759');
       grid.rect(17, 13, 5, 5, '#d4a259');
+    } else if (v.includes('taped_light')) {
+      // Salvaged aluminum flashlight duct-taped to rail mount
+      grid.rect(6, 13, 16, 7, '#7c848c');
+      grid.rect(22, 11, 5, 11, '#a0a8b0');
+      grid.rect(25, 12, 2, 9, '#fff2b3');
+      grid.rect(10, 12, 3, 9, '#4c5258'); // silver/dark tape strips
+      grid.rect(16, 12, 3, 9, '#4c5258');
     } else if (v.includes('light')) {
       grid.rect(6, 12, 16, 8, '#2b3033');
       grid.rect(22, 10, 6, 12, '#55606b');
@@ -2371,6 +2398,12 @@ function applyVariantOverlay(grid: PixelGrid, key: ItemIconKey, variantId: strin
         grid.line(ox, 23, ox, 8, '#b58d5a', 2);
         grid.px(ox, 7, '#d9483b');
       }
+    } else if (v.includes('taped_ext')) {
+      // Extended magazine wrapped with bright orange/rust salvage tape
+      grid.rect(10, 5, 10, 22, '#3a4148');
+      grid.rect(9, 13, 12, 5, '#c96f32');
+      grid.rect(12, 7, 6, 3, '#c9a354');
+      grid.rect(11, 24, 9, 3, '#25292e');
     } else if (v.includes('quick') || v.includes('stip')) {
       grid.rect(10, 6, 10, 15, '#3b4248');
       grid.rect(11, 21, 9, 4, '#d4a259');
@@ -2427,6 +2460,13 @@ function applyVariantOverlay(grid: PixelGrid, key: ItemIconKey, variantId: strin
       grid.rect(5, 11, 22, 10, '#6e7c5b');
       grid.rect(8, 11, 4, 10, '#4f5a40');
       grid.rect(17, 11, 4, 10, '#9ba385');
+    } else if (v.includes('wire_scrap')) {
+      // Bent rusted coat-hanger / rebar wire buttstock with taped pad
+      grid.rect(4, 10, 4, 12, '#8a4c2a'); // buttplate
+      grid.rect(8, 11, 17, 2, '#7d6352');
+      grid.rect(8, 19, 17, 2, '#7d6352');
+      grid.rect(24, 10, 4, 12, '#5e666e');
+      grid.rect(4, 11, 3, 10, '#a8b0b8'); // tape pad
     } else if (v.includes('skeleton') || v.includes('fold')) {
       grid.rect(5, 10, 4, 12, '#3a4147');
       grid.rect(9, 11, 18, 3, '#525b65');
@@ -2746,13 +2786,13 @@ const ATTACHMENT_KEY_TO_PNG: Record<string, string> = {
 
 export function getItemIconUrl(target: ItemIconTarget | string, variantHint?: string): string {
   const key = resolveItemIconKey(target);
-  const attPng = ATTACHMENT_KEY_TO_PNG[key];
-  if (attPng) return attPng;
   const rawVariant =
     variantHint ??
     (typeof target === 'string'
-      ? (target.startsWith('wpn_') || target.startsWith('opt_') || target.startsWith('muz_') || target.startsWith('und_') || target.startsWith('rail_') || target.startsWith('mag_') || target.startsWith('stk_') ? target : '')
-      : target.attachmentId || target.gearId || target.code || target.weaponCode || '');
+      ? (target.startsWith('wpn_') || target.startsWith('opt_') || target.startsWith('muz_') || target.startsWith('und_') || target.startsWith('rail_') || target.startsWith('mag_') || target.startsWith('stk_') || target.startsWith('gear_') ? target : '')
+      : target.attachmentId || target.gearId || target.weaponCode || target.code || target.id || '');
+  const attPng = ATTACHMENT_KEY_TO_PNG[key];
+  if (attPng && !rawVariant) return attPng;
   const cacheKey = rawVariant ? `${key}|${rawVariant}` : key;
   const cached = iconUrlCache.get(cacheKey);
   if (cached) return cached;

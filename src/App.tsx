@@ -35,9 +35,29 @@ import {
 
 type OverlayKind = 'none' | 'map' | 'notepad' | 'drawer' | 'blocks' | 'admin';
 
+const TITLE_UI_PRELOAD_URLS = [
+  './assets/scarred-logo.png',
+  '/assets/ui/tex-rust.png',
+  '/assets/ui/tex-iron.png',
+  '/assets/ui/tex-diamond-tread.png',
+  '/assets/ui/tex-woven-mesh.png',
+  '/assets/ui/tex-corrugated-rust.png',
+  '/assets/ui/tex-brushed-steel.png',
+  '/assets/ui/hud-bar-fill-rust.png',
+  '/assets/ui/hud-bar-fill-hp.png',
+  '/assets/ui/hud-bar-fill-stm.png',
+  '/assets/ui/hud-bar-fill-h2o.png',
+  '/assets/ui/hud-bar-fill-kcal.png',
+  '/assets/ui/hud-bar-fill-rad.png',
+] as const;
+
+const MIN_TITLE_LOAD_MS = 1800;
+
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<HighlineGameEngine | null>(null);
+  const appMountTimeRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const isAutostart = useMemo(() => new URLSearchParams(window.location.search).get('autostart') === '1', []);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_GAME_SETTINGS);
@@ -53,6 +73,10 @@ export default function App() {
     progress: 5,
     done: false,
   });
+  const [titleAssetsDecoded, setTitleAssetsDecoded] = useState<boolean>(isAutostart);
+  const [titleAssetsReady, setTitleAssetsReady] = useState<boolean>(isAutostart);
+  const [titleLoadPct, setTitleLoadPct] = useState<number>(isAutostart ? 100 : 12);
+  const [titleLoadDetail, setTitleLoadDetail] = useState<string>('Preloading textured UI, buttons & fonts...');
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
   const [mpStatus, setMpStatus] = useState<MpConnectionStatus>('idle');
   const [mpStatusDetail, setMpStatusDetail] = useState('');
@@ -165,6 +189,125 @@ export default function App() {
       engineRef.current = null;
     };
   }, []);
+
+  // Preload & decode all title-screen textured UI assets and web fonts before revealing TitleScreen
+  useEffect(() => {
+    if (isAutostart) return;
+    let cancelled = false;
+    let completed = 0;
+    const total = TITLE_UI_PRELOAD_URLS.length;
+
+    const loadImage = (url: string) =>
+      new Promise<void>((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          completed += 1;
+          if (!cancelled) {
+            const frac = completed / Math.max(1, total);
+            setTitleLoadPct((prev) => Math.max(prev, Math.round(18 + frac * 68)));
+            setTitleLoadDetail(
+              completed >= total
+                ? 'Finalizing title buttons & interface textures...'
+                : `Loading textured UI (${completed}/${total})...`,
+            );
+          }
+          resolve();
+        };
+        img.onload = () => {
+          if (typeof img.decode === 'function') {
+            img.decode().catch(() => undefined).finally(finish);
+          } else {
+            finish();
+          }
+        };
+        img.onerror = finish;
+        img.src = url;
+      });
+
+    const fontsPromise =
+      typeof document !== 'undefined' && document.fonts && document.fonts.ready
+        ? document.fonts.ready.catch(() => undefined)
+        : Promise.resolve();
+
+    const safetyTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setTitleLoadPct((prev) => Math.max(prev, 94));
+        setTitleAssetsDecoded(true);
+      }
+    }, 4500);
+
+    Promise.all([
+      ...TITLE_UI_PRELOAD_URLS.map(loadImage),
+      fontsPromise,
+    ]).finally(() => {
+      window.clearTimeout(safetyTimer);
+      if (!cancelled) {
+        setTitleLoadPct((prev) => Math.max(prev, 94));
+        setTitleLoadDetail('Rendering title screen buttons & frames...');
+        setTitleAssetsDecoded(true);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+    };
+  }, [isAutostart]);
+
+  // Keep the start loading screen active until assets, fonts, mounted button images, minimum settle time, and paint frames finish
+  useEffect(() => {
+    if (isAutostart || titleAssetsReady) return;
+    if (!titleAssetsDecoded || !loading.done) return;
+    if (hud && hud.mode !== 'title') {
+      setTitleAssetsReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    let settleTimer = 0;
+    let imgPollTimer = 0;
+    let raf1 = 0;
+    let raf2 = 0;
+
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const elapsed = now - appMountTimeRef.current;
+    const waitMs = Math.max(250, MIN_TITLE_LOAD_MS - elapsed);
+
+    const revealAfterPaint = () => {
+      if (cancelled) return;
+      const gate = document.querySelector('[data-title-screen-gate]');
+      const imgs = gate ? Array.from(gate.querySelectorAll('img')) : [];
+      const pendingImg = imgs.some((img) => !img.complete);
+      if (pendingImg && (typeof performance !== 'undefined' ? performance.now() : Date.now()) - appMountTimeRef.current < 4800) {
+        imgPollTimer = window.setTimeout(revealAfterPaint, 80);
+        return;
+      }
+      setTitleLoadPct(98);
+      setTitleLoadDetail('Ready');
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          if (!cancelled) {
+            setTitleLoadPct(100);
+            setTitleAssetsReady(true);
+          }
+        });
+      });
+    };
+
+    settleTimer = window.setTimeout(revealAfterPaint, waitMs);
+
+    return () => {
+      cancelled = true;
+      if (settleTimer) window.clearTimeout(settleTimer);
+      if (imgPollTimer) window.clearTimeout(imgPollTimer);
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [isAutostart, titleAssetsReady, titleAssetsDecoded, loading.done, hud?.mode]);
 
   // Keep engine's externalModalOpen synced whenever overlay, chat, or virtual keyboard changes
   useEffect(() => {
@@ -490,9 +633,9 @@ export default function App() {
 
   const activeLut = useMemo(() => getColorLutOption(settings.colorLut), [settings.colorLut]);
   const displayFilter = useMemo(() => {
-    const b = settings.brightness ?? 1.0;
-    const c = settings.contrast ?? 1.0;
-    const s = settings.saturation ?? 1.0;
+    const b = settings.brightness ?? 1;
+    const c = settings.contrast ?? 1;
+    const s = settings.saturation ?? 1;
     if (Math.abs(b - 1) < 0.005 && Math.abs(c - 1) < 0.005 && Math.abs(s - 1) < 0.005) {
       return undefined;
     }
@@ -515,7 +658,7 @@ export default function App() {
       data-color-lut={activeLut.id}
       className="relative h-screen w-screen overflow-hidden bg-[#0c1014] select-none"
     >
-      {/* Three.js First-Person / Orbital Canvas (filter applied only when user adjusts sliders) */}
+      {/* Three.js First-Person / Orbital Canvas (only applies CSS filter when user adjusts B/C/S) */}
       <div
         ref={canvasMountRef}
         data-testid="scarred-canvas-mount"
@@ -549,28 +692,33 @@ export default function App() {
         />
       )}
 
-      {/* Terraria-Style Centered Title Menu */}
+      {/* Terraria-Style Centered Title Menu (stays invisible until textured UI & buttons are fully loaded) */}
       {hud && hud.mode === 'title' && (
-        <TitleScreen
-          settings={settings}
-          savedCharacters={savedCharacters}
-          savedWorlds={savedWorlds}
-          mpStatus={mpStatus}
-          mpStatusDetail={mpStatusDetail}
-          mpJoinAddress={mpJoinAddress}
-          onUpdateSettings={handleUpdateSettings}
-          onToggleFullscreen={handleToggleFullscreen}
-          onRelaunch={handleRelaunchForGraphics}
-          runtimeInfo={runtimeInfo}
-          onDeleteCharacter={handleDeleteCharacter}
-          onDeleteWorld={handleDeleteWorld}
-          onStartGame={handleStartGame}
-          onConnectMultiplayer={handleConnectMultiplayer}
-          onCancelMultiplayer={handleCancelMultiplayer}
-          onRegisterP2pHost={handleRegisterP2pHost}
-          onPreviewEnvironmentChange={handlePreviewEnvironmentChange}
-          envPreviewProgress={envPreviewProgress}
-        />
+        <div
+          data-title-screen-gate
+          className={titleAssetsReady || isAutostart ? 'contents' : 'invisible pointer-events-none select-none'}
+        >
+          <TitleScreen
+            settings={settings}
+            savedCharacters={savedCharacters}
+            savedWorlds={savedWorlds}
+            mpStatus={mpStatus}
+            mpStatusDetail={mpStatusDetail}
+            mpJoinAddress={mpJoinAddress}
+            onUpdateSettings={handleUpdateSettings}
+            onToggleFullscreen={handleToggleFullscreen}
+            onRelaunch={handleRelaunchForGraphics}
+            runtimeInfo={runtimeInfo}
+            onDeleteCharacter={handleDeleteCharacter}
+            onDeleteWorld={handleDeleteWorld}
+            onStartGame={handleStartGame}
+            onConnectMultiplayer={handleConnectMultiplayer}
+            onCancelMultiplayer={handleCancelMultiplayer}
+            onRegisterP2pHost={handleRegisterP2pHost}
+            onPreviewEnvironmentChange={handlePreviewEnvironmentChange}
+            envPreviewProgress={envPreviewProgress}
+          />
+        </div>
       )}
 
       {/* Optical Scopes (Red Dot / Holo / 2x Prism / 4x ACOG / 8x Sniper / NV Ranger) */}
@@ -731,6 +879,9 @@ export default function App() {
           onSetWeather={(w) => engineRef.current?.setWeather(w)}
           onToggleGodMode={(id, nextVal) => engineRef.current?.setAdminGodMode(id, nextVal)}
           onToggleInvisible={(id, nextVal) => engineRef.current?.setAdminInvisible(id, nextVal)}
+          onSetPlayMode={(id, mode) => engineRef.current?.setAdminPlayMode(id, mode)}
+          onHealPlayer={(id) => engineRef.current?.healAdminPlayer(id)}
+          onClearInventory={(id) => engineRef.current?.clearAdminInventory(id)}
           onTeleportToPlayer={(id) => engineRef.current?.teleportToPlayer(id)}
           onTeleportPlayerToMe={(id) => engineRef.current?.teleportPlayerToMe(id)}
           onTriggerEvent={(kind) => engineRef.current?.triggerWorldEvent(kind)}
@@ -862,7 +1013,18 @@ export default function App() {
 
       {/* Staged Progress Loading Screen */}
       <LoadingOverlay
-        loading={loading}
+        loading={
+          !isAutostart && !titleAssetsReady && (!hud || hud.mode === 'title')
+            ? {
+                stage: loading.done ? 'Loading Title UI' : loading.stage,
+                detail: loading.done ? titleLoadDetail : loading.detail,
+                progress: loading.done
+                  ? Math.min(98, Math.max(25, titleLoadPct))
+                  : Math.min(92, loading.progress),
+                done: false,
+              }
+            : loading
+        }
         onCancel={() => engineRef.current?.cancelLoadingToTitle()}
       />
     </main>

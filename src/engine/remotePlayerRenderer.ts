@@ -353,6 +353,9 @@ export class RemotePlayerRenderer {
       animParams.landing = Boolean(p.landing) || p.anim === 'land';
       animParams.hitTwitch = Math.max(p.hitTwitch ?? 0, node.hitFlash > 0 ? Math.min(1, node.hitFlash * 4) : 0);
       animParams.horizSpeed = horizSpeed;
+      animParams.vx = p.vx;
+      animParams.vz = p.vz;
+      animParams.meshYaw = node.rig.bodyGroup.rotation.y;
       animParams.dt = dt;
       animParams.timeSec = timeSec;
       animParams.hitFlash = node.hitFlash;

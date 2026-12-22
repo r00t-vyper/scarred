@@ -66,6 +66,7 @@ export interface InventorySlotItem {
   gearId?: string;
   attachmentId?: string;
   cookwareId?: CookwareId;
+  vehicleKind?: string;
   durability?: number;
   maxDurability?: number;
   weightKg?: number;
@@ -185,9 +186,38 @@ export function makePdaInventoryItem(): InventorySlotItem {
   };
 }
 
+export const STARTER_MELEE_POOL: ReadonlyArray<MeleeWeaponId> = [
+  'crowbar',
+  'hatchet',
+  'machete',
+  'spiked_bat',
+  'fire_axe',
+  'copper_pipe_club',
+];
+
+export const STARTER_MP_LOW_CALIBER_PISTOLS: ReadonlyArray<{
+  code: string;
+  ammoKey: 'pistol9mm' | 'rimfire22';
+  ammoCount: number;
+}> = [
+  { code: 'wpn_9mm_pistol', ammoKey: 'pistol9mm', ammoCount: 45 },
+  { code: 'wpn_22lr_trail', ammoKey: 'rimfire22', ammoCount: 60 },
+  { code: 'wpn_22lr_plinking_pistol', ammoKey: 'rimfire22', ammoCount: 60 },
+  { code: 'wpn_1911_45_acp', ammoKey: 'pistol9mm', ammoCount: 35 },
+  { code: 'wpn_357_revolver', ammoKey: 'pistol9mm', ammoCount: 30 },
+];
+
+export function pickRandomStarterMelee(rng: () => number = Math.random): MeleeWeaponId {
+  return STARTER_MELEE_POOL[Math.floor(rng() * STARTER_MELEE_POOL.length) % STARTER_MELEE_POOL.length];
+}
+
+export function pickRandomStarterPistol(rng: () => number = Math.random) {
+  return STARTER_MP_LOW_CALIBER_PISTOLS[Math.floor(rng() * STARTER_MP_LOW_CALIBER_PISTOLS.length) % STARTER_MP_LOW_CALIBER_PISTOLS.length];
+}
+
 export function createStarterInventory(capacity = 12): InventoryState {
   const slots = createEmptyGrid(capacity);
-  slots[0] = makeMeleeInventoryItem('crowbar');
+  slots[0] = makeMeleeInventoryItem(pickRandomStarterMelee());
   slots[1] = makeMedicalInventoryItem('bandage', 1);
   slots[2] = makePdaInventoryItem();
   return { capacity, slots };

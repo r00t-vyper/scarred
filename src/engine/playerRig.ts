@@ -20,6 +20,7 @@ import { DEFAULT_OUTFIT_HEX } from '../sim/netProtocol';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { getSharedBlockAtlas, instantiateSharedHeldModel, resolvePlayerRigGunOffset } from './sharedHeldModels';
 import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture } from './humanoidSpec';
+import { computeDirectionalGait } from './directionalGait';
 import { CharacterAppearance, getFacePreset, sanitizeAppearance } from '../sim/appearance';
 
 function createSeededRng(seed: number): () => number {
@@ -492,6 +493,9 @@ export interface PlayerRigAnimOptions {
   landStrength?: number; // 0..1 landing compression impulse
   hitTwitch?: number;    // 0..1 subtle damage twitch
   horizSpeed?: number;
+  vx?: number;
+  vz?: number;
+  meshYaw?: number;
   isBlocking?: boolean;  // Defensive melee-only guard pose (fists or melee weapon)
 }
 
@@ -1581,14 +1585,15 @@ export class PlayerRig {
     let targetBodyPosZ = 0;
     let targetBodyX = 0;
     let targetBodyZ = 0;
+    let targetBodyYawBias = 0;
     let targetHeadZ = 0;
     let targetHeadY = clampedHeadYaw;
     let targetHeadX = targetHeadPitch;
 
     let tLA = 0, tLE = -0.14, tLAY = 0, tLAZ = 0.05;
     let tRA = 0, tRE = -0.14, tRAY = 0, tRAZ = -0.05;
-    let tLL = 0, tLK = 0.04;
-    let tRL = 0, tRK = 0.04;
+    let tLL = 0, tLLZ = 0, tLK = 0.04;
+    let tRL = 0, tRLZ = 0, tRK = 0.04;
 
     if (vehicle === 'bike') {
       // Seated accurately astride mountain bike saddle: hips planted above seat, knees pump smoothly synced to crank pedals
@@ -1825,15 +1830,37 @@ export class PlayerRig {
         const liftL = Math.pow(Math.max(0, Math.cos(sp - 0.42)), 1.25);
         const liftR = Math.pow(Math.max(0, -Math.cos(sp - 0.42)), 1.25);
         const doubleBob = 1 - Math.cos(sp * 2);
-        targetBodyY += doubleBob * (isSprint ? 0.044 : isCrouch ? 0.018 : 0.022);
-        targetBodyZ = organicWave(Math.sin(sp), 0.85) * (isSprint ? 0.042 : isCrouch ? 0.024 : 0.020);
-        // Keep torso forward lean proportional to gait
-        targetBodyX = Math.max(targetBodyX, isSprint ? 0.28 + doubleBob * 0.03 : isCrouch ? 0.24 : 0.075);
+        const hasDirVel = opts.vx !== undefined && opts.vz !== undefined && Math.hypot(opts.vx, opts.vz) > 0.15;
+        if (hasDirVel) {
+          const gait = computeDirectionalGait({
+            vx: opts.vx!,
+            vz: opts.vz!,
+            meshYaw: opts.meshYaw ?? this.bodyGroup.rotation.y,
+            stridePhase: sp,
+            isSprint,
+            isCrouch,
+          });
+          targetBodyY += gait.bob * (isSprint ? 0.044 : isCrouch ? 0.018 : 0.022);
+          targetBodyZ = gait.torsoLeanZ;
+          targetBodyX = isCrouch ? Math.max(targetBodyX, gait.torsoLeanX) : gait.torsoLeanX;
+          targetBodyYawBias = gait.torsoYawOffset;
+          tLL = gait.legPitchL;
+          tLLZ = gait.legRollL;
+          tLK = (isCrouch ? 0.88 : isSprint ? 0.12 : 0.08) + gait.kneeBendL;
+          tRL = gait.legPitchR;
+          tRLZ = gait.legRollR;
+          tRK = (isCrouch ? 0.88 : isSprint ? 0.12 : 0.08) + gait.kneeBendR;
+        } else {
+          targetBodyY += doubleBob * (isSprint ? 0.044 : isCrouch ? 0.018 : 0.022);
+          targetBodyZ = organicWave(Math.sin(sp), 0.85) * (isSprint ? 0.042 : isCrouch ? 0.024 : 0.020);
+          // Keep torso forward lean proportional to gait
+          targetBodyX = Math.max(targetBodyX, isSprint ? 0.28 + doubleBob * 0.03 : isCrouch ? 0.24 : 0.075);
 
-        tLL = swing * amp - (isCrouch ? 0.46 : 0.04);
-        tLK = (isCrouch ? 0.88 : isSprint ? 0.12 : 0.08) + liftL * (isSprint ? 1.12 : isCrouch ? 0.48 : 0.62);
-        tRL = -swing * amp - (isCrouch ? 0.46 : 0.04);
-        tRK = (isCrouch ? 0.88 : isSprint ? 0.12 : 0.08) + liftR * (isSprint ? 1.12 : isCrouch ? 0.48 : 0.62);
+          tLL = swing * amp - (isCrouch ? 0.46 : 0.04);
+          tLK = (isCrouch ? 0.88 : isSprint ? 0.12 : 0.08) + liftL * (isSprint ? 1.12 : isCrouch ? 0.48 : 0.62);
+          tRL = -swing * amp - (isCrouch ? 0.46 : 0.04);
+          tRK = (isCrouch ? 0.88 : isSprint ? 0.12 : 0.08) + liftR * (isSprint ? 1.12 : isCrouch ? 0.48 : 0.62);
+        }
 
         // Natural arm pump (only when upper-body action isn't holding a firearm/reloading)
         if (!upperActionActive) {
@@ -2089,8 +2116,12 @@ export class PlayerRig {
     dampX(this.rightElbow, tRE);
 
     dampX(this.leftLeg, tLL);
+    dampY(this.leftLeg, targetBodyYawBias, smoothSlow);
+    dampZ(this.leftLeg, tLLZ);
     dampX(this.leftKnee, tLK);
     dampX(this.rightLeg, tRL);
+    dampY(this.rightLeg, targetBodyYawBias, smoothSlow);
+    dampZ(this.rightLeg, tRLZ);
     dampX(this.rightKnee, tRK);
   }
 

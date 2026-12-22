@@ -140,6 +140,7 @@ interface InfectedVisualNode {
   shadowDisc: THREE.Mesh;
   limpSide: number;
   lastEmissiveState: number;
+  faceVariant: number;
   attackVariant: number;
   attackTimer: number;
   prevAttacking: boolean;
@@ -234,8 +235,9 @@ function makePixelTex(draw: (ctx: CanvasRenderingContext2D) => void, repeat = tr
   return tex;
 }
 
-function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfitId): InfectedTextures {
+function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfitId, faceVariant = 0): InfectedTextures {
   const outfit = ZOMBIE_OUTFITS[outfitId];
+  const fv = Math.abs(Math.floor(faceVariant)) % 6;
   const [sr, sg, sb] = hexToRgb(outfit.shirtColor);
   const [pr, pg, pb] = hexToRgb(outfit.pantsColor);
   const [gr, gg, gb] = hexToRgb(outfit.gearAccentColor);
@@ -246,48 +248,145 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
     return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
   };
 
-  // 1. World-scale 8x8 pixel zombie face (0.25m head / 8px = exact 32 px/m matching dirt blocks!)
+  // 1. World-scale 8x8 pixel zombie face (0.25m head / 8px = exact 32 px/m matching dirt blocks — ZERO stretching!)
+  // Variant 0 preserves the exact OG zombie face; Variants 1..5 add distinct facial trauma, eyes, scars & grime.
   const isGhoul = arch === 'uranium_ghoul';
   const isAsh = arch === 'ash_walker';
   const isFeral = arch === 'feral_runner';
   const isHazmat = arch === 'hazmat_bio';
-  const hairBaseR = arch === 'winter_trapper' ? 68 : arch === 'ranch_heavy' ? 46 : isGhoul ? 72 : isAsh ? 28 : isFeral ? 64 : 52;
-  const hairBaseG = arch === 'winter_trapper' ? 64 : arch === 'ranch_heavy' ? 36 : isGhoul ? 94 : isAsh ? 24 : isFeral ? 54 : 42;
-  const hairBaseB = arch === 'winter_trapper' ? 62 : arch === 'ranch_heavy' ? 30 : isGhoul ? 64 : isAsh ? 22 : isFeral ? 46 : 34;
+  const hairTintShift = fv === 2 ? 18 : fv === 3 ? -12 : fv === 4 ? -6 : fv === 5 ? 10 : 0;
+  const hairBaseR = Math.min(255, Math.max(12, (arch === 'winter_trapper' ? 68 : arch === 'ranch_heavy' ? 46 : isGhoul ? 72 : isAsh ? 28 : isFeral ? 64 : 52) + hairTintShift));
+  const hairBaseG = Math.min(255, Math.max(12, (arch === 'winter_trapper' ? 64 : arch === 'ranch_heavy' ? 36 : isGhoul ? 94 : isAsh ? 24 : isFeral ? 54 : 42) + hairTintShift));
+  const hairBaseB = Math.min(255, Math.max(12, (arch === 'winter_trapper' ? 62 : arch === 'ranch_heavy' ? 30 : isGhoul ? 64 : isAsh ? 22 : isFeral ? 46 : 34) + hairTintShift));
 
   const face = makePixelTex((ctx) => {
-    const pale = arch === 'winter_trapper' ? -12 : arch === 'frail_exposed' ? 8 : isFeral ? 22 : 0;
+    const pale =
+      (arch === 'winter_trapper' ? -10 : arch === 'frail_exposed' ? 8 : isFeral ? 12 : 0) +
+      (fv === 2 ? 10 : fv === 4 ? -12 : fv === 5 ? 6 : 0);
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
-        const n = hash(x, y, 11);
-        let r = Math.min(255, Math.max(0, (isGhoul ? 104 : isAsh ? 54 : isHazmat ? 186 : 126) + pale + Math.floor((n - 0.5) * 24)));
-        let g = Math.min(255, Math.max(0, (isGhoul ? 116 : isAsh ? 48 : isHazmat ? 152 : 134) + (arch === 'winter_trapper' ? 14 : 0) + Math.floor((n - 0.5) * 22)));
-        let b = Math.min(255, Math.max(0, (isGhoul ? 94 : isAsh ? 45 : isHazmat ? 44 : 112) + (arch === 'winter_trapper' ? 28 : 0) + Math.floor((n - 0.5) * 20)));
+        const n = hash(x, y, 11 + fv * 31);
+        const jitter = Math.floor((n - 0.5) * 22);
+        let r = Math.min(255, Math.max(0, (isGhoul ? 94 : isAsh ? 54 : isHazmat ? 186 : 98) + pale + jitter));
+        let g = Math.min(255, Math.max(0, (isGhoul ? 148 : isAsh ? 48 : isHazmat ? 152 : 132) + (isAsh || isHazmat ? 0 : pale) + (arch === 'winter_trapper' ? 10 : 0) + jitter));
+        let b = Math.min(255, Math.max(0, (isGhoul ? 82 : isAsh ? 45 : isHazmat ? 44 : 88) + (isAsh || isHazmat ? 0 : Math.floor(pale * 0.8)) + (arch === 'winter_trapper' ? 20 : 0) + Math.floor((n - 0.5) * 18)));
         if (isHazmat) {
           if (y >= 2 && y <= 4 && x >= 1 && x <= 6) {
             r = 42; g = 52; b = 56; // dark respirator visor lens
+            if (fv === 1 && (x + y === 6 || x === 5 && y === 3)) { r = 138; g = 148; b = 152; } // cracked visor
+            if (fv === 2 && y === 3 && (x === 2 || x === 5)) { r = 128; g = 46; b = 38; } // bloody smudge inside
+            if (fv === 3 && x >= 2 && x <= 5 && y === 2) { r = 92; g = 104; b = 108; } // fogged condensation
+            if (fv === 4 && (x === 2 || x === 3) && y === 3) { r = 24; g = 30; b = 32; } // busted lens socket
+            if (fv === 5 && y === 4 && x >= 2 && x <= 4) { r = 96; g = 38; b = 32; } // smeared blood streak
           } else if (y === 5 && x >= 3 && x <= 4) {
-            r = 28; g = 30; b = 34; // canister filter snout
+            r = fv >= 3 ? 44 : 28; g = fv >= 3 ? 42 : 30; b = fv >= 3 ? 38 : 34; // canister filter snout
           }
         } else {
-          if (!isGhoul && (y < 2 || (y === 2 && (x === 0 || x === 7)))) {
+          // Hairline per variant (FV 0 = exact OG!)
+          const isHair =
+            fv === 0
+              ? !isGhoul && (y < 2 || (y === 2 && (x === 0 || x === 7)))
+              : fv === 1
+                ? !isGhoul && (y === 0 || (y === 1 && (x <= 2 || x >= 5))) // receding messy fringe
+                : fv === 2
+                  ? false // bald / sparse scalp
+                  : fv === 3
+                    ? !isGhoul && (y < 2 || (y === 2 && (x === 0 || x === 1 || x === 6 || x === 7)) || (y === 3 && x === 0)) // shaggy sides
+                    : fv === 4
+                      ? !isGhoul && (y < 2 && !(x === 3 && y === 1)) // cropped uneven cut
+                      : !isGhoul && (y < 2 || (y === 2 && x >= 4)); // side-parted matted hair
+          if (isHair) {
             r = hairBaseR + Math.floor(n * 18); g = hairBaseG + Math.floor(n * 14); b = hairBaseB + Math.floor(n * 12);
           }
-          if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
-            r = 32; g = isGhoul ? 42 : 28; b = 26;
-            if (x === 2 || x === 5) {
-              r = isGhoul ? 136 : isAsh ? 235 : isFeral ? 210 : 165;
-              g = isGhoul ? 168 : isAsh ? 110 : isFeral ? 72 : 158;
-              b = isGhoul ? 108 : isAsh ? 36 : isFeral ? 62 : 132;
+
+          if (fv === 0) {
+            // Exact original OG face
+            if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+              r = 32; g = isGhoul ? 42 : 28; b = 26;
+              if (x === 2 || x === 5) {
+                r = isGhoul ? 136 : isAsh ? 235 : isFeral ? 210 : 165;
+                g = isGhoul ? 168 : isAsh ? 110 : isFeral ? 72 : 158;
+                b = isGhoul ? 108 : isAsh ? 36 : isFeral ? 62 : 132;
+              }
             }
-          }
-          if (y === 4 && (x === 3 || x === 4)) { r -= 22; g -= 22; b -= 20; }
-          if (y === 6 && x >= 2 && x <= 5) {
-            r = isFeral ? 92 : 52; g = isFeral ? 16 : 22; b = isFeral ? 16 : 22;
-            if (x === 3 || x === 5) { r = 186; g = 176; b = 152; }
-          }
-          if (y === 7 && x >= 2 && x <= 5 && n > (isFeral ? 0.25 : 0.42)) {
-            r = isGhoul ? 82 : 108; g = isGhoul ? 158 : 20; b = isGhoul ? 54 : 20;
+            if (y === 4 && (x === 3 || x === 4)) { r -= 22; g -= 22; b -= 20; }
+            if (y === 6 && x >= 2 && x <= 5) {
+              r = isFeral ? 92 : 52; g = isFeral ? 16 : 22; b = isFeral ? 16 : 22;
+              if (x === 3 || x === 5) { r = 186; g = 176; b = 152; }
+            }
+            if (y === 7 && x >= 2 && x <= 5 && n > (isFeral ? 0.25 : 0.42)) {
+              r = isGhoul ? 82 : 108; g = isGhoul ? 158 : 20; b = isGhoul ? 54 : 20;
+            }
+          } else if (fv === 1) {
+            // Torn jaw / exposed crooked teeth + bruised sunken left eye
+            if (y === 2 && (x === 1 || x === 2)) { r -= 28; g -= 34; b -= 22; }
+            if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+              r = 26; g = 22; b = 22;
+              if (x === 5) { r = isGhoul ? 136 : 196; g = isGhoul ? 174 : 182; b = isGhoul ? 106 : 144; } // single pale stare
+              if (x === 2) { r = 128; g = 34; b = 30; } // bloodied socket
+            }
+            if (y === 4 && (x === 3 || x === 4)) { r = 46; g = 34; b = 32; }
+            if (y === 5 && (x === 2 || x === 3 || x === 4 || x === 5)) { r = 82; g = 20; b = 20; }
+            if (y === 6 && x >= 1 && x <= 6) {
+              r = 56; g = 16; b = 16;
+              if (x === 2 || x === 4 || x === 5) { r = 198; g = 188; b = 156; }
+            }
+            if (y === 7 && x >= 1 && x <= 6) {
+              r = x === 3 || x === 4 ? 78 : 112; g = 18; b = 18;
+            }
+          } else if (fv === 2) {
+            // Clouded milky-blind eyes + vertical stitched forehead scar + gaunt cheeks
+            if (y <= 2 && x === 5) { r = 86; g = 26; b = 26; }
+            if ((y === 1 || y === 2) && (x === 4 || x === 6) && n > 0.35) { r = 38; g = 34; b = 34; } // stitches
+            if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+              r = 38; g = 36; b = 40;
+              if (x === 2 || x === 5) { r = 198; g = 204; b = 198; } // milky cataract
+            }
+            if (y === 4 && (x === 0 || x === 7)) { r -= 24; g -= 24; b -= 20; } // sunken cheeks
+            if (y === 4 && (x === 3 || x === 4)) { r -= 20; g -= 20; b -= 18; }
+            if (y === 6 && x >= 2 && x <= 5) { r = 64; g = 46; b = 44; }
+            if (y === 6 && x === 4) { r = 178; g = 168; b = 148; }
+            if (y === 7 && x >= 3 && x <= 4 && n > 0.3) { r = 88; g = 24; b = 24; }
+          } else if (fv === 3) {
+            // Blood-streaked hollow sockets + ragged chin
+            if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+              r = 22; g = 18; b = 18;
+              if (x === 1 || x === 6) { r = isGhoul ? 118 : isFeral ? 220 : 178; g = isGhoul ? 156 : 58; b = isGhoul ? 94 : 46; }
+            }
+            if ((y === 4 || y === 5) && (x === 2 || x === 5)) { r = 104; g = 22; b = 20; } // blood tears
+            if (y === 4 && (x === 3 || x === 4)) { r -= 26; g -= 28; b -= 26; }
+            if (y === 6 && x >= 2 && x <= 5) {
+              r = 44; g = 16; b = 18;
+              if (x === 2 || x === 5) { r = 182; g = 168; b = 142; }
+            }
+            if (y === 7 && x >= 2 && x <= 5) { r = 98; g = 20; b = 18; }
+          } else if (fv === 4) {
+            // Ash-caked snarling grimace + crooked yellow teeth
+            if (y === 2 && (x === 1 || x === 2 || x === 5 || x === 6)) { r -= 32; g -= 32; b -= 30; } // heavy brow
+            if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+              r = 28; g = 26; b = 24;
+              if (x === 2 || x === 5) { r = isAsh ? 236 : 210; g = isAsh ? 118 : 162; b = isAsh ? 36 : 62; }
+            }
+            if (y === 4 && (x === 3 || x === 4)) { r = 38; g = 34; b = 30; }
+            if (y === 5 && x >= 2 && x <= 5) { r = 68; g = 22; b = 20; }
+            if (y === 5 && (x === 3 || x === 5)) { r = 192; g = 174; b = 122; }
+            if (y === 6 && x >= 2 && x <= 5) { r = 48; g = 18; b = 16; }
+            if (y === 6 && (x === 2 || x === 4)) { r = 184; g = 164; b = 114; }
+            if (y === 7 && (x === 1 || x === 6)) { r = 42; g = 36; b = 34; }
+          } else {
+            // Variant 5: Fractured glasses/goggle strap + cheek laceration + asymmetric stare
+            if (y === 3 && (x === 0 || x === 3 || x === 4 || x === 7)) { r = 34; g = 32; b = 30; } // frame rim
+            if (y === 3 && (x === 1 || x === 2 || x === 5 || x === 6)) {
+              r = 58; g = 68; b = 64; // smoky lens tint
+              if (x === 2) { r = 172; g = 186; b = 152; }
+              if (x === 6) { r = 124; g = 40; b = 36; } // cracked right lens
+            }
+            if (y === 4 && (x === 3 || x === 4)) { r -= 22; g -= 22; b -= 20; }
+            if ((y === 5 || y === 6) && x === 6) { r = 114; g = 24; b = 22; } // cheek gash
+            if (y === 6 && x >= 2 && x <= 5) {
+              r = 46; g = 20; b = 20;
+              if (x === 3) { r = 186; g = 176; b = 152; }
+            }
           }
         }
         ctx.fillStyle = `rgb(${Math.max(0, r)},${Math.max(0, g)},${Math.max(0, b)})`;
@@ -303,9 +402,9 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
       for (let x = 0; x < 16; x++) {
         const n = hash(x, y, 23);
         const ember = isAsh && n > 0.94;
-        const r = ember ? 218 : Math.min(255, Math.max(0, (ghoulSkin ? 102 : isAsh ? 54 : isHazmat ? 186 : isFeral ? 146 : 120) + Math.floor((n - 0.5) * 28)));
-        const g = ember ? 88 : Math.min(255, Math.max(0, (ghoulSkin ? 114 : isAsh ? 48 : isHazmat ? 152 : isFeral ? 132 : 128) + Math.floor((n - 0.5) * 24)));
-        const b = ember ? 28 : Math.min(255, Math.max(0, (ghoulSkin ? 90 : isAsh ? 44 : isHazmat ? 44 : isFeral ? 122 : 106) + Math.floor((n - 0.5) * 22)));
+        const r = ember ? 218 : Math.min(255, Math.max(0, (ghoulSkin ? 94 : isAsh ? 54 : isHazmat ? 186 : isFeral ? 108 : 98) + Math.floor((n - 0.5) * 24)));
+        const g = ember ? 88 : Math.min(255, Math.max(0, (ghoulSkin ? 148 : isAsh ? 48 : isHazmat ? 152 : isFeral ? 140 : 132) + Math.floor((n - 0.5) * 22)));
+        const b = ember ? 28 : Math.min(255, Math.max(0, (ghoulSkin ? 80 : isAsh ? 44 : isHazmat ? 44 : isFeral ? 94 : 88) + Math.floor((n - 0.5) * 20)));
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.fillRect(x, y, 1, 1);
       }
@@ -338,9 +437,9 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
           const b = hairBaseB + Math.floor((n - 0.5) * 14);
           ctx.fillStyle = `rgb(${Math.max(0, r)},${Math.max(0, g)},${Math.max(0, b)})`;
         } else {
-          const r = (isGhoul ? 94 : 118) + Math.floor((n - 0.5) * 22);
-          const g = (isGhoul ? 162 : 126) + Math.floor((n - 0.5) * 20);
-          const b = (isGhoul ? 82 : 104) + Math.floor((n - 0.5) * 18);
+          const r = (isGhoul ? 94 : isAsh ? 54 : 98) + Math.floor((n - 0.5) * 20);
+          const g = (isGhoul ? 152 : isAsh ? 48 : 132) + Math.floor((n - 0.5) * 20);
+          const b = (isGhoul ? 82 : isAsh ? 44 : 88) + Math.floor((n - 0.5) * 18);
           ctx.fillStyle = `rgb(${Math.max(0, r)},${Math.max(0, g)},${Math.max(0, b)})`;
         }
         ctx.fillRect(x * 2, y * 2, 2, 2);
@@ -359,9 +458,9 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
           const b = hairBaseB + Math.floor((n - 0.5) * 14);
           ctx.fillStyle = `rgb(${Math.max(0, r)},${Math.max(0, g)},${Math.max(0, b)})`;
         } else {
-          const r = (isGhoul ? 94 : 120) + Math.floor((n - 0.5) * 22);
-          const g = (isGhoul ? 162 : 128) + Math.floor((n - 0.5) * 20);
-          const b = (isGhoul ? 82 : 106) + Math.floor((n - 0.5) * 18);
+          const r = (isGhoul ? 94 : isAsh ? 54 : 98) + Math.floor((n - 0.5) * 20);
+          const g = (isGhoul ? 152 : isAsh ? 48 : 132) + Math.floor((n - 0.5) * 20);
+          const b = (isGhoul ? 82 : isAsh ? 44 : 88) + Math.floor((n - 0.5) * 18);
           ctx.fillStyle = `rgb(${Math.max(0, r)},${Math.max(0, g)},${Math.max(0, b)})`;
         }
         ctx.fillRect(x * 2, y * 2, 2, 2);
@@ -369,12 +468,17 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
     }
   }, false);
 
-  // 3. Distinct visible lootable clothing texture (flannel plaid, camo, hi-vis, leather coat, sheriff uniform)
+  // 3. Distinct visible lootable clothing texture (repeating 16x16 world-scale fabric — ZERO stretching!)
   const shirt = makePixelTex((ctx) => {
     const isFlannel = outfit.pattern === 'flannel';
     const isCamo = outfit.pattern === 'camo';
     const isHiVis = outfit.pattern === 'hivis';
     const isCoat = outfit.pattern === 'coat';
+    const isDenim = outfit.pattern === 'denim';
+    const isSweater = outfit.pattern === 'sweater';
+    const isOveralls = outfit.pattern === 'overalls';
+    const isMechanic = outfit.pattern === 'mechanic';
+    const isHoodie = outfit.pattern === 'hoodie';
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
         const n = hash(x, y, 37 + outfitId.length * 7);
@@ -396,12 +500,37 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
           r = 212; g = 216; b = 152; // reflective safety strip
         } else if (isCoat && (y === 0 || y === 1 || x === 7 || x === 8)) {
           r -= 20; g -= 18; b -= 16; // heavy leather lapel & stitch seam
+        } else if (isDenim) {
+          if (((x + y) & 3) === 0) { r += 12; g += 14; b += 18; }
+          if ((y === 4 || y === 10) && x % 2 === 0) { r = 166; g = 132; b = 82; } // copper contrast stitching
+          if (x === 7 && (y === 2 || y === 6 || y === 11)) { r = 178; g = 150; b = 96; } // brass snap buttons
+        } else if (isSweater) {
+          if (x % 2 === 0) { r -= 16; g -= 12; b -= 10; } // vertical knit rib
+          if (y === 14 || y === 15) { r -= 22; g -= 18; b -= 14; } // ribbed hem
+        } else if (isOveralls) {
+          const isStrap = (x === 3 || x === 4 || x === 11 || x === 12);
+          const isBib = y >= 5 && x >= 3 && x <= 12;
+          if (!isStrap && !isBib) {
+            r = 166 + Math.floor((n - 0.5) * 18); // faded cotton undershirt beneath
+            g = 158 + Math.floor((n - 0.5) * 18);
+            b = 144 + Math.floor((n - 0.5) * 16);
+          } else if (y === 5 && (x === 4 || x === 11)) {
+            r = 186; g = 164; b = 104; // brass buckles
+          }
+        } else if (isMechanic) {
+          if (y === 5 && x >= 2 && x <= 5) { r = 196; g = 190; b = 172; } // shop name patch
+          if (n > 0.78 || (y > 7 && x >= 10 && x <= 13)) { r -= 28; g -= 28; b -= 26; } // grease blotches
+          if (x === 7 || x === 8) { r = 142; g = 148; b = 152; } // zipper track
+        } else if (isHoodie) {
+          if (y === 0 || y === 1) { r -= 18; g -= 18; b -= 18; } // collar shadow
+          if ((x === 6 || x === 9) && y >= 1 && y <= 5) { r = 186; g = 180; b = 168; } // drawstrings
+          if (y >= 11 && y <= 14 && x >= 4 && x <= 11) { r -= 14; g -= 14; b -= 14; } // front kangaroo pocket
         }
 
-        if (x === 7 || x === 8) {
+        if ((isFlannel || isCoat || isDenim) && (x === 7 || x === 8)) {
           r -= 14; g -= 14; b -= 14;
         }
-        if (y > 9 && n > 0.8) {
+        if (y > 9 && n > (outfitId === 'emt_bloodied' ? 0.58 : 0.8)) {
           r = 86; g = 26; b = 24; // dried grime/blood stain
         }
         ctx.fillStyle = `rgb(${Math.min(255, Math.max(0, r))},${Math.min(255, Math.max(0, g))},${Math.min(255, Math.max(0, b))})`;
@@ -410,16 +539,24 @@ function buildArchetypeTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfi
     }
   });
 
-  // 4. Denim / tactical cargo pants with mud splatters & leather boot cuff at bottom
+  // 4. Denim / tactical cargo / work pants with mud splatters & leather boot cuff at bottom (world-UV safe!)
   const pants = makePixelTex((ctx) => {
+    const isCargo = outfit.pattern === 'camo' || outfit.pattern === 'uniform' || outfit.pattern === 'mechanic';
+    const isWork = outfit.pattern === 'overalls' || outfit.pattern === 'coat';
     for (let y = 0; y < 16; y++) {
       for (let x = 0; x < 16; x++) {
-        const n = hash(x, y, 59);
+        const n = hash(x, y, 59 + outfitId.length * 5);
         let r = pr + Math.floor((n - 0.5) * 22);
         let g = pg + Math.floor((n - 0.5) * 22);
         let b = pb + Math.floor((n - 0.5) * 24);
         // Diagonal denim twill weave
         if (((x + y) & 3) === 0) { r += 10; g += 10; b += 12; }
+        // Cargo pocket flap or reinforced knee patch
+        if (isCargo && y >= 5 && y <= 8 && (x === 1 || x === 2 || x === 13 || x === 14)) {
+          r -= 16; g -= 14; b -= 14;
+        } else if (isWork && y >= 6 && y <= 9 && x >= 3 && x <= 12) {
+          r -= 12; g -= 10; b -= 8;
+        }
         // Mud-caked lower cuffs & heavy leather boots
         if (y >= 12) {
           r = 46 + Math.floor(n * 16);
@@ -562,23 +699,25 @@ export class InfectedSceneRenderer {
     return g;
   }
 
-  private getTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfitId): InfectedTextures {
-    const key = `${arch}:${outfitId}`;
+  private getTextures(arch: InfectedArchetypeId, outfitId: ZombieOutfitId, faceVariant = 0): InfectedTextures {
+    const fv = Math.abs(Math.floor(faceVariant)) % 6;
+    const key = `${arch}:${outfitId}:f${fv}`;
     let cached = this.textureCache.get(key);
     if (!cached) {
-      cached = buildArchetypeTextures(arch, outfitId);
+      cached = buildArchetypeTextures(arch, outfitId, fv);
       this.textureCache.set(key, cached);
     }
     return cached;
   }
 
-  private getMaterialSet(arch: InfectedArchetypeId, outfitId: ZombieOutfitId, emissiveState: number): InfectedMaterialSet {
-    const cacheKey = `${arch}:${outfitId}:${emissiveState}`;
+  private getMaterialSet(arch: InfectedArchetypeId, outfitId: ZombieOutfitId, emissiveState: number, faceVariant = 0): InfectedMaterialSet {
+    const fv = Math.abs(Math.floor(faceVariant)) % 6;
+    const cacheKey = `${arch}:${outfitId}:f${fv}:${emissiveState}`;
     let set = this.materialCache.get(cacheKey);
     if (set) return set;
 
     const spec = INFECTED_ARCHETYPES[arch];
-    const tex = this.getTextures(arch, outfitId);
+    const tex = this.getTextures(arch, outfitId, fv);
     const emissiveHex =
       emissiveState === 1 ? 0xe8dfd0 : emissiveState === 2 ? 0x7c1d16 : emissiveState === 3 ? 0x2c4a26 : 0x000000;
     const emissiveIntensity = emissiveState === 1 ? 0.65 : emissiveState === 2 ? 0.42 : emissiveState === 3 ? 0.055 : 0;
@@ -607,8 +746,9 @@ export class InfectedSceneRenderer {
 
   private buildNode(inf: InfectedEntity): InfectedVisualNode {
     const spec = INFECTED_ARCHETYPES[inf.archetype];
-    const matKey = `${inf.archetype}:${inf.outfitId}`;
-    const mats = this.getMaterialSet(inf.archetype, inf.outfitId, 0);
+    const faceVariant = Math.abs(inf.id * 7 + Math.floor(inf.id / 3)) % 6;
+    const matKey = `${inf.archetype}:${inf.outfitId}:f${faceVariant}`;
+    const mats = this.getMaterialSet(inf.archetype, inf.outfitId, 0, faceVariant);
 
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -978,6 +1118,7 @@ export class InfectedSceneRenderer {
       shadowDisc,
       limpSide: (inf.id & 1) === 0 ? 1 : -1,
       lastEmissiveState: 0,
+      faceVariant,
       attackVariant: Math.abs(inf.id) % 4,
       attackTimer: 0,
       prevAttacking: false,
@@ -1142,7 +1283,7 @@ export class InfectedSceneRenderer {
       const emissiveState = flash ? 1 : windup ? 2 : inf.archetype === 'uranium_ghoul' && inf.alive ? 3 : 0;
       if (emissiveState !== node.lastEmissiveState) {
         node.lastEmissiveState = emissiveState;
-        const mSet = this.getMaterialSet(inf.archetype, inf.outfitId, emissiveState);
+        const mSet = this.getMaterialSet(inf.archetype, inf.outfitId, emissiveState, node.faceVariant);
         node.pelvisMesh.material = mSet.pants;
         node.torsoMesh.material = mSet.shirt;
         node.headMesh.material = mSet.head;
@@ -1616,6 +1757,11 @@ export class InfectedSceneRenderer {
       worldIz,
       zone === 'limbs' ? 'limb' : zone,
     );
+  }
+
+  getAttachGroup(id: number): THREE.Object3D | null {
+    const node = this.nodes.get(id);
+    return node ? (node.bodyGroup ?? node.root) : null;
   }
 
   dispose(): void {

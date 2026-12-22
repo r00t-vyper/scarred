@@ -118,6 +118,11 @@ export interface BallisticImpactEvent {
   goreLimb?: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
   goreCapable?: boolean;
   isCorpse?: boolean;
+  isArrow?: boolean;
+  isBolt?: boolean;
+  dirX?: number;
+  dirY?: number;
+  dirZ?: number;
   remainingEnergyJ: number;
 }
 
@@ -305,11 +310,11 @@ export function spawnFirearmProjectiles(
       bulletMassKg: firearm.bulletMassG / 1000,
       ballisticCoeff,
       armorPenClass,
-      supersonic: speed > cSound && !firearm.subsonic && !cal.includes('Arrow'),
+      supersonic: speed > cSound && !firearm.subsonic && !cal.includes('Arrow') && !cal.includes('Bolt'),
       age: 0,
       alive: true,
       ricocheted: false,
-      isArrow: cal.includes('Arrow'),
+      isArrow: cal.includes('Arrow') || cal.includes('Bolt') || opts?.weaponCode === 'wpn_crossbow_tactical',
       energyScale: opts?.energyScale ?? (cal.includes('Arrow') || cal.includes('Bolt') ? 8.2 : 1.0),
       weaponCode: opts?.weaponCode,
     });
@@ -712,6 +717,9 @@ export function stepBallistics(
           goreLimb: severedNow,
           goreCapable,
           isCorpse: true,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: 0,
         });
       } else {
@@ -746,6 +754,9 @@ export function stepBallistics(
           hitZone: closestRaider.zone,
           goreLimb: severedNow,
           goreCapable,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: Math.max(0, keJ * (res.killed ? 0.25 : 0)),
         });
       }
@@ -799,6 +810,9 @@ export function stepBallistics(
           goreLimb: severedNow,
           goreCapable,
           isCorpse: true,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: 0,
         });
       } else {
@@ -833,6 +847,9 @@ export function stepBallistics(
           hitZone: closestAnimal.zone,
           goreLimb: severedNow,
           goreCapable,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: Math.max(0, keJ - 400),
         });
       }
@@ -872,6 +889,9 @@ export function stepBallistics(
           goreLimb: severedNow,
           goreCapable,
           isCorpse: true,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: 0,
         });
         p.alive = false;
@@ -901,6 +921,9 @@ export function stepBallistics(
         hitZone: closestInf.zone,
         goreLimb: goreCapable ? (hitRes.goreLimb ?? locLimb) : hitRes.goreLimb,
         goreCapable,
+        isArrow: p.isArrow,
+        isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+        dirX: ndx, dirY: ndy, dirZ: ndz,
         remainingEnergyJ: hitRes.remainingEnergyJ,
       });
       if (!hitRes.stoppedByArmor && hitRes.remainingEnergyJ > 350 && !p.isArrow) {
@@ -981,6 +1004,9 @@ export function stepBallistics(
           nz: voxHit.nz,
           blockId: voxHit.blockId,
           brokenVoxel,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: 0.5 * p.bulletMassKg * newSpd * newSpd,
         });
         continue;
@@ -1006,6 +1032,9 @@ export function stepBallistics(
           nz: voxHit.nz,
           blockId: voxHit.blockId,
           brokenVoxel,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: remEnergy,
         });
       } else {
@@ -1019,6 +1048,9 @@ export function stepBallistics(
           nz: voxHit.nz,
           blockId: voxHit.blockId,
           brokenVoxel,
+          isArrow: p.isArrow,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          dirX: ndx, dirY: ndy, dirZ: ndz,
           remainingEnergyJ: 0,
         });
         p.alive = false;

@@ -1798,6 +1798,7 @@ export function buildSubchunkGeometry(
               solid.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
               solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
               solid.vCount += 4;
+              padBlendDefaults(solid);
             }
           };
           // Bottom full slab
@@ -1861,7 +1862,7 @@ export function buildSubchunkGeometry(
           const charDark = 1 - env.char * 0.72;
           const dmgDark = 0.65 + integrity * 0.35;
 
-          const hasAbove = isOpaquePadded(world, baseVx, baseVy, baseVz, vx, vy + 1, vz);
+          const stretchToAbove = Boolean(trait.isTreeLog && isOpaquePadded(world, baseVx, baseVy, baseVz, vx, vy + 1, vz));
 
           for (let fIdx = 0; fIdx < 6; fIdx++) {
             const face = FACES[fIdx];
@@ -1884,7 +1885,7 @@ export function buildSubchunkGeometry(
             let ao0 = 1, ao1 = 1, ao2 = 1, ao3 = 1;
             for (let c = 0; c < 4; c++) {
               const corner = face.corners[c];
-              const topH = fIdx >= 2 && hasAbove && corner[1] === 1 ? VOXEL_SIZE : corner[1] * slabH;
+              const topH = fIdx >= 2 && stretchToAbove && corner[1] === 1 ? VOXEL_SIZE : corner[1] * slabH;
               solid.positions.push(
                 wx + corner[0] * VOXEL_SIZE,
                 wy + topH,
@@ -1901,7 +1902,7 @@ export function buildSubchunkGeometry(
             if (fIdx === 0 || fIdx === 1) {
               solid.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
             } else {
-              const vTop = hasAbove ? v1 : svMid;
+              const vTop = stretchToAbove ? v1 : svMid;
               solid.uvs.push(u0, v0, u1, v0, u1, vTop, u0, vTop);
             }
             const base = solid.vCount;
@@ -2528,16 +2529,25 @@ export function buildSubchunkGeometry(
           }
         }
 
-        // 6. Varied Crossed Grass Tuft Patches on exposed natural meadow/loam tops (4 RNG height/width/tint variants, zero stretch!)
+        // 6. Varied Crossed Grass Tuft Patches on exposed natural meadow/loam tops (organic hash clumping — zero stripes/grid lines!)
         if (
           world.isNaturalTerrainBlock(blockId) &&
           (blockId === BLOCK_IDS.HIGH_PLAINS_LOAM || blockId === BLOCK_IDS.MEADOW_SOD) &&
           getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy + 1, vz) === BLOCK_IDS.AIR &&
-          world.getDynamicTerrainSlabBlock(vx, vy + 1, vz) === BLOCK_IDS.AIR &&
-          (((vx * 73 + vz * 151) & 7) === 0 || ((vx * 31 + vz * 97) & 11) === 0)
+          world.getDynamicTerrainSlabBlock(vx, vy + 1, vz) === BLOCK_IDS.AIR
         ) {
-          const gHash = ((Math.imul(vx, 374761393) ^ Math.imul(vz, 668265263)) >>> 0);
-          const variant = gHash & 3;
+          let gHash = (Math.imul(vx | 0, 374761393) + Math.imul(vz | 0, 668265263) + 1442695041) | 0;
+          gHash = Math.imul(gHash ^ (gHash >>> 13), 1274126177) >>> 0;
+          gHash = (gHash ^ (gHash >>> 16)) >>> 0;
+          const gRoll = gHash / 4294967295;
+          const clump =
+            0.5 +
+            0.5 *
+              Math.sin(vx * 0.17 + Math.cos(vz * 0.15) * 2.2) *
+              Math.cos(vz * 0.19 + Math.sin(vx * 0.13) * 1.9);
+          const spawnThreshold = 0.72 + (1 - clump) * 0.22;
+          if (gRoll <= spawnThreshold) continue;
+          const variant = (gHash >>> 2) & 3;
           const gtTile = variant === 1 ? WYTEX_TILES.TALL_GRASS : WYTEX_TILES.GRASS_TUFT;
           const gtCol = gtTile % ATLAS_COLS;
           const gtRow = Math.floor(gtTile / ATLAS_COLS);
@@ -2545,20 +2555,25 @@ export function buildSubchunkGeometry(
           const gu1 = (gtCol + 1) * uStep - pad;
           const gv0 = (ATLAS_ROWS - 1 - gtRow) * vStep + pad;
           const gv1 = (ATLAS_ROWS - gtRow) * vStep - pad;
-          const wx = vx * VOXEL_SIZE;
+          const jx = ((((gHash >>> 8) & 31) / 31) - 0.5) * 0.14;
+          const jz = ((((gHash >>> 13) & 31) / 31) - 0.5) * 0.14;
+          const wx = vx * VOXEL_SIZE + VOXEL_SIZE * 0.5 + jx;
           const wy = (vy + 1) * VOXEL_SIZE;
-          const wz = vz * VOXEL_SIZE;
+          const wz = vz * VOXEL_SIZE + VOXEL_SIZE * 0.5 + jz;
           const lean = ((((gHash >>> 4) & 15) / 15) - 0.5) * 0.08;
           const gh = variant === 0 ? 0.21 : variant === 1 ? 0.31 : variant === 2 ? 0.26 : 0.17;
-          const inset = variant === 1 ? 0.05 : variant === 3 ? 0.11 : 0.08;
+          const halfSpan = (VOXEL_SIZE * 0.5) - (variant === 1 ? 0.05 : variant === 3 ? 0.11 : 0.08);
+          const ang = ((((gHash >>> 18) & 63) / 63) * Math.PI);
+          const ca = Math.cos(ang) * halfSpan;
+          const sa = Math.sin(ang) * halfSpan;
           const tr = variant === 0 ? 0.80 : variant === 1 ? 0.68 : variant === 2 ? 0.96 : 0.74;
           const tg = variant === 0 ? 0.90 : variant === 1 ? 0.84 : variant === 2 ? 0.88 : 0.86;
           const tb = variant === 0 ? 0.74 : variant === 1 ? 0.62 : variant === 2 ? 0.60 : 0.70;
           const gQuads: ReadonlyArray<[number, number, number, number]> = variant === 3
-            ? [[wx + inset, wz + inset, wx + VOXEL_SIZE - inset, wz + VOXEL_SIZE - inset]]
+            ? [[wx - ca, wz - sa, wx + ca, wz + sa]]
             : [
-                [wx + inset, wz + inset, wx + VOXEL_SIZE - inset, wz + VOXEL_SIZE - inset],
-                [wx + VOXEL_SIZE - inset, wz + inset, wx + inset, wz + VOXEL_SIZE - inset],
+                [wx - ca, wz - sa, wx + ca, wz + sa],
+                [wx + sa, wz - ca, wx - sa, wz + ca],
               ];
           for (const [x0, z0, x1, z1] of gQuads) {
             cutout.positions.push(

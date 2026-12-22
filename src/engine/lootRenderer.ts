@@ -602,6 +602,7 @@ export class WorldLootRenderer {
       const template = cKey !== 'none' ? this.consumableBank.models[cKey] : undefined;
       if (template) {
         const clone = template.clone(true);
+        clone.visible = true;
         // Slightly larger world-scale readability while keeping identical bespoke 1P geometry!
         clone.scale.setScalar(1.38);
         clone.position.set(0, 0.085, 0);
@@ -1188,6 +1189,14 @@ export class WorldLootRenderer {
       const vis = distSq < 68 * 68;
       if (node.root.visible !== vis) node.root.visible = vis;
       if (vis) {
+        if (
+          Math.abs(node.root.position.x - item.x) > 0.002 ||
+          Math.abs(node.root.position.y - item.y) > 0.002 ||
+          Math.abs(node.root.position.z - item.z) > 0.002
+        ) {
+          node.root.position.set(item.x, item.y, item.z);
+          node.baseY = item.y;
+        }
         const showRing = showRings;
         if (node.ring.visible !== showRing) node.ring.visible = showRing;
         if (showRing) node.ring.scale.setScalar(pulse);

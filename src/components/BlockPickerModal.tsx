@@ -197,14 +197,26 @@ function resolveTabIcon(
     return getIsometricModelIconUrl('tab_models_vehicles', 'vehicle_moped');
   }
   if (tab.iconBlockId !== undefined) {
-    const tileId = getBlockCatalogItem(tab.iconBlockId)?.voxelBlock?.wytexTileId;
+    const catItem = getBlockCatalogItem(tab.iconBlockId);
+    const tileId = catItem?.voxelBlock?.wytexTileId;
     const tileUrl = tileId !== undefined ? tilePreviews[tileId] : undefined;
     if (tileUrl) {
-      return getIsometricModelIconUrl(`tab_blk_${tab.iconBlockId}`, 'block', { tileDataUrl: tileUrl });
+      const shape = catItem?.name ? resolveIsoShapeForBlockName(catItem.name) : 'block';
+      return getIsometricModelIconUrl(`tab_blk_${tab.iconBlockId}`, shape, { tileDataUrl: tileUrl });
     }
-    return getItemIconUrl(tab.iconKey);
+    return getIsometricItemIconUrl(getItemIconUrl(tab.iconKey), 'item');
   }
-  return getItemIconUrl(tab.iconKey);
+  const tabStyle =
+    tab.id === 'weapons_ammo' || tab.id === 'tools'
+      ? 'weapon'
+      : tab.id === 'food_drink'
+        ? 'food'
+        : tab.id === 'gear_clothing'
+          ? 'armor'
+          : tab.id === 'attachments'
+            ? 'mod'
+            : 'item';
+  return getIsometricItemIconUrl(getItemIconUrl(tab.iconKey), tabStyle);
 }
 
 /** SCARRED pixel-art rust / steel / iron utility helpers (zero CSS blur). */
@@ -645,17 +657,19 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                         <>
                           <img
                             src={
-                              inv.expansionItemId
-                                ? getIsometricItemIconUrl(
-                                    getExpansionIconDataUrl(inv.expansionItemId),
-                                    inv.category === 'weapon' ? 'weapon' : inv.category === 'food' ? 'food' : inv.category === 'equipable' ? 'armor' : 'item',
-                                  )
-                                : inv.category === 'block'
-                                  ? getIsometricModelIconUrl(`inv_blk_${inv.blockId ?? inv.code}`, 'block', { tileDataUrl: inv.wytexTileId !== undefined ? tilePreviews[inv.wytexTileId] : undefined })
-                                  : getIsometricItemIconUrl(
-                                      getItemIconUrl(inv),
+                              inv.vehicleKind && resolveIsoShapeForModelKind(inv.vehicleKind)
+                                ? getIsometricModelIconUrl(`inv_veh_${inv.vehicleKind}`, resolveIsoShapeForModelKind(inv.vehicleKind)!)
+                                : inv.expansionItemId
+                                  ? getIsometricItemIconUrl(
+                                      getExpansionIconDataUrl(inv.expansionItemId),
                                       inv.category === 'weapon' ? 'weapon' : inv.category === 'food' ? 'food' : inv.category === 'equipable' ? 'armor' : 'item',
                                     )
+                                  : inv.category === 'block'
+                                    ? getIsometricModelIconUrl(`inv_blk_${inv.blockId ?? inv.code}`, resolveIsoShapeForBlockName(inv.name), { tileDataUrl: inv.wytexTileId !== undefined ? tilePreviews[inv.wytexTileId] : undefined })
+                                    : getIsometricItemIconUrl(
+                                        getItemIconUrl(inv),
+                                        inv.category === 'weapon' ? 'weapon' : inv.category === 'food' ? 'food' : inv.category === 'equipable' ? 'armor' : 'item',
+                                      )
                             }
                             alt={inv.name}
                             className="h-9 w-9 object-contain pointer-events-none"
@@ -761,17 +775,19 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                 const hasItem = Boolean(hSlot);
                 const canRemoveHot = Boolean(hasItem && !isHand && onRemoveHotbarItem);
                 const imgSrc = hSlot
-                  ? hSlot.expansionItemId
-                    ? getIsometricItemIconUrl(
-                        getExpansionIconDataUrl(hSlot.expansionItemId),
-                        hSlot.kind === 'weapon' ? 'weapon' : hSlot.kind === 'food' ? 'food' : 'item',
-                      )
-                    : hSlot.kind === 'block'
-                      ? getIsometricModelIconUrl(`hot_blk_${hSlot.blockId ?? hSlot.id}`, 'block', { tileDataUrl: hSlot.wytexTileId !== undefined ? tilePreviews[hSlot.wytexTileId] : undefined })
-                      : getIsometricItemIconUrl(
-                          getItemIconUrl(hSlot),
+                  ? hSlot.vehicleKind && resolveIsoShapeForModelKind(hSlot.vehicleKind)
+                    ? getIsometricModelIconUrl(`hot_veh_${hSlot.vehicleKind}`, resolveIsoShapeForModelKind(hSlot.vehicleKind)!)
+                    : hSlot.expansionItemId
+                      ? getIsometricItemIconUrl(
+                          getExpansionIconDataUrl(hSlot.expansionItemId),
                           hSlot.kind === 'weapon' ? 'weapon' : hSlot.kind === 'food' ? 'food' : 'item',
                         )
+                      : hSlot.kind === 'block'
+                        ? getIsometricModelIconUrl(`hot_blk_${hSlot.blockId ?? hSlot.id}`, resolveIsoShapeForBlockName(hSlot.label), { tileDataUrl: hSlot.wytexTileId !== undefined ? tilePreviews[hSlot.wytexTileId] : undefined })
+                        : getIsometricItemIconUrl(
+                            getItemIconUrl(hSlot),
+                            hSlot.kind === 'weapon' ? 'weapon' : hSlot.kind === 'food' ? 'food' : 'item',
+                          )
                   : '';
                 const label = hSlot?.label ?? '';
                 const count = hSlot?.count ?? 0;

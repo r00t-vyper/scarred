@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Package, ArrowRightLeft, Backpack, X, CheckCheck } from 'lucide-react';
 import { InventorySlotItem } from '../sim/inventory';
 import { getItemIconUrl } from '../sim/itemIcons';
-import { getIsometricItemIconUrl, getIsometricModelIconUrl } from '../sim/isoIcons';
+import {
+  getIsometricItemIconUrl,
+  getIsometricModelIconUrl,
+  resolveIsoShapeForBlockName,
+  subscribeIsoIconReady,
+} from '../sim/isoIcons';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { OpenLootTarget } from '../sim/uiTypes';
 import { BACKPACK_TIERS, BackpackTierId } from '../sim/progression';
@@ -89,6 +94,9 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
     idx: number;
   } | null>(null);
 
+  const [, setIsoTick] = useState(0);
+  useEffect(() => subscribeIsoIconReady(() => setIsoTick((t) => t + 1)), []);
+
   const packMeta = BACKPACK_TIERS[backpackTier];
   const carriedWeightKg = playerSlots
     .slice(0, playerCapacity)
@@ -173,7 +181,7 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
           <>
             {blockTile ? (
               <img
-                src={getIsometricModelIconUrl(`loot_blk_${item.blockId ?? item.code}`, 'block', { tileDataUrl: blockTile })}
+                src={getIsometricModelIconUrl(`loot_blk_${item.blockId ?? item.code}`, resolveIsoShapeForBlockName(item.name), { tileDataUrl: blockTile })}
                 alt={item.name}
                 className="h-9 w-9 object-contain"
                 style={{ imageRendering: 'pixelated' }}

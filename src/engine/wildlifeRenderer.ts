@@ -2338,6 +2338,11 @@ export class WildlifeSceneRenderer {
     applyQuadrupedRagdollImpulse(node.ragdoll, node.root.rotation.y, worldIx, worldIy, worldIz);
   }
 
+  getAttachGroup(id: number): THREE.Object3D | null {
+    const node = this.animalNodes.get(id);
+    return node ? (node.bodyGroup ?? node.root) : null;
+  }
+
   dispose(): void {
     this.unitBox.dispose();
     this.stumpAssets.dispose();

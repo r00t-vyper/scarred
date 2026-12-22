@@ -62,7 +62,7 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
         type="button"
         onClick={() => selectPreset(p.id)}
         title={`${p.name} (${p.gender === 'male' ? 'Male' : 'Female'})`}
-        className={`flex flex-col items-center gap-0.5 rounded-[2px] border px-0.5 py-0.5 transition-colors cursor-pointer ${
+        className={`flex flex-col items-center gap-0.5 rounded-[2px] border p-0.5 transition-colors cursor-pointer ${
           active
             ? 'border-[#f4e4bf] bg-[#2a1c15] ring-1 ring-[#d15a2d]'
             : 'border-[#3a3029] bg-[#0f0c0a] hover:border-[#6e5847]'
@@ -75,7 +75,7 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
             className="h-7 w-7 rounded-[1px] [image-rendering:pixelated]"
           />
         )}
-        <span className="truncate max-w-full font-mono text-[8px] font-bold uppercase tracking-wide text-[#e5dac9]">
+        <span className="font-mono text-[8.5px] font-bold uppercase tracking-wide text-[#e5dac9]">
           {p.name}
         </span>
       </button>
@@ -99,46 +99,46 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
           <div className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#d97646]">
             Appearance &middot; {activePreset.name}
           </div>
-          <div className="mt-0.5 flex items-center gap-2 font-mono text-[9px] text-[#9d9286]">
-            <span className="truncate">Face, neck &amp; hands matched.</span>
-            <span className="inline-flex shrink-0 items-center gap-1 uppercase text-[#8f8479]">
-              Skin
-              <span
-                className="inline-block h-3 w-3 rounded-[1px] border border-[#59493d]"
-                style={{
-                  backgroundColor: `#${activePreset.skinHex.toString(16).padStart(6, '0')}`,
-                }}
-              />
-              Hair
-              <span
-                className="inline-block h-3 w-3 rounded-[1px] border border-[#59493d]"
-                style={{
-                  backgroundColor: `#${appearance.hairColorHex.toString(16).padStart(6, '0')}`,
-                }}
-              />
-            </span>
+          <div className="mt-0.5 font-mono text-[9.5px] leading-tight text-[#9d9286]">
+            Matched face, neck &amp; hands. Hair shows when unhelmeted.
+          </div>
+          <div className="mt-1 flex items-center gap-2">
+            <span className="font-mono text-[9px] uppercase text-[#8f8479]">Skin:</span>
+            <span
+              className="inline-block h-3 w-3 rounded-[1px] border border-[#59493d]"
+              style={{
+                backgroundColor: `#${activePreset.skinHex.toString(16).padStart(6, '0')}`,
+              }}
+            />
+            <span className="font-mono text-[9px] uppercase text-[#8f8479]">Hair:</span>
+            <span
+              className="inline-block h-3 w-3 rounded-[1px] border border-[#59493d]"
+              style={{
+                backgroundColor: `#${appearance.hairColorHex.toString(16).padStart(6, '0')}`,
+              }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Male Presets */}
+      {/* 5 Male Presets */}
       <div>
         <div className="mb-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-[#9d9286]">
-          Male Faces ({malePresets.length})
+          Male Faces (5)
         </div>
         <div className="grid grid-cols-5 gap-1">{malePresets.map(renderPresetBtn)}</div>
       </div>
 
-      {/* Female Presets */}
+      {/* 5 Female Presets */}
       <div>
         <div className="mb-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-[#9d9286]">
-          Female Faces ({femalePresets.length})
+          Female Faces (5)
         </div>
         <div className="grid grid-cols-5 gap-1">{femalePresets.map(renderPresetBtn)}</div>
       </div>
 
       {/* Hair Style & Natural Hair Color */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div>
           <div className="mb-0.5 font-mono text-[8.5px] font-bold uppercase tracking-wider text-[#9d9286]">
             Hair Style (No Hat)
@@ -190,11 +190,11 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
       </div>
 
       {/* Outfit Dye */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2d2520] pt-1.5">
-        <span className="font-mono text-[8.5px] font-bold uppercase tracking-wider text-[#9d9286]">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[#2d2520] pt-1.5">
+        <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#9d9286]">
           {outfitLabel}
         </span>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {PLAYER_OUTFIT_COLORS.map((c) => {
             const active = outfitHex === c.hex;
             return (
@@ -204,7 +204,7 @@ export const AppearancePicker: React.FC<AppearancePickerProps> = ({
                 title={c.label}
                 aria-label={`${outfitLabel} ${c.label}`}
                 onClick={() => onChangeOutfitHex(c.hex)}
-                className={`h-4 w-4 rounded-[1px] border cursor-pointer ${
+                className={`h-5 w-5 rounded-[1px] border cursor-pointer ${
                   active
                     ? 'scale-110 border-[#f4e4bf] ring-1 ring-[#d15a2d]'
                     : 'border-[#2d2520] hover:scale-105'

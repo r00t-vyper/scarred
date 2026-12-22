@@ -14,6 +14,7 @@ import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { instantiateSharedHeldModel } from './sharedHeldModels';
 import { makeDetailedFaceTexture, makeWornClothTexture } from './humanoidSpec';
+import { computeDirectionalGait } from './directionalGait';
 import {
   HumanoidRagdollState,
   RigHitResult,
@@ -723,10 +724,21 @@ export class RaiderSceneRenderer {
       const aiming = r.state === 'combat' || r.state === 'suspicious';
       const aimPitch = Math.max(-0.45, Math.min(0.45, r.pitch ?? 0));
 
+      const gait = spd > 0.2
+        ? computeDirectionalGait({
+            vx: r.vx,
+            vz: r.vz,
+            meshYaw: r.yaw,
+            stridePhase: r.stridePhase,
+            isSprint,
+            isCrouch: inCover,
+          })
+        : null;
+
       node.bodyGroup.rotation.set(
-        (inCover ? 0.24 : isSprint ? 0.22 : moveWeight * 0.07) + (r.stumbleZone === 'head' ? -stumble * 1.4 : stumble),
+        (inCover ? 0.24 : gait ? gait.torsoLeanX * moveWeight : 0) + (r.stumbleZone === 'head' ? -stumble * 1.4 : stumble),
         0,
-        (r.stumbleZone === 'limbs' ? stumble * 1.3 : 0) + s * (isSprint ? 0.036 : 0.018),
+        (r.stumbleZone === 'limbs' ? stumble * 1.3 : 0) + (gait ? gait.torsoLeanZ * moveWeight : 0),
       );
       node.bodyGroup.position.set(0, (inCover ? -0.26 : 0) + doubleBob * (isSprint ? 0.04 : 0.022), 0);
 
@@ -749,11 +761,18 @@ export class RaiderSceneRenderer {
         node.rightElbow.rotation.set(-0.18, 0, 0);
         node.weaponMount.rotation.set(1.43, 0, 0);
       } else {
-        const legAmp = isSprint ? 0.78 : inCover ? 0.42 : 0.54;
-        node.leftLeg.rotation.set((inCover ? -0.54 : 0) + s * legAmp, 0, 0);
-        node.leftKnee.rotation.set((inCover ? 0.92 : 0.08) + liftL * (isSprint ? 1.02 : 0.64), 0, 0);
-        node.rightLeg.rotation.set((inCover ? -0.48 : 0) - s * legAmp, 0, 0);
-        node.rightKnee.rotation.set((inCover ? 0.84 : 0.08) + liftR * (isSprint ? 1.02 : 0.64), 0, 0);
+        if (gait) {
+          node.leftLeg.rotation.set((inCover ? -0.50 : 0) + gait.legPitchL * moveWeight, gait.torsoYawOffset * moveWeight, gait.legRollL * moveWeight);
+          node.leftKnee.rotation.set((inCover ? 0.92 : 0.08) + gait.kneeBendL * moveWeight, 0, 0);
+          node.rightLeg.rotation.set((inCover ? -0.44 : 0) + gait.legPitchR * moveWeight, gait.torsoYawOffset * moveWeight, gait.legRollR * moveWeight);
+          node.rightKnee.rotation.set((inCover ? 0.84 : 0.08) + gait.kneeBendR * moveWeight, 0, 0);
+        } else {
+          const legAmp = isSprint ? 0.78 : inCover ? 0.42 : 0.54;
+          node.leftLeg.rotation.set((inCover ? -0.54 : 0) + s * legAmp, 0, 0);
+          node.leftKnee.rotation.set((inCover ? 0.92 : 0.08) + liftL * (isSprint ? 1.02 : 0.64), 0, 0);
+          node.rightLeg.rotation.set((inCover ? -0.48 : 0) - s * legAmp, 0, 0);
+          node.rightKnee.rotation.set((inCover ? 0.84 : 0.08) + liftR * (isSprint ? 1.02 : 0.64), 0, 0);
+        }
 
         const blockT = r.blockingTimer ?? 0;
         if (blockT > 0 && isMelee) {
@@ -868,6 +887,11 @@ export class RaiderSceneRenderer {
       worldIz,
       zone === 'limbs' ? 'limb' : zone,
     );
+  }
+
+  getAttachGroup(id: number): THREE.Object3D | null {
+    const node = this.nodes.get(id);
+    return node ? (node.bodyGroup ?? node.root) : null;
   }
 
   dispose(): void {

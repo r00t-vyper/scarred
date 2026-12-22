@@ -12,6 +12,7 @@ import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { instantiateSharedHeldModel } from './sharedHeldModels';
 import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture, makeWornClothTexture, resolveNpcFactionOutfit } from './humanoidSpec';
+import { computeDirectionalGait } from './directionalGait';
 import { pickNpcAppearanceFromSeed } from '../sim/appearance';
 import {
   HumanoidRagdollState,
@@ -56,6 +57,10 @@ interface NpcVisualNode {
   ownedTextures: THREE.CanvasTexture[];
   ownedMaterials: THREE.Material[];
   ragdoll?: HumanoidRagdollState;
+  prevX?: number;
+  prevZ?: number;
+  velX?: number;
+  velZ?: number;
 }
 
 const WEAPON_GROUP_KEYS: ReadonlyArray<keyof NpcVisualNode['weaponGroups']> = [
@@ -902,19 +907,51 @@ export class NpcSceneRenderer {
       } else {
         const sp = ext.stridePhase ?? 0;
         const moveWeight = Math.min(1, moveSpd / 1.4);
+        const rawDt = Math.max(0.008, Math.min(0.1, dt || 0.016));
+        if (node.prevX !== undefined && node.prevZ !== undefined) {
+          const ivx = (npc.x - node.prevX) / rawDt;
+          const ivz = (npc.z - node.prevZ) / rawDt;
+          node.velX = (node.velX ?? ivx) * 0.65 + ivx * 0.35;
+          node.velZ = (node.velZ ?? ivz) * 0.65 + ivz * 0.35;
+        } else {
+          node.velX = 0;
+          node.velZ = 0;
+        }
+        node.prevX = npc.x;
+        node.prevZ = npc.z;
         const stride = organicW(Math.sin(sp), isSprintingNpc ? 0.72 : 0.8) * moveWeight;
-        const liftL = Math.pow(Math.max(0, Math.cos(sp - 0.4)), 1.2) * moveWeight;
-        const liftR = Math.pow(Math.max(0, -Math.cos(sp - 0.4)), 1.2) * moveWeight;
-        const doubleBob = (1 - Math.cos(sp * 2)) * moveWeight;
         const breathe = Math.sin(timeSec * 2.1 + npc.x * 0.7);
-        node.bodyGroup.position.y = doubleBob * (isSprintingNpc ? 0.038 : 0.020) + (isStanding ? breathe * 0.008 : 0);
-        node.bodyGroup.rotation.x = (isSprintingNpc ? 0.22 : moveWeight * 0.06) - twitchAmt * 0.1;
-        node.bodyGroup.rotation.z = stride * (isSprintingNpc ? 0.036 : 0.018) + twitchWave * 0.1;
-        const legAmp = isSprintingNpc ? 0.74 : 0.50;
-        node.leftLeg.rotation.set(stride * legAmp - 0.03 * moveWeight, 0, 0);
-        node.leftKnee.rotation.set(0.06 + liftL * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
-        node.rightLeg.rotation.set(-stride * legAmp - 0.03 * moveWeight, 0, 0);
-        node.rightKnee.rotation.set(0.06 + liftR * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
+        const npcGait =
+          moveSpd > 0.25 && Math.hypot(node.velX ?? 0, node.velZ ?? 0) > 0.15
+            ? computeDirectionalGait({
+                vx: node.velX!,
+                vz: node.velZ!,
+                meshYaw: node.root.rotation.y,
+                stridePhase: sp,
+                isSprint: isSprintingNpc,
+              })
+            : null;
+        if (npcGait) {
+          node.bodyGroup.position.y = npcGait.bob * (isSprintingNpc ? 0.038 : 0.020) * moveWeight + (isStanding ? breathe * 0.008 : 0);
+          node.bodyGroup.rotation.x = npcGait.torsoLeanX * moveWeight - twitchAmt * 0.1;
+          node.bodyGroup.rotation.z = npcGait.torsoLeanZ * moveWeight + twitchWave * 0.1;
+          node.leftLeg.rotation.set(npcGait.legPitchL * moveWeight, npcGait.torsoYawOffset * moveWeight, npcGait.legRollL * moveWeight);
+          node.leftKnee.rotation.set(0.06 + npcGait.kneeBendL * moveWeight, 0, 0);
+          node.rightLeg.rotation.set(npcGait.legPitchR * moveWeight, npcGait.torsoYawOffset * moveWeight, npcGait.legRollR * moveWeight);
+          node.rightKnee.rotation.set(0.06 + npcGait.kneeBendR * moveWeight, 0, 0);
+        } else {
+          const liftL = Math.pow(Math.max(0, Math.cos(sp - 0.4)), 1.2) * moveWeight;
+          const liftR = Math.pow(Math.max(0, -Math.cos(sp - 0.4)), 1.2) * moveWeight;
+          const doubleBob = (1 - Math.cos(sp * 2)) * moveWeight;
+          node.bodyGroup.position.y = doubleBob * (isSprintingNpc ? 0.038 : 0.020) + (isStanding ? breathe * 0.008 : 0);
+          node.bodyGroup.rotation.x = (isSprintingNpc ? 0.22 : moveWeight * 0.06) - twitchAmt * 0.1;
+          node.bodyGroup.rotation.z = stride * (isSprintingNpc ? 0.036 : 0.018) + twitchWave * 0.1;
+          const legAmp = isSprintingNpc ? 0.74 : 0.50;
+          node.leftLeg.rotation.set(stride * legAmp - 0.03 * moveWeight, 0, 0);
+          node.leftKnee.rotation.set(0.06 + liftL * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
+          node.rightLeg.rotation.set(-stride * legAmp - 0.03 * moveWeight, 0, 0);
+          node.rightKnee.rotation.set(0.06 + liftR * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
+        }
 
         const firingFlash = !isMeleeWpn && (ext.muzzleFlashTimer ?? 0) > 0;
         if (firingFlash && !node.lastMuzzleActive) {
@@ -1061,6 +1098,11 @@ export class NpcSceneRenderer {
       worldIz,
       zone === 'limbs' ? 'limb' : zone,
     );
+  }
+
+  getAttachGroup(id: string): THREE.Object3D | null {
+    const node = this.nodes.get(id);
+    return node ? (node.bodyGroup ?? node.root) : null;
   }
 
   dispose(): void {

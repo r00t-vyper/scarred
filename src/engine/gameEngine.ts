@@ -180,6 +180,8 @@ import {
   addItemToGrid,
   blockLeavesFootprint,
   createStarterInventory,
+  pickRandomStarterMelee,
+  pickRandomStarterPistol,
   equipGearFromInventorySlot,
   getBlockInventoryStacks,
   getMappedExpansionBlockId,
@@ -529,7 +531,8 @@ import type { StartDeploymentConfig } from '../components/TitleScreen';
 import { HighlineAudio } from './audio';
 import { BicycleSceneRenderer } from './bicycleRenderer';
 import { KayakSceneRenderer } from './kayakRenderer';
-import { KayakEntity, spawnWorldKayaks, stepKayak } from '../sim/kayaks';
+import { KayakEntity, createKayak, spawnWorldKayaks, stepKayak } from '../sim/kayaks';
+import { StuckArrowManager } from './stuckArrows';
 import {
   SHOP_OFFERS,
   findShopOfferById,
@@ -775,7 +778,7 @@ function getWeaponAmmoKey(weaponCode: string): NonNullable<InventorySlotItem['am
   ) {
     return 'shotgun12ga';
   }
-  if (weaponCode === 'wpn_22lr_trail' || weaponCode.includes('22_lr') || weaponCode.includes('22_revolver')) return 'rimfire22';
+  if (weaponCode === 'wpn_22lr_trail' || weaponCode.includes('22lr') || weaponCode.includes('22_lr') || weaponCode.includes('22_revolver')) return 'rimfire22';
   if (
     weaponCode === 'wpn_9mm_pistol' ||
     weaponCode === 'wpn_mp5_smg' ||
@@ -950,6 +953,7 @@ export class HighlineGameEngine {
   private readonly fog: THREE.FogExp2;
   private readonly skyAndClouds: WyomingSkyAndClouds;
   private readonly decalManager: WorldDecalManager;
+  private readonly stuckArrows: StuckArrowManager;
   private readonly playerLight: THREE.PointLight;
   private readonly weaponSpotLight: THREE.SpotLight;
   private readonly weaponSpotTarget: THREE.Object3D;
@@ -1870,6 +1874,7 @@ export class HighlineGameEngine {
     this.localPlayerRig.root.visible = false;
     this.scene.add(this.localPlayerRig.root);
     this.decalManager = new WorldDecalManager(this.scene);
+    this.stuckArrows = new StuckArrowManager(this.scene, 96);
 
     // Builder wireframe & ghost silhouette
     const wireBoxGeo = new THREE.BoxGeometry(VOXEL_SIZE + 0.01, VOXEL_SIZE + 0.01, VOXEL_SIZE + 0.01);
@@ -2822,25 +2827,25 @@ export class HighlineGameEngine {
             vec3 cD = texture2D(tDiffuse, clamp(vUv - vec2(0.0, px.y), 0.001, 0.999)).rgb;
             vec3 cU = texture2D(tDiffuse, clamp(vUv + vec2(0.0, px.y), 0.001, 0.999)).rgb;
 
-            // Bold 5-step quantized luminance banding
+            // Gentle 8-step quantized luminance banding (readable, natural cel style)
             float lum = luma(base.rgb);
-            float qSteps = 4.5;
+            float qSteps = 7.5;
             float banded = floor(lum * qSteps + 0.5) / qSteps;
-            // Gentle lift so dark shadow bands stay readable & comic-styled
-            banded = max(banded, lum * 0.35);
-            float ratio = lum > 0.003 ? mix(1.0, banded / lum, 0.86 * strength) : 1.0;
+            // Lift shadow floor so dark areas never crush to harsh black bands
+            banded = max(banded, lum * 0.62);
+            float ratio = lum > 0.003 ? mix(1.0, banded / lum, 0.42 * strength) : 1.0;
             vec3 col = clamp(base.rgb * ratio, 0.0, 1.0);
 
-            // Mild saturation boost for crisp cel-shaded palette separation
+            // Subtle saturation lift for cohesive stylized tone
             float newLum = luma(col);
-            col = clamp(mix(vec3(newLum), col, 1.18), 0.0, 1.0);
+            col = clamp(mix(vec3(newLum), col, 1.07), 0.0, 1.0);
 
-            // Crisp Sobel color + luminance ink outlines
-            float gx = length(cR - cL) + abs(luma(cR) - luma(cL)) * 0.9;
-            float gy = length(cU - cD) + abs(luma(cU) - luma(cD)) * 0.9;
-            float edge = smoothstep(0.11, 0.28, sqrt(gx * gx + gy * gy));
-            vec3 ink = vec3(0.05, 0.04, 0.045);
-            col = mix(col, ink, edge * 0.82 * strength);
+            // Soft warm ink outlines only along strong silhouettes
+            float gx = length(cR - cL) + abs(luma(cR) - luma(cL)) * 0.65;
+            float gy = length(cU - cD) + abs(luma(cU) - luma(cD)) * 0.65;
+            float edge = smoothstep(0.18, 0.42, sqrt(gx * gx + gy * gy));
+            vec3 ink = vec3(0.08, 0.065, 0.06);
+            col = mix(col, ink, edge * 0.36 * strength);
             gl_FragColor = vec4(col, base.a);
           }
         `,
@@ -3482,9 +3487,9 @@ export class HighlineGameEngine {
       addItemToGrid(this.inventory.slots, makeBlockInventoryItem(BLOCK_IDS.PINE_STAIRS, 32));
       addItemToGrid(this.inventory.slots, makeBlockInventoryItem(BLOCK_IDS.WOOD_LADDER, 32));
     } else {
-      // Plane crash survival start: Crowbar + 1 bandage + Field PDA (map & live event pings)
+      // Plane crash survival start: random starter melee + 1 bandage + Field PDA + random shirt & pants
       this.skills = createInitialSkills();
-      this.equippedGear = createInitialEquippedGear();
+      this.equippedGear = createInitialEquippedGear(true);
       this.equipables = createInitialEquipables();
       this.inventory = createStarterInventory(12);
       this.pouch = createStartingPouch();
@@ -3911,7 +3916,7 @@ export class HighlineGameEngine {
     });
     if (isMp) {
       if (this.inventory.slots.every((s) => !s)) {
-        addItemToGrid(this.inventory.slots, makeMeleeInventoryItem('crowbar'));
+        addItemToGrid(this.inventory.slots, makeMeleeInventoryItem(pickRandomStarterMelee()));
         this.rebuildHotbarWheel();
       }
       this.handledDeathPack = false;
@@ -3942,7 +3947,7 @@ export class HighlineGameEngine {
     this.player.grounded = true;
     this.handledDeathPack = false;
     if (this.inventory.slots.every((s) => !s)) {
-      addItemToGrid(this.inventory.slots, makeMeleeInventoryItem('crowbar'));
+      addItemToGrid(this.inventory.slots, makeMeleeInventoryItem(pickRandomStarterMelee()));
       this.rebuildHotbarWheel();
     }
     this.respawnBedDestroyed = false;
@@ -4356,30 +4361,35 @@ export class HighlineGameEngine {
             }
           }
 
-          // Multiplayer-only parachute insertion kit: 9mm pistol + ammo, 3 bandages, canteen, fire axe
+          // Multiplayer-only parachute insertion kit: random low-caliber pistol + matching ammo, random melee, bandages, canteen & randomized outfit
           if (this.playMode !== 'creative') {
+            const mpPistol = pickRandomStarterPistol();
+            const mpMelee = pickRandomStarterMelee();
+            this.equippedGear = createInitialEquippedGear(true);
+            this.gearHudVersion++;
+            this.syncFirstPersonClothing();
             this.inventory.slots.fill(null);
             addItemToGrid(
               this.inventory.slots,
-              makeWeaponInventoryItem('wpn_9mm_pistol', FIREARM_DISPLAY_LABELS.wpn_9mm_pistol ?? '9mm Service Pistol'),
+              makeWeaponInventoryItem(mpPistol.code, FIREARM_DISPLAY_LABELS[mpPistol.code] ?? mpPistol.code),
             );
-            addItemToGrid(this.inventory.slots, makeMeleeInventoryItem('fire_axe'));
+            addItemToGrid(this.inventory.slots, makeMeleeInventoryItem(mpMelee));
             addItemToGrid(this.inventory.slots, makeMedicalInventoryItem('bandage', 3));
             addItemToGrid(this.inventory.slots, makeCookwareInventoryItem('canteen'));
-            addItemToGrid(this.inventory.slots, makeAmmoInventoryItem('pistol9mm', 45));
-            this.ownedWeaponCodes = ['wpn_9mm_pistol'];
+            addItemToGrid(this.inventory.slots, makeAmmoInventoryItem(mpPistol.ammoKey, mpPistol.ammoCount));
+            this.ownedWeaponCodes = [mpPistol.code];
             this.ammoReserves = {
               rifle3006: 0,
               carbine300blk: 0,
               shotgun12ga: 0,
-              pistol9mm: 45,
-              rimfire22: 0,
+              pistol9mm: mpPistol.ammoKey === 'pistol9mm' ? mpPistol.ammoCount : 0,
+              rimfire22: mpPistol.ammoKey === 'rimfire22' ? mpPistol.ammoCount : 0,
               arrows: 0,
             };
-            const pistolState = this.weaponsByCode.wpn_9mm_pistol;
+            const pistolState = this.weaponsByCode[mpPistol.code];
             if (pistolState) {
               pistolState.ammoInMag = pistolState.magCapacity;
-              pistolState.reserveAmmo = 45;
+              pistolState.reserveAmmo = mpPistol.ammoCount;
               pistolState.chambered = true;
             }
             this.syncOwnedWeaponsFromInventory();
@@ -4866,6 +4876,23 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
           this.player.vy = 0;
           this.player.vz = 0;
           this.pushFeed('Teleported by admin.');
+        } else if (msg.cmd === 'set_playmode' && msg.targetId === myId && (msg.playMode === 'creative' || msg.playMode === 'survival')) {
+          this.playMode = msg.playMode;
+          if (msg.playMode === 'creative') {
+            applyCreativeInvincibility(this.player);
+          }
+          this.rebuildHotbarWheel();
+          this.pushFeed(`Game mode set to ${msg.playMode.toUpperCase()} by admin.`);
+        } else if (msg.cmd === 'heal_player' && msg.targetId === myId) {
+          applyCreativeInvincibility(this.player);
+          this.pushFeed('Fully healed & restored by admin.');
+        } else if (msg.cmd === 'clear_inv' && msg.targetId === myId) {
+          this.inventory.slots.fill(null);
+          this.ownedWeaponCodes = [];
+          this.equippedFoodSlotIdx = null;
+          this.eatElapsedSec = 0;
+          this.rebuildHotbarWheel();
+          this.pushFeed('Inventory cleared by admin.');
         }
         this.emitHud();
       },
@@ -5448,6 +5475,28 @@ this.mpStagingWorldName = '';
       }
     }
 
+    // Add holdable vehicle items (right-click places them down!)
+    const seenVehicles = new Map<string, HotbarWheelItem>();
+    for (const s of this.inventory.slots) {
+      if (!s?.vehicleKind) continue;
+      const existing = seenVehicles.get(s.vehicleKind);
+      if (existing) {
+        existing.count = (existing.count ?? 0) + s.quantity;
+        continue;
+      }
+      const entry: HotbarWheelItem = {
+        id: `slot_veh_${s.vehicleKind}`,
+        label: s.name,
+        shortLabel: s.name.slice(0, 9).toUpperCase(),
+        kind: 'vehicle',
+        vehicleKind: s.vehicleKind,
+        count: s.quantity,
+        accentColor: '#d49a4e',
+      };
+      seenVehicles.set(s.vehicleKind, entry);
+      items.push(entry);
+    }
+
     const prevId = this.hotbarWheel[this.activeHotbarIndex]?.id;
     this.hotbarWheel = items;
     if (prevId) {
@@ -5488,6 +5537,8 @@ this.mpStagingWorldName = '';
       );
     } else if (slot.kind === 'food') {
       this.viewmodel.setMode('medkit');
+    } else if (slot.kind === 'vehicle') {
+      this.viewmodel.setMode('empty_hand');
     } else if (
       slot.kind === 'medkit' &&
       (slot.expansionItemId?.toLowerCase().includes('bedroll') || slot.label.toLowerCase().includes('bedroll'))
@@ -6800,6 +6851,19 @@ this.mpStagingWorldName = '';
         dirY,
         dirZ,
       );
+      if (p.isArrow) {
+        this.stuckArrows.stick({
+          hitX: bestHx,
+          hitY: bestHy,
+          hitZ: bestHz,
+          dirX,
+          dirY,
+          dirZ,
+          isBolt: p.weaponCode === 'wpn_crossbow_tactical',
+          timeSec: this.simTime,
+          attachTarget: this.npcRenderer.getAttachGroup(bestNpc.id),
+        });
+      }
       p.alive = false;
       this.projectiles.splice(i, 1);
     }
@@ -7914,16 +7978,34 @@ this.mpStagingWorldName = '';
     const placeY = floorY ?? this.player.y;
     const uid = `cr_${modelKind}_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
 
-    if (modelGroup === 'vehicle' && modelKind === 'bicycle') {
-      const bike = createBicycle(px, placeY, pz, this.player.yaw + Math.PI * 0.5);
-      this.bicycles.push(bike);
-      this.bicycleRenderer.sync(this.bicycles);
-      this.pushBanner(`Spawned ${label}`);
+    if (modelGroup === 'vehicle') {
+      const existingIdx = this.inventory.slots.findIndex((s) => s?.vehicleKind === modelKind);
+      if (existingIdx < 0) {
+        addItemToGrid(this.inventory.slots, {
+          id: `veh_${modelKind}_${Date.now().toString(36)}`,
+          code: `vehicle_${modelKind}`,
+          name: label,
+          category: 'material',
+          quantity: 1,
+          maxStack: 1,
+          iconColor: '#c98a4a',
+          iconGlyph: 'VEH',
+          summary: `Right-click to place ${label}. Left-click in Creative to break.`,
+          vehicleKind: modelKind,
+        });
+      }
+      this.rebuildHotbarWheel();
+      const vIdx = this.hotbarWheel.findIndex((h) => h.kind === 'vehicle' && h.vehicleKind === modelKind);
+      if (vIdx >= 0) {
+        this.activeHotbarIndex = vIdx;
+        this.applyActiveHotbarToViewmodel();
+      }
+      this.pushBanner(`${label} equipped — Right-click to place`);
       this.emitHud();
       return;
     }
 
-    if (modelGroup === 'prop' || modelGroup === 'vehicle') {
+    if (modelGroup === 'prop') {
       this.props.push({
         id: uid,
         kind: modelKind as WorldPropPlacement['kind'],
@@ -8346,15 +8428,16 @@ this.mpStagingWorldName = '';
     this.emitHud();
   }
 
-  getAdminPlayerRoster(): Array<{ id: string; name: string; isSelf: boolean; godMode: boolean; invisible: boolean; x: number; y: number; z: number }> {
+  getAdminPlayerRoster(): Array<{ id: string; name: string; isSelf: boolean; godMode: boolean; invisible: boolean; playMode: 'survival' | 'creative'; x: number; y: number; z: number }> {
     const myId = this.mpClient?.getPlayerId() ?? 'local';
-    const roster: Array<{ id: string; name: string; isSelf: boolean; godMode: boolean; invisible: boolean; x: number; y: number; z: number }> = [
+    const roster: Array<{ id: string; name: string; isSelf: boolean; godMode: boolean; invisible: boolean; playMode: 'survival' | 'creative'; x: number; y: number; z: number }> = [
       {
         id: myId,
         name: this.characterName || 'Survivor',
         isSelf: true,
         godMode: this.adminGodMode || this.playMode === 'creative',
         invisible: this.adminInvisible,
+        playMode: this.playMode,
         x: this.player?.x ?? 0,
         y: this.player?.y ?? 0,
         z: this.player?.z ?? 0,
@@ -8368,6 +8451,7 @@ this.mpStagingWorldName = '';
           isSelf: false,
           godMode: Boolean(rp.godMode),
           invisible: Boolean(rp.invisible),
+          playMode: rp.playMode === 'creative' ? 'creative' : 'survival',
           x: rp.x,
           y: rp.y,
           z: rp.z,
@@ -8375,6 +8459,173 @@ this.mpStagingWorldName = '';
       }
     }
     return roster;
+  }
+
+  setAdminPlayMode(targetId: string, mode: 'survival' | 'creative'): void {
+    const myId = this.mpClient?.getPlayerId() ?? 'local';
+    const isMp = this.mpClient?.getStatus() === 'connected';
+    if (isMp) {
+      this.mpClient!.send({ type: 'admin_cmd', cmd: 'set_playmode', targetId, playMode: mode });
+      this.pushFeed(`Requested ${mode.toUpperCase()} mode for ${targetId === myId ? 'you' : targetId}.`);
+    } else if (targetId === myId || targetId === 'local') {
+      this.playMode = mode;
+      if (mode === 'creative') {
+        applyCreativeInvincibility(this.player);
+      }
+      this.rebuildHotbarWheel();
+      this.pushFeed(`Game mode set to ${mode.toUpperCase()}.`);
+    }
+    this.emitHud();
+  }
+
+  healAdminPlayer(targetId: string): void {
+    const myId = this.mpClient?.getPlayerId() ?? 'local';
+    if (targetId === myId || targetId === 'local') {
+      applyCreativeInvincibility(this.player);
+      this.pushFeed('Health, blood, food & stamina restored.');
+    }
+    if (this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({ type: 'admin_cmd', cmd: 'heal_player', targetId });
+    }
+    this.emitHud();
+  }
+
+  clearAdminInventory(targetId: string): void {
+    const myId = this.mpClient?.getPlayerId() ?? 'local';
+    if (targetId === myId || targetId === 'local') {
+      this.inventory.slots.fill(null);
+      this.ownedWeaponCodes = [];
+      this.equippedFoodSlotIdx = null;
+      this.eatElapsedSec = 0;
+      this.rebuildHotbarWheel();
+      this.pushFeed('Inventory cleared.');
+    }
+    if (this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({ type: 'admin_cmd', cmd: 'clear_inv', targetId });
+    }
+    this.emitHud();
+  }
+
+  private placeHeldVehicleItem(vehicleKind: string): void {
+    const dist = vehicleKind === 'crashed_plane' ? 9.5 : vehicleKind === 'broken_ambulance' || vehicleKind === 'broken_pickup' || vehicleKind === 'broken_sedan' ? 4.8 : 2.9;
+    const px = this.player.x - Math.sin(this.player.yaw) * dist;
+    const pz = this.player.z - Math.cos(this.player.yaw) * dist;
+    const floorY = this.world.getSupportFloorY(px, this.player.y + 1.8, pz, 0.35, 6.0);
+    const placeY = floorY ?? this.player.y;
+    const yaw = this.player.yaw + Math.PI * 0.5;
+    const uid = `veh_${vehicleKind}_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
+
+    if (vehicleKind === 'bicycle' || vehicleKind === 'moped') {
+      const bike = createBicycle(px, placeY, pz, yaw, vehicleKind);
+      this.bicycles.push(bike);
+      this.bicycleRenderer.sync(this.bicycles);
+    } else if (vehicleKind === 'kayak') {
+      const kayak = createKayak(px, placeY + 0.15, pz, yaw);
+      this.kayaks.push(kayak);
+      this.kayakRenderer.sync(this.kayaks, this.mountedKayakId, this.kayakShakeTimer);
+    } else {
+      const label = vehicleKind.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+      this.props.push({
+        id: uid,
+        kind: vehicleKind as WorldPropPlacement['kind'],
+        x: px,
+        y: placeY,
+        z: pz,
+        yaw,
+        label,
+      });
+      this.propsRenderer.sync(this.props, this.isSubchunkReadyForProps);
+      this.syncExtraColliders();
+    }
+
+    if (this.playMode !== 'creative') {
+      const idx = this.inventory.slots.findIndex((s) => s?.vehicleKind === vehicleKind);
+      if (idx >= 0) {
+        const slot = this.inventory.slots[idx]!;
+        if (slot.quantity > 1) {
+          slot.quantity -= 1;
+        } else {
+          this.inventory.slots[idx] = null;
+        }
+        this.rebuildHotbarWheel();
+      }
+    }
+    this.audio.playMaterialImpact('metal', 'place');
+    this.pushFeed(`Placed ${vehicleKind.replace(/_/g, ' ')}.`);
+    this.emitHud();
+  }
+
+  private tryBreakVehicleAtCrosshair(): boolean {
+    if (this.playMode !== 'creative') return false;
+    _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+    this.getLeanedEyePos(_eye);
+    const maxDist = 6.0;
+    let bestDist = maxDist;
+    let hitType: 'bike' | 'kayak' | 'prop' | null = null;
+    let hitIdx = -1;
+    let hitX = 0;
+    let hitY = 0;
+    let hitZ = 0;
+
+    const testSphere = (x: number, y: number, z: number, radius: number): number | null => {
+      const vx = x - _eye.x;
+      const vy = y - _eye.y;
+      const vz = z - _eye.z;
+      const t = vx * _fwd.x + vy * _fwd.y + vz * _fwd.z;
+      if (t < 0.2 || t > bestDist + radius) return null;
+      const dx = vx - _fwd.x * t;
+      const dy = vy - _fwd.y * t;
+      const dz = vz - _fwd.z * t;
+      if (dx * dx + dy * dy + dz * dz <= radius * radius) return Math.max(0.1, t);
+      return null;
+    };
+
+    for (let i = 0; i < this.bicycles.length; i++) {
+      const b = this.bicycles[i];
+      if (b.id === this.mountedBikeId) continue;
+      const d = testSphere(b.x, b.y + 0.72, b.z, 1.05);
+      if (d !== null && d < bestDist) {
+        bestDist = d; hitType = 'bike'; hitIdx = i; hitX = b.x; hitY = b.y + 0.7; hitZ = b.z;
+      }
+    }
+    for (let i = 0; i < this.kayaks.length; i++) {
+      const k = this.kayaks[i];
+      if (k.id === this.mountedKayakId) continue;
+      const d = testSphere(k.x, k.y + 0.35, k.z, 1.25);
+      if (d !== null && d < bestDist) {
+        bestDist = d; hitType = 'kayak'; hitIdx = i; hitX = k.x; hitY = k.y + 0.4; hitZ = k.z;
+      }
+    }
+    const vehPropKinds = new Set(['broken_pickup', 'broken_sedan', 'broken_ambulance', 'moving_truck', 'couch_vehicle', 'crashed_plane']);
+    for (let i = 0; i < this.props.length; i++) {
+      const pr = this.props[i];
+      const kindStr = pr.kind as string;
+      if (!vehPropKinds.has(kindStr)) continue;
+      const rad = kindStr === 'crashed_plane' ? 3.8 : kindStr === 'moving_truck' ? 2.9 : kindStr === 'couch_vehicle' ? 1.3 : 2.35;
+      const d = testSphere(pr.x, pr.y + (kindStr === 'crashed_plane' ? 1.6 : 1.05), pr.z, rad);
+      if (d !== null && d < bestDist) {
+        bestDist = d; hitType = 'prop'; hitIdx = i; hitX = pr.x; hitY = pr.y + 1.0; hitZ = pr.z;
+      }
+    }
+
+    if (!hitType || hitIdx < 0) return false;
+    if (hitType === 'bike') {
+      this.bicycles.splice(hitIdx, 1);
+      this.bicycleRenderer.sync(this.bicycles);
+    } else if (hitType === 'kayak') {
+      this.kayaks.splice(hitIdx, 1);
+      this.kayakRenderer.sync(this.kayaks, this.mountedKayakId, this.kayakShakeTimer);
+    } else {
+      this.props.splice(hitIdx, 1);
+      this.propsRenderer.sync(this.props, this.isSubchunkReadyForProps);
+      this.syncExtraColliders();
+    }
+    this.spawnParticles(hitX, hitY, hitZ, 12, 0xb8b2a6, 4.2, 0.08);
+    this.audio.playMaterialImpact('metal', 'break');
+    this.creativeBreakCooldown = 0.28;
+    this.pushFeed('Removed vehicle.');
+    this.emitHud();
+    return true;
   }
 
   setAdminGodMode(targetId: string, enabled: boolean): void {
@@ -9333,6 +9584,9 @@ this.mpStagingWorldName = '';
         } else {
           // Flipped block controls: LMB breaks/mines on blocks & empty hands (melee weapons do NOT break blocks in Creative!)
           if (this.playMode === 'creative' && active?.kind !== 'melee') {
+            if (this.tryBreakVehicleAtCrosshair()) {
+              return;
+            }
             _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
             this.getLeanedEyePos(_eye);
             const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 3.8, true, true);
@@ -9397,6 +9651,8 @@ this.mpStagingWorldName = '';
               this.buildPlaceRepeatTimer = 0.16;
             }
           }
+        } else if (active?.kind === 'vehicle' && active.vehicleKind) {
+          this.placeHeldVehicleItem(active.vehicleKind);
         } else if (active?.kind === 'melee' && active.meleeId === 'shovel') {
           this.tryTerraformWithShovel();
         }
@@ -14293,6 +14549,7 @@ this.mpStagingWorldName = '';
     if (this.corpseCleanupTimer >= 2.0) {
       this.corpseCleanupTimer = 0;
       this.pruneExpiredCorpses();
+      this.stuckArrows.prune(this.simTime);
     }
     {
       const activeFoodSlot = this.hotbarWheel[this.activeHotbarIndex];
@@ -15185,6 +15442,19 @@ this.mpStagingWorldName = '';
             ev.nz,
             isHead ? 0.12 : 0.15,
           );
+          if (ev.isArrow && ev.dirX !== undefined && ev.dirY !== undefined && ev.dirZ !== undefined) {
+            this.stuckArrows.stick({
+              hitX: ev.x,
+              hitY: ev.y,
+              hitZ: ev.z,
+              dirX: ev.dirX,
+              dirY: ev.dirY,
+              dirZ: ev.dirZ,
+              isBolt: ev.isBolt,
+              timeSec: this.simTime,
+              attachTarget: this.infectedRenderer.getAttachGroup(ev.infectedId),
+            });
+          }
         }
         const allowGore = Boolean(ev.goreCapable);
         if (allowGore && ev.goreLimb) {
@@ -15228,6 +15498,19 @@ this.mpStagingWorldName = '';
         if (ev.isCorpse && ev.raiderId !== undefined) {
           this.raiderRenderer.applyRagdollImpulse(ev.raiderId, -ev.nx * 2.1, 0.52, -ev.nz * 2.1, ev.hitZone ?? 'torso');
         }
+        if (ev.isArrow && ev.raiderId !== undefined && ev.dirX !== undefined && ev.dirY !== undefined && ev.dirZ !== undefined) {
+          this.stuckArrows.stick({
+            hitX: ev.x,
+            hitY: ev.y,
+            hitZ: ev.z,
+            dirX: ev.dirX,
+            dirY: ev.dirY,
+            dirZ: ev.dirZ,
+            isBolt: ev.isBolt,
+            timeSec: this.simTime,
+            attachTarget: this.raiderRenderer.getAttachGroup(ev.raiderId),
+          });
+        }
         if (ev.goreCapable && ev.goreLimb) {
           this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.35, ev.ny + 0.38), ev.nz, ev.goreLimb);
         } else if (ev.goreCapable && !ev.isCorpse && (rIsKill || ev.hitZone === 'limbs' || rIsHead)) {
@@ -15258,6 +15541,19 @@ this.mpStagingWorldName = '';
         this.spawnBloodSplatterBurst(ev.x, ev.y, ev.z, bdx, bdy, bdz, ev.type === 'wildlife_kill' ? 15 : 10);
         if (ev.isCorpse && ev.wildlifeId !== undefined) {
           this.wildlifeRenderer.applyRagdollImpulse(ev.wildlifeId, -ev.nx * 1.9, 0.45, -ev.nz * 1.9);
+        }
+        if (ev.isArrow && ev.wildlifeId !== undefined && ev.dirX !== undefined && ev.dirY !== undefined && ev.dirZ !== undefined) {
+          this.stuckArrows.stick({
+            hitX: ev.x,
+            hitY: ev.y,
+            hitZ: ev.z,
+            dirX: ev.dirX,
+            dirY: ev.dirY,
+            dirZ: ev.dirZ,
+            isBolt: ev.isBolt,
+            timeSec: this.simTime,
+            attachTarget: this.wildlifeRenderer.getAttachGroup(ev.wildlifeId),
+          });
         }
         if (ev.goreCapable && ev.goreLimb) {
           this.spawnGoreGib(ev.x, ev.y, ev.z, ev.nx, Math.max(0.32, ev.ny + 0.36), ev.nz, ev.goreLimb);
@@ -15320,6 +15616,18 @@ this.mpStagingWorldName = '';
             if (hitTr?.isTreeLeaf) {
               this.spawnLeafBurstAt(ev.x, ev.y, ev.z, ev.blockId, 9);
             }
+          }
+          if (ev.isArrow && ev.dirX !== undefined && ev.dirY !== undefined && ev.dirZ !== undefined) {
+            this.stuckArrows.stick({
+              hitX: ev.x,
+              hitY: ev.y,
+              hitZ: ev.z,
+              dirX: ev.dirX,
+              dirY: ev.dirY,
+              dirZ: ev.dirZ,
+              isBolt: ev.isBolt,
+              timeSec: this.simTime,
+            });
           }
           if (ev.type === 'ricochet') {
             this.spawnParticles(ev.x, ev.y, ev.z, 5, 0xffe073, 4.9, 0.036);
@@ -16863,6 +17171,9 @@ this.mpStagingWorldName = '';
           landStrength: this.localLandStrength,
           hitTwitch: this.localHitTwitchTimer / 0.22,
           horizSpeed: moveSpeedMs,
+          vx: this.player.vx,
+          vz: this.player.vz,
+          meshYaw: this.localBodyYaw + Math.PI,
           vy: this.player.vy,
           dt: visualDt,
           timeSec: this.simTime,
@@ -16930,18 +17241,51 @@ this.mpStagingWorldName = '';
           u.uSunColor.value.copy(this.sunLight.color);
           const sunDayFactor = Math.max(0, Math.min(1, (this.sunLight.intensity - 0.15) / 2.2));
           u.uSunStrength.value = sunInFront ? sunDayFactor * (1.0 - Math.min(0.75, this.climate.rainIntensity * 0.7)) : 0.0;
-          // Project active world point lights (campfires, streetlights, bunker/house lamps)
+          // Project active world point lights (campfires, streetlights, bunker/house lamps) — skip lights occluded by solid ground/walls!
           let pIdx = 0;
+          const camX = this.camera.position.x;
+          const camY = this.camera.position.y;
+          const camZ = this.camera.position.z;
           for (let i = 0; i < this.worldLightPool.length && pIdx < 4; i++) {
             const pl = this.worldLightPool[i];
             if (pl.intensity <= 0.05) continue;
+            const dx = pl.position.x - camX;
+            const dy = pl.position.y - camY;
+            const dz = pl.position.z - camZ;
+            const distM = Math.max(1.0, Math.hypot(dx, dy, dz));
+            if (pl.distance > 0 && distM > pl.distance * 1.45) continue;
             const lp = this.rtProjScratch;
             lp.copy(pl.position).project(this.camera);
             if (lp.z >= 1.0 || lp.z <= -1.0) continue;
-            const distM = Math.max(1.0, this.camera.position.distanceTo(pl.position));
+            // Fast voxel LOS ray from camera to light so underground caves/vaults & walled-off rooms never glow through terrain
+            let occluded = false;
+            if (this.world && distM > 1.2) {
+              const startDist = 0.65;
+              const endDist = distM - 0.65;
+              const steps = Math.min(48, Math.ceil((endDist - startDist) / VOXEL_SIZE));
+              const invDist = 1 / distM;
+              let lastVx = 1 << 30;
+              let lastVy = 1 << 30;
+              let lastVz = 1 << 30;
+              for (let s = 0; s <= steps; s++) {
+                const t = steps > 0 ? startDist + ((endDist - startDist) * s) / steps : startDist;
+                const vx = Math.floor((camX + dx * invDist * t) / VOXEL_SIZE);
+                const vy = Math.floor((camY + dy * invDist * t) / VOXEL_SIZE);
+                const vz = Math.floor((camZ + dz * invDist * t) / VOXEL_SIZE);
+                if (vx === lastVx && vy === lastVy && vz === lastVz) continue;
+                lastVx = vx;
+                lastVy = vy;
+                lastVz = vz;
+                if (this.world.isSolid(vx, vy, vz)) {
+                  occluded = true;
+                  break;
+                }
+              }
+            }
+            if (occluded) continue;
             u.uPointPos.value[pIdx].set(lp.x * 0.5 + 0.5, lp.y * 0.5 + 0.5);
-            u.uPointCol.value[pIdx].copy(pl.color).multiplyScalar(Math.min(1.6, pl.intensity * 0.6));
-            u.uPointRad.value[pIdx] = Math.min(0.32, Math.max(0.06, 2.2 / distM));
+            u.uPointCol.value[pIdx].copy(pl.color).multiplyScalar(Math.min(1.15, pl.intensity * 0.45));
+            u.uPointRad.value[pIdx] = Math.min(0.30, Math.max(0.06, 2.0 / distM));
             pIdx++;
           }
           u.uPointCount.value = pIdx;
@@ -17710,6 +18054,7 @@ this.mpStagingWorldName = '';
     this.activeCampfireKitPos = null;
     this.lastCampfireCount = -1;
     this.stopMultiplayerParachute(false);
+    this.stuckArrows.clear();
   }
 
   private removeSubchunkMeshes(key: number): void {
@@ -17965,10 +18310,27 @@ this.mpStagingWorldName = '';
       const dSq = (lx - px) ** 2 + (ly - py) ** 2 + (lz - pz) ** 2;
       if (dSq <= maxRangeSq) candidates.push({ x: lx, y: ly, z: lz, color: 0xf5a24a, intensity: 2.2, dist: 12, dSq });
     }
+    const isVerticallyBlocked = (lx: number, ly: number, lz: number): boolean => {
+      if (!this.world) return false;
+      const diffY = py - ly;
+      if (Math.abs(diffY) < 2.2) return false;
+      const vx = Math.floor(lx / VOXEL_SIZE);
+      const vz = Math.floor(lz / VOXEL_SIZE);
+      const vyA = Math.floor(Math.min(ly, py) / VOXEL_SIZE) + 1;
+      const vyB = Math.floor(Math.max(ly, py) / VOXEL_SIZE) - 1;
+      for (let vy = vyA; vy <= vyB; vy++) {
+        if (this.world.isSolid(vx, vy, vz)) return true;
+      }
+      return false;
+    };
     for (let i = 0; i < this.genWorld.ghoulCaves.length; i++) {
       const cave = this.genWorld.ghoulCaves[i];
-      const dSq = (cave.x - px) ** 2 + (cave.y + 1.2 - py) ** 2 + (cave.z - pz) ** 2;
-      if (dSq <= maxRangeSq) candidates.push({ x: cave.x, y: cave.y + 1.2, z: cave.z, color: 0x5ee05c, intensity: 1.65, dist: 11, dSq });
+      const ly = cave.y + 1.2;
+      const dSq = (cave.x - px) ** 2 + (ly - py) ** 2 + (cave.z - pz) ** 2;
+      if (dSq > maxRangeSq) continue;
+      // Never bleed underground green ghoul cave light upward through solid ground
+      if (py - ly > 2.2 && isVerticallyBlocked(cave.x, ly, cave.z)) continue;
+      candidates.push({ x: cave.x, y: ly, z: cave.z, color: 0x5ee05c, intensity: 1.15, dist: 7.5, dSq });
     }
     const isNightLight = this.climate.timeOfDayHours < 6.0 || this.climate.timeOfDayHours >= 19.2;
     for (let i = 0; i < this.props.length; i++) {
@@ -17978,23 +18340,23 @@ this.mpStagingWorldName = '';
       const dSq = (p.x - px) ** 2 + (p.y + 3.2 - py) ** 2 + (p.z - pz) ** 2;
       if (dSq <= maxRangeSq) candidates.push({ x: p.x, y: p.y + 3.2, z: p.z, color: 0xffb963, intensity: 2.2, dist: 15, dSq });
     }
-    // Interior house ceiling lights turn ON at night; underground bunker/vault lights stay ON always!
+    // Interior house ceiling lights turn ON at night; underground bunker/vault lights stay ON always (only when not occluded by solid ground)!
     for (let i = 0; i < this.nightCeilingLights.length; i++) {
       const nl = this.nightCeilingLights[i];
       const isUnderground = nl.y < 16.5;
       if (!isNightLight && !isUnderground) continue;
       const dSq = (nl.x - px) ** 2 + (nl.y - py) ** 2 + (nl.z - pz) ** 2;
-      if (dSq <= maxRangeSq) {
-        candidates.push({
-          x: nl.x,
-          y: nl.y - 0.35,
-          z: nl.z,
-          color: isUnderground ? 0xcfe8ff : 0xffdfab,
-          intensity: isUnderground ? 1.8 : 1.9,
-          dist: 11,
-          dSq,
-        });
-      }
+      if (dSq > maxRangeSq) continue;
+      if (isUnderground && isVerticallyBlocked(nl.x, nl.y, nl.z)) continue;
+      candidates.push({
+        x: nl.x,
+        y: nl.y - 0.35,
+        z: nl.z,
+        color: isUnderground ? 0xcfe8ff : 0xffdfab,
+        intensity: isUnderground ? 1.5 : 1.9,
+        dist: isUnderground ? 8.5 : 11,
+        dSq,
+      });
     }
 
     candidates.sort((a, b) => a.dSq - b.dSq);
@@ -19584,6 +19946,7 @@ this.mpStagingWorldName = '';
     for (const t of this.crackOverlayTextures) t.dispose();
     this.crackOverlayTextures.length = 0;
     this.decalManager.dispose();
+    this.stuckArrows.dispose();
     for (const slot of this.bloodMistSlots) {
       (slot.sprite.material as THREE.SpriteMaterial).dispose();
       this.scene.remove(slot.sprite);

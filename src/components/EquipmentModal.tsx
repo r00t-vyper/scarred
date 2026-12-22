@@ -30,6 +30,8 @@ import { getItemIconUrl } from '../sim/itemIcons';
 import {
   getIsometricItemIconUrl,
   getIsometricModelIconUrl,
+  resolveIsoShapeForBlockName,
+  resolveIsoShapeForModelKind,
   resolveIsoStyleForItem,
   subscribeIsoIconReady,
 } from '../sim/isoIcons';
@@ -777,9 +779,16 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                       >
                         {slot ? (
                           <>
-                            {blockTile ? (
+                            {slot.vehicleKind && resolveIsoShapeForModelKind(slot.vehicleKind) ? (
                               <img
-                                src={getIsometricModelIconUrl(`inv_blk_${slot.blockId ?? slot.wytexTileId}`, 'block', {
+                                src={getIsometricModelIconUrl(`inv_veh_${slot.vehicleKind}`, resolveIsoShapeForModelKind(slot.vehicleKind)!)}
+                                alt={slot.name}
+                                className="h-9 w-9 object-contain"
+                                style={{ imageRendering: 'pixelated' }}
+                              />
+                            ) : blockTile ? (
+                              <img
+                                src={getIsometricModelIconUrl(`inv_blk_${slot.blockId ?? slot.wytexTileId}`, resolveIsoShapeForBlockName(slot.name), {
                                   tileDataUrl: blockTile,
                                 })}
                                 alt={slot.name}

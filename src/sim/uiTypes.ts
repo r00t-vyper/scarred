@@ -410,6 +410,9 @@ export interface GameSettings {
   ambientOcclusionMode?: AmbientOcclusionMode;
   weatherQuality?: WeatherQuality;
   rainPuddlesEnabled?: boolean;
+  brightness?: number; // 0.5..1.5
+  contrast?: number; // 0.5..1.5
+  saturation?: number; // 0..2.0
 
   // Gameplay / HUD
   hudScale: number; // 0.8..1.25
@@ -502,6 +505,9 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   ambientOcclusionMode: 'ssao',
   weatherQuality: 'high',
   rainPuddlesEnabled: true,
+  brightness: 1.0,
+  contrast: 1.0,
+  saturation: 1.0,
 
   // Gameplay / HUD
   hudScale: 1.0,
@@ -555,7 +561,7 @@ export interface HotbarWheelItem {
   id: string;
   label: string;
   shortLabel: string;
-  kind: 'empty_hand' | 'melee' | 'weapon' | 'block' | 'medkit' | 'food';
+  kind: 'empty_hand' | 'melee' | 'weapon' | 'block' | 'medkit' | 'food' | 'vehicle';
   weaponCode?: string;
   meleeId?: MeleeWeaponId;
   blockId?: number;
@@ -563,6 +569,7 @@ export interface HotbarWheelItem {
   expansionItemId?: string;
   effectKind?: string;
   cookwareId?: string;
+  vehicleKind?: string;
   foodSlotIndex?: number;
   foodItemKey?: string;
   count?: number;

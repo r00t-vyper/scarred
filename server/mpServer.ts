@@ -1362,6 +1362,31 @@ export function attachMultiplayerServer(
                   z: client.state.z,
                 });
               }
+            } else if (msg.cmd === 'set_playmode' && (msg.playMode === 'creative' || msg.playMode === 'survival')) {
+              if (!client.isOwner) return;
+              const targetId = msg.targetId || id;
+              const target = clients.get(targetId);
+              if (target && target.joined) {
+                target.state.playMode = msg.playMode;
+                broadcast({ type: 'admin_effect', cmd: 'set_playmode', targetId: target.state.id, playMode: msg.playMode });
+              }
+            } else if (msg.cmd === 'heal_player') {
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
+              if (target && target.joined) {
+                target.state.hp = 100;
+                target.state.alive = true;
+                target.simChar.bio.alive = true;
+                broadcast({ type: 'admin_effect', cmd: 'heal_player', targetId: target.state.id });
+              }
+            } else if (msg.cmd === 'clear_inv') {
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
+              if (target && target.joined) {
+                broadcast({ type: 'admin_effect', cmd: 'clear_inv', targetId: target.state.id });
+              }
             } else if (msg.cmd === 'tp_player_to_me' && msg.targetId) {
               if (!client.isOwner) return;
               const target = clients.get(msg.targetId);

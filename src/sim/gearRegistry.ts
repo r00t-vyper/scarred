@@ -806,6 +806,56 @@ export const GEAR_REGISTRY: Record<string, GearItemDef> = {
     modifiers: { bleedResist: 0.08, coldResist: 0.1 },
     summary: 'Ripstop field trousers with bellows thigh pockets (+2 grid slots).',
   },
+  canvas_trousers: {
+    id: 'canvas_trousers',
+    name: 'Slate Canvas Trousers',
+    shortTag: 'CNVS',
+    slot: 'pants',
+    layer: 1,
+    offset: 0.025,
+    affectedParts: ['legL', 'legR'],
+    texture: {
+      pattern: 'cargo_pants',
+      baseHex: '#3f454c',
+      accentHex: '#2c3036',
+      detailHex: '#6c737c',
+    },
+    tintColor: '#3f454c',
+    armor: 0.04,
+    radProtection: 0,
+    cloBonus: 0.28,
+    durability: 100,
+    maxDurability: 100,
+    weight: 0.72,
+    storageBonus: 0,
+    modifiers: {},
+    summary: 'Heavy slate duck-canvas utility pants worn by rail crews.',
+  },
+  work_khakis: {
+    id: 'work_khakis',
+    name: 'Ranch Khaki Work Pants',
+    shortTag: 'KHKI',
+    slot: 'pants',
+    layer: 1,
+    offset: 0.025,
+    affectedParts: ['legL', 'legR'],
+    texture: {
+      pattern: 'denim_jeans',
+      baseHex: '#7c6a4d',
+      accentHex: '#5c4d36',
+      detailHex: '#a38d68',
+    },
+    tintColor: '#7c6a4d',
+    armor: 0.03,
+    radProtection: 0,
+    cloBonus: 0.24,
+    durability: 92,
+    maxDurability: 92,
+    weight: 0.68,
+    storageBonus: 0,
+    modifiers: {},
+    summary: 'Sun-faded tan field trousers suited for dry plains and scrub.',
+  },
   trail_boots: {
     id: 'trail_boots',
     name: 'Laced Trail Boots',
@@ -1504,14 +1554,36 @@ export function makeGearInstance(gearId: string, durabilityOverride?: number): G
   };
 }
 
-export function createInitialEquippedGear(): EquippedGearLoadout {
+export const STARTER_SHIRT_POOL: ReadonlyArray<string> = [
+  'torn_flight_shirt',
+  'red_flannel',
+  'forest_flannel',
+  'hemp_tunic',
+  'work_shirt',
+  'quilted_jacket',
+];
+
+export const STARTER_PANTS_POOL: ReadonlyArray<string> = [
+  'worn_jeans',
+  'cargo_pants',
+  'canvas_trousers',
+  'work_khakis',
+];
+
+export function createInitialEquippedGear(randomizeClothing = false, rng: () => number = Math.random): EquippedGearLoadout {
+  const shirtId = randomizeClothing
+    ? STARTER_SHIRT_POOL[Math.floor(rng() * STARTER_SHIRT_POOL.length) % STARTER_SHIRT_POOL.length]
+    : 'torn_flight_shirt';
+  const pantsId = randomizeClothing
+    ? STARTER_PANTS_POOL[Math.floor(rng() * STARTER_PANTS_POOL.length) % STARTER_PANTS_POOL.length]
+    : 'worn_jeans';
   return {
     head: null,
     face: null,
     vest: null,
-    jacket: makeGearInstance('torn_flight_shirt'),
+    jacket: makeGearInstance(shirtId),
     undersuit: null,
-    pants: makeGearInstance('worn_jeans'),
+    pants: makeGearInstance(pantsId),
     boots: makeGearInstance('trail_boots'),
     backpack: null,
     watch: null,

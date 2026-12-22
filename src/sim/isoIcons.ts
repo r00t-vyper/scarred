@@ -13,6 +13,8 @@
 
 export type IsoShapeKind =
   | 'block'
+  | 'slab'
+  | 'stairs'
   | 'door_pine'
   | 'door_iron'
   | 'door_vault'
@@ -335,9 +337,221 @@ function drawIsoCubeFromTexture(
   return true;
 }
 
+/**
+ * Helper to affine-warp a cropped region (su, sv, sw, sh in [0..1]) of a tile texture onto an arbitrary parallelogram.
+ */
+function drawWarpedQuad(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | HTMLCanvasElement,
+  tw: number,
+  th: number,
+  p0: readonly [number, number], // top-left
+  p1: readonly [number, number], // top-right
+  p3: readonly [number, number], // bottom-left
+  su: number,
+  sv: number,
+  sw: number,
+  sh: number,
+  overlay?: string,
+): void {
+  const p2: [number, number] = [p1[0] + (p3[0] - p0[0]), p1[1] + (p3[1] - p0[1])];
+  const srcW = Math.max(1, sw * tw);
+  const srcH = Math.max(1, sh * th);
+  const srcX = su * tw;
+  const srcY = sv * th;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(p0[0], p0[1]);
+  ctx.lineTo(p1[0], p1[1]);
+  ctx.lineTo(p2[0], p2[1]);
+  ctx.lineTo(p3[0], p3[1]);
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(
+    (p1[0] - p0[0]) / srcW,
+    (p1[1] - p0[1]) / srcW,
+    (p3[0] - p0[0]) / srcH,
+    (p3[1] - p0[1]) / srcH,
+    p0[0] - ((p1[0] - p0[0]) / srcW) * srcX - ((p3[0] - p0[0]) / srcH) * srcY,
+    p0[1] - ((p1[1] - p0[1]) / srcW) * srcX - ((p3[1] - p0[1]) / srcH) * srcY,
+  );
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+  if (overlay) {
+    ctx.fillStyle = overlay;
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.lineTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.lineTo(p3[0], p3[1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+/**
+ * Draw a crisp Minecraft-style half-height isometric slab using the actual block texture.
+ */
+function drawIsoSlabFromTexture(
+  ctx: CanvasRenderingContext2D,
+  src: HTMLImageElement | HTMLCanvasElement,
+  size: number,
+): boolean {
+  const isCanvas = typeof HTMLCanvasElement !== 'undefined' && src instanceof HTMLCanvasElement;
+  if (!isCanvas) {
+    const img = src as HTMLImageElement;
+    if (!img.complete || img.naturalWidth === 0) return false;
+  }
+  ctx.imageSmoothingEnabled = false;
+  const tw = isCanvas ? src.width : (src as HTMLImageElement).naturalWidth;
+  const th = isCanvas ? src.height : (src as HTMLImageElement).naturalHeight;
+
+  const cx = size * 0.5;
+  const r = size * 0.34;
+  const rx = r * 0.92;
+  const ry = r * 0.52;
+  const fullH = r * 1.05;
+  const slabH = fullH * 0.5;
+  const cy = size * 0.5 + fullH * 0.25;
+
+  const top: [number, number] = [cx, cy - slabH * 0.5 - ry];
+  const right: [number, number] = [cx + rx, cy - slabH * 0.5];
+  const mid: [number, number] = [cx, cy - slabH * 0.5 + ry];
+  const left: [number, number] = [cx - rx, cy - slabH * 0.5];
+  const botRight: [number, number] = [right[0], right[1] + slabH];
+  const botMid: [number, number] = [mid[0], mid[1] + slabH];
+  const botLeft: [number, number] = [left[0], left[1] + slabH];
+
+  // Top face (full tile)
+  drawWarpedQuad(ctx, src, tw, th, top, right, left, 0, 0, 1, 1, 'rgba(255,248,232,0.12)');
+  // Left face (bottom half of tile)
+  drawWarpedQuad(ctx, src, tw, th, left, mid, botLeft, 0, 0.5, 1, 0.5, 'rgba(0,0,0,0.16)');
+  // Right face (bottom half of tile, shaded)
+  drawWarpedQuad(ctx, src, tw, th, mid, right, botMid, 0, 0.5, 1, 0.5, 'rgba(0,0,0,0.38)');
+
+  // Outer pixel-art outline
+  ctx.strokeStyle = '#120d0a';
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  ctx.moveTo(top[0], top[1]);
+  ctx.lineTo(right[0], right[1]);
+  ctx.lineTo(botRight[0], botRight[1]);
+  ctx.lineTo(botMid[0], botMid[1]);
+  ctx.lineTo(botLeft[0], botLeft[1]);
+  ctx.lineTo(left[0], left[1]);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Subtle top-edge highlight crease
+  ctx.strokeStyle = 'rgba(255,244,224,0.22)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(left[0] + 0.5, left[1] + 0.5);
+  ctx.lineTo(mid[0], mid[1] + 0.5);
+  ctx.lineTo(right[0] - 0.5, right[1] + 0.5);
+  ctx.stroke();
+
+  return true;
+}
+
+/**
+ * Draw a crisp Minecraft-style stepped L-shaped isometric stairs block using the actual block texture.
+ * High riser sits along the back-left edge so the step clearly descends toward the viewer-right/front.
+ */
+function drawIsoStairsFromTexture(
+  ctx: CanvasRenderingContext2D,
+  src: HTMLImageElement | HTMLCanvasElement,
+  size: number,
+): boolean {
+  const isCanvas = typeof HTMLCanvasElement !== 'undefined' && src instanceof HTMLCanvasElement;
+  if (!isCanvas) {
+    const img = src as HTMLImageElement;
+    if (!img.complete || img.naturalWidth === 0) return false;
+  }
+  ctx.imageSmoothingEnabled = false;
+  const tw = isCanvas ? src.width : (src as HTMLImageElement).naturalWidth;
+  const th = isCanvas ? src.height : (src as HTMLImageElement).naturalHeight;
+
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const r = size * 0.34;
+  const rx = r * 0.92;
+  const ry = r * 0.52;
+  const h = r * 1.05;
+
+  // Isometric basis vectors: u goes from top->right (+rx, +ry), v goes from top->left (-rx, +ry), y goes down
+  const baseTop: [number, number] = [cx, cy - h * 0.45 - ry];
+  const pt = (u: number, v: number, yUp: number): [number, number] => [
+    baseTop[0] + u * rx - v * rx,
+    baseTop[1] + u * ry + v * ry + (1 - yUp) * h,
+  ];
+
+  // Lower step spans u:[0..1], v:[0..1], y:[0..0.5]
+  // Upper riser spans u:[0..0.5], v:[0..1], y:[0.5..1.0] (high back-left block, steps down along +u)
+  // Draw back-to-front:
+  // 1) Upper step top face (u:0..0.5, v:0..1, y=1)
+  drawWarpedQuad(ctx, src, tw, th, pt(0, 0, 1), pt(0.5, 0, 1), pt(0, 1, 1), 0, 0, 0.5, 1, 'rgba(255,248,232,0.14)');
+  // 2) Upper step front riser face (facing +u / viewer-right, u=0.5, v:0..1, y:0.5..1)
+  drawWarpedQuad(ctx, src, tw, th, pt(0.5, 1, 1), pt(0.5, 0, 1), pt(0.5, 1, 0.5), 0, 0, 1, 0.5, 'rgba(0,0,0,0.40)');
+  // 3) Lower step tread face (u:0.5..1, v:0..1, y=0.5)
+  drawWarpedQuad(ctx, src, tw, th, pt(0.5, 0, 0.5), pt(1, 0, 0.5), pt(0.5, 1, 0.5), 0.5, 0, 0.5, 1, 'rgba(255,248,232,0.06)');
+  // 4) Left side full L-face (v=1): bottom half (u:0..1, y:0..0.5) + upper-left half (u:0..0.5, y:0.5..1)
+  drawWarpedQuad(ctx, src, tw, th, pt(0, 1, 1), pt(0.5, 1, 1), pt(0, 1, 0.5), 0, 0, 0.5, 0.5, 'rgba(0,0,0,0.15)');
+  drawWarpedQuad(ctx, src, tw, th, pt(0, 1, 0.5), pt(1, 1, 0.5), pt(0, 1, 0), 0, 0.5, 1, 0.5, 'rgba(0,0,0,0.18)');
+  // 5) Right side lower face (facing +u / viewer-right, u=1, v:0..1, y:0..0.5)
+  drawWarpedQuad(ctx, src, tw, th, pt(1, 1, 0.5), pt(1, 0, 0.5), pt(1, 1, 0), 0, 0.5, 1, 0.5, 'rgba(0,0,0,0.42)');
+
+  // Outer silhouette outline
+  const sil: Array<[number, number]> = [
+    pt(0, 0, 1),
+    pt(0.5, 0, 1),
+    pt(0.5, 0, 0.5),
+    pt(1, 0, 0.5),
+    pt(1, 0, 0),
+    pt(1, 1, 0),
+    pt(0, 1, 0),
+    pt(0, 1, 1),
+  ];
+  ctx.strokeStyle = '#120d0a';
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  ctx.moveTo(sil[0][0], sil[0][1]);
+  for (let i = 1; i < sil.length; i++) ctx.lineTo(sil[i][0], sil[i][1]);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Inner step crease for instant readability
+  ctx.strokeStyle = 'rgba(18,13,10,0.72)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(pt(0.5, 0, 0.5)[0], pt(0.5, 0, 0.5)[1]);
+  ctx.lineTo(pt(0.5, 1, 0.5)[0], pt(0.5, 1, 0.5)[1]);
+  ctx.lineTo(pt(0.5, 1, 1)[0], pt(0.5, 1, 1)[1]);
+  ctx.stroke();
+
+  // Crisp subtle edge highlight on both step noses
+  ctx.strokeStyle = 'rgba(255,244,224,0.22)';
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(pt(0.5, 0, 1)[0], pt(0.5, 0, 1)[1]);
+  ctx.lineTo(pt(0.5, 1, 1)[0], pt(0.5, 1, 1)[1]);
+  ctx.moveTo(pt(1, 0, 0.5)[0], pt(1, 0, 0.5)[1]);
+  ctx.lineTo(pt(1, 1, 0.5)[0], pt(1, 1, 0.5)[1]);
+  ctx.stroke();
+
+  return true;
+}
+
 function drawIsoSpecialModel(ctx: CanvasRenderingContext2D, kind: IsoShapeKind, baseHex?: string): void {
   const col = baseHex || '#7d6247';
   switch (kind) {
+    case 'slab':
+      drawIsoBox(ctx, 20, 25, 16, 7.5, 16, col);
+      break;
+    case 'stairs':
+      drawIsoBox(ctx, 20, 25, 16, 7.5, 16, col);
+      drawIsoBox(ctx, 16.5, 17.5, 8, 7.5, 16, col);
+      break;
     case 'door_pine':
       drawIsoBox(ctx, 20, 21, 13, 27, 4, '#8b5e35', '#b07b4a', '#7c512c', '#54341b');
       // Brass handle & planks
@@ -603,13 +817,22 @@ export function getIsometricModelIconUrl(
   if (!ctx) return '';
   ctx.imageSmoothingEnabled = false;
 
-  if (kind === 'block' && opts?.tileDataUrl) {
+  if ((kind === 'block' || kind === 'slab' || kind === 'stairs') && opts?.tileDataUrl) {
     const syncCanvas = TILE_CANVAS_CACHE.get(opts.tileDataUrl);
     const src = syncCanvas ?? getOrLoadCachedImage(opts.tileDataUrl);
-    const drew = drawIsoCubeFromTexture(ctx, src, size);
+    const drew =
+      kind === 'slab'
+        ? drawIsoSlabFromTexture(ctx, src, size)
+        : kind === 'stairs'
+          ? drawIsoStairsFromTexture(ctx, src, size)
+          : drawIsoCubeFromTexture(ctx, src, size);
     if (!drew) {
       // Fallback immediately while texture decodes (do NOT permanently cache unloaded texture!)
-      drawIsoBox(ctx, 20, 21, 16, 15, 16, opts.baseHex ?? '#7d6e60');
+      if (kind === 'slab' || kind === 'stairs') {
+        drawIsoSpecialModel(ctx, kind, opts.baseHex ?? '#7d6e60');
+      } else {
+        drawIsoBox(ctx, 20, 21, 16, 15, 16, opts.baseHex ?? '#7d6e60');
+      }
       return canvas.toDataURL();
     }
   } else if (kind === 'block') {
@@ -676,6 +899,10 @@ export function resolveIsoShapeForBlockName(name: string): IsoShapeKind {
   if (nl.includes('pine door') || nl.includes('door panel')) return 'door_pine';
   if (nl.includes('vault') && nl.includes('trapdoor')) return 'trapdoor_vault';
   if (nl.includes('trapdoor')) return 'trapdoor_wood';
+  if (nl.includes('stair') || /\bsteps\b/.test(nl)) return 'stairs';
+  if (nl.includes('half-slab') || nl.includes('entry slab') || nl.includes('curb slab') || /\bslab\b/.test(nl)) {
+    return 'slab';
+  }
   return 'block';
 }
 
@@ -704,7 +931,7 @@ export function getIsometricItemIconUrl(
     return srcUrl;
   }
 
-  const size = 40;
+  const size = 48;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -715,66 +942,58 @@ export function getIsometricItemIconUrl(
   // Per-category isometric tilt/extrusion matching Minecraft/voxel 3D inventory look
   const cfg =
     style === 'weapon'
-      ? { angle: -0.34, scaleX: 0.88, scaleY: 0.84, skewY: 0.14, layers: 4, dx: 0.55, dy: 0.72, shadowY: 34 }
+      ? { angle: -0.32, scaleX: 0.90, scaleY: 0.80, skewY: 0.20, layers: 5, dx: 0.65, dy: 0.85, shadowY: 41 }
       : style === 'armor'
-        ? { angle: -0.10, scaleX: 0.84, scaleY: 0.84, skewY: 0.10, layers: 4, dx: 0.55, dy: 0.72, shadowY: 35 }
+        ? { angle: -0.10, scaleX: 0.88, scaleY: 0.82, skewY: 0.16, layers: 5, dx: 0.65, dy: 0.85, shadowY: 41 }
         : style === 'food'
-          ? { angle: -0.16, scaleX: 0.82, scaleY: 0.80, skewY: 0.16, layers: 4, dx: 0.5, dy: 0.78, shadowY: 34 }
+          ? { angle: -0.16, scaleX: 0.86, scaleY: 0.78, skewY: 0.20, layers: 5, dx: 0.60, dy: 0.88, shadowY: 40 }
           : style === 'mod'
-            ? { angle: -0.22, scaleX: 0.82, scaleY: 0.82, skewY: 0.12, layers: 3, dx: 0.55, dy: 0.72, shadowY: 34 }
-            : { angle: -0.14, scaleX: 0.82, scaleY: 0.82, skewY: 0.12, layers: 3, dx: 0.5, dy: 0.72, shadowY: 34 };
+            ? { angle: -0.22, scaleX: 0.86, scaleY: 0.80, skewY: 0.18, layers: 4, dx: 0.65, dy: 0.82, shadowY: 40 }
+            : { angle: -0.14, scaleX: 0.86, scaleY: 0.80, skewY: 0.18, layers: 4, dx: 0.60, dy: 0.82, shadowY: 40 };
+
+  const cx = 23;
+  const cy = 22;
+  const dw = 34;
+  const dh = 34;
 
   // Soft grounded isometric contact shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fillStyle = 'rgba(0,0,0,0.46)';
   ctx.beginPath();
-  ctx.ellipse(20, cfg.shadowY, style === 'weapon' ? 14 : 11, 3.2, -0.06, 0, Math.PI * 2);
+  ctx.ellipse(24, cfg.shadowY, style === 'weapon' ? 16 : 13, 3.8, -0.08, 0, Math.PI * 2);
   ctx.fill();
 
-  const drawLayer = (ox: number, oy: number, darken: boolean, rim: boolean) => {
-    ctx.save();
-    ctx.translate(20 + ox, 19 + oy);
-    ctx.rotate(cfg.angle);
-    ctx.transform(cfg.scaleX, cfg.skewY, 0, cfg.scaleY, 0, 0);
-    const dw = 30;
-    const dh = 30;
-    ctx.drawImage(img!, -dw * 0.5, -dh * 0.5, dw, dh);
-    if (darken) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = 'rgba(18,12,8,0.58)';
-      ctx.fillRect(-dw * 0.5, -dh * 0.5, dw, dh);
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (rim) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = 'rgba(255,244,220,0.12)';
-      ctx.fillRect(-dw * 0.5, -dh * 0.5, dw, dh * 0.35);
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    ctx.restore();
-  };
-
-  // Offscreen tinted extrusion pass so darken composite only affects each extruded slice
+  // Offscreen tinted extrusion pass so darkened side-depth slices render cleanly
   const sliceCanvas = document.createElement('canvas');
   sliceCanvas.width = size;
   sliceCanvas.height = size;
   const sctx = sliceCanvas.getContext('2d')!;
   sctx.imageSmoothingEnabled = false;
   sctx.save();
-  sctx.translate(20, 19);
+  sctx.translate(cx, cy);
   sctx.rotate(cfg.angle);
   sctx.transform(cfg.scaleX, cfg.skewY, 0, cfg.scaleY, 0, 0);
-  sctx.drawImage(img, -15, -15, 30, 30);
+  sctx.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);
   sctx.globalCompositeOperation = 'source-atop';
-  sctx.fillStyle = 'rgba(16,11,8,0.62)';
-  sctx.fillRect(-15, -15, 30, 30);
+  sctx.fillStyle = 'rgba(14,10,7,0.64)';
+  sctx.fillRect(-dw * 0.5, -dh * 0.5, dw, dh);
   sctx.restore();
 
-  // Back-to-front layered 3D thickness extrusion
+  // Back-to-front layered 3D thickness extrusion (unmistakably isometric depth!)
   for (let i = cfg.layers; i >= 1; i--) {
     ctx.drawImage(sliceCanvas, i * cfg.dx, i * cfg.dy);
   }
 
-  // Front face crisp sprite
-  drawLayer(0, 0, false, true);
+  // Front face crisp sprite with subtle lit top bevel
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(cfg.angle);
+  ctx.transform(cfg.scaleX, cfg.skewY, 0, cfg.scaleY, 0, 0);
+  ctx.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = 'rgba(255,244,218,0.14)';
+  ctx.fillRect(-dw * 0.5, -dh * 0.5, dw, dh * 0.30);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
 
   const out = canvas.toDataURL();
   ISO_ITEM_CACHE.set(key, out);
