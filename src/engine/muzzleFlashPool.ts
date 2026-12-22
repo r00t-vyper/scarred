@@ -35,10 +35,14 @@ function normalizeFlashImage(img: HTMLImageElement): THREE.CanvasTexture {
       // Check corner alpha to see if asset already ships with transparency
       const cornerAlpha = (d[3] + d[(size - 1) * 4 + 3] + d[(size - 1) * size * 4 + 3] + d[(size * size - 1) * 4 + 3]) / 4;
       if (cornerAlpha > 200) {
-        // Fallback keying for solid dark or white background corners
-        const cr = (d[0] + d[(size - 1) * 4] + d[(size - 1) * size * 4]) / 3;
-        const cg = (d[1] + d[(size - 1) * 4 + 1] + d[(size - 1) * size * 4 + 1]) / 3;
-        const cb = (d[2] + d[(size - 1) * 4 + 2] + d[(size - 1) * size * 4 + 2]) / 3;
+        // Fallback keying for solid dark or white background across all 4 corners
+        const iTL = 0;
+        const iTR = (size - 1) * 4;
+        const iBL = (size - 1) * size * 4;
+        const iBR = (size * size - 1) * 4;
+        const cr = (d[iTL] + d[iTR] + d[iBL] + d[iBR]) / 4;
+        const cg = (d[iTL + 1] + d[iTR + 1] + d[iBL + 1] + d[iBR + 1]) / 4;
+        const cb = (d[iTL + 2] + d[iTR + 2] + d[iBL + 2] + d[iBR + 2]) / 4;
         const cornerBright = (cr + cg + cb) / 3;
         const isWhiteBg = cornerBright > 210;
         for (let i = 0; i < d.length; i += 4) {
@@ -89,26 +93,59 @@ function makeFallbackFlashTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+let sharedFallbackTex: THREE.CanvasTexture | null = null;
+
 export function getMuzzleFlashTextures(): THREE.Texture[] {
   if (cachedTextures) return cachedTextures;
   const fallback = makeFallbackFlashTexture();
+  sharedFallbackTex = fallback;
   const list: THREE.Texture[] = [fallback, fallback, fallback];
   cachedTextures = list;
 
   if (!loadStarted && typeof Image !== 'undefined') {
     loadStarted = true;
+    let remaining = FLASH_TEXTURE_URLS.length;
+    let failed = false;
     for (let i = 0; i < FLASH_TEXTURE_URLS.length; i++) {
       const idx = i;
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
-        const tex = normalizeFlashImage(img);
-        list[idx] = tex;
+        if (cachedTextures !== list) return;
+        list[idx] = normalizeFlashImage(img);
+        remaining--;
+        if (remaining <= 0 && !failed && sharedFallbackTex === fallback) {
+          fallback.dispose();
+          sharedFallbackTex = null;
+        }
+      };
+      img.onerror = () => {
+        failed = true;
+        remaining--;
+        if (remaining <= 0) loadStarted = false;
       };
       img.src = FLASH_TEXTURE_URLS[idx];
     }
   }
   return list;
+}
+
+export function disposeSharedMuzzleFlashTextures(): void {
+  const seen = new Set<THREE.Texture>();
+  if (cachedTextures) {
+    for (const tex of cachedTextures) {
+      if (!seen.has(tex)) {
+        seen.add(tex);
+        tex.dispose();
+      }
+    }
+  }
+  if (sharedFallbackTex && !seen.has(sharedFallbackTex)) {
+    sharedFallbackTex.dispose();
+  }
+  cachedTextures = null;
+  sharedFallbackTex = null;
+  loadStarted = false;
 }
 
 /**

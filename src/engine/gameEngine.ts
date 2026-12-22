@@ -376,6 +376,7 @@ import {
   resolveUpscalerScale,
 } from '../sim/settingsConfig';
 import { FsrSpatialUpscaler } from './fsrUpscaler';
+import { disposeSharedMuzzleFlashTextures } from './muzzleFlashPool';
 import {
   type BuildDragMode,
   type VoxelCoord,
@@ -16283,7 +16284,7 @@ export class HighlineGameEngine {
     const px = this.player ? this.player.x : 0;
     const py = this.player ? this.player.y : 22;
     const pz = this.player ? this.player.z : 0;
-    const loadR = Math.max(4, Math.min(10, Math.round(this.settings.renderDistanceChunks ?? 6)));
+    const loadR = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
     const loadMeters = (loadR + 1.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const maxDistSq = this.isSoftwareGl ? 52 * 52 : Math.max(78, loadMeters) ** 2;
     const deepNearSq = this.isSoftwareGl ? 18 * 18 : 26 * 26;

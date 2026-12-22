@@ -39,25 +39,6 @@ function buildPublicIceServers(): RTCIceServer[] {
       username: envMeta?.VITE_TURN_USER || undefined,
       credential: envMeta?.VITE_TURN_CRED || undefined,
     });
-  } else {
-    // Public Metered OpenRelay TURN fallback for symmetric NAT / online internet connections
-    servers.push(
-      {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-    );
   }
   return servers;
 }
@@ -78,6 +59,8 @@ interface HostedPeerSession {
   localWs: WebSocket | null;
   pendingToLocal: string[];
   failedAttempts: number;
+  recvDepth: number;
+  authFailCloseTimer: number;
   sendChain: Promise<void>;
   recvChain: Promise<void>;
 }
@@ -97,6 +80,9 @@ export class ScarredP2pHost {
   private localWsUrl = '';
   private readonly callbacks: P2pHostCallbacks;
   private readonly sessions = new Map<string, HostedPeerSession>();
+  private openTimeout = 0;
+  private reconnectTimer = 0;
+  private reconnectAttempts = 0;
   private stopped = false;
 
   constructor(callbacks: P2pHostCallbacks = {}) {
@@ -133,7 +119,8 @@ export class ScarredP2pHost {
       });
       this.peer = peer;
 
-      const openTimeout = window.setTimeout(() => {
+      this.openTimeout = window.setTimeout(() => {
+        this.openTimeout = 0;
         if (!settled) {
           settled = true;
           const msg = 'Could not register room code on public signaling relay (timeout).';
@@ -144,7 +131,9 @@ export class ScarredP2pHost {
       }, 10_000);
 
       peer.on('open', (id) => {
-        window.clearTimeout(openTimeout);
+        window.clearTimeout(this.openTimeout);
+        this.openTimeout = 0;
+        this.reconnectAttempts = 0;
         if (this.stopped) return;
         settled = true;
         this.callbacks.onReady?.(this.roomCode, id);
@@ -160,7 +149,8 @@ export class ScarredP2pHost {
       });
 
       peer.on('error', (err) => {
-        window.clearTimeout(openTimeout);
+        window.clearTimeout(this.openTimeout);
+        this.openTimeout = 0;
         const rawMsg = err instanceof Error ? err.message : String((err as { type?: string })?.type || err);
         const friendly = rawMsg.includes('unavailable-id')
           ? `Room code "${this.roomCode}" is already active. Generate a new code.`
@@ -173,8 +163,16 @@ export class ScarredP2pHost {
       });
 
       peer.on('disconnected', () => {
-        if (!this.stopped && this.peer && !this.peer.destroyed) {
-          try { this.peer.reconnect(); } catch { /* ignore */ }
+        if (!this.stopped && this.peer && !this.peer.destroyed && this.reconnectAttempts < 6) {
+          const delay = Math.min(15_000, 1000 * Math.pow(1.8, this.reconnectAttempts));
+          this.reconnectAttempts++;
+          window.clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = window.setTimeout(() => {
+            this.reconnectTimer = 0;
+            if (!this.stopped && this.peer && !this.peer.destroyed) {
+              try { this.peer.reconnect(); } catch { /* ignore */ }
+            }
+          }, delay);
         }
       });
 
@@ -188,23 +186,47 @@ export class ScarredP2pHost {
     const meta = conn.metadata as { channel?: string } | undefined;
     if (meta?.channel === 'fast') {
       const existing = this.sessions.get(conn.peer);
-      if (existing) {
-        existing.fastConn = conn;
-        conn.on('data', (rawData) => {
-          if (this.stopped || !existing.authenticated || !this.cipherKey || !isEncryptedEnvelope(rawData)) return;
-          void decryptNetPacket(this.cipherKey, rawData)
-            .then((json) => {
-              if (existing.localWs && existing.localWs.readyState === WebSocket.OPEN) {
-                existing.localWs.send(json);
-              }
-            })
-            .catch(() => { /* drop invalid ciphertext */ });
-        });
-        conn.on('close', () => {
-          if (existing.fastConn === conn) existing.fastConn = null;
-        });
+      if (!existing || !existing.authenticated) {
+        // Close early or unauthenticated fastConn so sockets never leak
+        try { conn.close(); } catch { /* ignore */ }
+        return;
       }
+      if (existing.fastConn && existing.fastConn !== conn) {
+        try { existing.fastConn.close(); } catch { /* ignore */ }
+      }
+      existing.fastConn = conn;
+      conn.on('data', (rawData) => {
+        if (this.stopped || !existing.authenticated || !this.cipherKey || !isEncryptedEnvelope(rawData)) return;
+        void decryptNetPacket(this.cipherKey, rawData)
+          .then((json) => {
+            if (existing.localWs && existing.localWs.readyState === WebSocket.OPEN) {
+              existing.localWs.send(json);
+            }
+          })
+          .catch(() => { /* drop invalid ciphertext */ });
+      });
+      const detachFast = () => {
+        if (existing.fastConn === conn) existing.fastConn = null;
+      };
+      conn.on('close', detachFast);
+      conn.on('error', detachFast);
       return;
+    }
+
+    // Tear down any superseded session for the same peer ID before overwriting
+    const prev = this.sessions.get(conn.peer);
+    if (prev) {
+      window.clearTimeout(prev.authFailCloseTimer);
+      if (prev.fastConn) {
+        try { prev.fastConn.close(); } catch { /* ignore */ }
+        prev.fastConn = null;
+      }
+      if (prev.localWs) {
+        try { prev.localWs.close(); } catch { /* ignore */ }
+        prev.localWs = null;
+      }
+      try { prev.conn.close(); } catch { /* ignore */ }
+      this.sessions.delete(conn.peer);
     }
 
     const salt = generateSaltHex(16);
@@ -216,6 +238,8 @@ export class ScarredP2pHost {
       localWs: null,
       pendingToLocal: [],
       failedAttempts: 0,
+      recvDepth: 0,
+      authFailCloseTimer: 0,
       sendChain: Promise.resolve(),
       recvChain: Promise.resolve(),
     };
@@ -231,53 +255,67 @@ export class ScarredP2pHost {
     });
 
     conn.on('data', (rawData) => {
-      if (this.stopped) return;
-      session.recvChain = session.recvChain.then(async () => {
-        if (this.stopped || !this.sessions.has(conn.peer)) return;
-        try {
-          if (!session.authenticated) {
-            const ctrl = rawData as Partial<P2pControlFrame>;
-            if (!ctrl || ctrl.kind !== 'auth_response' || typeof ctrl.proof !== 'string') {
-              return;
-            }
-            const expected = await derivePasswordProof(this.password, session.salt);
-            const ok = await verifyPasswordProof(ctrl.proof, expected);
-            if (!ok) {
-              session.failedAttempts++;
-              const fail: P2pControlFrame = { kind: 'auth_fail', message: 'Wrong room password.' };
-              try { conn.send(fail); } catch { /* ignore */ }
-              if (session.failedAttempts >= 2) {
-                window.setTimeout(() => {
-                  try { conn.close(); } catch { /* ignore */ }
-                }, 120);
+      if (this.stopped || session.recvDepth >= 64) return;
+      session.recvDepth++;
+      session.recvChain = session.recvChain
+        .then(async () => {
+          if (this.stopped || this.sessions.get(conn.peer) !== session) return;
+          try {
+            if (!session.authenticated) {
+              if (session.failedAttempts >= 2) return;
+              const ctrl = rawData as Partial<P2pControlFrame>;
+              if (!ctrl || ctrl.kind !== 'auth_response' || typeof ctrl.proof !== 'string') {
+                return;
               }
+              const expected = await derivePasswordProof(this.password, session.salt);
+              const ok = await verifyPasswordProof(ctrl.proof, expected);
+              if (!ok) {
+                session.failedAttempts++;
+                const fail: P2pControlFrame = { kind: 'auth_fail', message: 'Wrong room password.' };
+                try { conn.send(fail); } catch { /* ignore */ }
+                if (session.failedAttempts >= 2) {
+                  window.clearTimeout(session.authFailCloseTimer);
+                  session.authFailCloseTimer = window.setTimeout(() => {
+                    session.authFailCloseTimer = 0;
+                    try { conn.close(); } catch { /* ignore */ }
+                  }, 120);
+                }
+                return;
+              }
+              session.authenticated = true;
+              const okFrame: P2pControlFrame = { kind: 'auth_ok' };
+              try { conn.send(okFrame); } catch { /* ignore */ }
+              this.openLocalBridge(conn.peer, session);
+              this.callbacks.onPeerCountChange?.(this.getConnectedPeerCount());
               return;
             }
-            session.authenticated = true;
-            const okFrame: P2pControlFrame = { kind: 'auth_ok' };
-            try { conn.send(okFrame); } catch { /* ignore */ }
-            this.openLocalBridge(conn.peer, session);
-            this.callbacks.onPeerCountChange?.(this.getConnectedPeerCount());
-            return;
-          }
 
-          // Authenticated game packets MUST be valid AES-256-GCM encrypted envelopes
-          if (!this.cipherKey || !isEncryptedEnvelope(rawData)) return;
-          const json = await decryptNetPacket(this.cipherKey, rawData);
-          if (session.localWs && session.localWs.readyState === WebSocket.OPEN) {
-            session.localWs.send(json);
-          } else if (session.pendingToLocal.length < 128) {
-            session.pendingToLocal.push(json);
+            // Authenticated game packets MUST be valid AES-256-GCM encrypted envelopes
+            if (!this.cipherKey || !isEncryptedEnvelope(rawData)) return;
+            const json = await decryptNetPacket(this.cipherKey, rawData);
+            if (session.localWs && session.localWs.readyState === WebSocket.OPEN) {
+              session.localWs.send(json);
+            } else if (session.pendingToLocal.length < 128) {
+              session.pendingToLocal.push(json);
+            }
+          } catch {
+            // Drop invalid/tampered ciphertext silently
           }
-        } catch {
-          // Drop invalid/tampered ciphertext silently
-        }
-      });
+        })
+        .finally(() => {
+          session.recvDepth = Math.max(0, session.recvDepth - 1);
+        });
     });
 
     const cleanup = () => {
-      if (!this.sessions.has(conn.peer)) return;
+      window.clearTimeout(session.authFailCloseTimer);
+      session.authFailCloseTimer = 0;
+      if (this.sessions.get(conn.peer) !== session) return;
       this.sessions.delete(conn.peer);
+      if (session.fastConn) {
+        try { session.fastConn.close(); } catch { /* ignore */ }
+        session.fastConn = null;
+      }
       if (session.localWs) {
         try { session.localWs.close(); } catch { /* ignore */ }
         session.localWs = null;
@@ -329,22 +367,37 @@ export class ScarredP2pHost {
       };
 
       ws.onclose = () => {
+        if (session.localWs === ws) session.localWs = null;
         try { session.conn.close(); } catch { /* ignore */ }
       };
 
       ws.onerror = () => {
+        if (session.localWs === ws) session.localWs = null;
         try { session.conn.close(); } catch { /* ignore */ }
       };
     } catch {
+      session.localWs = null;
       try { session.conn.close(); } catch { /* ignore */ }
     }
   }
 
   stop(): void {
     this.stopped = true;
+    window.clearTimeout(this.openTimeout);
+    this.openTimeout = 0;
+    window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = 0;
+    this.reconnectAttempts = 0;
     for (const s of this.sessions.values()) {
+      window.clearTimeout(s.authFailCloseTimer);
+      s.authFailCloseTimer = 0;
+      if (s.fastConn) {
+        try { s.fastConn.close(); } catch { /* ignore */ }
+        s.fastConn = null;
+      }
       if (s.localWs) {
         try { s.localWs.close(); } catch { /* ignore */ }
+        s.localWs = null;
       }
       try { s.conn.close(); } catch { /* ignore */ }
     }
@@ -354,6 +407,7 @@ export class ScarredP2pHost {
       this.peer = null;
     }
     this.cipherKey = null;
+    this.password = '';
   }
 }
 
@@ -420,20 +474,6 @@ export async function connectScarredP2pClient(opts: {
   peer.on('open', () => {
     if (closed) return;
     conn = peer.connect(targetPeerId, { reliable: true, serialization: 'binary' });
-    fastConn = peer.connect(targetPeerId, {
-      reliable: false,
-      serialization: 'binary',
-      metadata: { channel: 'fast' },
-    });
-    fastConn.on('data', (rawData) => {
-      if (closed || !authenticated || !isEncryptedEnvelope(rawData)) return;
-      void decryptNetPacket(cipherKey, rawData)
-        .then((json) => {
-          if (!closed) opts.onMessage(json);
-        })
-        .catch(() => { /* drop invalid ciphertext */ });
-    });
-
     conn.on('data', (rawData) => {
       if (closed) return;
       recvChain = recvChain.then(async () => {
@@ -443,6 +483,11 @@ export async function connectScarredP2pClient(opts: {
             const ctrl = rawData as Partial<P2pControlFrame>;
             if (!ctrl || typeof ctrl.kind !== 'string') return;
             if (ctrl.kind === 'auth_challenge' && typeof ctrl.salt === 'string') {
+              if (ctrl.requiresPassword && !password) {
+                opts.onError('This room requires a password.');
+                cleanup();
+                return;
+              }
               const proof = await derivePasswordProof(password, ctrl.salt);
               conn?.send({ kind: 'auth_response', proof } satisfies P2pControlFrame);
               return;
@@ -450,6 +495,26 @@ export async function connectScarredP2pClient(opts: {
             if (ctrl.kind === 'auth_ok') {
               window.clearTimeout(timer);
               authenticated = true;
+              // Open fast unreliable channel strictly after auth completes
+              fastConn = peer.connect(targetPeerId, {
+                reliable: false,
+                serialization: 'binary',
+                metadata: { channel: 'fast' },
+              });
+              fastConn.on('data', (fastRaw) => {
+                if (closed || !authenticated || !isEncryptedEnvelope(fastRaw)) return;
+                void decryptNetPacket(cipherKey, fastRaw)
+                  .then((json) => {
+                    if (!closed) opts.onMessage(json);
+                  })
+                  .catch(() => { /* drop invalid ciphertext */ });
+              });
+              fastConn.on('error', () => {
+                fastConn = null;
+              });
+              fastConn.on('close', () => {
+                fastConn = null;
+              });
               opts.onOpen();
               return;
             }
@@ -484,6 +549,18 @@ export async function connectScarredP2pClient(opts: {
       opts.onError(`Lost encrypted connection to room "${roomCode}".`);
       cleanup();
     });
+  });
+
+  peer.on('disconnected', () => {
+    if (closed) return;
+    opts.onError(`Disconnected from signaling relay for room "${roomCode}".`);
+    cleanup();
+  });
+
+  peer.on('close', () => {
+    if (closed) return;
+    cleanup();
+    opts.onClose();
   });
 
   peer.on('error', (err) => {
@@ -523,8 +600,9 @@ export async function connectScarredP2pClient(opts: {
       });
     },
     close: () => {
+      const wasClosed = closed;
       cleanup();
-      opts.onClose();
+      if (!wasClosed) opts.onClose();
     },
   };
 }

@@ -82,7 +82,8 @@ const FSR3_MOTION_FRAG = /* glsl */ `
     if (depth >= 0.99999) {
       // Exact infinite-distance sky/cloud reprojection (rotation only, zero parallax)
       vec4 farWorld = uInvViewProj * vec4(ndc, 1.0, 1.0);
-      vec3 dir = farWorld.xyz / max(abs(farWorld.w), 1e-6) - uCurCamPos;
+      float fw = farWorld.w >= 0.0 ? max(farWorld.w, 1e-6) : min(farWorld.w, -1e-6);
+      vec3 dir = farWorld.xyz / fw - uCurCamPos;
       vec4 prevSkyClip = uPrevViewProj * vec4(dir, 0.0);
       if (prevSkyClip.w <= 1e-3) {
         vec2 zeroVel = uFloatMotion > 0.5 ? vec2(0.0) : vec2(0.5);
@@ -99,7 +100,8 @@ const FSR3_MOTION_FRAG = /* glsl */ `
 
     vec4 clipPos = vec4(ndc, depth * 2.0 - 1.0, 1.0);
     vec4 worldPos = uInvViewProj * clipPos;
-    worldPos /= max(abs(worldPos.w), 1e-6);
+    float ww = worldPos.w >= 0.0 ? max(worldPos.w, 1e-6) : min(worldPos.w, -1e-6);
+    worldPos /= ww;
 
     vec4 prevClip = uPrevViewProj * worldPos;
     float linMeters = linearizeDepth(depth);
@@ -142,7 +144,13 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
   varying vec2 vUv;
 
   vec3 sanitizeHdr(vec3 c) {
-    return clamp(max(c, vec3(0.0)), vec3(0.0), vec3(32.0));
+    // Explicit finite check prevents NaN/Inf propagation in GLSL ES 1.00
+    vec3 finite = vec3(
+      (c.r == c.r) ? c.r : 0.0,
+      (c.g == c.g) ? c.g : 0.0,
+      (c.b == c.b) ? c.b : 0.0
+    );
+    return clamp(finite, vec3(0.0), vec3(32.0));
   }
 
   vec3 rgbToYCoCg(vec3 c) {
@@ -209,10 +217,16 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
 
   void main() {
     vec2 inTexel = 1.0 / max(uInputSize, vec2(1.0));
-    vec3 currentHdr = sampleInput(vUv);
+    vec3 currentHdr = vec3(0.0);
+
+    // 3x3 YCoCg variance bounding box in Karis-compressed space (reuse center tap)
+    vec3 m1 = vec3(0.0);
+    vec3 m2 = vec3(0.0);
+    vec3 nMin = vec3(1e5);
+    vec3 nMax = vec3(-1e5);
 
     if (uHasHistory < 0.5 || uResetHistory > 0.5) {
-      gl_FragColor = vec4(currentHdr, 1.0);
+      gl_FragColor = vec4(sampleInput(vUv), 1.0);
       return;
     }
 
@@ -224,15 +238,11 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     vec2 prevUv = vUv + vel;
     bool inBounds = prevUv.x >= 0.0 && prevUv.x <= 1.0 && prevUv.y >= 0.0 && prevUv.y <= 1.0;
 
-    // 3x3 YCoCg variance bounding box in Karis-compressed space
-    vec3 m1 = vec3(0.0);
-    vec3 m2 = vec3(0.0);
-    vec3 nMin = vec3(1e5);
-    vec3 nMax = vec3(-1e5);
-
     for (int oy = -1; oy <= 1; oy++) {
       for (int ox = -1; ox <= 1; ox++) {
-        vec3 s = rgbToYCoCg(compressHdr(sampleInput(vUv + vec2(float(ox), float(oy)) * inTexel)));
+        vec3 tap = sampleInput(vUv + vec2(float(ox), float(oy)) * inTexel);
+        if (ox == 0 && oy == 0) currentHdr = tap;
+        vec3 s = rgbToYCoCg(compressHdr(tap));
         m1 += s;
         m2 += s * s;
         nMin = min(nMin, s);
@@ -281,7 +291,12 @@ const FSR3_FRAMEGEN_FRAG = /* glsl */ `
   varying vec2 vUv;
 
   vec3 sanitizeHdr(vec3 c) {
-    return clamp(max(c, vec3(0.0)), vec3(0.0), vec3(32.0));
+    vec3 finite = vec3(
+      (c.r == c.r) ? c.r : 0.0,
+      (c.g == c.g) ? c.g : 0.0,
+      (c.b == c.b) ? c.b : 0.0
+    );
+    return clamp(finite, vec3(0.0), vec3(32.0));
   }
 
   vec4 fetchMotion(vec2 uv) {
@@ -292,7 +307,8 @@ const FSR3_FRAMEGEN_FRAG = /* glsl */ `
 
   void main() {
     // 5-tap closest-depth velocity dilation keeps foreground silhouettes razor sharp
-    vec4 best = fetchMotion(vUv);
+    vec4 centerM = fetchMotion(vUv);
+    vec4 best = centerM;
     vec4 mN = fetchMotion(vUv + vec2(0.0, -uInputTexel.y));
     vec4 mS = fetchMotion(vUv + vec2(0.0,  uInputTexel.y));
     vec4 mW = fetchMotion(vUv + vec2(-uInputTexel.x, 0.0));
@@ -313,8 +329,8 @@ const FSR3_FRAMEGEN_FRAG = /* glsl */ `
         : texture2D(tCurAccum, vUv).rgb
     );
 
-    // Keep camera-attached viewmodel crisp without smearing into background terrain
-    if (uMaskViewmodel > 0.5 && curDepth * uCameraFar < 0.92) {
+    // Mask viewmodel strictly by center pixel depth so background edge avoids a 1px halo
+    if (uMaskViewmodel > 0.5 && centerM.z * uCameraFar < 0.92) {
       vec3 cPrevVm = sanitizeHdr(texture2D(tPrevAccum, vUv).rgb);
       vec3 cCurVm  = sanitizeHdr(texture2D(tCurAccum, vUv).rgb);
       gl_FragColor = vec4(mix(cPrevVm, cCurVm, uBlendPhase), 1.0);
@@ -347,7 +363,8 @@ const FSR3_FRAMEGEN_FRAG = /* glsl */ `
     vec3 cPrev = sanitizeHdr(texture2D(tPrevAccum, uvPrev).rgb);
     vec3 cCur  = sanitizeHdr(texture2D(tCurAccum, uvCur).rgb);
 
-    vec4 prevM = texture2D(tPrevMotion, uvPrev);
+    // Sample previous motion at full previous-frame UV rather than mid-frame warped uvPrev
+    vec4 prevM = texture2D(tPrevMotion, clamp(vUv + vel, vec2(0.0), vec2(1.0)));
     float prevDepth = prevM.z;
     float relDepth = abs(curDepth - prevDepth) / max(min(curDepth, prevDepth), 0.0015);
     float disocc = (curDepth < 0.999 ? 1.0 : 0.0) * smoothstep(0.06, 0.22, relDepth);
@@ -390,18 +407,34 @@ const FSR3_RCAS_FRAG = /* glsl */ `
     return mix(lo, hi, step(vec3(0.0031308), c));
   }
 
-  vec3 fetchDisplay(vec2 uv) {
-    vec3 hdr = clamp(max(texture2D(tInput, clamp(uv, vec2(0.0), vec2(1.0))).rgb, vec3(0.0)), vec3(0.0), vec3(32.0));
-    return linearToSrgb(acesFilmicToneMap(hdr));
+  vec3 sanitizeHdr(vec3 c) {
+    vec3 finite = vec3(
+      (c.r == c.r) ? c.r : 0.0,
+      (c.g == c.g) ? c.g : 0.0,
+      (c.b == c.b) ? c.b : 0.0
+    );
+    return clamp(finite, vec3(0.0), vec3(32.0));
+  }
+
+  vec3 fetchHdr(vec2 uv) {
+    return sanitizeHdr(texture2D(tInput, clamp(uv, vec2(0.0), vec2(1.0))).rgb);
   }
 
   void main() {
     vec2 texel = 1.0 / max(uOutputSize, vec2(1.0));
-    vec3 c = fetchDisplay(vUv);
-    vec3 n = fetchDisplay(vUv + vec2(0.0, -texel.y));
-    vec3 s = fetchDisplay(vUv + vec2(0.0, texel.y));
-    vec3 w = fetchDisplay(vUv + vec2(-texel.x, 0.0));
-    vec3 e = fetchDisplay(vUv + vec2(texel.x, 0.0));
+    // Run RCAS contrast-adaptive sharpening in cheap Reinhard-compressed linear space
+    // and apply ACES + linear->sRGB only once on the final output pixel (5x faster!).
+    vec3 cH = fetchHdr(vUv);
+    vec3 nH = fetchHdr(vUv + vec2(0.0, -texel.y));
+    vec3 sH = fetchHdr(vUv + vec2(0.0, texel.y));
+    vec3 wH = fetchHdr(vUv + vec2(-texel.x, 0.0));
+    vec3 eH = fetchHdr(vUv + vec2(texel.x, 0.0));
+
+    vec3 c = cH / (1.0 + cH);
+    vec3 n = nH / (1.0 + nH);
+    vec3 s = sH / (1.0 + sH);
+    vec3 w = wH / (1.0 + wH);
+    vec3 e = eH / (1.0 + eH);
 
     vec3 minN = min(min(n, s), min(w, e));
     vec3 maxN = max(max(n, s), max(w, e));
@@ -412,8 +445,9 @@ const FSR3_RCAS_FRAG = /* glsl */ `
     float peak = -1.0 / mix(12.0, 4.8, clamp(uSharpness, 0.0, 1.0));
     float wRcas = amp * peak;
 
-    vec3 outCol = (wRcas * (n + s + w + e) + c) / max(1.0 + 4.0 * wRcas, 1e-4);
-    gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
+    vec3 sharpC = clamp((wRcas * (n + s + w + e) + c) / max(1.0 + 4.0 * wRcas, 1e-4), 0.0, 0.995);
+    vec3 sharpHdr = sharpC / max(vec3(1.0) - sharpC, vec3(0.005));
+    gl_FragColor = vec4(clamp(linearToSrgb(acesFilmicToneMap(sharpHdr)), 0.0, 1.0), 1.0);
   }
 `;
 
@@ -430,6 +464,8 @@ export class Fsr3TemporalUpscaler {
   private readonly rcasMat: THREE.ShaderMaterial;
 
   private useHalfFloat: boolean;
+  private hasFloatLinear: boolean;
+  private explicitExposure = false;
 
   private sceneRt: THREE.WebGLRenderTarget | null = null;
   private motionRts: [THREE.WebGLRenderTarget | null, THREE.WebGLRenderTarget | null] = [null, null];
@@ -467,17 +503,21 @@ export class Fsr3TemporalUpscaler {
   constructor(opts: Fsr3UpscalerOptions) {
     this.renderer = opts.renderer;
     this.sharpness = Math.max(0, Math.min(1, opts.sharpness ?? 0.65));
+    if (opts.exposure !== undefined) this.explicitExposure = true;
     this.exposure = Math.max(0.1, Math.min(4.0, opts.exposure ?? this.renderer.toneMappingExposure ?? 1.0));
     this.frameGenMode = opts.frameGenMode ?? (opts.frameGenEnabled ? '2x' : 'off');
 
-    // Detect HalfFloat render target support cleanly AND verify actual FBO completeness
-    // so ANGLE-Vulkan / SwiftShader / older drivers never silently render black frames.
+    // Probe HalfFloat FBO completeness and linear filtering once in constructor
     const gl = this.renderer.getContext();
     const isWebGL2 = this.renderer.capabilities.isWebGL2;
     const hasFloatExt =
       isWebGL2 &&
       Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     this.useHalfFloat = hasFloatExt && this.probeHalfFloatFbo(gl as WebGL2RenderingContext);
+    this.hasFloatLinear =
+      !this.useHalfFloat ||
+      !isWebGL2 ||
+      Boolean(gl.getExtension('OES_texture_half_float_linear') || gl.getExtension('OES_texture_float_linear'));
 
     const floatFlag = this.useHalfFloat ? 1.0 : 0.0;
 
@@ -567,12 +607,17 @@ export class Fsr3TemporalUpscaler {
   }
 
   setExposure(exposure: number): void {
+    this.explicitExposure = true;
     this.exposure = Math.max(0.1, Math.min(4.0, exposure));
     this.rcasMat.uniforms.uExposure.value = this.exposure;
   }
 
   setFrameGenMode(mode: FrameGenMode): void {
     this.frameGenMode = mode === '2x' || mode === '3x' ? mode : 'off';
+    if (this.frameGenMode === 'off' && this.frameGenRt) {
+      this.frameGenRt.dispose();
+      this.frameGenRt = null;
+    }
   }
 
   getFrameGenMode(): FrameGenMode {
@@ -580,7 +625,7 @@ export class Fsr3TemporalUpscaler {
   }
 
   setFrameGenEnabled(enabled: boolean): void {
-    this.frameGenMode = enabled ? (this.frameGenMode === '3x' ? '3x' : '2x') : 'off';
+    this.setFrameGenMode(enabled ? (this.frameGenMode === '3x' ? '3x' : '2x') : 'off');
   }
 
   resetHistory(): void {
@@ -633,10 +678,14 @@ export class Fsr3TemporalUpscaler {
     const safeOutW = Math.max(160, Math.round(outW));
     const safeOutH = Math.max(90, Math.round(outH));
 
+    const needFg = this.frameGenMode !== 'off';
     if (
       this.sceneRt &&
       this.motionRts[0] &&
+      this.motionRts[1] &&
       this.accumRts[0] &&
+      this.accumRts[1] &&
+      (!needFg || this.frameGenRt) &&
       this.inputW === safeInW &&
       this.inputH === safeInH &&
       this.outputW === safeOutW &&
@@ -645,16 +694,44 @@ export class Fsr3TemporalUpscaler {
       return;
     }
 
+    const rtType = this.useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const linFilter = this.hasFloatLinear ? THREE.LinearFilter : THREE.NearestFilter;
+
+    // If only frameGenRt needs lazy allocation, avoid tearing down history targets
+    if (
+      needFg &&
+      !this.frameGenRt &&
+      this.sceneRt &&
+      this.motionRts[0] &&
+      this.motionRts[1] &&
+      this.accumRts[0] &&
+      this.accumRts[1] &&
+      this.inputW === safeInW &&
+      this.inputH === safeInH &&
+      this.outputW === safeOutW &&
+      this.outputH === safeOutH
+    ) {
+      this.frameGenRt = new THREE.WebGLRenderTarget(safeOutW, safeOutH, {
+        minFilter: linFilter,
+        magFilter: linFilter,
+        format: THREE.RGBAFormat,
+        type: rtType,
+        depthBuffer: false,
+        stencilBuffer: false,
+        samples: 0,
+      });
+      return;
+    }
+
     this.disposeTargets();
 
-    const rtType = this.useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const depthTex = new THREE.DepthTexture(safeInW, safeInH);
     depthTex.format = THREE.DepthFormat;
     depthTex.type = THREE.UnsignedIntType;
 
     this.sceneRt = new THREE.WebGLRenderTarget(safeInW, safeInH, {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
+      minFilter: linFilter,
+      magFilter: linFilter,
       format: THREE.RGBAFormat,
       type: rtType,
       depthBuffer: true,
@@ -674,8 +751,8 @@ export class Fsr3TemporalUpscaler {
         samples: 0,
       });
       this.accumRts[i] = new THREE.WebGLRenderTarget(safeOutW, safeOutH, {
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
+        minFilter: linFilter,
+        magFilter: linFilter,
         format: THREE.RGBAFormat,
         type: rtType,
         depthBuffer: false,
@@ -684,31 +761,16 @@ export class Fsr3TemporalUpscaler {
       });
     }
 
-    this.frameGenRt = new THREE.WebGLRenderTarget(safeOutW, safeOutH, {
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      format: THREE.RGBAFormat,
-      type: rtType,
-      depthBuffer: false,
-      stencilBuffer: false,
-      samples: 0,
-    });
-
-    // Double-check linear filtering compatibility on half-float targets in WebGL2
-    if (this.useHalfFloat && this.renderer.capabilities.isWebGL2) {
-      const gl = this.renderer.getContext() as WebGL2RenderingContext;
-      const hasFloatLinear = Boolean(
-        gl.getExtension('OES_texture_half_float_linear') || gl.getExtension('OES_texture_float_linear'),
-      );
-      if (!hasFloatLinear) {
-        const targets = [this.sceneRt, this.accumRts[0], this.accumRts[1], this.frameGenRt];
-        for (const rt of targets) {
-          if (!rt) continue;
-          rt.texture.minFilter = THREE.NearestFilter;
-          rt.texture.magFilter = THREE.NearestFilter;
-          rt.texture.needsUpdate = true;
-        }
-      }
+    if (needFg) {
+      this.frameGenRt = new THREE.WebGLRenderTarget(safeOutW, safeOutH, {
+        minFilter: linFilter,
+        magFilter: linFilter,
+        format: THREE.RGBAFormat,
+        type: rtType,
+        depthBuffer: false,
+        stencilBuffer: false,
+        samples: 0,
+      });
     }
 
     this.inputW = safeInW;
@@ -741,13 +803,15 @@ export class Fsr3TemporalUpscaler {
     outHeightPx: number,
     opts?: { deferPresent?: boolean; maskViewmodel?: boolean },
   ): { inputWidth: number; inputHeight: number; frameGenActive: boolean; deferredPresent: boolean } {
-    const clampedScale = Math.max(0.45, Math.min(1.0, internalScale || 0.77));
+    const clampedScale = Math.max(0.45, Math.min(1.0, internalScale ?? 0.77));
     const inW = Math.max(160, Math.round(outWidthPx * clampedScale));
     const inH = Math.max(90, Math.round(outHeightPx * clampedScale));
     this.ensureTargets(inW, inH, outWidthPx, outHeightPx);
 
-    // Sync exposure with renderer in case time-of-day/lighting shifts
-    this.rcasMat.uniforms.uExposure.value = this.renderer.toneMappingExposure || this.exposure;
+    // Sync exposure with renderer unless caller explicitly set a custom exposure
+    this.rcasMat.uniforms.uExposure.value = this.explicitExposure
+      ? this.exposure
+      : (this.renderer.toneMappingExposure || this.exposure);
 
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
@@ -797,6 +861,9 @@ export class Fsr3TemporalUpscaler {
     this.lastMaskViewmodel = opts?.maskViewmodel ? 1.0 : 0.0;
     this.lastCameraFar = camera.far;
 
+    // Fullscreen quad passes write every pixel — disable redundant clears
+    this.renderer.autoClear = false;
+
     // 2. Compute screen-space motion vectors from depth + camera reprojection
     this.motionMat.uniforms.tDepth.value = this.sceneRt!.depthTexture;
     this.motionMat.uniforms.uInvViewProj.value.copy(this.invViewProj);
@@ -845,7 +912,7 @@ export class Fsr3TemporalUpscaler {
     this.pingIdx = prevIdx;
 
     this.renderer.autoClear = prevAutoClear;
-    if (prevTarget) this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setRenderTarget(prevTarget);
 
     return {
       inputWidth: this.inputW,
@@ -867,16 +934,18 @@ export class Fsr3TemporalUpscaler {
 
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
-    this.renderer.autoClear = true;
+    this.renderer.autoClear = false;
 
-    this.rcasMat.uniforms.uExposure.value = this.renderer.toneMappingExposure || this.exposure;
+    this.rcasMat.uniforms.uExposure.value = this.explicitExposure
+      ? this.exposure
+      : (this.renderer.toneMappingExposure || this.exposure);
     this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
     this.quadMesh.material = this.rcasMat;
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.quadScene, this.quadCamera);
 
     this.renderer.autoClear = prevAutoClear;
-    if (prevTarget) this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setRenderTarget(prevTarget);
     return true;
   }
 
@@ -893,10 +962,12 @@ export class Fsr3TemporalUpscaler {
 
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
-    this.renderer.autoClear = true;
+    this.renderer.autoClear = false;
 
     const clampedPhase = Math.max(0.05, Math.min(0.95, blendPhase));
-    this.rcasMat.uniforms.uExposure.value = this.renderer.toneMappingExposure || this.exposure;
+    this.rcasMat.uniforms.uExposure.value = this.explicitExposure
+      ? this.exposure
+      : (this.renderer.toneMappingExposure || this.exposure);
 
     this.frameGenMat.uniforms.tPrevAccum.value = prevAccumRt.texture;
     this.frameGenMat.uniforms.tCurAccum.value = curAccumRt.texture;
@@ -915,7 +986,7 @@ export class Fsr3TemporalUpscaler {
     this.renderer.render(this.quadScene, this.quadCamera);
 
     this.renderer.autoClear = prevAutoClear;
-    if (prevTarget) this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setRenderTarget(prevTarget);
     return true;
   }
 

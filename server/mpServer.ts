@@ -12,6 +12,7 @@
  *   attachments, and multi-player AI with accurate victim attribution & removedPlayerIds tracking.
  */
 
+import crypto from 'node:crypto';
 import http, { type IncomingMessage, type Server as HttpServer } from 'node:http';
 import os from 'node:os';
 import express, { type Express, type Request, type Response } from 'express';
@@ -80,11 +81,18 @@ interface ServerClient {
   ip: string;
   ws: WebSocket;
   joined: boolean;
+  joinedAtMs: number;
+  connectedAtMs: number;
+  authInFlight: boolean;
+  lastHelloAttemptMs: number;
+  lastInputTimeMs: number;
+  lastPingSentMs: number;
   isOwner: boolean;
   lastHeartbeatMs: number;
   msgWindowStartMs: number;
   msgCountInWindow: number;
   lastActionMs: Record<string, number>;
+  recentShots: Array<{ atMs: number; x: number; y: number; z: number }>;
   state: NetPlayerState;
   simChar: CharacterState;
   activeLockedContainerId: string | null;
@@ -116,9 +124,58 @@ const ALLOWED_ORIGINS = new Set(
 );
 const MP_ADMIN_TOKEN = process.env.MP_ADMIN_TOKEN || '';
 const MAX_CONNS_PER_IP = Math.max(2, Number(process.env.MP_MAX_PER_IP || 6));
+const AUTH_TIMEOUT_MS = 10_000;
 const MAX_VOXEL_DELTAS = 8000;
+const MAX_BLOCK_FACINGS = 4000;
+const MAX_DOORS = 2000;
+const MAX_COOKING_STATIONS = 500;
 const MAX_WORLD_DROPS = 300;
 const MAX_PICKED_LOOT = 10000;
+const MAX_BIKE_STATES = 128;
+const MAX_CONTAINER_SLOTS = 64;
+
+function timingSafeTokenEqual(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const hA = crypto.createHash('sha256').update(provided, 'utf8').digest();
+  const hB = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  return crypto.timingSafeEqual(hA, hB);
+}
+
+function setMapCapped<K, V>(map: Map<K, V>, key: K, val: V, max: number): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
+}
+
+function addSetFifo(set: Set<string>, id: string, max: number): void {
+  if (set.has(id)) return;
+  if (set.size >= max) {
+    const oldest = set.values().next().value;
+    if (oldest !== undefined) set.delete(oldest);
+  }
+  set.add(id);
+}
+
+function hasWorldLos(
+  world: GeneratedWyomingWorld['world'],
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.75) return true;
+  return !world.raycast(ax, ay, az, dx / len, dy / len, dz / len, Math.max(0.25, len - 0.5), false);
+}
 
 function isLoopbackIp(ip: string): boolean {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
@@ -228,14 +285,41 @@ export function attachMultiplayerServer(
   let raiders: RaiderEntity[] = [];
   let wildlife: WildlifeEntity[] = [];
   let birds: SkyBirdEntity[] = [];
+  const infectedById = new Map<number | string, InfectedEntity>();
+  const raidersById = new Map<number | string, RaiderEntity>();
+  const wildlifeById = new Map<number | string, WildlifeEntity>();
+  const rebuildAiIndexMaps = () => {
+    infectedById.clear();
+    for (let i = 0; i < infected.length; i++) infectedById.set(infected[i].id, infected[i]);
+    raidersById.clear();
+    for (let i = 0; i < raiders.length; i++) raidersById.set(raiders[i].id, raiders[i]);
+    wildlifeById.clear();
+    for (let i = 0; i < wildlife.length; i++) wildlifeById.set(wildlife[i].id, wildlife[i]);
+  };
   const voxelDeltas = new Map<string, NetVoxelDelta>();
   const blockFacings = new Map<string, NetBlockFacing>();
   const doors = new Map<string, NetDoorState>();
   const pickedLootIds = new Set<string>();
   const worldDrops = new Map<string, NetWorldDrop>();
   const cookingStations = new Map<string, CookingStationState>();
+  const cookingStationPositions = new Map<string, { x: number; y: number; z: number }>();
   const containerStates = new Map<string, Array<InventorySlotItem | null>>();
   const containerPositions = new Map<string, { x: number; y: number; z: number }>();
+  const bikeStates = new Map<string, {
+    id: string;
+    kind: 'bike' | 'moped';
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    speed: number;
+    leanRoll: number;
+    steerInput: number;
+    mounted: boolean;
+    passengerMounted: boolean;
+    hasCrate: boolean;
+    riderId: string | null;
+  }>();
   const lockManager = new ContainerLockManager();
   const clients = new Map<string, ServerClient>();
   let nextPlayerNum = 1;
@@ -259,8 +343,10 @@ export function attachMultiplayerServer(
     pickedLootIds.clear();
     worldDrops.clear();
     cookingStations.clear();
+    cookingStationPositions.clear();
     containerStates.clear();
     containerPositions.clear();
+    bikeStates.clear();
     lockManager.clear();
 
     for (const c of genWorld.containers) {
@@ -287,6 +373,7 @@ export function attachMultiplayerServer(
     const wSpawn = spawnWyomingWildlife(genWorld.world, config.seed, genWorld.spawn.x, genWorld.spawn.z);
     wildlife = wSpawn.animals;
     birds = wSpawn.birds;
+    rebuildAiIndexMaps();
     sleepFastForwarding = false;
   };
 
@@ -306,12 +393,7 @@ export function attachMultiplayerServer(
     }
   };
 
-  const getSleepStatus = () => {
-    const list = Array.from(clients.values())
-      .filter((c) => c.joined)
-      .map((c) => c.state);
-    return computeSleepConsensus(list);
-  };
+  const getSleepStatus = () => computeSleepConsensus(joinedClients.map((c) => c.state));
 
   const canDoAction = (client: ServerClient, action: string, minIntervalMs: number): boolean => {
     const now = Date.now();
@@ -331,14 +413,37 @@ export function attachMultiplayerServer(
 
   const disconnectClient = (client: ServerClient, reason = 'left') => {
     if (!clients.has(client.id)) return;
+    const wasOwner = client.isOwner;
     clients.delete(client.id);
     if (client.joined) rebuildJoinedClients();
+    // Release any bike rider ownership held by the departing player
+    for (const b of bikeStates.values()) {
+      if (b.riderId === client.id) {
+        b.riderId = null;
+        b.mounted = false;
+        b.speed = 0;
+      }
+    }
     const released = lockManager.releaseAllForPlayer(client.id);
     for (const cid of released) {
       broadcast({ type: 'container_lock', containerId: cid, byPlayerId: null });
     }
     if (client.joined) {
       broadcast({ type: 'player_leave', playerId: client.id, name: client.state.name });
+      // Promote oldest-connected remaining player to owner on disconnect
+      if (wasOwner && joinedClients.length > 0) {
+        let nextOwner = joinedClients[0];
+        for (let i = 1; i < joinedClients.length; i++) {
+          if (joinedClients[i].joinedAtMs < nextOwner.joinedAtMs) nextOwner = joinedClients[i];
+        }
+        nextOwner.isOwner = true;
+        broadcast({
+          type: 'chat',
+          speaker: 'SERVER',
+          text: `${nextOwner.state.name} is now the room host.`,
+          colorHex: 0xd4a259,
+        });
+      }
       const status = getSleepStatus();
       sleepFastForwarding = status.fastForwarding;
       broadcast({ type: 'sleep_state', status });
@@ -391,16 +496,24 @@ export function attachMultiplayerServer(
     const ip = getClientIp(req);
     const defaultOutfit = PLAYER_OUTFIT_COLORS[(nextPlayerNum - 1) % PLAYER_OUTFIT_COLORS.length].hex;
     const sp = genWorld.spawn;
+    const nowConn = Date.now();
     const client: ServerClient = {
       id,
       ip,
       ws,
       joined: false,
+      joinedAtMs: 0,
+      connectedAtMs: nowConn,
+      authInFlight: false,
+      lastHelloAttemptMs: 0,
+      lastInputTimeMs: nowConn,
+      lastPingSentMs: 0,
       isOwner: false,
-      lastHeartbeatMs: Date.now(),
-      msgWindowStartMs: Date.now(),
+      lastHeartbeatMs: nowConn,
+      msgWindowStartMs: nowConn,
       msgCountInWindow: 0,
       lastActionMs: {},
+      recentShots: [],
       activeLockedContainerId: null,
       visiblePlayerIds: new Set(),
       authSalt: generateSaltHex(16),
@@ -431,7 +544,15 @@ export function attachMultiplayerServer(
     });
 
     ws.on('pong', () => {
-      client.lastHeartbeatMs = Date.now();
+      const t = Date.now();
+      client.lastHeartbeatMs = t;
+      if (client.lastPingSentMs > 0) {
+        const rtt = t - client.lastPingSentMs;
+        if (rtt >= 0 && rtt < 5000) {
+          client.state.pingMs = client.state.pingMs === 0 ? rtt : Math.round(client.state.pingMs * 0.7 + rtt * 0.3);
+        }
+        client.lastPingSentMs = 0;
+      }
     });
 
     ws.on('message', (data: string | Buffer | ArrayBuffer | Buffer[]) => {
@@ -466,10 +587,11 @@ export function attachMultiplayerServer(
         }
 
         if (msg.type === 'hello') {
-          // Reject duplicate hello packets (prevents amplification DoS!)
-          if (client.joined) return;
-          const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
-          if (joinedCount >= config.maxPlayers) {
+          // Reject duplicate hello packets and concurrent PBKDF2 hashing DoS
+          if (client.joined || client.authInFlight) return;
+          if (now - client.lastHelloAttemptMs < 500) return;
+          client.lastHelloAttemptMs = now;
+          if (joinedClients.length >= config.maxPlayers) {
             sendJson(ws, { type: 'error', code: 'server_full', message: 'Server is full.' });
             ws.close();
             return;
@@ -484,22 +606,28 @@ export function attachMultiplayerServer(
             return;
           }
           if (serverPassword.length > 0) {
+            client.authInFlight = true;
             void (async () => {
-              const expected = await derivePasswordProof(serverPassword, client.authSalt);
-              const ok = await verifyPasswordProof(msg.passwordProof || '', expected);
-              if (!ok) {
-                client.failedAuthAttempts++;
-                sendJson(ws, {
-                  type: 'error',
-                  code: 'auth_failed',
-                  message: msg.passwordProof ? 'Incorrect server password.' : 'This server requires a password.',
-                });
-                if (client.failedAuthAttempts >= 2 || !msg.passwordProof) {
-                  ws.close();
+              try {
+                const expected = await derivePasswordProof(serverPassword, client.authSalt);
+                const ok = await verifyPasswordProof(msg.passwordProof || '', expected);
+                if (!clients.has(client.id) || client.joined) return;
+                if (!ok) {
+                  client.failedAuthAttempts++;
+                  sendJson(ws, {
+                    type: 'error',
+                    code: 'auth_failed',
+                    message: msg.passwordProof ? 'Incorrect server password.' : 'This server requires a password.',
+                  });
+                  if (client.failedAuthAttempts >= 3 || !msg.passwordProof) {
+                    ws.close();
+                  }
+                  return;
                 }
-                return;
+                finishJoin();
+              } finally {
+                client.authInFlight = false;
               }
-              finishJoin();
             })();
             return;
           }
@@ -510,7 +638,7 @@ export function attachMultiplayerServer(
         function finishJoin() {
           if (!clients.has(client.id) || client.joined) return;
           const curMsg = msg as Extract<typeof msg, { type: 'hello' }>;
-          const joinedCount = Array.from(clients.values()).filter((c) => c.joined).length;
+          const joinedCount = joinedClients.length;
           client.state.name = sanitizePlayerName(curMsg.name);
           client.state.outfitHex = sanitizeOutfitHex(curMsg.outfitHex);
           client.state.team = sanitizeTeamId(curMsg.team);
@@ -519,22 +647,20 @@ export function attachMultiplayerServer(
           client.state.godMode = false;
           client.state.invisible = false;
           // Assign server owner strictly to the first player who joins the room
-          let hasOwner = false;
-          for (const existing of clients.values()) {
-            if (existing.joined && existing.isOwner) { hasOwner = true; break; }
-          }
-          client.isOwner = !hasOwner;
+          client.isOwner = !joinedClients.some((existing) => existing.isOwner);
           if (curMsg.gear) client.state.gear = curMsg.gear;
           client.joined = true;
+          client.joinedAtMs = Date.now();
+          client.lastInputTimeMs = client.joinedAtMs;
           rebuildJoinedClients();
 
           const offsetAng = ((nextPlayerNum - 2) % 8) * (Math.PI / 4);
           const ox = sp.x + Math.cos(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const oz = sp.z + Math.sin(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
-          const oy = Number.isFinite(rawGroundY) && rawGroundY > 0 ? rawGroundY : sp.y;
-          client.state.x = ox; client.state.y = oy + 52; client.state.z = oz;
-          client.simChar.x = ox; client.simChar.y = oy + 52; client.simChar.z = oz;
+          const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : sp.y;
+          client.state.x = ox; client.state.y = oy; client.state.z = oz;
+          client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
 
           sendJson(ws, {
             type: 'welcome',
@@ -547,8 +673,8 @@ export function attachMultiplayerServer(
             dayCount: climate.dayCount,
             weatherPreset: climate.preset,
             spawn: { x: ox, y: oy, z: oz, yaw: sp.yaw },
-            players: Array.from(clients.values()).filter((c) => c.joined).map((c) => quantizePlayerState(c.state)),
-            voxelDeltas: Array.from(voxelDeltas.values()).slice(-4000),
+            players: joinedClients.map((c) => quantizePlayerState(c.state)),
+            voxelDeltas: Array.from(voxelDeltas.values()),
             blockFacings: Array.from(blockFacings.values()),
             doors: Array.from(doors.values()),
             pickedLootIds: Array.from(pickedLootIds).slice(-2000),
@@ -573,10 +699,26 @@ export function attachMultiplayerServer(
         switch (msg.type) {
           case 'input': {
             if (!client.state.alive) return; // Ignore movement updates while dead
-            const maxStep = client.state.playMode === 'creative' ? 28 : 12;
+            const dtSec = Math.max(0.01, Math.min(0.25, (now - client.lastInputTimeMs) / 1000));
+            client.lastInputTimeMs = now;
+            const vehicleKind = msg.vehicle ?? 'none';
+            const maxHorizSpeed =
+              client.state.playMode === 'creative'
+                ? 48
+                : vehicleKind === 'moped'
+                  ? 22
+                  : vehicleKind === 'bike'
+                    ? 15
+                    : vehicleKind === 'kayak'
+                      ? 11
+                      : msg.sprinting
+                        ? 10.5
+                        : 7.5;
+            const maxHorizStep = maxHorizSpeed * dtSec + 2.5;
+            const maxVertStep = (client.state.playMode === 'creative' ? 32 : 24) * dtSec + 3.0;
             const dStep = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStep <= maxStep && dY <= 60) {
+            if (dStep <= maxHorizStep && dY <= maxVertStep) {
               client.state.x = msg.x;
               client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
@@ -592,7 +734,7 @@ export function attachMultiplayerServer(
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
             client.state.lean = msg.lean ?? 0;
-            client.state.vehicle = msg.vehicle ?? 'none';
+            client.state.vehicle = vehicleKind;
             client.state.vehicleSeat = msg.vehicleSeat === 1 ? 1 : 0;
             client.state.vehicleLean = msg.vehicleLean ?? 0;
             client.state.pedalPhase = msg.pedalPhase ?? 0;
@@ -610,22 +752,10 @@ export function attachMultiplayerServer(
             client.state.onLadder = Boolean(msg.onLadder);
             client.state.aiming = Boolean(msg.aiming);
             client.state.shooting = Boolean(msg.shooting);
-            if (msg.team !== undefined) {
-              client.state.team = sanitizeTeamId(msg.team);
-            }
-            // Server-authoritative HP/alive: honor godMode invincibility and prevent instant-heal cheats
+            // Server owns HP/alive/team — never accept client-authored HP, suicide, or mid-combat team swap
             if (client.state.godMode) {
               client.state.hp = 100;
               client.state.alive = true;
-            } else {
-              const clampedHp = Math.min(client.state.hp + 2, msg.hp);
-              if (msg.hp < client.state.hp) client.state.hp = Math.max(0, msg.hp);
-              else if (client.state.hp < 100 && canDoAction(client, 'hp_regen', 450)) client.state.hp = Math.min(100, clampedHp);
-              if (client.state.hp <= 0) {
-                client.state.alive = false;
-                client.state.anim = 'dead';
-                client.state.sleeping = false;
-              }
             }
             if (msg.gear) client.state.gear = msg.gear;
             client.state.lastSeq = msg.seq;
@@ -680,6 +810,10 @@ export function attachMultiplayerServer(
                     vy: Math.floor((body.cy + cell.ry) / VOXEL_SIZE),
                     vz: Math.floor((body.cz + cell.rz) / VOXEL_SIZE),
                   };
+                  // Ensure server collision grid mirrors removed collapse cells immediately
+                  if (rv.vy > 1 && rv.vy <= 127) {
+                    genWorld.world.setBlock(rv.vx, rv.vy, rv.vz, BLOCK_IDS.AIR, false);
+                  }
                   removedVoxels.push(rv);
                   setVoxelDeltaCapped(`${rv.vx},${rv.vy},${rv.vz}`, { vx: rv.vx, vy: rv.vy, vz: rv.vz, blockId: BLOCK_IDS.AIR });
                 }
@@ -696,7 +830,7 @@ export function attachMultiplayerServer(
             const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
             if (d > 16) return;
             const facing: NetBlockFacing = { vx: msg.vx, vy: msg.vy, vz: msg.vz, yaw: msg.yaw };
-            blockFacings.set(`${msg.vx},${msg.vy},${msg.vz}`, facing);
+            setMapCapped(blockFacings, `${msg.vx},${msg.vy},${msg.vz}`, facing, MAX_BLOCK_FACINGS);
             broadcast({ type: 'block_facing', facing, byPlayerId: id }, id);
             break;
           }
@@ -707,7 +841,7 @@ export function attachMultiplayerServer(
             if (d > 10) return;
             const key = `${msg.vx},${msg.vy},${msg.vz}`;
             const door: NetDoorState = { vx: msg.vx, vy: msg.vy, vz: msg.vz, open: msg.open };
-            doors.set(key, door);
+            setMapCapped(doors, key, door, MAX_DOORS);
             broadcast({ type: 'door_toggle', door, byPlayerId: id });
             break;
           }
@@ -715,7 +849,10 @@ export function attachMultiplayerServer(
           case 'container_open': {
             if (!client.state.alive) return;
             const pos = containerPositions.get(msg.containerId);
-            if (pos && Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) {
+              sendJson(ws, { type: 'container_lock', containerId: msg.containerId, byPlayerId: null, denied: true });
+              return;
+            }
             // Enforce max 1 locked container per player
             if (client.activeLockedContainerId && client.activeLockedContainerId !== msg.containerId) {
               if (lockManager.release(client.activeLockedContainerId, id)) {
@@ -750,6 +887,9 @@ export function attachMultiplayerServer(
           case 'container_transfer': {
             if (!client.state.alive || !lockManager.isLockedBy(msg.containerId, id)) return;
             if (!canDoAction(client, 'container_tx', 40)) return;
+            const pos = containerPositions.get(msg.containerId);
+            if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            if (msg.slotIndex < 0 || msg.slotIndex >= MAX_CONTAINER_SLOTS) return;
             const cur = containerStates.get(msg.containerId) ?? [];
             const next = [...cur];
             while (next.length <= msg.slotIndex) next.push(null);
@@ -760,16 +900,32 @@ export function attachMultiplayerServer(
           }
 
           case 'container_sync': {
+            // Strictly require registered container, active lock ownership, distance, and bounded slots
             if (!client.state.alive || !lockManager.isLockedBy(msg.containerId, id)) return;
             if (!canDoAction(client, 'container_sync', 60)) return;
-            containerStates.set(msg.containerId, [...msg.slots]);
-            broadcast({ type: 'container_update', containerId: msg.containerId, slots: msg.slots });
+            const pos = containerPositions.get(msg.containerId);
+            if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) return;
+            if (msg.slots.length > MAX_CONTAINER_SLOTS) return;
+            const boundedSlots = msg.slots.slice(0, MAX_CONTAINER_SLOTS).map((s) => (s ? { ...s } : null));
+            containerStates.set(msg.containerId, boundedSlots);
+            broadcast({ type: 'container_update', containerId: msg.containerId, slots: boundedSlots });
             break;
           }
 
           case 'cooking_sync': {
             if (!client.state.alive || !canDoAction(client, 'cooking_sync', 120)) return;
-            cookingStations.set(msg.station.stationKey, msg.station);
+            const sk = msg.station.stationKey;
+            const existingPos = cookingStationPositions.get(sk);
+            if (existingPos && Math.hypot(existingPos.x - client.state.x, existingPos.z - client.state.z) > 14) return;
+            if (!existingPos) {
+              setMapCapped(
+                cookingStationPositions,
+                sk,
+                { x: client.state.x, y: client.state.y, z: client.state.z },
+                MAX_COOKING_STATIONS,
+              );
+            }
+            setMapCapped(cookingStations, sk, msg.station, MAX_COOKING_STATIONS);
             broadcast({ type: 'cooking_sync', station: msg.station, byPlayerId: id }, id);
             break;
           }
@@ -780,7 +936,12 @@ export function attachMultiplayerServer(
               sendJson(ws, { type: 'loot_picked', lootId: msg.lootId, byPlayerId: id, accepted: false });
               return;
             }
-            if (pickedLootIds.size < MAX_PICKED_LOOT) pickedLootIds.add(msg.lootId);
+            const drop = worldDrops.get(msg.lootId);
+            if (drop && Math.hypot(drop.x - client.state.x, drop.z - client.state.z) > 10) {
+              sendJson(ws, { type: 'loot_picked', lootId: msg.lootId, byPlayerId: id, accepted: false });
+              return;
+            }
+            addSetFifo(pickedLootIds, msg.lootId, MAX_PICKED_LOOT);
             worldDrops.delete(msg.lootId);
             broadcast({ type: 'loot_picked', lootId: msg.lootId, byPlayerId: id, accepted: true });
             break;
@@ -788,31 +949,44 @@ export function attachMultiplayerServer(
 
           case 'world_drop': {
             if (!client.state.alive || !canDoAction(client, 'world_drop', 100)) return;
+            if (worldDrops.has(msg.drop.lootId)) return; // Never allow overwriting existing drop IDs
             const d = Math.hypot(msg.drop.x - client.state.x, msg.drop.z - client.state.z);
             if (d > 10) return;
-            if (worldDrops.size >= MAX_WORLD_DROPS) {
-              const oldest = worldDrops.keys().next().value;
-              if (oldest) worldDrops.delete(oldest);
-            }
-            worldDrops.set(msg.drop.lootId, msg.drop);
+            setMapCapped(worldDrops, msg.drop.lootId, msg.drop, MAX_WORLD_DROPS);
             broadcast({ type: 'world_drop', drop: msg.drop, byPlayerId: id }, id);
             break;
           }
 
           case 'projectile_fire': {
             if (!client.state.alive || !canDoAction(client, 'fire', 55)) return;
+            const pd = Math.hypot(msg.proj.x - client.state.x, msg.proj.z - client.state.z);
+            if (pd > 6) return;
+            // Record verified recent shot for hit validation
+            client.recentShots.push({ atMs: now, x: client.state.x, y: client.state.y + 1.5, z: client.state.z });
+            if (client.recentShots.length > 8) client.recentShots.shift();
             const p = { ...msg.proj, ownerId: id };
             broadcast({ type: 'projectile', proj: p }, id);
             break;
           }
 
           case 'player_hit': {
-            if (!client.state.alive || !canDoAction(client, 'pvp_hit', 35)) return;
+            if (!client.state.alive || !canDoAction(client, 'pvp_hit', 70)) return;
             const target = clients.get(msg.targetId);
             if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
+            // Reject friendly fire between matching teams
+            if (client.state.team && target.state.team && client.state.team === target.state.team) return;
             const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
-            if (dist > 140) return;
-            const dmg = Math.max(1, Math.min(85, Math.round(msg.damage)));
+            if (dist > 120) return;
+            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
+            if (dist > 4.5 && !hasRecentShot) return;
+            if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.state.x, target.state.y + 1.2, target.state.z)) {
+              return;
+            }
+            // Server-capped hit-zone damage bounds
+            const zoneCap =
+              msg.zone === 'head' ? 65 : msg.zone === 'neck' ? 50 : msg.zone === 'thorax' ? 38 : msg.zone === 'abdomen' || msg.zone === 'pelvis' ? 32 : 24;
+            const meleeCap = dist <= 4.5 && !hasRecentShot ? 28 : zoneCap;
+            const dmg = Math.max(1, Math.min(meleeCap, Math.round(msg.damage)));
             const nextHp = Math.max(0, target.state.hp - dmg);
             target.state.hp = nextHp;
             if (nextHp <= 0) {
@@ -825,27 +999,27 @@ export function attachMultiplayerServer(
           }
 
           case 'ai_damage': {
-            if (!client.state.alive || !canDoAction(client, 'ai_hit', 40)) return;
-            const dmg = Math.max(1, Math.min(250, msg.damage));
-            if (msg.kind === 'infected') {
-              const target = infected.find((inf) => inf.id === msg.id);
-              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
-                target.hp = Math.max(0, target.hp - dmg);
-                if (target.hp <= 0) target.alive = false;
-              }
-            } else if (msg.kind === 'raider') {
-              const target = raiders.find((r) => r.id === msg.id);
-              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
-                target.hp = Math.max(0, target.hp - dmg);
-                if (target.hp <= 0) target.alive = false;
-              }
-            } else if (msg.kind === 'wildlife') {
-              const target = wildlife.find((w) => w.id === msg.id);
-              if (target && target.alive && Math.hypot(target.x - client.state.x, target.z - client.state.z) < 140) {
-                target.hp = Math.max(0, target.hp - dmg);
-                if (target.hp <= 0) target.alive = false;
-              }
+            if (!client.state.alive || !canDoAction(client, 'ai_hit', 45)) return;
+            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
+            const target =
+              msg.kind === 'infected'
+                ? infectedById.get(msg.id)
+                : msg.kind === 'raider'
+                  ? raidersById.get(msg.id)
+                  : msg.kind === 'wildlife'
+                    ? wildlifeById.get(msg.id)
+                    : undefined;
+            if (!target || !target.alive) return;
+            const dist = Math.hypot(target.x - client.state.x, target.z - client.state.z);
+            if (dist > 120) return;
+            if (dist > 4.5 && !hasRecentShot) return;
+            if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.x, target.y + 1.0, target.z)) {
+              return;
             }
+            const maxAiDmg = dist <= 4.5 && !hasRecentShot ? 65 : 160;
+            const dmg = Math.max(1, Math.min(maxAiDmg, msg.damage));
+            target.hp = Math.max(0, target.hp - dmg);
+            if (target.hp <= 0) target.alive = false;
             break;
           }
 
@@ -875,6 +1049,7 @@ export function attachMultiplayerServer(
           }
 
           case 'town_event': {
+            // Strip client-authored economy deltas — rewards must be server-authoritative
             if (!canDoAction(client, 'town_event', 1500)) return;
             broadcast(
               {
@@ -882,8 +1057,8 @@ export function attachMultiplayerServer(
                 townName: msg.townName,
                 status: msg.status,
                 threatKind: msg.threatKind,
-                repDelta: msg.repDelta,
-                scripDelta: msg.scripDelta,
+                repDelta: 0,
+                scripDelta: 0,
                 byPlayerId: id,
               },
               id,
@@ -892,7 +1067,31 @@ export function attachMultiplayerServer(
           }
 
           case 'bike_sync': {
-            if (!canDoAction(client, 'bike_sync', 45)) return;
+            if (!client.state.alive || !canDoAction(client, 'bike_sync', 45)) return;
+            const prevBike = bikeStates.get(msg.id);
+            if (prevBike && prevBike.riderId && prevBike.riderId !== id) return;
+            const bikeDist = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            if (bikeDist > (msg.mounted ? 12 : 18)) return;
+            setMapCapped(
+              bikeStates,
+              msg.id,
+              {
+                id: msg.id,
+                kind: msg.kind,
+                x: msg.x,
+                y: msg.y,
+                z: msg.z,
+                yaw: msg.yaw,
+                speed: msg.speed,
+                leanRoll: msg.leanRoll,
+                steerInput: msg.steerInput,
+                mounted: msg.mounted,
+                passengerMounted: msg.passengerMounted,
+                hasCrate: msg.hasCrate,
+                riderId: msg.mounted ? id : null,
+              },
+              MAX_BIKE_STATES,
+            );
             broadcast(
               {
                 type: 'bike_sync',
@@ -944,7 +1143,8 @@ export function attachMultiplayerServer(
             if (client.state.alive) return;
             const ox = genWorld.spawn.x + (Math.random() - 0.5) * 3;
             const oz = genWorld.spawn.z + (Math.random() - 0.5) * 3;
-            const oy = genWorld.world.getGroundHeightAt(ox, oz) || genWorld.spawn.y;
+            const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
+            const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : genWorld.spawn.y;
             client.state.x = ox; client.state.y = oy; client.state.z = oz;
             client.state.vx = 0; client.state.vy = 0; client.state.vz = 0;
             client.state.hp = 100; client.state.alive = true;
@@ -962,16 +1162,21 @@ export function attachMultiplayerServer(
           }
 
           case 'admin_cmd': {
-            if (client.state.playMode !== 'creative' && !client.isOwner) return;
+            if (!client.isOwner && client.state.playMode !== 'creative') return;
             if (!canDoAction(client, 'admin_cmd', 120)) return;
+            // Global world mutations and actions targeting other players require room host/owner
             if (msg.cmd === 'set_time' && typeof msg.hours === 'number' && Number.isFinite(msg.hours)) {
+              if (!client.isOwner) return;
               climate.timeOfDayHours = ((msg.hours % 24) + 24) % 24;
               broadcast({ type: 'admin_effect', cmd: 'set_time', hours: climate.timeOfDayHours });
             } else if (msg.cmd === 'set_weather' && msg.weather) {
+              if (!client.isOwner) return;
               applyWeatherPreset(climate, msg.weather, true, true);
               broadcast({ type: 'admin_effect', cmd: 'set_weather', weather: msg.weather });
             } else if (msg.cmd === 'set_godmode') {
-              const target = clients.get(msg.targetId || id);
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
               if (target && target.joined) {
                 target.state.godMode = Boolean(msg.enabled);
                 if (target.state.godMode) {
@@ -981,7 +1186,9 @@ export function attachMultiplayerServer(
                 broadcast({ type: 'admin_effect', cmd: 'set_godmode', targetId: target.state.id, enabled: target.state.godMode });
               }
             } else if (msg.cmd === 'set_invisible') {
-              const target = clients.get(msg.targetId || id);
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
               if (target && target.joined) {
                 target.state.invisible = Boolean(msg.enabled);
                 target.simChar.stealthVisibility = target.state.invisible ? 0 : 1.0;
@@ -1006,6 +1213,7 @@ export function attachMultiplayerServer(
                 });
               }
             } else if (msg.cmd === 'tp_player_to_me' && msg.targetId) {
+              if (!client.isOwner) return;
               const target = clients.get(msg.targetId);
               if (target && target.joined) {
                 target.state.x = client.state.x + 1.2;
@@ -1044,9 +1252,12 @@ export function attachMultiplayerServer(
       const now = Date.now();
 
       for (const c of Array.from(clients.values())) {
-        if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
+        if (!c.joined && now - c.connectedAtMs > AUTH_TIMEOUT_MS) {
+          disconnectClient(c, 'auth timeout');
+        } else if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
           disconnectClient(c, 'timed out');
         } else if (tick % 40 === 0 && c.ws.readyState === WebSocket.OPEN) {
+          c.lastPingSentMs = now;
           try { c.ws.ping(); } catch { /* ignore */ }
         }
       }
@@ -1056,30 +1267,35 @@ export function attachMultiplayerServer(
 
       stepClimate(climate, dt * (sleepFastForwarding ? 20 : 1));
 
-      // Authoritative tick for active cooking stations (so fires progress consistently across MP)
+      // Authoritative tick for active cooking stations (broadcast progress every ~1s)
       if (tick % 4 === 0 && cookingStations.size > 0) {
         for (const st of cookingStations.values()) {
           stepCookingStation(st, dt * 4, climate.ambientTempC);
+          if (tick % 20 === 0) {
+            broadcast({ type: 'cooking_sync', station: st, byPlayerId: 'server' });
+          }
         }
       }
 
       const isClientVulnerable = (c: ServerClient): boolean =>
         c.joined && c.state.alive && c.state.playMode !== 'creative' && !c.state.godMode && !c.state.invisible;
 
-      const primaryClient = activeClients.find(isClientVulnerable) ?? activeClients[0];
+      const vulnerableClients: ServerClient[] = [];
+      for (const c of activeClients) {
+        if (isClientVulnerable(c)) vulnerableClients.push(c);
+      }
+      const primaryClient = vulnerableClients[0] ?? activeClients[0];
       const primary = primaryClient.simChar;
       const extras: CharacterState[] = [];
-      let anyVulnerable = false;
-      for (const c of activeClients) {
-        if (isClientVulnerable(c)) {
-          anyVulnerable = true;
-          if (c.simChar !== primary) extras.push(c.simChar);
-        }
+      const anyVulnerable = vulnerableClients.length > 0;
+      for (const c of vulnerableClients) {
+        if (c.simChar !== primary) extras.push(c.simChar);
       }
 
       if (tick % 60 === 0) {
         const diffHpMult = config.difficulty === 'scavenger' ? 0.8 : config.difficulty === 'hardcore' ? 1.25 : 1.0;
         maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, config.seed + tick, diffHpMult);
+        rebuildAiIndexMaps();
       }
 
       const infRes = stepInfectedAI(
@@ -1137,20 +1353,24 @@ export function attachMultiplayerServer(
         }
       }
 
+      const wildlifeTargetClient =
+        vulnerableClients.length > 0
+          ? vulnerableClients[Math.floor(tick / 10) % vulnerableClients.length]
+          : primaryClient;
       const wildRes = stepWildlifeAndBirds(
-        wildlife, birds, genWorld.world, primary, infected, dt,
+        wildlife, birds, genWorld.world, wildlifeTargetClient.simChar, infected, dt,
         climate.timeOfDayHours < 6 || climate.timeOfDayHours >= 20, false, anyVulnerable, 0, 1.0, 1.0, 1.0,
       );
-      if (wildRes.predatorHit && isClientVulnerable(primaryClient)) {
+      if (wildRes.predatorHit && isClientVulnerable(wildlifeTargetClient)) {
         const dmg = Math.max(2, Math.round(wildRes.predatorHit.damage));
-        primaryClient.state.hp = Math.max(0, primaryClient.state.hp - dmg);
-        if (primaryClient.state.hp <= 0) primaryClient.state.alive = false;
+        wildlifeTargetClient.state.hp = Math.max(0, wildlifeTargetClient.state.hp - dmg);
+        if (wildlifeTargetClient.state.hp <= 0) wildlifeTargetClient.state.alive = false;
         broadcast({
           type: 'player_damage',
-          targetId: primaryClient.id,
+          targetId: wildlifeTargetClient.id,
           attackerId: `wildlife:${wildRes.predatorHit.label}`,
           damage: dmg,
-          hp: primaryClient.state.hp,
+          hp: wildlifeTargetClient.state.hp,
           zone: wildRes.predatorHit.zone,
         });
       }
@@ -1284,7 +1504,7 @@ export function attachMultiplayerServer(
       wsUrl: `ws://${lan}${wsPath}`,
       lanAddress: lan,
       joinAddress: lan,
-      playerCount: Array.from(clients.values()).filter((c) => c.joined).length,
+      playerCount: joinedClients.length,
       maxPlayers: config.maxPlayers,
       seed: config.seed,
       worldName: config.worldName,
@@ -1330,6 +1550,14 @@ export function attachMultiplayerServer(
     if (activeJoined.length === 0) {
       initWorld(nextCfg);
     } else {
+      const ignoredFields: string[] = [];
+      if (nextCfg.seed !== config.seed) ignoredFields.push('seed');
+      if (nextCfg.startingBiome !== config.startingBiome) ignoredFields.push('startingBiome');
+      if (nextCfg.playMode !== config.playMode) ignoredFields.push('playMode');
+      if (nextCfg.difficulty !== config.difficulty) ignoredFields.push('difficulty');
+      if (ignoredFields.length > 0) {
+        console.warn(`[MP configureWorld] Ignored locked fields while players are connected: ${ignoredFields.join(', ')}`);
+      }
       config.maxPlayers = nextCfg.maxPlayers;
       config.worldName = nextCfg.worldName;
       config.lootDifficulty = nextCfg.lootDifficulty;
@@ -1344,7 +1572,7 @@ export function attachMultiplayerServer(
   app.post('/api/mp/host', (req: Request, res: Response) => {
     const ip = getClientIp(req);
     const provided = String(req.headers['x-mp-admin-token'] || '');
-    const authorized = MP_ADMIN_TOKEN ? provided === MP_ADMIN_TOKEN : isLoopbackIp(ip);
+    const authorized = MP_ADMIN_TOKEN ? timingSafeTokenEqual(provided, MP_ADMIN_TOKEN) : isLoopbackIp(ip);
     if (!authorized || !isOriginAllowed(req)) {
       res.status(403).json({ error: 'forbidden', message: 'Host reconfiguration requires admin token or localhost.' });
       return;

@@ -64,6 +64,12 @@ export function mergeStaticGroupByMaterial(
   while (toVisit.length > 0) {
     const obj = toVisit.pop()!;
     if (exclude?.has(obj)) continue;
+    if (obj.children.length > 0) {
+      for (let i = 0; i < obj.children.length; i++) {
+        toVisit.push(obj.children[i]);
+      }
+    }
+    if (obj instanceof THREE.InstancedMesh || obj instanceof THREE.SkinnedMesh) continue;
     if (obj instanceof THREE.Mesh) {
       if (Array.isArray(obj.material) || !obj.geometry || !obj.visible) continue;
       const geo = obj.geometry;
@@ -77,7 +83,7 @@ export function mergeStaticGroupByMaterial(
           obj.castShadow = false;
         }
       }
-      const receiveShadow = obj.receiveShadow ?? options.defaultReceiveShadow ?? false;
+      const receiveShadow = Boolean(obj.receiveShadow || options.defaultReceiveShadow);
       const attrSig = getAttrSignature(geo);
       const bucketKey = `${obj.material.uuid}|${attrSig}|${castShadow ? 1 : 0}|${receiveShadow ? 1 : 0}`;
       let b = buckets.get(bucketKey);
@@ -86,11 +92,6 @@ export function mergeStaticGroupByMaterial(
         buckets.set(bucketKey, b);
       }
       b.entries.push({ mesh: obj, relMatrix: _relMat.clone() });
-    } else if (obj.children.length > 0) {
-      // Do not descend past excluded subtrees; otherwise collect child meshes
-      for (let i = 0; i < obj.children.length; i++) {
-        toVisit.push(obj.children[i]);
-      }
     }
   }
 
@@ -138,8 +139,16 @@ export function mergeStaticGroupByMaterial(
     savedCalls += b.entries.length - 1;
   }
 
-  for (const eg of emptyGroups) {
-    eg.parent?.remove(eg);
+  // Prune full empty ancestor chains up to root
+  const queue = Array.from(emptyGroups);
+  while (queue.length > 0) {
+    const eg = queue.pop()!;
+    const parent = eg.parent;
+    if (!parent || eg === root || eg.children.length > 0 || exclude?.has(eg)) continue;
+    parent.remove(eg);
+    if (parent !== root && parent.children.length === 0 && !exclude?.has(parent)) {
+      queue.push(parent);
+    }
   }
 
   return savedCalls;
