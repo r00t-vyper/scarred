@@ -1,0 +1,26 @@
+{
+  "version": "0.9",
+  "scripSources": {
+    "corpse": { "min": 12, "max": 90 },
+    "car_console_trunk": { "min": 5, "max": 140 },
+    "crate": { "min": 10, "max": 60 },
+    "safe": { "min": 150, "max": 600 },
+    "gas_quest": { "min": 45, "max": 180 }
+  },
+  "targetHourlyScavenge": { "min": 250, "max": 400 },
+  "abandonedTowns": {
+    "lootMultiplier": 2.2,
+    "npcDensity": 0,
+    "decayTiers": [
+      { "decay": 0.3, "features": ["boarded_windows", "stalled_vehicles", "rats_only"] },
+      { "decay": 0.6, "features": ["collapsed_roofs", "rain_entering", "overgrowth", "cellar_snakes", "higher_loot"] },
+      { "decay": 1.0, "features": ["burned_shells", "hollow_cult_presence", "best_loot"] }
+    ]
+  },
+  "assassinationDrops": {
+    "mechanic_officer": { "itemId": "machinists_wrench", "effect": "2x vehicle repair speed" },
+    "faction_officer": { "itemId": "officers_coat", "effect": "+8 faction rep worn, -12 rivals" },
+    "smuggler_boss": { "itemId": "smugglers_ledger", "effect": "reveals 3 stashes on map" },
+    "watch_captain": { "itemId": "watch_captains_keyring", "effect": "opens all tower gates in district" }
+  }
+}

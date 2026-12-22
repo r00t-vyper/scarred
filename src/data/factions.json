@@ -1,0 +1,80 @@
+{
+  "version": "0.9",
+  "reputationBounds": { "min": -1000, "max": 1000 },
+  "tiers": [
+    { "state": "Allied", "min": 600, "max": 1000 },
+    { "state": "Friendly", "min": 200, "max": 599 },
+    { "state": "Neutral", "min": -199, "max": 199 },
+    { "state": "Hostile", "min": -599, "max": -200 },
+    { "state": "Hunted", "min": -1000, "max": -600 }
+  ],
+  "deltas": {
+    "murder_witnessed": -80,
+    "murder_unwitnessed_discovered": -25,
+    "theft": -15,
+    "quest": 40,
+    "tithe": 10
+  },
+  "factions": [
+    {
+      "id": "town_watch",
+      "name": "Town Watch",
+      "homeBiome": "grass_settlement",
+      "uniformHex": "#3B5978",
+      "accentHex": "#D9B35F",
+      "preferredLoot": ["ammo", "bandages", "radios"],
+      "signatureWeapon": "watch_carbine",
+      "territoryAffinity": 1.2
+    },
+    {
+      "id": "scrappers",
+      "name": "Scrappers",
+      "homeBiome": "junkyard_industrial",
+      "uniformHex": "#B36A28",
+      "accentHex": "#E3C57E",
+      "preferredLoot": ["scrap_metal", "repair_kits", "tools"],
+      "signatureWeapon": "scrap_shotgun",
+      "territoryAffinity": 1.4
+    },
+    {
+      "id": "marsh_union",
+      "name": "Marsh Union",
+      "homeBiome": "river_wetland",
+      "uniformHex": "#2F7D63",
+      "accentHex": "#A6D49F",
+      "preferredLoot": ["reeds", "fuel", "fish"],
+      "signatureWeapon": "marsh_repeater",
+      "territoryAffinity": 1.5
+    },
+    {
+      "id": "cinder_pact",
+      "name": "Cinder Pact",
+      "homeBiome": "ash_scrub",
+      "uniformHex": "#B8332A",
+      "accentHex": "#F0A24D",
+      "preferredLoot": ["fuel", "munitions", "matches"],
+      "signatureWeapon": "cinder_smg",
+      "territoryAffinity": 1.6
+    },
+    {
+      "id": "rail_co",
+      "name": "Rail Co.",
+      "homeBiome": "flat_plains_rail",
+      "uniformHex": "#5E626A",
+      "accentHex": "#E6D28B",
+      "preferredLoot": ["bolts", "fuel", "ledgers"],
+      "signatureWeapon": "rail_rifle",
+      "territoryAffinity": 1.3
+    },
+    {
+      "id": "hollow",
+      "name": "Hollow",
+      "homeBiome": "dead_forest",
+      "uniformHex": "#6C4A8A",
+      "accentHex": "#C8B6DB",
+      "preferredLoot": ["relics", "bone", "venom_sac"],
+      "signatureWeapon": "hollow_blade",
+      "territoryAffinity": 1.5
+    }
+  ]
+}

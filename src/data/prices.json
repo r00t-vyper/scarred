@@ -1,0 +1,22 @@
+{
+  "version": "0.9",
+  "sellbackRatio": 0.4,
+  "stockDriftMaxPct": 0.15,
+  "walletMax": 99999,
+  "items": {
+    "bread": { "label": "Bread", "buy": 6, "sell": 2 },
+    "bandage": { "label": "Bandage", "buy": 12, "sell": 4 },
+    "repair_kit": { "label": "Repair kit", "buy": 80, "sell": 32 },
+    "jerry_can": { "label": "Jerry can", "buy": 30, "sell": 12 },
+    "fuel_liter": { "label": "Fuel (1 L)", "buy": 9, "sell": null },
+    "moped_tire": { "label": "Moped tyre", "buy": 45, "sell": 18 },
+    "ammo_9mm_12": { "label": "Ammo 9mm x12", "buy": 25, "sell": 10 },
+    "pistol": { "label": "Pistol", "buy": 260, "sell": 104 },
+    "rifle": { "label": "Rifle", "buy": 850, "sell": 340 },
+    "silencer": { "label": "Silencer", "buy": 400, "sell": 160 },
+    "bolt_cutters": { "label": "Bolt cutters", "buy": 120, "sell": 48 },
+    "armband_blank": { "label": "Armband blank", "buy": 15, "sell": 6 },
+    "flag_canvas": { "label": "Flag canvas", "buy": 60, "sell": 24 },
+    "team_charter": { "label": "Team charter", "buy": 200, "sell": 80 }
+  }
+}

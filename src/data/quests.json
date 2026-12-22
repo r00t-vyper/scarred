@@ -1,0 +1,47 @@
+{
+  "version": "0.9",
+  "mainNpcs": [
+    {
+      "id": "marrow",
+      "name": "Marrow",
+      "role": "Salvage broker (economy & moving truck)",
+      "signatureItem": "moving_truck_key",
+      "sideChains": ["scrap_quota", "depot_recovery", "ledger_debt"]
+    },
+    {
+      "id": "sable",
+      "name": "Sable",
+      "role": "Watch sergeant (factions & stealth)",
+      "signatureItem": "watch_captains_keyring",
+      "sideChains": ["silent_perimeter", "witness_hunt", "gate_keys"]
+    },
+    {
+      "id": "ost",
+      "name": "Ost",
+      "role": "Pump mechanic (fuel loop & gas quests)",
+      "signatureItem": "machinists_wrench",
+      "sideChains": ["dry_pumps", "convoy_jerry_run", "explosive_delivery"]
+    },
+    {
+      "id": "wren",
+      "name": "Wren",
+      "role": "Flag painter (teams & insignia)",
+      "signatureItem": "pigment_satchel",
+      "sideChains": ["canvas_supply", "charter_dispute", "banner_raise"]
+    },
+    {
+      "id": "the_conductor",
+      "name": "The Conductor",
+      "role": "Rail Co. fixer (opens map spine)",
+      "signatureItem": "switchyard_token",
+      "sideChains": ["spur_clearance", "signal_box", "manifest_check"]
+    }
+  ],
+  "acts": [
+    { "act": 1, "id": "intro", "title": "First Light", "storyFlag": "act1_complete" },
+    { "act": 2, "id": "faction_choice", "title": "Lines on the Map", "storyFlag": "act2_faction_chosen" },
+    { "act": 3, "id": "territory_pressure", "title": "Border Heat", "storyFlag": "act3_pressure_held" },
+    { "act": 4, "id": "betrayal", "title": "Broken Trust", "storyFlag": "act4_betrayal_resolved", "canKillMainNpcIfStalled": true },
+    { "act": 5, "id": "endgame_push", "title": "Last Mile", "storyFlag": "act5_complete" }
+  ]
+}
