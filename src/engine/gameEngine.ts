@@ -3819,6 +3819,7 @@ export class HighlineGameEngine {
           this.lastAirVy = 0;
           this.mpStagingActive = true;
           this.mpStagingWorldName = msg.config.worldName;
+if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPointerLock();
           this.mpStagingAnchor = { x: msg.spawn.x, y: dropGroundY, z: msg.spawn.z };
           this.mpStagingOrbitAngle = msg.spawn.yaw;
           this.stopMultiplayerParachute(false);
@@ -4274,6 +4275,8 @@ export class HighlineGameEngine {
     this.mpContainerId = null;
     this.mpSleepRequested = false;
     this.mpPendingJoinLabel = '';
+this.mpStagingActive = false;
+this.mpStagingWorldName = '';
     if (this.mpClient) {
       this.mpClient.disconnect(emitStatus);
       this.mpClient = null;
@@ -8496,7 +8499,7 @@ export class HighlineGameEngine {
 
     const onMouseDown = (e: MouseEvent) => {
       unlockOnce();
-      if (this.mode !== 'playing' || this.hasAnyModalOpen()) return;
+      if (this.mode !== 'playing' || this.mpStagingActive || this.hasAnyModalOpen()) return;
       if (e.target !== this.renderer.domElement && !this.pointerLocked) return;
 
       if (!this.pointerLocked && typeof this.renderer.domElement.requestPointerLock === 'function') {
@@ -15855,8 +15858,8 @@ export class HighlineGameEngine {
         this.lastFpGroundZ = this.player.z;
         this.cachedFpGroundY = this.world.getSupportFloorY(this.player.x, this.player.y + 0.28, this.player.z, 0.16, 0.85);
       }
-      this.firstPersonLegs.group.visible = !inThirdOrFree;
-      if (!inThirdOrFree) {
+      this.firstPersonLegs.group.visible = false;
+      if (false) {
         this.firstPersonLegs.update({
           x: this.player.x,
           y: this.player.y + this.player.visualStepOffset,
@@ -15901,8 +15904,8 @@ export class HighlineGameEngine {
       this.localHeadYaw = hbLocal.headYaw;
 
       // Local 3rd-Person Body (PlayerRig) shown cleanly in 3P shoulder cam & Free Cam
-      this.localPlayerRig.root.visible = inThirdOrFree;
-      if (inThirdOrFree) {
+      this.localPlayerRig.root.visible = inThirdOrFree && !this.mpStagingActive;
+      if (inThirdOrFree && !this.mpStagingActive) {
         const activeSlotLocal = this.hotbarWheel[this.activeHotbarIndex];
         let localHeld = 'empty_hand';
         if (activeSlotLocal?.kind === 'weapon' && activeSlotLocal.weaponCode) localHeld = activeSlotLocal.weaponCode;

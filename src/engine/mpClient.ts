@@ -126,6 +126,7 @@ export class ScarredMpClient {
   private status: MpConnectionStatus = 'idle';
   private connectTimer = 0;
   private helloFallbackTimer = 0;
+  private pendingP2pMessages: string[] = [];
   private pingTimer = 0;
   private reconnectTimer = 0;
   private reconnectAttempts = 0;
@@ -193,6 +194,7 @@ export class ScarredMpClient {
     window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = 0;
     this.cleanupSocket();
+    this.pendingP2pMessages = [];
 
     // Zero-port-forwarding word-code room (e.g. "key-brown-max-zero")
     if (isRoomCodeFormat(opts.address)) {
@@ -209,6 +211,13 @@ export class ScarredMpClient {
           if (this.connectGeneration !== gen) return;
           this.reconnectAttempts = 0;
           this.setStatus('connecting', `Authenticated with ${code}. Entering world...`);
+          window.clearTimeout(this.helloFallbackTimer);
+          this.helloFallbackTimer = window.setTimeout(() => {
+            this.helloFallbackTimer = 0;
+            if (this.connectGeneration === gen && !this.helloSent) {
+              this.sendHello(opts);
+            }
+          }, 300);
         },
         onMessage: (jsonText) => {
           if (this.connectGeneration !== gen) return;
@@ -223,10 +232,13 @@ export class ScarredMpClient {
         onClose: () => {
           if (this.connectGeneration !== gen) return;
           window.clearTimeout(this.connectTimer);
+          window.clearTimeout(this.helloFallbackTimer);
+          this.helloFallbackTimer = 0;
           this.connectTimer = 0;
           window.clearInterval(this.pingTimer);
           this.pingTimer = 0;
           this.p2p = null;
+          this.pendingP2pMessages = [];
           if (!this.manualDisconnect) {
             if (this.wasConnected && this.reconnectAttempts < 5 && this.lastConnectOpts) {
               this.reconnectAttempts++;
@@ -251,6 +263,9 @@ export class ScarredMpClient {
             return;
           }
           this.p2p = sock;
+          while (this.pendingP2pMessages.length > 0) {
+            this.p2p.send(this.pendingP2pMessages.shift()!);
+          }
         })
         .catch((err) => {
           if (this.connectGeneration !== gen) return;
@@ -550,6 +565,10 @@ export class ScarredMpClient {
       if (utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
       if (this.p2p) {
         this.p2p.send(encoded);
+        return;
+      }
+      if (this.serverUrl.startsWith('p2p://') && !this.manualDisconnect) {
+        this.pendingP2pMessages.push(encoded);
         return;
       }
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;

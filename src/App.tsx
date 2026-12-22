@@ -378,7 +378,6 @@ export default function App() {
   const handleConnectMultiplayer = useCallback((req: MultiplayerConnectRequest) => {
     const engine = engineRef.current;
     if (!engine) return;
-    setActiveOverlay('none');
     setMpJoinAddress(req.joinLabel || req.address);
     engine.connectMultiplayer({
       address: req.address,
@@ -390,6 +389,9 @@ export default function App() {
       onStatus: (status, detail) => {
         setMpStatus(status);
         setMpStatusDetail(detail ?? '');
+        if (status === 'connected') {
+          setActiveOverlay('none');
+        }
       },
     });
   }, []);

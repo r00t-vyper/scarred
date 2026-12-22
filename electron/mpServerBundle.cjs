@@ -28423,7 +28423,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 52,
         adsFov: 36,
-        recoilImpulseNs: 13.4,
+        recoilImpulseNs: 15.2,
         baseSway: 42e-4,
         spreadRad: 12e-4,
         scopeType: "hunting_4x"
@@ -28481,7 +28481,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 82,
         adsFov: 56,
-        recoilImpulseNs: 14.8,
+        recoilImpulseNs: 16.4,
         baseSway: 48e-4,
         pellets: 8,
         spreadRad: 0.036,
@@ -28511,7 +28511,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 98,
         adsFov: 44,
-        recoilImpulseNs: 9.2,
+        recoilImpulseNs: 10.6,
         baseSway: 38e-4,
         spreadRad: 2e-3,
         scopeType: "scout_3x"
@@ -28803,7 +28803,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 46,
         adsFov: 26,
-        recoilImpulseNs: 10.6,
+        recoilImpulseNs: 12.2,
         baseSway: 28e-4,
         spreadRad: 9e-4,
         scopeType: "hunting_4x"
@@ -28832,7 +28832,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 110,
         adsFov: 24,
-        recoilImpulseNs: 22.5,
+        recoilImpulseNs: 26.5,
         baseSway: 52e-4,
         spreadRad: 12e-4,
         scopeType: "hunting_4x"
@@ -28861,7 +28861,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 240,
         adsFov: 28,
-        recoilImpulseNs: 9.8,
+        recoilImpulseNs: 11.8,
         baseSway: 34e-4,
         spreadRad: 14e-4,
         scopeType: "hunting_4x"
@@ -28890,7 +28890,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 360,
         adsFov: 36,
-        recoilImpulseNs: 9.2,
+        recoilImpulseNs: 11.2,
         baseSway: 36e-4,
         spreadRad: 16e-4,
         scopeType: "scout_3x"
@@ -28919,7 +28919,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 580,
         adsFov: 42,
-        recoilImpulseNs: 7.9,
+        recoilImpulseNs: 10.6,
         baseSway: 32e-4,
         spreadRad: 18e-4,
         scopeType: "red_dot"
@@ -29299,7 +29299,7 @@ function buildMasterCatalog() {
         subsonic: false,
         rpm: 210,
         adsFov: 54,
-        recoilImpulseNs: 11.4,
+        recoilImpulseNs: 13.6,
         baseSway: 49e-4,
         spreadRad: 36e-4,
         scopeType: "iron"
@@ -30425,9 +30425,102 @@ var SLINGSHOT_PRO_CATALOG_ITEM = {
     scopeType: "iron"
   }
 };
+var TRAIL_KIT_22_REV_ITEM = {
+  id: 2003,
+  code: "wpn_trail_kit_22_revolver_std",
+  name: "Trail Kit .22 Revolver",
+  category: "weapons_ammo",
+  subcategory: "Revolvers & Sidearms",
+  massKg: 0.72,
+  volumeL: 0.9,
+  durability: 100,
+  thermalInsulationClo: 0,
+  hardness: 6.4,
+  acousticLossDb: 0,
+  summary: "Compact 10-shot stainless .22 LR kit revolver built for small game and backcountry signaling.",
+  firearm: {
+    action: "semi",
+    caliber: ".22 LR",
+    magCapacity: 10,
+    barrelLengthM: 0.14,
+    muzzleVelocityMs: 328,
+    bulletMassG: 2.6,
+    suppressed: false,
+    subsonic: false,
+    rpm: 240,
+    adsFov: 58,
+    recoilImpulseNs: 1.5,
+    baseSway: 22e-4,
+    spreadRad: 38e-4,
+    scopeType: "iron"
+  }
+};
+var GUARD_DMR_762_ITEM = {
+  id: 2004,
+  code: "wpn_guard_dmr_7_62_std",
+  name: "Guard DMR 7.62\xD751 Rifle",
+  category: "weapons_ammo",
+  subcategory: "Marksman Rifles",
+  massKg: 4.45,
+  volumeL: 5.5,
+  durability: 100,
+  thermalInsulationClo: 0,
+  hardness: 8.4,
+  acousticLossDb: 0,
+  summary: "Designated marksman rifle chambered in 7.62\xD751mm NATO with match barrel and optic rail.",
+  firearm: {
+    action: "semi",
+    caliber: "7.62\xD751mm NATO",
+    magCapacity: 20,
+    barrelLengthM: 0.51,
+    muzzleVelocityMs: 825,
+    bulletMassG: 9.7,
+    suppressed: false,
+    subsonic: false,
+    rpm: 300,
+    adsFov: 32,
+    recoilImpulseNs: 11.4,
+    baseSway: 34e-4,
+    spreadRad: 14e-4,
+    scopeType: "scout_3x"
+  }
+};
+var GUARD_SIDEARM_9MM_ITEM = {
+  id: 2005,
+  code: "wpn_guard_sidearm_9mm_std",
+  name: "Guard Sidearm 9mm",
+  category: "weapons_ammo",
+  subcategory: "Revolvers & Sidearms",
+  massKg: 0.94,
+  volumeL: 1.1,
+  durability: 100,
+  thermalInsulationClo: 0,
+  hardness: 7.4,
+  acousticLossDb: 0,
+  summary: "Standard-issue semi-automatic 9\xD719mm patrol pistol with luminous 3-dot ironsights.",
+  firearm: {
+    action: "semi",
+    caliber: "9\xD719mm",
+    magCapacity: 15,
+    barrelLengthM: 0.12,
+    muzzleVelocityMs: 365,
+    bulletMassG: 8,
+    suppressed: false,
+    subsonic: false,
+    rpm: 420,
+    adsFov: 56,
+    recoilImpulseNs: 3.6,
+    baseSway: 26e-4,
+    spreadRad: 44e-4,
+    scopeType: "iron"
+  }
+};
 function getCatalogItemByCode(code) {
   if (code === "wpn_slingshot") return SLINGSHOT_CATALOG_ITEM;
   if (code === "wpn_slingshot_pro") return SLINGSHOT_PRO_CATALOG_ITEM;
+  if (code === "wpn_trail_kit_22_revolver_std") return TRAIL_KIT_22_REV_ITEM;
+  if (code === "wpn_guard_dmr_7_62_std") return GUARD_DMR_762_ITEM;
+  if (code === "wpn_guard_sidearm_9mm_std") return GUARD_SIDEARM_9MM_ITEM;
   return itemByCode.get(code);
 }
 
@@ -30637,11 +30730,25 @@ var HalfVoxelWorld = class {
   }
   markPlayerPlaced(vx, vy, vz) {
     this.playerPlacedVoxels.add(packedVoxelKey(vx, vy, vz));
-    this.dynamicSlabCache.clear();
+    if (this.dynamicSlabCache.size > 0) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy, vz + dz));
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy + 1, vz + dz));
+        }
+      }
+    }
   }
   clearPlayerPlaced(vx, vy, vz) {
     this.playerPlacedVoxels.delete(packedVoxelKey(vx, vy, vz));
-    this.dynamicSlabCache.clear();
+    if (this.dynamicSlabCache.size > 0) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy, vz + dz));
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy + 1, vz + dz));
+        }
+      }
+    }
   }
   isUnbreakableAt(_vx, vy, _vz) {
     return vy <= 1;
@@ -30709,7 +30816,7 @@ var HalfVoxelWorld = class {
    */
   evictDistantColumns(centerCx, centerCz, unloadRadiusChunks) {
     const removedKeys = [];
-    const evictedCols = /* @__PURE__ */ new Set();
+    let evictedCols = null;
     const maxDistSq = unloadRadiusChunks * unloadRadiusChunks;
     for (const ck of this.generatedColumns) {
       if (this.modifiedColumns.has(ck) || this.pinnedColumns.has(ck)) continue;
@@ -30719,6 +30826,7 @@ var HalfVoxelWorld = class {
       const dz = cz - centerCz;
       if (dx * dx + dz * dz > maxDistSq) {
         this.generatedColumns.delete(ck);
+        if (!evictedCols) evictedCols = /* @__PURE__ */ new Set();
         evictedCols.add(ck);
         for (let cy = 0; cy < CHUNKS_Y; cy++) {
           const id = chunkId(cx, cy, cz);
@@ -30729,7 +30837,7 @@ var HalfVoxelWorld = class {
         }
       }
     }
-    if (evictedCols.size > 0) {
+    if (evictedCols && evictedCols.size > 0) {
       for (let i = this.campfireVoxels.length - 1; i >= 0; i--) {
         const e = this.campfireVoxels[i];
         if (!evictedCols.has(colId(div16(e.vx), div16(e.vz)))) continue;
@@ -30805,7 +30913,14 @@ var HalfVoxelWorld = class {
     if (this.surfaceYCache.size > 0) {
       this.surfaceYCache.delete(voxelColKey(vx, vz));
     }
-    if (this.dynamicSlabCache.size > 0) this.dynamicSlabCache.clear();
+    if (this.dynamicSlabCache.size > 0) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy, vz + dz));
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy + 1, vz + dz));
+        }
+      }
+    }
     if (markNeighbors) {
       this.modifiedColumns.add(colId(cx, cz));
       this.dirtyKeys.add(sc.id);
@@ -31277,20 +31392,24 @@ var HalfVoxelWorld = class {
    * Detonates an Explosive Red Fuel Barrel at (cx, cy, cz):
    * Carves a crater, chains to nearby explosive barrels, scorches voxels, and ignites cannabis crops into persistent BURNT_CROP.
    */
-  detonateExplosion(cx, cy, cz, radiusVoxels = 4) {
+  detonateExplosion(cx, cy, cz, radiusVoxels = 4, preserveGroundBelowVy) {
     let destroyedCount = 0;
     let burntCrops = 0;
     const chainCenters = [];
     const r2 = radiusVoxels * radiusVoxels;
     const scorchR = radiusVoxels + 3;
+    const scorchR2 = scorchR * scorchR;
+    const minGroundVy = preserveGroundBelowVy ?? -9999;
     for (let dy = -scorchR; dy <= scorchR; dy++) {
+      const vy = cy + dy;
+      if (vy <= 1 || vy >= this.sizeY) continue;
       for (let dz = -scorchR; dz <= scorchR; dz++) {
+        const vz = cz + dz;
         for (let dx = -scorchR; dx <= scorchR; dx++) {
-          const vx = cx + dx;
-          const vy = cy + dy;
-          const vz = cz + dz;
-          if (!this.inBounds(vx, vy, vz) || vy <= 1) continue;
           const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > scorchR2) continue;
+          const vx = cx + dx;
+          if (!this.inBounds(vx, vy, vz)) continue;
           const id = this.getBlock(vx, vy, vz);
           if (id === BLOCK_IDS.AIR) continue;
           const tr = getBlockTrait(id);
@@ -31304,11 +31423,14 @@ var HalfVoxelWorld = class {
               this.setBlock(vx, vy, vz, BLOCK_IDS.AIR, true);
               chainCenters.push({ vx, vy, vz });
               destroyedCount++;
-            } else if (id !== BLOCK_IDS.VAULT_STEEL_WALL && id !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED && id !== BLOCK_IDS.LEAD_SHIELDING_BLOCK) {
+            } else if (vy >= minGroundVy && vy > 1 && id !== BLOCK_IDS.VAULT_STEEL_WALL && id !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED && id !== BLOCK_IDS.LEAD_SHIELDING_BLOCK && id !== BLOCK_IDS.TRONA_BEDROCK) {
               this.setBlock(vx, vy, vz, BLOCK_IDS.AIR, true);
               destroyedCount++;
+            } else if (tr?.isSolid) {
+              const env = unpackEnvField(this.getEnvPacked(vx, vy, vz));
+              this.setEnvPacked(vx, vy, vz, packEnvField(Math.max(env.tempK, 680), 0, Math.min(1, env.char + 0.85), env.smoke, env.radiation));
             }
-          } else if (d2 <= scorchR * scorchR && tr?.isSolid) {
+          } else if (tr?.isSolid) {
             const env = unpackEnvField(this.getEnvPacked(vx, vy, vz));
             this.setEnvPacked(vx, vy, vz, packEnvField(Math.max(env.tempK, 620), 0, Math.min(1, env.char + 0.72), env.smoke, env.radiation));
           }
@@ -31680,33 +31802,33 @@ var HalfVoxelWorld = class {
     const refVy = Math.max(0, Math.min(this.sizeY - 1, Math.floor((currentY + 0.2) / VOXEL_SIZE)));
     const maxVy = Math.min(this.sizeY - 1, Math.floor((currentY + searchRangeM) / VOXEL_SIZE));
     const minVy = Math.max(0, Math.floor((currentY - searchRangeM) / VOXEL_SIZE));
-    const isLiquid = (id) => id === BLOCK_IDS.SNOWMELT_WATER || includeSludge && id === BLOCK_IDS.NUCLEAR_SLUDGE;
-    const liquidTopY = (vy, id) => {
-      if (id === BLOCK_IDS.SNOWMELT_WATER) {
-        const lvl = this.getWaterLevel(vx, vy, vz);
-        if (lvl >= 1 && lvl <= 6) {
-          return (vy + lvl / 7) * VOXEL_SIZE;
-        }
-      }
-      return (vy + 1) * VOXEL_SIZE;
-    };
     for (let vy = refVy; vy <= maxVy; vy++) {
       const id = this.getBlock(vx, vy, vz);
-      if (isLiquid(id)) {
+      if (id === BLOCK_IDS.SNOWMELT_WATER || includeSludge && id === BLOCK_IDS.NUCLEAR_SLUDGE) {
         let topVy = vy;
         let topId = id;
-        while (topVy + 1 <= maxVy && isLiquid(this.getBlock(vx, topVy + 1, vz))) {
+        while (topVy + 1 <= maxVy) {
+          const nextId = this.getBlock(vx, topVy + 1, vz);
+          if (!(nextId === BLOCK_IDS.SNOWMELT_WATER || includeSludge && nextId === BLOCK_IDS.NUCLEAR_SLUDGE)) break;
           topVy++;
-          topId = this.getBlock(vx, topVy, vz);
+          topId = nextId;
         }
-        return liquidTopY(topVy, topId);
+        if (topId === BLOCK_IDS.SNOWMELT_WATER) {
+          const lvl = this.getWaterLevel(vx, topVy, vz);
+          if (lvl >= 1 && lvl <= 6) return (topVy + lvl / 7) * VOXEL_SIZE;
+        }
+        return (topVy + 1) * VOXEL_SIZE;
       }
       if (vy > refVy && this.isSolid(vx, vy, vz)) break;
     }
     for (let vy = refVy - 1; vy >= minVy; vy--) {
       const id = this.getBlock(vx, vy, vz);
-      if (isLiquid(id)) {
-        return liquidTopY(vy, id);
+      if (id === BLOCK_IDS.SNOWMELT_WATER || includeSludge && id === BLOCK_IDS.NUCLEAR_SLUDGE) {
+        if (id === BLOCK_IDS.SNOWMELT_WATER) {
+          const lvl = this.getWaterLevel(vx, vy, vz);
+          if (lvl >= 1 && lvl <= 6) return (vy + lvl / 7) * VOXEL_SIZE;
+        }
+        return (vy + 1) * VOXEL_SIZE;
       }
       if (this.isSolid(vx, vy, vz)) break;
     }
@@ -31847,8 +31969,9 @@ var HalfVoxelWorld = class {
    * Supports hitting foliage and swung-open doors when requested (for [F] Close Double Door!).
    */
   raycast(ox, oy, oz, dx, dy, dz, maxDistM, includeFoliage = false, includeOpenDoors = false) {
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 1e-6) return null;
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1e-12) return null;
+    const len = Math.sqrt(lenSq);
     const ndx = dx / len;
     const ndy = dy / len;
     const ndz = dz / len;
@@ -32487,6 +32610,68 @@ function sanitizeCookingStationState(raw) {
     burning: Boolean(o.burning),
     smokeLevel01: typeof o.smokeLevel01 === "number" && Number.isFinite(o.smokeLevel01) ? Math.max(0, Math.min(1, o.smokeLevel01)) : 0
   };
+}
+
+// src/sim/buildHistory.ts
+function areSameJoinedTeam(teamA, teamB) {
+  const norm = (t) => {
+    if (!t) return "";
+    const v = t.trim().toLowerCase();
+    if (!v || v === "none" || v === "solo" || v === "unassigned") return "";
+    return v;
+  };
+  const a = norm(teamA);
+  const b = norm(teamB);
+  return a.length > 0 && a === b;
+}
+
+// src/sim/doorMetrics.ts
+function sealDoorTopGaps(world, x0, y0, z0, x1, y1, z1, lookup) {
+  let filled = 0;
+  const minY = Math.max(0, y0);
+  const maxY = Math.min(world.sizeY - 2, y1);
+  for (let z = z0; z <= z1; z++) {
+    for (let x = x0; x <= x1; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        const id = world.getBlock(x, y, z);
+        if (!lookup.isDoor(id)) continue;
+        if (lookup.isDoor(world.getBlock(x, y + 1, z))) continue;
+        const aboveY = y + 1;
+        if (aboveY >= world.sizeY) continue;
+        if (world.getBlock(x, aboveY, z) !== lookup.airId) continue;
+        const w = world.getBlock(x - 1, aboveY, z);
+        const e = world.getBlock(x + 1, aboveY, z);
+        const n = world.getBlock(x, aboveY, z - 1);
+        const s = world.getBlock(x, aboveY, z + 1);
+        const flankedEW = lookup.isSolidWall(w) || lookup.isSolidWall(e);
+        const flankedNS = lookup.isSolidWall(n) || lookup.isSolidWall(s);
+        const hasCap = aboveY + 1 < world.sizeY && lookup.isSolidWall(world.getBlock(x, aboveY + 1, z)) || aboveY + 2 < world.sizeY && lookup.isSolidWall(world.getBlock(x, aboveY + 2, z));
+        const flankedByWallLower = lookup.isSolidWall(world.getBlock(x - 1, y, z)) || lookup.isSolidWall(world.getBlock(x + 1, y, z)) || lookup.isSolidWall(world.getBlock(x, y, z - 1)) || lookup.isSolidWall(world.getBlock(x, y, z + 1));
+        if (!(flankedEW || flankedNS || hasCap && (flankedByWallLower || lookup.isVaultDoor(id)))) {
+          continue;
+        }
+        let lintelId = lookup.isVaultDoor(id) ? lookup.vaultLintelId : lookup.defaultLintelId;
+        if (!lookup.isVaultDoor(id)) {
+          const candidates = [w, e, n, s, aboveY + 1 < world.sizeY ? world.getBlock(x, aboveY + 1, z) : lookup.airId];
+          for (const c of candidates) {
+            if (lookup.isSolidWall(c) && !lookup.isDoor(c)) {
+              lintelId = c;
+              break;
+            }
+          }
+        }
+        let cy = aboveY;
+        const capSearch = lookup.isVaultDoor(id) ? 2 : 1;
+        while (cy < world.sizeY && cy - aboveY < capSearch && world.getBlock(x, cy, z) === lookup.airId) {
+          world.setBlock(x, cy, z, lintelId, false);
+          filled++;
+          cy++;
+          if (!hasCap && cy > aboveY) break;
+        }
+      }
+    }
+  }
+  return filled;
 }
 
 // src/sim/prefabs.ts
@@ -35027,6 +35212,40 @@ var ATTACHMENT_REGISTRY = {
     scopeVisual: "red_dot",
     compatibleWeapons: ["wpn_ar15_556", "wpn_akm_762", "wpn_mp5_smg", "wpn_300blk_suppressed", "wpn_12ga_pump", "wpn_trench_1897", "wpn_3030_lever", "wpn_22lr_trail", "wpn_9mm_pistol"]
   },
+  opt_t1_red_dot: {
+    id: "opt_t1_red_dot",
+    name: "T1 Micro Red Dot",
+    shortTag: "T1",
+    slot: "optic",
+    rarity: "uncommon",
+    weightKg: 0.14,
+    colorHex: "#262b30",
+    accentHex: "#ff3b30",
+    description: "Rugged 2-MOA enclosed T1 micro dot on a crisp mid-height mount clearing front sight posts.",
+    adsFovOverride: 49,
+    adsSpeedMult: 1.16,
+    swayMult: 0.92,
+    scopeType: "red_dot",
+    scopeVisual: "red_dot",
+    compatibleWeapons: ["wpn_ar15_556", "wpn_akm_762", "wpn_mp5_smg", "wpn_300blk_suppressed", "wpn_12ga_pump", "wpn_trench_1897", "wpn_3030_lever", "wpn_22lr_trail", "wpn_scar_h_308", "wpn_aug_a3_556", "wpn_famas_f1_556", "wpn_galil_ace_762", "wpn_p90_pdw_57", "wpn_vector_45_smg", "wpn_ump45_smg", "wpn_benelli_m4_12ga", "wpn_ksg_12ga_bullpup", "wpn_saiga_12ga_auto", "wpn_mk14_ebr_762"]
+  },
+  opt_t1_raised: {
+    id: "opt_t1_raised",
+    name: 'Raised T1 Micro Red Dot (1.93")',
+    shortTag: "T1-R",
+    slot: "optic",
+    rarity: "rare",
+    weightKg: 0.17,
+    colorHex: "#2b3036",
+    accentHex: "#ff4232",
+    description: "Tall 1.93-inch high-rise T1 micro dot clearing ironsights, front posts, and top-mounted lasers with heads-up speed.",
+    adsFovOverride: 49,
+    adsSpeedMult: 1.2,
+    swayMult: 0.9,
+    scopeType: "red_dot",
+    scopeVisual: "red_dot",
+    compatibleWeapons: ["wpn_ar15_556", "wpn_akm_762", "wpn_mp5_smg", "wpn_300blk_suppressed", "wpn_12ga_pump", "wpn_trench_1897", "wpn_3030_lever", "wpn_22lr_trail", "wpn_scar_h_308", "wpn_aug_a3_556", "wpn_famas_f1_556", "wpn_galil_ace_762", "wpn_p90_pdw_57", "wpn_vector_45_smg", "wpn_ump45_smg", "wpn_benelli_m4_12ga", "wpn_ksg_12ga_bullpup", "wpn_saiga_12ga_auto", "wpn_mk14_ebr_762"]
+  },
   opt_holo: {
     id: "opt_holo",
     name: "Frontier Holo-Ring Sight",
@@ -36742,13 +36961,13 @@ function mapExpansionItemFields(itemId) {
   };
   const weaponCodeMap = {
     item_pipe_pistol: "wpn_9mm_pistol",
-    item_pipe_shotgun: "wpn_dbl_12ga",
+    item_pipe_shotgun: "wpn_pipe_shotgun",
     item_black_powder_musket: "wpn_3030_lever",
     item_22lr_plinking_pistol: "wpn_22lr_trail",
     item_357_wheel_revolver: "wpn_357_revolver",
-    item_semi_field_shotgun: "wpn_12ga_pump",
-    item_bolt_308_rifle: "wpn_ranch_3006_bolt",
-    item_dmr_marksman_rifle: "wpn_ar15_556"
+    item_semi_field_shotgun: "wpn_benelli_m4_12ga",
+    item_bolt_308_rifle: "wpn_m24_sniper_308",
+    item_dmr_marksman_rifle: "wpn_mk14_ebr_762"
   };
   const meleeIdMap = {
     item_bone_shiv: "stone_knife",
@@ -37012,7 +37231,12 @@ var FIREARM_DISPLAY_LABELS = {
   wpn_1911_45_acp: "M1911 .45 ACP Service Pistol",
   wpn_deagle_50_ae: "Desert Eagle .50 AE Pistol",
   wpn_mac10_9mm_machine: "MAC-10 9mm Machine Pistol",
-  wpn_crossbow_tactical: "Compound Tactical Crossbow"
+  wpn_crossbow_tactical: "Compound Tactical Crossbow",
+  wpn_pipe_shotgun: "Scrap 12ga Pipe Shotgun",
+  wpn_pipe_smg: "Scrap 9mm Pipe SMG",
+  wpn_vault_carbine: "Vault 5.56mm Carbine",
+  wpn_vault_pdw: "Vault 5.7mm PDW",
+  wpn_slingshot_pro: "Pro Hunter Slingshot"
 };
 function seededRand(seed) {
   let s = (seed ^ 2654435769) >>> 0;
@@ -39253,8 +39477,11 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
         world.setBlockFacing(x, y, doorZ, 0);
       }
     }
-    for (let x = entryVx - 2; x <= entryVx + 2; x++) {
-      world.setBlock(x, hub.floorY + 4, doorZ, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    const collarTop = Math.max(hub.floorY + 4, hub.ceilY);
+    for (let y = hub.floorY + 4; y <= collarTop; y++) {
+      for (let x = entryVx - 2; x <= entryVx + 2; x++) {
+        world.setBlock(x, y, doorZ, BLOCK_IDS.REINFORCED_CONCRETE, false);
+      }
     }
   }
   const isClearOfDoors = (rm, x, z) => {
@@ -39289,6 +39516,15 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
           for (let z = dzMin; z <= dzMax; z++) {
             world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
             world.setBlockFacing(x, y, z, doorFace);
+          }
+        }
+      }
+      for (let y = rm.floorY + 4; y <= Math.max(rm.ceilY, rm.floorY + 5); y++) {
+        for (let x = dxMin; x <= dxMax; x++) {
+          for (let z = dzMin; z <= dzMax; z++) {
+            if (world.getBlock(x, y, z) === BLOCK_IDS.AIR) {
+              world.setBlock(x, y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            }
           }
         }
       }
@@ -39412,7 +39648,7 @@ function stampUraniumSludgeCave(ctx, mX, mZ, mY) {
           world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
           continue;
         }
-        if (z === vz1 && Math.abs(x - mX) <= 1 && y >= vaultY && y <= vaultY + 4) {
+        if (z === vz1 && Math.abs(x - mX) <= 1 && y >= vaultY && y <= vaultY + 3) {
           world.setBlock(x, y, z, BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED, false);
           continue;
         }
@@ -40309,7 +40545,9 @@ function getBiomeAt(vx, vz, seed = activeWorldSeed) {
   if (cellX === 0 && cellZ === 0) {
     const jx = (hashInt(0, 0, seed + 17) - 0.5) * 18;
     const jz = (hashInt(0, 0, seed + 29) - 0.5) * 18;
-    if (Math.hypot(vx - (128 + jx), vz - (176 + jz)) < 34) {
+    const dx0 = vx - (128 + jx);
+    const dz0 = vz - (176 + jz);
+    if (dx0 * dx0 + dz0 * dz0 < 1156) {
       res = "frontier_town";
       foundTown = true;
     }
@@ -40319,7 +40557,9 @@ function getBiomeAt(vx, vz, seed = activeWorldSeed) {
       const halfCell = Math.floor(MACRO_CELL_VX * 0.5);
       const cx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 709) - 0.5) * 96);
       const cz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 719) - 0.5) * 96);
-      if (Math.hypot(vx - cx, vz - cz) < 32) {
+      const dxc = vx - cx;
+      const dzc = vz - cz;
+      if (dxc * dxc + dzc * dzc < 1024) {
         res = "frontier_town";
         foundTown = true;
       }
@@ -40992,12 +41232,19 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   const registerContainer = (c) => {
     const isBedroll = c.kind === "bedroll";
     const isSolidAt = (tx, tz) => world.isSolid(Math.floor(tx / VOXEL_SIZE), Math.floor((c.y + 0.2) / VOXEL_SIZE), Math.floor(tz / VOXEL_SIZE));
-    const overlapsExisting = (tx, tz) => isSolidAt(tx, tz) || containers.some((o) => Math.abs(o.y - c.y) < 1.1 && Math.hypot(o.x - tx, o.z - tz) < 0.92) || props.some((p) => {
+    const overlapsExisting = (tx, tz) => isSolidAt(tx, tz) || containers.some((o) => {
+      if (Math.abs(o.y - c.y) >= 1.1) return false;
+      const dx = o.x - tx;
+      const dz = o.z - tz;
+      return dx * dx + dz * dz < 0.8464;
+    }) || props.some((p) => {
       if (p.kind === "skeleton" || p.kind.startsWith("corpse_")) return false;
       if (p.kind === "canvas_tent" && isBedroll) return false;
       if (Math.abs(p.y - c.y) >= 1.4) return false;
       const minDist = p.kind.startsWith("broken_") ? 2.15 : 0.78;
-      return Math.hypot(p.x - tx, p.z - tz) < minDist;
+      const dx = p.x - tx;
+      const dz = p.z - tz;
+      return dx * dx + dz * dz < minDist * minDist;
     });
     let placeX = c.x;
     let placeZ = c.z;
@@ -41036,11 +41283,21 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   const registerProp = (p) => {
     const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "street_sign" || p.kind === "street_lamp";
     if (!isExempt) {
-      const clashContainer = containers.some(
-        (c) => Math.abs(c.y - p.y) < 1.1 && Math.hypot(c.x - p.x, c.z - p.z) < 0.78
-      );
+      const clashContainer = containers.some((c) => {
+        if (Math.abs(c.y - p.y) >= 1.1) return false;
+        const dx = c.x - p.x;
+        const dz = c.z - p.z;
+        return dx * dx + dz * dz < 0.6084;
+      });
       const clashProp = props.some(
-        (o) => o.kind !== "skeleton" && !o.kind.startsWith("corpse_") && !o.kind.startsWith("broken_") && Math.abs(o.y - p.y) < 1.1 && Math.hypot(o.x - p.x, o.z - p.z) < 0.85
+        (o) => {
+          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || Math.abs(o.y - p.y) >= 1.1) {
+            return false;
+          }
+          const dx = o.x - p.x;
+          const dz = o.z - p.z;
+          return dx * dx + dz * dz < 0.7225;
+        }
       );
       if (clashContainer || clashProp) return;
     }
@@ -41633,6 +41890,26 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     else if (lm.kind === "vault_bunker") {
       stampVaultBunker(structCtx, lm.vx, lm.vz, lm.title, (lm.variant ?? 0) === 0 ? "hidden_shed" : "surface_hatch");
     }
+    sealDoorTopGaps(
+      world,
+      minCx * SUBCHUNK_SIZE,
+      0,
+      minCz * SUBCHUNK_SIZE,
+      (maxCx + 1) * SUBCHUNK_SIZE - 1,
+      world.sizeY - 1,
+      (maxCz + 1) * SUBCHUNK_SIZE - 1,
+      {
+        airId: BLOCK_IDS.AIR,
+        isDoor: (id) => Boolean(getBlockTrait(id)?.isDoor),
+        isSolidWall: (id) => {
+          const tr = getBlockTrait(id);
+          return Boolean(tr && tr.isSolid && !tr.isDoor && !tr.isFoliage && !tr.isLiquid && !tr.isGlass);
+        },
+        defaultLintelId: BLOCK_IDS.BARN_WOOD_WALL,
+        vaultLintelId: BLOCK_IDS.REINFORCED_CONCRETE,
+        isVaultDoor: (id) => id === BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED || id === BLOCK_IDS.VAULT_BLAST_DOOR_OPEN
+      }
+    );
     for (let tcz = minCz; tcz <= maxCz; tcz++) {
       for (let tcx = minCx; tcx <= maxCx; tcx++) {
         world.pinColumn(tcx, tcz);
@@ -41667,6 +41944,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             collides = true;
             break;
           }
+        }
+        if (placedLandmarks.size >= 2048) {
+          const oldest = placedLandmarks.values().next().value;
+          if (oldest !== void 0) placedLandmarks.delete(oldest);
         }
         placedLandmarks.add(lm.key);
         if (collides) continue;
@@ -41927,6 +42208,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       }
     }
   };
+  const expKeys = Object.keys(EXPANSION_ITEM_REGISTRY);
   world.columnGenerator = (cx, cz) => {
     const startVx = cx * SUBCHUNK_SIZE;
     const startVz = cz * SUBCHUNK_SIZE;
@@ -42041,7 +42323,9 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             const wormB = Math.abs(Math.cos(wz * 0.039 + Math.sin(wx * 0.031 - effSeed * 0.23) * 1.6));
             const mouthWave = Math.sin(vx * 0.017 + effSeed * 0.07) * Math.cos(vz * 0.017 - effSeed * 0.09) + Math.sin((vx - vz) * 0.011 + effSeed * 0.13) * 0.45;
             const nearRoadMouth = sampleRoadAt(vx, vz, effSeed) !== null || sampleRoadAt(vx + 2, vz, effSeed) !== null || sampleRoadAt(vx - 2, vz, effSeed) !== null || sampleRoadAt(vx, vz + 2, effSeed) !== null || sampleRoadAt(vx, vz - 2, effSeed) !== null;
-            const isSurfaceMouth = !nearRoadMouth && gy >= WATER_LEVEL_VY + 4 && Math.hypot(vx - 120, vz - 120) > 22 && wormA < 0.21 && mouthWave > 0.7;
+            const ox = vx - 120;
+            const oz = vz - 120;
+            const isSurfaceMouth = !nearRoadMouth && gy >= WATER_LEVEL_VY + 4 && ox * ox + oz * oz > 484 && wormA < 0.21 && mouthWave > 0.7;
             const mouthLift = mouthWave > 0.42 ? Math.min(1, (mouthWave - 0.42) / 0.46) : 0;
             const tunnelAY = Math.round(
               (20 + Math.sin(wx * 0.022 - wz * 0.019 + effSeed * 0.05) * 7) * (1 - mouthLift) + (gy - 1.5) * mouthLift
@@ -42338,6 +42622,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           }
           if (!placedRoadCarThisCol && road.kind === "highway_shoulder" && lx >= 4 && lx <= 11 && lz >= 4 && lz <= 11 && hashInt(cx, cz, effSeed + 9601) > 0.9 && !isInsideAnyLandmarkClearZone(vx, vz, 6)) {
             placedRoadCarThisCol = true;
+            if (spawnedRoadCars.size >= 2048) {
+              const oldest = spawnedRoadCars.values().next().value;
+              if (oldest !== void 0) spawnedRoadCars.delete(oldest);
+            }
             spawnedRoadCars.add(colRoadCarFlag);
             const carRoll = hashInt(vx, vz, effSeed + 9613);
             const cKind = carRoll > 0.55 ? "broken_sedan" : carRoll > 0.16 ? "broken_pickup" : "broken_ambulance";
@@ -42596,7 +42884,6 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         const worldX = colCenterVx * VOXEL_SIZE;
         const worldY = (centerGy + 1) * VOXEL_SIZE;
         const worldZ = colCenterVz * VOXEL_SIZE;
-        const expKeys = Object.keys(EXPANSION_ITEM_REGISTRY);
         if (isExpBiome && spawnRoll > 0.968) {
           const expBiomeId = centerBiome;
           const expDef = EXPANSION_BIOME_REGISTRY[expBiomeId];
@@ -42610,7 +42897,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             "military"
           );
           const rolled = rollExpansionLootForContainer(expBiomeId, Math.abs(cx * 73856093 ^ cz * 19349663 ^ effSeed), 2);
-          const slots = Array.from({ length: 12 }, () => null);
+          const slots = new Array(12).fill(null);
           for (let i = 0; i < rolled.length && i < slots.length; i++) {
             slots[i] = rolled[i];
           }
@@ -42966,6 +43253,7 @@ function isBreachableWoodDoor(id) {
   const tr = getBlockTrait(id);
   return Boolean(tr?.isDoor && !tr.doorOpen && !tr.doorReinforced);
 }
+var _sampleTrOut = { y: 0, extraCost: 0, inWater: false };
 function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
   const wx = (vx + 0.5) * VOXEL_SIZE;
   const wz = (vz + 0.5) * VOXEL_SIZE;
@@ -43021,12 +43309,18 @@ function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
       const midId = world.getBlock(vx, Math.floor((fromY + 0.45) / VOXEL_SIZE), vz);
       const lowId = world.getBlock(vx, Math.floor((fromY + 0.1) / VOXEL_SIZE), vz);
       if (isBreachableWoodDoor(midId) || isBreachableWoodDoor(lowId)) {
-        return { y: fromY, extraCost: extraCost + 8, inWater };
+        _sampleTrOut.y = fromY;
+        _sampleTrOut.extraCost = extraCost + 8;
+        _sampleTrOut.inWater = inWater;
+        return _sampleTrOut;
       }
     }
     return null;
   }
-  return { y: surfaceY, extraCost, inWater };
+  _sampleTrOut.y = surfaceY;
+  _sampleTrOut.extraCost = extraCost;
+  _sampleTrOut.inWater = inWater;
+  return _sampleTrOut;
 }
 var _lineScratchOpts = {
   radius: 0.2,
@@ -43082,6 +43376,8 @@ var DIAGONAL_DIRS = [
   [-1, 1, Math.SQRT2],
   [-1, -1, Math.SQRT2]
 ];
+var _astarNodes = [];
+var _astarOpen = [];
 var _astarBestG = /* @__PURE__ */ new Map();
 var _astarClosed = /* @__PURE__ */ new Map();
 var _cardOk = [false, false, false, false];
@@ -43147,12 +43443,14 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
     if (endY !== null) return [{ x: goalX, y: endY, z: goalZ }];
   }
   const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
-  const nodes = [];
+  const nodes = _astarNodes;
+  nodes.length = 0;
   const bestG = _astarBestG;
   const closed = _astarClosed;
   bestG.clear();
   closed.clear();
-  const open = [];
+  const open = _astarOpen;
+  open.length = 0;
   const heuristic = (vx, vz) => Math.hypot(gVx - vx, gVz - vz);
   const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
@@ -43931,6 +44229,31 @@ var SURFACE_INFECTED_ARCHETYPES = Object.keys(INFECTED_ARCHETYPES).filter((id) =
 var ALL_INFECTED_ARCHETYPES = Object.keys(
   INFECTED_ARCHETYPES
 );
+function isInfectedCrawling(inf) {
+  return inf.archetype === "crawler" || Boolean(inf.isCrawler) || Boolean(inf.severedLimbs?.leftLeg || inf.severedLimbs?.rightLeg);
+}
+function convertInfectedToCrawler(inf, severedLeg) {
+  const sev = inf.severedLimbs ??= {};
+  sev[severedLeg] = true;
+  if (inf.legHp) {
+    inf.legHp[severedLeg] = 0;
+  } else {
+    inf.legHp = {
+      leftLeg: severedLeg === "leftLeg" ? 0 : 28,
+      rightLeg: severedLeg === "rightLeg" ? 0 : 28
+    };
+  }
+  inf.isCrawler = true;
+  inf.crawlerAnimState = "crawl_hit";
+  inf.crawlerHitTimer = 0.45;
+  inf.groundPitch = 0;
+  if (inf.alive && inf.hp <= 0) {
+    inf.hp = Math.max(12, Math.round(inf.maxHp * 0.35));
+  }
+  inf.staggerTimer = Math.max(inf.staggerTimer, 0.38);
+  inf.vx *= 0.25;
+  inf.vz *= 0.25;
+}
 var nextInfectedId = 1;
 var nextHordeId = 1;
 var infectedAiTick = 0;
@@ -43941,6 +44264,10 @@ var lastLosNpcId = /* @__PURE__ */ new Map();
 var lastLosPlayer = /* @__PURE__ */ new Map();
 var windupTargets = /* @__PURE__ */ new Map();
 var infectedSimpleGroundCache = /* @__PURE__ */ new Map();
+var _infRaiderById = /* @__PURE__ */ new Map();
+var _infNpcById = /* @__PURE__ */ new Map();
+var _infWildlifeById = /* @__PURE__ */ new Map();
+var _infHordeLeaders = /* @__PURE__ */ new Map();
 var INF_STEER_EMPTY = [];
 var INF_STEER_POS = [0, 0.45, -0.45, 0.95, -0.95, 1.45, -1.45];
 var INF_STEER_NEG = [0, -0.45, 0.45, -0.95, 0.95, -1.45, 1.45];
@@ -43953,6 +44280,10 @@ function resetInfectedAiCaches() {
   lastLosPlayer.clear();
   windupTargets.clear();
   infectedSimpleGroundCache.clear();
+  _infRaiderById.clear();
+  _infNpcById.clear();
+  _infWildlifeById.clear();
+  _infHordeLeaders.clear();
   sharedInfectedTrappedRegister.resetAll();
   sharedInfectedPathCache.resetAll();
 }
@@ -44352,7 +44683,7 @@ function alertInfectedOnAttack(inf, attackerX, attackerZ, allInfected) {
     }
   }
 }
-function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dirX, dirZ, attackerX, attackerZ, allInfected, allowGore = true) {
+function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dirX, dirZ, attackerX, attackerZ, allInfected, allowGore = true, specificLimb) {
   const spec = INFECTED_ARCHETYPES[inf.archetype];
   const zoneArmor = zone === "head" ? spec.headArmorClass : zone === "torso" ? spec.torsoArmorClass : 0;
   const aggroX = attackerX ?? inf.x - dirX * 14;
@@ -44383,8 +44714,32 @@ function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dir
   if (zone === "head" && (kineticEnergyJ >= 220 || armorPenClass >= 1)) {
     dmg = Math.max(dmg, inf.maxHp);
   }
-  inf.hp = Math.max(0, inf.hp - dmg);
+  let convertedToCrawler = false;
+  let goreLimb;
+  const wasCrawling = isInfectedCrawling(inf);
+  const legTarget = specificLimb === "leftLeg" || specificLimb === "rightLeg" ? specificLimb : null;
+  if (zone === "limbs" && legTarget && inf.alive) {
+    inf.legHp ??= {
+      leftLeg: Math.max(20, Math.round(inf.maxHp * 0.34)),
+      rightLeg: Math.max(20, Math.round(inf.maxHp * 0.34))
+    };
+    inf.legHp[legTarget] = Math.max(0, inf.legHp[legTarget] - dmg);
+    if (inf.legHp[legTarget] <= 0 && !inf.severedLimbs?.[legTarget]) {
+      inf.hp = Math.max(Math.min(inf.hp, Math.max(12, Math.round(inf.maxHp * 0.42))), inf.hp - dmg * 0.65);
+      convertInfectedToCrawler(inf, legTarget);
+      goreLimb = legTarget;
+      convertedToCrawler = true;
+    } else {
+      inf.hp = Math.max(0, inf.hp - dmg);
+    }
+  } else {
+    inf.hp = Math.max(0, inf.hp - dmg);
+  }
   inf.hitFlashTimer = 0.06;
+  if (isInfectedCrawling(inf)) {
+    inf.crawlerHitTimer = 0.38;
+    inf.crawlerAnimState = "crawl_hit";
+  }
   inf.staggerTimer = Math.max(inf.staggerTimer, 0.22 * (1 - spec.staggerResistance));
   const stDur = zone === "head" ? 0.36 : zone === "limbs" ? 0.26 : 0.3;
   inf.stumbleTimer = stDur;
@@ -44401,13 +44756,13 @@ function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dir
     inf.deathImpulseX = dirX;
     inf.deathImpulseZ = dirZ;
     inf.deathZone = zone === "head" ? "head" : zone === "limbs" ? "limb" : "torso";
+    if (isInfectedCrawling(inf)) inf.crawlerAnimState = "crawl_death";
     killed = true;
     alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
   } else {
     alertInfectedOnAttack(inf, aggroX, aggroZ, allInfected);
   }
-  let goreLimb;
-  if (allowGore) {
+  if (allowGore && !goreLimb) {
     const sev = inf.severedLimbs ??= {};
     if (zone === "head" && !sev.head && (killed || dmg >= 70)) {
       sev.head = true;
@@ -44419,10 +44774,24 @@ function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dir
         "leftLeg",
         "rightLeg"
       ];
+      const preferred = specificLimb && specificLimb !== "head" && !sev[specificLimb] ? specificLimb : null;
       const candidates = allLimbs.filter((k) => !sev[k]);
-      if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
+      if (preferred && (killed || Math.random() < 0.82)) {
+        goreLimb = preferred;
+        if ((preferred === "leftLeg" || preferred === "rightLeg") && !killed && !wasCrawling) {
+          convertInfectedToCrawler(inf, preferred);
+          convertedToCrawler = true;
+        } else {
+          sev[preferred] = true;
+        }
+      } else if (candidates.length > 0 && (killed || Math.random() < 0.72)) {
         goreLimb = candidates[Math.floor(Math.random() * candidates.length)];
-        sev[goreLimb] = true;
+        if ((goreLimb === "leftLeg" || goreLimb === "rightLeg") && !killed && !wasCrawling) {
+          convertInfectedToCrawler(inf, goreLimb);
+          convertedToCrawler = true;
+        } else {
+          sev[goreLimb] = true;
+        }
       }
     } else if (killed && dmg >= 42 && Math.random() < 0.58) {
       const armKeys = ["leftArm", "rightArm"];
@@ -44438,10 +44807,11 @@ function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dir
     damageDealt: dmg,
     killed,
     remainingEnergyJ: Math.max(0, kineticEnergyJ - 950),
-    goreLimb
+    goreLimb,
+    convertedToCrawler
   };
 }
-function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt, playerVulnerable = true, damageMult = 1, raiders = [], npcs = [], extraPlayers = [], wildlife = [], playerArmorRatio = 0, detectMult = 1) {
+function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt, playerVulnerable = true, damageMult = 1, raiders = [], npcs = [], extraPlayers = [], wildlife = [], playerArmorRatio = 0, detectMult = 1, playerBlockingMelee = false) {
   infectedAiTick = infectedAiTick + 1 | 0;
   let playerHit;
   let raiderKilledId;
@@ -44460,11 +44830,14 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     if (len < 0.35) return true;
     return !world.raycast(ax, ay, az, dx / len, dy / len, dz / len, Math.max(0.15, len - 0.25), false);
   };
-  const raiderById = /* @__PURE__ */ new Map();
+  _infRaiderById.clear();
+  const raiderById = _infRaiderById;
   for (let i = 0; i < raiders.length; i++) raiderById.set(raiders[i].id, raiders[i]);
-  const npcById = /* @__PURE__ */ new Map();
+  _infNpcById.clear();
+  const npcById = _infNpcById;
   for (let i = 0; i < npcs.length; i++) npcById.set(npcs[i].id, npcs[i]);
-  const wildlifeById = /* @__PURE__ */ new Map();
+  _infWildlifeById.clear();
+  const wildlifeById = _infWildlifeById;
   for (let i = 0; i < wildlife.length; i++) wildlifeById.set(wildlife[i].id, wildlife[i]);
   const applySimpleGravity = (inf, npcRadius) => {
     const distSq = (inf.x - player.x) * (inf.x - player.x) + (inf.z - player.z) * (inf.z - player.z);
@@ -44475,7 +44848,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       cached = { standFloor, waterY };
       infectedSimpleGroundCache.set(inf.id, cached);
     }
-    const swimFloor = cached.waterY > 0 ? cached.waterY - (inf.archetype === "crawler" ? 0.35 : 1) : -1;
+    const swimFloor = cached.waterY > 0 ? cached.waterY - (isInfectedCrawling(inf) ? 0.35 : 1) : -1;
     const targetFloor = swimFloor > cached.standFloor ? swimFloor : cached.standFloor;
     resolveEntityVerticalMove(inf, targetFloor, 0.54, cached.waterY > 0 && swimFloor >= cached.standFloor, dt);
   };
@@ -44484,7 +44857,8 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     if (inf.alive && inf.state === "windup") activeWindups++;
   }
   const allCandidatePlayers = extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
-  const hordeLeaders = /* @__PURE__ */ new Map();
+  _infHordeLeaders.clear();
+  const hordeLeaders = _infHordeLeaders;
   for (const inf of infectedList) {
     if (inf.alive && inf.hordeId !== void 0 && !hordeLeaders.has(inf.hordeId)) {
       hordeLeaders.set(inf.hordeId, inf);
@@ -44495,7 +44869,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     if (!inf.alive) {
       if (inf.koTimer < 1) inf.koTimer = Math.min(1, inf.koTimer + dt * 2.2);
       inf.deadAgeSec = (inf.deadAgeSec ?? 0) + dt;
-      if (lastLosPlayer.has(inf.id) || lastLosRaiderId.has(inf.id) || lastLosNpcId.has(inf.id) || windupTargets.has(inf.id)) {
+      if (lastLosPlayer.has(inf.id) || lastLosRaiderId.has(inf.id) || lastLosNpcId.has(inf.id) || windupTargets.has(inf.id) || infectedSimpleGroundCache.has(inf.id)) {
         clearInfectedEntityCaches(inf.id);
       }
       continue;
@@ -44545,12 +44919,16 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           inf.alertTimer = 8;
         }
       } else {
-        applySimpleGravity(inf, inf.archetype === "crawler" ? 0.24 : 0.21);
+        applySimpleGravity(inf, isInfectedCrawling(inf) ? 0.24 : 0.21);
         continue;
       }
     }
-    const npcRadius = inf.archetype === "crawler" ? 0.24 : inf.archetype === "ranch_heavy" ? 0.24 : 0.21;
-    const npcHeight = inf.archetype === "crawler" ? 0.56 : 1.72;
+    const isCrawlingNow = isInfectedCrawling(inf);
+    if (inf.crawlerHitTimer && inf.crawlerHitTimer > 0) {
+      inf.crawlerHitTimer = Math.max(0, inf.crawlerHitTimer - dt);
+    }
+    const npcRadius = isCrawlingNow ? 0.24 : inf.archetype === "ranch_heavy" ? 0.24 : 0.21;
+    const npcHeight = isCrawlingNow ? 0.56 : 1.72;
     let nearestFoeRaider = null;
     let nearestFoeDist2 = 484;
     for (const r of raiders) {
@@ -44596,7 +44974,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     let perceived = false;
     let chaseTargetKind = "player";
     let chaseTargetId;
-    const infEyeY = inf.y + (inf.archetype === "crawler" ? 0.36 : 1.55);
+    const infEyeY = inf.y + (isCrawlingNow ? 0.36 : 1.55);
     const fwdX = Math.sin(inf.yaw);
     const fwdZ = Math.cos(inf.yaw);
     if (nearestFoeRaider && (!playerVulnerable || nearestFoeDist < distP * 0.9 || distP > 26)) {
@@ -44678,7 +45056,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           hasLosP = lastLosPlayer.get(inf.id) ?? false;
         }
         if (hasLosP) {
-          const isPlayerMoving = Math.hypot(activePlayer.vx, activePlayer.vz) > 0.35;
+          const isPlayerMoving = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.1225;
           const prevDet = inf.detectionMeter ?? 0;
           const rate = computeStealthDetectionRate({
             distM: distP,
@@ -44814,7 +45192,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           const lungeStep = (inf.archetype === "fresh_sprinter" ? 3.2 : 2.15) * dt;
           const nx = inf.x + dxL / dL * lungeStep;
           const nz = inf.z + dzL / dL * lungeStep;
-          if (!world.collidesBox(nx, inf.y, nz, npcRadius, inf.archetype === "crawler" ? 0.56 : 1.56)) {
+          if (!world.collidesBox(nx, inf.y, nz, npcRadius, isCrawlingNow ? 0.56 : 1.56)) {
             inf.x = nx;
             inf.z = nz;
           }
@@ -44832,7 +45210,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
       if (inf.attackWindupTimer <= 0) {
         let enteredEat = false;
-        const vReach = inf.archetype === "crawler" ? 0.95 : 1.35;
+        const vReach = isCrawlingNow ? 0.95 : 1.35;
         if (tgtKind === "raider" && lockedRaider && Math.abs(lockedRaider.y - inf.y) <= vReach && (lockedRaider.x - inf.x) ** 2 + (lockedRaider.z - inf.z) ** 2 < 4.6225 && hasLosBetween(inf.x, infEyeY, inf.z, lockedRaider.x, lockedRaider.y + 1.1, lockedRaider.z)) {
           lockedRaider.hp = Math.max(0, lockedRaider.hp - spec.meleeDamage);
           lockedRaider.hitFlashTimer = 0.14;
@@ -44883,21 +45261,28 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             enteredEat = true;
           }
         } else if (tgtKind === "player" && playerVulnerable && distP < 1.98 && Math.abs(activePlayer.y - inf.y) <= vReach && activePlayer.bio.alive && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)) {
-          const zones = inf.archetype === "crawler" ? ["leftLeg", "rightLeg", "pelvis"] : ["thorax", "leftArm", "rightArm", "abdomen", "head"];
+          const zones = isInfectedCrawling(inf) ? ["leftLeg", "rightLeg"] : ["thorax", "leftArm", "rightArm", "abdomen", "head"];
           const hitZone = zones[Math.floor(Math.random() * zones.length)];
           const armorMult = 1 - Math.max(0, Math.min(0.78, playerArmorRatio));
-          const bleedChance = spec.bleedChance * (1 - Math.max(0, Math.min(0.6, playerArmorRatio * 0.65)));
-          const bleed = Math.random() < bleedChance ? 0.38 : 0;
-          const finalDmg = Math.max(2, Math.round(spec.meleeDamage * damageMult * armorMult));
-          const fracChance = inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.16 : 0;
+          const bleedChance = (isInfectedCrawling(inf) ? Math.max(spec.bleedChance, 0.35) : spec.bleedChance) * (1 - Math.max(0, Math.min(0.6, playerArmorRatio * 0.65)));
+          const rawBleed = Math.random() < bleedChance ? 0.38 : 0;
+          const rawFinalDmg = Math.max(2, Math.round((isInfectedCrawling(inf) ? Math.min(spec.meleeDamage, 10) : spec.meleeDamage) * damageMult * armorMult));
+          const blocked = Boolean(playerBlockingMelee);
+          const finalDmg = blocked ? Math.max(1, Math.round(rawFinalDmg * 0.35)) : rawFinalDmg;
+          const bleed = blocked ? rawBleed * 0.2 : rawBleed;
+          const fracChance = blocked ? 0 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.16 : 0;
+          if (isInfectedCrawling(inf)) {
+            inf.crawlerAnimState = "crawl_attack_ankle";
+            inf.lastAnkleAttackAt = Date.now();
+          }
           applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
-          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z };
+          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: isInfectedCrawling(inf) ? "Crawler (Ankle Bite)" : spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z, blocked };
         }
         windupTargets.delete(inf.id);
         if (!enteredEat) {
           inf.state = "recover";
         }
-        inf.attackCooldown = inf.archetype === "fresh_sprinter" || inf.archetype === "brisk_jogger" ? 0.56 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 1.04 : inf.archetype === "crawler" ? 0.72 : 0.78;
+        inf.attackCooldown = isInfectedCrawling(inf) ? 0.92 : inf.archetype === "fresh_sprinter" || inf.archetype === "brisk_jogger" ? 0.56 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 1.04 : 0.78;
         activeWindups = Math.max(0, activeWindups - 1);
       }
       continue;
@@ -44935,11 +45320,11 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       nearestWildlife && nearestWildlife.alive && nearestWildDist < 1.85 && Math.abs(nearestWildlife.y - inf.y) < 1.4 && hasLosBetween(inf.x, infEyeY, inf.z, nearestWildlife.x, nearestWildlife.y + 0.45, nearestWildlife.z)
     );
     const inPlayerReach = Boolean(
-      playerVulnerable && activePlayer.bio.alive && distP < 1.68 && Math.abs(activePlayer.y - inf.y) <= (inf.archetype === "crawler" ? 0.95 : 1.35) && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)
+      playerVulnerable && activePlayer.bio.alive && distP < 1.68 && Math.abs(activePlayer.y - inf.y) <= (isCrawlingNow ? 0.95 : 1.35) && hasLosBetween(inf.x, infEyeY, inf.z, activePlayer.x, activePlayer.y + Math.min(1.1, activePlayer.eyeHeight), activePlayer.z)
     );
     if (inf.state === "chase" && (inRaiderReach || inNpcReach || inWildReach || inPlayerReach) && inf.attackCooldown <= 0 && activeWindups < 5) {
       inf.state = "windup";
-      inf.attackWindupTimer = inf.archetype === "fresh_sprinter" ? 0.21 : inf.archetype === "brisk_jogger" ? 0.25 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.42 : inf.archetype === "crawler" ? 0.28 : 0.32;
+      inf.attackWindupTimer = isCrawlingNow ? 0.28 : inf.archetype === "fresh_sprinter" ? 0.21 : inf.archetype === "brisk_jogger" ? 0.25 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 0.42 : 0.32;
       if (inRaiderReach && nearestFoeRaider) {
         windupTargets.set(inf.id, { kind: "raider", id: nearestFoeRaider.id });
       } else if (inNpcReach && nearestNpc) {
@@ -44956,9 +45341,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     const coldPenalty = climate.ambientTempC < 0 ? Math.max(0.42, 1 - Math.abs(climate.ambientTempC) * 0.032 * spec.coldSensitivity) : 1;
     let desiredX = inf.targetX;
     let desiredZ = inf.targetZ;
-    let moveSpeed = spec.baseSpeedMs * coldPenalty;
+    let moveSpeed = (isCrawlingNow ? Math.min(spec.baseSpeedMs, 0.92) : spec.baseSpeedMs) * coldPenalty;
     if (inf.state === "chase") {
-      moveSpeed = spec.chaseSpeedMs * coldPenalty;
+      moveSpeed = (isCrawlingNow ? Math.min(spec.chaseSpeedMs, 1.45) : spec.chaseSpeedMs) * coldPenalty;
       if (inf.archetype === "brisk_jogger" && distP < 10) moveSpeed *= 1.15;
       if (perceived && chaseTargetKind === "player" && distP > 2.2 && distP < 12) {
         const slotAng = (inf.id % 5 - 2) * 0.62;
@@ -45013,7 +45398,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     }
     if (toDist > 0.55) {
       const maxStep = 0.54;
-      const maxJump = inf.archetype === "crawler" ? 0.54 : 1.08;
+      const maxJump = isCrawlingNow ? 0.54 : 1.08;
       const infTrap = sharedInfectedTrappedRegister.get(inf.id);
       const isBreachingChase = spec.breachesWood && inf.state === "chase";
       const isRelaxingTrapped = Boolean(infTrap?.trapped && infTrap.relaxTimerSec > 0 && !isBreachingChase);
@@ -45071,9 +45456,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         const stepZ = inf.z + dirZ * stepDist;
         const stepCx = Math.floor(stepX / (16 * VOXEL_SIZE));
         const stepCz = Math.floor(stepZ / (16 * VOXEL_SIZE));
-        if (stepCx !== lastChunkX || stepCz !== lastChunkZ) {
-          world.ensureColumn(stepCx, stepCz);
-        }
+        if ((stepCx !== lastChunkX || stepCz !== lastChunkZ) && world.hasColumnGenerator && !world.isColumnGenerated(stepCx, stepCz)) continue;
         if (Math.abs(offsetAng) <= 0.5 && !blockedDoorInfo) {
           const probeX = inf.x + dirX * (npcRadius + 0.34);
           const probeZ = inf.z + dirZ * (npcRadius + 0.34);
@@ -45106,8 +45489,8 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         let localFloor = world.getSupportFloorY(stepX, inf.y + 0.14, stepZ, npcRadius * 0.72, exitAllowedJump);
         const solidFloor = localFloor;
         const waterY = world.getWaterSurfaceY(stepX, inf.y + 0.45, stepZ, 2.8, true);
-        const swimDepth = inf.archetype === "crawler" ? 0.28 : 0.74;
-        const inWater = waterY > 0 && waterY - solidFloor > (inf.archetype === "crawler" ? 0.25 : 0.62);
+        const swimDepth = isCrawlingNow ? 0.28 : 0.74;
+        const inWater = waterY > 0 && waterY - solidFloor > (isCrawlingNow ? 0.25 : 0.62);
         if (inWater) {
           const swimFloor = waterY - swimDepth;
           if (swimFloor > localFloor) localFloor = swimFloor;
@@ -45125,7 +45508,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             const tryZ = inf.z + inf.vz * dt;
             let tryFloor = world.getSupportFloorY(tryX, inf.y + 0.12, tryZ, npcRadius * 0.72, exitAllowedJump);
             const tryWaterY = world.getWaterSurfaceY(tryX, inf.y + 0.45, tryZ, 2.8, true);
-            const tryInWater = tryWaterY > 0 && tryWaterY - tryFloor > (inf.archetype === "crawler" ? 0.25 : 0.62);
+            const tryInWater = tryWaterY > 0 && tryWaterY - tryFloor > (isCrawlingNow ? 0.25 : 0.62);
             if (tryInWater) {
               const trySwimFloor = tryWaterY - swimDepth;
               if (trySwimFloor > tryFloor) tryFloor = trySwimFloor;
@@ -45178,7 +45561,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         blockedDoorInfo && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced && spec.breachesWood && inf.state === "chase"
       );
       sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
-      if (inf.archetype === "crawler") {
+      if (isCrawlingNow) {
         const fwdX2 = inf.x + Math.sin(inf.yaw) * 0.42;
         const fwdZ2 = inf.z + Math.cos(inf.yaw) * 0.42;
         const bckX2 = inf.x - Math.sin(inf.yaw) * 0.42;
@@ -45301,7 +45684,6 @@ function clampFinite(val, min, max, fallback) {
   if (typeof val !== "number" || !Number.isFinite(val)) return fallback;
   return Math.max(min, Math.min(max, val));
 }
-var TEXT_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
 var VALID_ANIMS = /* @__PURE__ */ new Set([
   "idle",
   "walk",
@@ -45351,8 +45733,26 @@ function hasOwnEntries(obj) {
   return false;
 }
 function utf8ByteLength(str) {
-  if (TEXT_ENCODER) return TEXT_ENCODER.encode(str).byteLength;
-  return str.length * 3;
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 128) {
+      bytes += 1;
+    } else if (code < 2048) {
+      bytes += 2;
+    } else if (code >= 55296 && code <= 56319 && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 56320 && next <= 57343) {
+        bytes += 4;
+        i++;
+        continue;
+      }
+      bytes += 3;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 }
 function sanitizePlayerName(raw, fallback = "Survivor") {
   if (typeof raw !== "string") return fallback;
@@ -46145,6 +46545,8 @@ var raiderLastLosInfVisible = /* @__PURE__ */ new Map();
 var raiderLastLosNpcId = /* @__PURE__ */ new Map();
 var raiderLastLosNpcVisible = /* @__PURE__ */ new Map();
 var raiderIdleGroundCache = /* @__PURE__ */ new Map();
+var RAIDER_STEER_ANGLES = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
+var _raiderSinglePlayer = [];
 function resetRaiderAiCaches() {
   raiderAiTick = 0;
   raiderLastLosPlayer.clear();
@@ -46244,14 +46646,21 @@ var RAIDER_LINES_COMBAT = [
   "Over there\u2014lights out!",
   "Reloading\u2014cover the line!"
 ];
-function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armorDamageReduction = 0, infected = [], npcs = [], damageMult = 1, detectMult = 1, extraPlayers = []) {
+function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armorDamageReduction = 0, infected = [], npcs = [], damageMult = 1, detectMult = 1, extraPlayers = [], playerBlockingMelee = false) {
   raiderAiTick = raiderAiTick + 1 | 0;
   let maxDetectionMeter = 0;
   const shots = [];
   const detectionArcs = [];
   const speechEvents = [];
   const pEyeY = player.y + player.eyeHeight;
-  const allCandidatePlayers = extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
+  let allCandidatePlayers;
+  if (extraPlayers.length > 0) {
+    allCandidatePlayers = [player, ...extraPlayers];
+  } else {
+    _raiderSinglePlayer[0] = player;
+    _raiderSinglePlayer.length = 1;
+    allCandidatePlayers = _raiderSinglePlayer;
+  }
   for (const r of raiders) {
     if (r.hitFlashTimer > 0) r.hitFlashTimer = Math.max(0, r.hitFlashTimer - dt);
     if (r.muzzleFlashTimer > 0) r.muzzleFlashTimer = Math.max(0, r.muzzleFlashTimer - dt);
@@ -46263,11 +46672,12 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
     if (!r.alive) {
       if (r.koTimer < 1) r.koTimer = Math.min(1, r.koTimer + dt * 2.1);
       r.deadAgeSec = (r.deadAgeSec ?? 0) + dt;
-      if (raiderLastLosPlayer.has(r.id)) {
-        raiderLastLosPlayer.delete(r.id);
-        raiderLastLosInfId.delete(r.id);
-        raiderLastLosInfVisible.delete(r.id);
-      }
+      raiderLastLosPlayer.delete(r.id);
+      raiderLastLosInfId.delete(r.id);
+      raiderLastLosInfVisible.delete(r.id);
+      raiderLastLosNpcId.delete(r.id);
+      raiderLastLosNpcVisible.delete(r.id);
+      raiderIdleGroundCache.delete(r.id);
       continue;
     }
     if (r.fireCooldown > 0) r.fireCooldown = Math.max(0, r.fireCooldown - dt);
@@ -46327,7 +46737,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         raiderLastLosPlayer.set(r.id, false);
       }
       if (hasClearLosPlayer) {
-        const isMovingP = Math.hypot(activePlayer.vx, activePlayer.vz) > 0.35;
+        const isMovingP = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.1225;
         const rate = computeStealthDetectionRate({
           distM: distP,
           maxVisRangeM: 22 * Math.max(0.7, detectMult),
@@ -46564,7 +46974,9 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
           const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
           if (aimTargetKind === "player") {
             const zone = Math.random() < 0.35 ? "leftArm" : "thorax";
-            applyPlayerTrauma(activePlayer, zone, mDmg, 0.22, 0);
+            const blocked = Boolean(playerBlockingMelee);
+            const appliedDmg = blocked ? Math.max(1, Math.round(mDmg * 0.35)) : mDmg;
+            applyPlayerTrauma(activePlayer, zone, appliedDmg, blocked ? 0.04 : 0.22, 0);
             shots.push({
               fromX: r.x,
               fromY: eyeY,
@@ -46574,10 +46986,11 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
               toZ: aimZ,
               hitPlayer: true,
               victimChar: activePlayer,
-              damage: mDmg,
+              damage: appliedDmg,
               zone,
               raiderName: r.name,
-              isMelee: true
+              isMelee: true,
+              blocked
             });
           } else if (aimTargetKind === "infected" && nearestInf) {
             const allowGore = isGoreCapableWeapon({ weaponCode: wCode, damage: mDmg });
@@ -46718,7 +47131,9 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
                 const cz = r.z + dirZ * nearestInfDist;
                 const infH = nearestInf.archetype === "crawler" ? 0.65 : 1.8;
                 const headY = nearestInf.archetype === "crawler" ? 0.42 : 1.35;
-                if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
+                const idx = cx - nearestInf.x;
+                const idz = cz - nearestInf.z;
+                if (idx * idx + idz * idz <= 0.1764 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
                   const allowGore = isGoreCapableWeapon({ weaponCode: wCode, kineticEnergyJ: wEnergyJ });
                   const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? "head" : "torso", wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected, allowGore);
                   hitInfectedId = nearestInf.id;
@@ -46732,7 +47147,9 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
                 const cx = r.x + dirX * nearestNpcDist;
                 const cy = eyeY + dirY * nearestNpcDist;
                 const cz = r.z + dirZ * nearestNpcDist;
-                if (Math.hypot(cx - nearestNpc.x, cz - nearestNpc.z) <= 0.42 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
+                const ndx = cx - nearestNpc.x;
+                const ndz = cz - nearestNpc.z;
+                if (ndx * ndx + ndz * ndz <= 0.1764 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
                   const mutableNpc = nearestNpc;
                   if (typeof mutableNpc.hp === "number" && mutableNpc.alive !== false) {
                     dmg = Math.round(wBaseDmg * damageMult);
@@ -46898,15 +47315,16 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       const wpDz = wp.z - r.z;
       const wpLen = Math.hypot(wpDx, wpDz) || 1;
       const baseAng = trapState?.trapped ? trapState.paceAngleRad : Math.atan2(wpDx / wpLen + sepX * 0.3, wpDz / wpLen + sepZ * 0.3);
-      const steerAngles = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
       let moved = false;
       const curWaterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
       const curInWater = Boolean(r.isSwimming) || curWaterY > 0 && curWaterY - r.y > -0.25;
       const isRisingFromWater = curInWater && (r.vy ?? 0) > 0.15;
-      for (const off of steerAngles) {
+      for (const off of RAIDER_STEER_ANGLES) {
         const ang = baseAng + off;
-        const nx = r.x + Math.sin(ang) * effSpeed * dt;
-        const nz = r.z + Math.cos(ang) * effSpeed * dt;
+        const sinA = Math.sin(ang);
+        const cosA = Math.cos(ang);
+        const nx = r.x + sinA * effSpeed * dt;
+        const nz = r.z + cosA * effSpeed * dt;
         if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
         let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, curInWater || isRisingFromWater ? 1.72 : 1.08);
         const solidFloor = floorY;
@@ -46931,10 +47349,10 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
             r.isSwimming = inWater;
           }
           if (vRes.horizontalAllowed) {
-            r.x = r.x + Math.sin(ang) * waterSpd * dt;
-            r.z = r.z + Math.cos(ang) * waterSpd * dt;
-            r.vx = Math.sin(ang) * waterSpd;
-            r.vz = Math.cos(ang) * waterSpd;
+            r.x = r.x + sinA * waterSpd * dt;
+            r.z = r.z + cosA * waterSpd * dt;
+            r.vx = sinA * waterSpd;
+            r.vz = cosA * waterSpd;
           } else if (!vRes.jumping) {
             r.vx = 0;
             r.vz = 0;
@@ -47835,6 +48253,8 @@ function applyAnimalHit(animal, energyJ, hitX, hitZ) {
   return { killed: false };
 }
 var wildlifeGroundCache = /* @__PURE__ */ new Map();
+var WILDLIFE_STEER_POS = [0, 0.42, -0.42, 0.9, -0.9, 1.45, -1.45, 2.1, -2.1];
+var WILDLIFE_STEER_NEG = [0, -0.42, 0.42, -0.9, 0.9, -1.45, 1.45, -2.1, 2.1];
 function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNight = false, isFullMoon = false, playerVulnerable = true, armorDamageReduction = 0, damageMult = 1, predatorWardMult = 1, detectMult = 1) {
   let predatorHit;
   let wolfTelegraph;
@@ -47868,6 +48288,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     }
     if (!a.alive) {
       a.fallTimer = Math.min(1, a.fallTimer + dt * 2.4);
+      if (wildlifeGroundCache.has(a.id)) wildlifeGroundCache.delete(a.id);
       continue;
     }
     const spec = ANIMAL_SPECS[a.species];
@@ -48137,21 +48558,26 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           a.targetZ = ft.z;
         }
       }
-      if (a.state !== "flee") {
+      if (a.state !== "flee" && (a.id + (a.stateTimer * 60 | 0) & 3) === 0) {
+        let nearestInf = null;
+        let nearestDist2 = 400;
         for (let i = 0; i < infected.length; i++) {
           const inf = infected[i];
-          if (!inf.alive) continue;
+          if (!inf.alive || Math.abs(inf.y - a.y) >= 5) continue;
           const idx = a.x - inf.x;
           const idz = a.z - inf.z;
           const idist2 = idx * idx + idz * idz;
-          if (idist2 < 400 && Math.abs(inf.y - a.y) < 5 && hasWildlifeLos(a.x, a.y + 0.5, a.z, inf.x, inf.y + 1, inf.z)) {
-            a.state = "flee";
-            a.stateTimer = 6;
-            const ft = computePreyFleeTarget(a.x, a.z, inf.x, inf.z, a.id, a.stridePhase * 0.4, 30);
-            a.targetX = ft.x;
-            a.targetZ = ft.z;
-            break;
+          if (idist2 < nearestDist2) {
+            nearestDist2 = idist2;
+            nearestInf = inf;
           }
+        }
+        if (nearestInf && hasWildlifeLos(a.x, a.y + 0.5, a.z, nearestInf.x, nearestInf.y + 1, nearestInf.z)) {
+          a.state = "flee";
+          a.stateTimer = 6;
+          const ft = computePreyFleeTarget(a.x, a.z, nearestInf.x, nearestInf.z, a.id, a.stridePhase * 0.4, 30);
+          a.targetX = ft.x;
+          a.targetZ = ft.z;
         }
       }
     }
@@ -48207,25 +48633,17 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         });
         const baseYaw = Math.atan2(wp.x - a.x, wp.z - a.z);
         const bias = (a.id & 1) === 0 ? 1 : -1;
-        const steerOffsets = [
-          0,
-          0.42 * bias,
-          -0.42 * bias,
-          0.9 * bias,
-          -0.9 * bias,
-          1.45 * bias,
-          -1.45 * bias,
-          2.1 * bias,
-          -2.1 * bias
-        ];
+        const steerOffsets = bias > 0 ? WILDLIFE_STEER_POS : WILDLIFE_STEER_NEG;
         let moved = false;
         const curWaterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
         const curInWater = Boolean(a.isSwimming) || curWaterY > 0 && curWaterY - a.y > -0.15;
         for (let pass = 0; pass < 2 && !moved; pass++) {
           for (const off of steerOffsets) {
             const tryYaw = baseYaw + off;
-            const stepX = Math.sin(tryYaw) * speed * dt;
-            const stepZ = Math.cos(tryYaw) * speed * dt;
+            const sinY = Math.sin(tryYaw);
+            const cosY = Math.cos(tryYaw);
+            const stepX = sinY * speed * dt;
+            const stepZ = cosY * speed * dt;
             const candX = a.x + stepX;
             const candZ = a.z + stepZ;
             if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(candX / (16 * VOXEL_SIZE)), Math.floor(candZ / (16 * VOXEL_SIZE)))) continue;
@@ -48250,8 +48668,8 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             if (inWater && (curInWater || a.state === "wander" || a.state === "graze") && pass === 0) continue;
             const clearanceY = Math.max(a.y, floorY) + 0.06;
             const effSpd = inWater ? speed * 0.65 : speed;
-            const adjStepX = Math.sin(tryYaw) * effSpd * dt;
-            const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
+            const adjStepX = sinY * effSpd * dt;
+            const adjStepZ = cosY * effSpd * dt;
             const checkX = a.x + adjStepX;
             const checkZ = a.z + adjStepZ;
             const maxClimbHere = curInWater && !inWater ? Math.max(maxStepUp + 0.08, 1.72) : maxStepUp + 0.08;
@@ -48635,6 +49053,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     return true;
   };
   let joinedClients = [];
+  const toDisconnectClients = [];
+  const toDisconnectReasons = [];
+  const quantizedPlayers = [];
   const rebuildJoinedClients = () => {
     joinedClients = [];
     for (const c of clients.values()) {
@@ -48921,9 +49342,10 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             const maxHorizSpeed = client.state.playMode === "creative" ? 48 : vehicleKind === "moped" ? 22 : vehicleKind === "bike" ? 15 : vehicleKind === "kayak" ? 11 : msg.sprinting ? 10.5 : 7.5;
             const maxHorizStep = maxHorizSpeed * dtSec + 2.5;
             const maxVertStep = (client.state.playMode === "creative" ? 32 : 24) * dtSec + 3;
-            const dStep = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            const dStepX = msg.x - client.state.x;
+            const dStepZ = msg.z - client.state.z;
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStep <= maxHorizStep && dY <= maxVertStep) {
+            if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep && dY <= maxVertStep) {
               client.state.x = msg.x;
               client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
@@ -49156,16 +49578,18 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             if (!client.state.alive || !canDoAction(client, "pvp_hit", 70)) return;
             const target = clients.get(msg.targetId);
             if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
-            if (client.state.team && target.state.team && client.state.team === target.state.team) return;
-            const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
-            if (dist > 120) return;
+            if (areSameJoinedTeam(client.state.team, target.state.team)) return;
+            const tdx = target.state.x - client.state.x;
+            const tdz = target.state.z - client.state.z;
+            const distSq = tdx * tdx + tdz * tdz;
+            if (distSq > 14400) return;
             const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
-            if (dist > 4.5 && !hasRecentShot) return;
+            if (distSq > 20.25 && !hasRecentShot) return;
             if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.state.x, target.state.y + 1.2, target.state.z)) {
               return;
             }
             const zoneCap = msg.zone === "head" ? 65 : msg.zone === "neck" ? 50 : msg.zone === "thorax" ? 38 : msg.zone === "abdomen" || msg.zone === "pelvis" ? 32 : 24;
-            const meleeCap = dist <= 4.5 && !hasRecentShot ? 28 : zoneCap;
+            const meleeCap = distSq <= 20.25 && !hasRecentShot ? 28 : zoneCap;
             const dmg = Math.max(1, Math.min(meleeCap, Math.round(msg.damage)));
             const nextHp = Math.max(0, target.state.hp - dmg);
             target.state.hp = nextHp;
@@ -49182,13 +49606,15 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
             const target = msg.kind === "infected" ? infectedById.get(msg.id) : msg.kind === "raider" ? raidersById.get(msg.id) : msg.kind === "wildlife" ? wildlifeById.get(msg.id) : void 0;
             if (!target || !target.alive) return;
-            const dist = Math.hypot(target.x - client.state.x, target.z - client.state.z);
-            if (dist > 120) return;
-            if (dist > 4.5 && !hasRecentShot) return;
+            const tdx = target.x - client.state.x;
+            const tdz = target.z - client.state.z;
+            const distSq = tdx * tdx + tdz * tdz;
+            if (distSq > 14400) return;
+            if (distSq > 20.25 && !hasRecentShot) return;
             if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.x, target.y + 1, target.z)) {
               return;
             }
-            const maxAiDmg = dist <= 4.5 && !hasRecentShot ? 65 : 160;
+            const maxAiDmg = distSq <= 20.25 && !hasRecentShot ? 65 : 160;
             const dmg = Math.max(1, Math.min(maxAiDmg, msg.damage));
             target.hp = Math.max(0, target.hp - dmg);
             if (target.hp <= 0) target.alive = false;
@@ -49196,7 +49622,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           }
           case "explosion": {
             if (!client.state.alive || !canDoAction(client, "explosion", 250)) return;
-            if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 100) return;
+            const edx = msg.x - client.state.x;
+            const edz = msg.z - client.state.z;
+            if (edx * edx + edz * edz > 1e4) return;
             broadcast({ type: "explosion", x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
             break;
           }
@@ -49417,11 +49845,15 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     try {
       tick++;
       const now = Date.now();
-      for (const c of Array.from(clients.values())) {
+      toDisconnectClients.length = 0;
+      toDisconnectReasons.length = 0;
+      for (const c of clients.values()) {
         if (!c.joined && now - c.connectedAtMs > AUTH_TIMEOUT_MS) {
-          disconnectClient(c, "auth timeout");
+          toDisconnectClients.push(c);
+          toDisconnectReasons.push("auth timeout");
         } else if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
-          disconnectClient(c, "timed out");
+          toDisconnectClients.push(c);
+          toDisconnectReasons.push("timed out");
         } else if (tick % 40 === 0 && c.ws.readyState === import_websocket.default.OPEN) {
           c.lastPingSentMs = now;
           try {
@@ -49429,6 +49861,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           } catch {
           }
         }
+      }
+      for (let i = 0; i < toDisconnectClients.length; i++) {
+        disconnectClient(toDisconnectClients[i], toDisconnectReasons[i]);
       }
       const activeClients = joinedClients;
       if (activeClients.length === 0) return;
@@ -49560,10 +49995,13 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         });
       }
       const sleepStatus = getSleepStatus();
-      const quantizedPlayers = activeClients.map((c) => quantizePlayerState(c.state));
+      quantizedPlayers.length = activeClients.length;
+      for (let i = 0; i < activeClients.length; i++) {
+        quantizedPlayers[i] = quantizePlayerState(activeClients[i].state);
+      }
       const sendAiThisTick = (tick & 1) === 0;
-      const quantizedAi = [];
-      if (sendAiThisTick) {
+      const quantizedAi = sendAiThisTick ? [] : null;
+      if (quantizedAi) {
         for (let i = 0; i < infected.length; i++) {
           const inf = infected[i];
           quantizedAi.push({
@@ -49659,7 +50097,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         recipient._scratchVisibleIds = recipient.visiblePlayerIds;
         recipient.visiblePlayerIds = nextVisible;
         const aiOut = [];
-        if (sendAiThisTick) {
+        if (quantizedAi) {
           for (let i = 0; i < quantizedAi.length; i++) {
             const q = quantizedAi[i];
             const dx = q.x - rx;

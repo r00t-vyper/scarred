@@ -1716,7 +1716,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       {hud.mpStagingActive && (
         <div
           data-testid="mp-staging-overlay"
-          className="fixed inset-0 z-[45] flex flex-col items-center justify-center bg-black/28"
+          className="pointer-events-auto fixed inset-0 z-[45] flex flex-col items-center justify-center bg-black/28"
         >
           <div className="flex flex-col items-center gap-3 border border-[#6e5a49]/85 bg-[#161210]/90 px-8 py-6 text-center shadow-2xl">
             <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c7b49e]">
@@ -1731,7 +1731,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               onClick={() => {
                 window.dispatchEvent(new CustomEvent('scarred:start-mp-drop'));
               }}
-              className="mt-2 border border-[#d67e48] bg-[#b85327] px-10 py-2.5 font-mono text-sm font-black uppercase tracking-[0.2em] text-[#fff6ea] hover:bg-[#cf6231] cursor-pointer"
+              className="pointer-events-auto mt-2 border border-[#d67e48] bg-[#b85327] px-10 py-2.5 font-mono text-sm font-black uppercase tracking-[0.2em] text-[#fff6ea] hover:bg-[#cf6231] cursor-pointer"
             >
               START
             </button>
