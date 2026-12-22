@@ -32,6 +32,9 @@ import {
 
 export type QuestStatus = 'available' | 'active' | 'completed';
 
+const NPC_COMBAT_STEER_ANGLES = [0, 0.55, -0.55, 1.15, -1.15] as const;
+const NPC_WALK_STEER_OFFSETS = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5] as const;
+
 export interface FrontierQuest {
   id: string;
   giverNpcId: string;
@@ -1021,6 +1024,8 @@ let globalNpcChatCooldown = 0;
 const npcThreatCache = new Map<string, { kind: 'none' | 'infected' | 'raider' | 'player'; infId?: number; raiderId?: number; dist: number }>();
 const townDoorwayCache = new Map<string, { lastScanTick: number; doors: TownDoorwayEntry[] }>();
 const npcGroundCache = new Map<string, { floorY: number; wSurf: number }>();
+const _npcRaiderById = new Map<number, RaiderEntity>();
+const _npcInfectedById = new Map<number, InfectedEntity>();
 
 export function resetNpcAiCaches(): void {
   npcAiTick = 0;
@@ -1028,6 +1033,8 @@ export function resetNpcAiCaches(): void {
   npcThreatCache.clear();
   townDoorwayCache.clear();
   npcGroundCache.clear();
+  _npcRaiderById.clear();
+  _npcInfectedById.clear();
   sharedNpcTrappedRegister.resetAll();
   sharedNpcPathCache.resetAll();
 }
@@ -1164,9 +1171,11 @@ export function stepTownNpcsCombat(
   if (globalNpcChatCooldown > 0) globalNpcChatCooldown = Math.max(0, globalNpcChatCooldown - dt);
   const shots: TownNpcShotEvent[] = [];
 
-  const raiderById = new Map<number, RaiderEntity>();
+  _npcRaiderById.clear();
+  const raiderById = _npcRaiderById;
   for (let i = 0; i < raiders.length; i++) raiderById.set(raiders[i].id, raiders[i]);
-  const infectedById = new Map<number, InfectedEntity>();
+  _npcInfectedById.clear();
+  const infectedById = _npcInfectedById;
   for (let i = 0; i < infected.length; i++) infectedById.set(infected[i].id, infected[i]);
 
   const npcRadius = 0.21;
@@ -1536,9 +1545,8 @@ export function stepTownNpcsCombat(
         });
         const rBaseYaw = Math.atan2(wp.x - npc.x, wp.z - npc.z);
         const combatMoveSpeed = tactic === 'flee' ? 3.5 : shouldAdvance ? 2.85 : 2.15;
-        const steerAngles = [0, 0.55, -0.55, 1.15, -1.15];
         let moved = false;
-        for (const off of steerAngles) {
+        for (const off of NPC_COMBAT_STEER_ANGLES) {
           const ang = rBaseYaw + off;
           const nx = npc.x + Math.sin(ang) * combatMoveSpeed * dt;
           const nz = npc.z + Math.cos(ang) * combatMoveSpeed * dt;
@@ -1665,14 +1673,7 @@ export function stepTownNpcsCombat(
 
     if (nearPlayer && playerX !== undefined && playerZ !== undefined) {
       npc.moveSpeed = 0;
-      const curW = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
-      const curFloor = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.54);
-      npc.isSwimming = curW > 0 && curW - curFloor > 0.62;
-      if (npc.isSwimming) {
-        resolveEntityVerticalMove(npc, Math.max(curFloor, curW - 0.94), 0.54, true, dt);
-      } else {
-        applyNpcGravity(npc);
-      }
+      applyNpcGravity(npc);
       const lookYaw = Math.atan2(playerX - npc.x, playerZ - npc.z);
       let dyaw = lookYaw - npc.yaw;
       while (dyaw > Math.PI) dyaw -= Math.PI * 2;
@@ -1808,25 +1809,28 @@ export function stepTownNpcsCombat(
 
     if (npc.routineState === 'pause' || npc.routineState === 'chat') {
       npc.moveSpeed = 0;
-      const curW = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
-      const curFloor = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.54);
-      npc.isSwimming = curW > 0 && curW - curFloor > 0.62;
-      if (npc.isSwimming) {
-        resolveEntityVerticalMove(npc, Math.max(curFloor, curW - 0.94), 0.54, true, dt);
-      } else {
-        applyNpcGravity(npc);
-      }
+      applyNpcGravity(npc);
       if (npc.routineState === 'chat') {
-        let mate: FrontierNpc | null = npc.chatPartnerId
-          ? npcs.find((o) => o.id === npc.chatPartnerId && o.alive) ?? null
-          : null;
+        let mate: FrontierNpc | null = null;
+        if (npc.chatPartnerId) {
+          for (let i = 0; i < npcs.length; i++) {
+            const o = npcs[i];
+            if (o.id === npc.chatPartnerId && o.alive) {
+              mate = o;
+              break;
+            }
+          }
+        }
         if (!mate) {
-          let bestMateD = 6.0;
-          for (const other of npcs) {
+          let bestMateD2 = 36.0;
+          for (let i = 0; i < npcs.length; i++) {
+            const other = npcs[i];
             if (other.id === npc.id || !other.alive) continue;
-            const d = Math.hypot(other.x - npc.x, other.z - npc.z);
-            if (d < bestMateD) {
-              bestMateD = d;
+            const dx = other.x - npc.x;
+            const dz = other.z - npc.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestMateD2) {
+              bestMateD2 = d2;
               mate = other;
             }
           }
@@ -1900,16 +1904,17 @@ export function stepTownNpcsCombat(
       }
 
       const speed = trapState?.trapped ? 0.65 : isShopkeeper ? 0.85 : 1.24;
-      const steerOffsets = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
       let moved = false;
       const curWaterY = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
       const curInWater = Boolean(npc.isSwimming) || (curWaterY > 0 && curWaterY - npc.y > -0.25);
       const isRisingFromWater = curInWater && (npc.vy ?? 0) > 0.15;
-      for (const off of steerOffsets) {
+      for (const off of NPC_WALK_STEER_OFFSETS) {
         const ang = baseAng + off;
-        const nx = npc.x + Math.sin(ang) * speed * dt;
-        const nz = npc.z + Math.cos(ang) * speed * dt;
-        world.ensureColumn(Math.floor(nx / 8), Math.floor(nz / 8));
+        const sinA = Math.sin(ang);
+        const cosA = Math.cos(ang);
+        const nx = npc.x + sinA * speed * dt;
+        const nz = npc.z + cosA * speed * dt;
+        if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
         const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, (curInWater || isRisingFromWater) ? 1.72 : 0.58);
         const waterY = world.getWaterSurfaceY(nx, npc.y + 0.45, nz, 2.8, true);
         const inWater = waterY > 0 && waterY - solidFloor > 0.62;
@@ -1933,8 +1938,8 @@ export function stepTownNpcsCombat(
             npc.isSwimming = inWater;
           }
           if (vRes.horizontalAllowed) {
-            npc.x = npc.x + Math.sin(ang) * effSpeed * dt;
-            npc.z = npc.z + Math.cos(ang) * effSpeed * dt;
+            npc.x = npc.x + sinA * effSpeed * dt;
+            npc.z = npc.z + cosA * effSpeed * dt;
             npc.moveSpeed = effSpeed;
           } else {
             npc.moveSpeed = 0;

@@ -1889,8 +1889,12 @@ export class WildlifeSceneRenderer {
     const meshes: THREE.Mesh[] = [];
     const geometries: THREE.BufferGeometry[] = [];
     const makeBirdBox = (w: number, h: number, d: number, mat: THREE.Material): THREE.Mesh => {
-      const geo = applyWorldBoxUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 0.35);
-      geometries.push(geo);
+      const key = `bird_${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
+      let geo = this.boxGeoCache.get(key);
+      if (!geo) {
+        geo = applyWorldBoxUVs(new THREE.BoxGeometry(w, h, d), w, h, d, 0.35);
+        this.boxGeoCache.set(key, geo);
+      }
       const m = new THREE.Mesh(geo, mat);
       meshes.push(m);
       return m;

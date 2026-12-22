@@ -405,6 +405,9 @@ export function attachMultiplayerServer(
   };
 
   let joinedClients: ServerClient[] = [];
+  const toDisconnectClients: ServerClient[] = [];
+  const toDisconnectReasons: string[] = [];
+  const quantizedPlayers: ReturnType<typeof quantizePlayerState>[] = [];
   const rebuildJoinedClients = () => {
     joinedClients = [];
     for (const c of clients.values()) {
@@ -717,9 +720,10 @@ export function attachMultiplayerServer(
                         : 7.5;
             const maxHorizStep = maxHorizSpeed * dtSec + 2.5;
             const maxVertStep = (client.state.playMode === 'creative' ? 32 : 24) * dtSec + 3.0;
-            const dStep = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            const dStepX = msg.x - client.state.x;
+            const dStepZ = msg.z - client.state.z;
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStep <= maxHorizStep && dY <= maxVertStep) {
+            if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep && dY <= maxVertStep) {
               client.state.x = msg.x;
               client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
@@ -976,17 +980,19 @@ export function attachMultiplayerServer(
             if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
             // Reject friendly fire ONLY between players sharing a real joined team (pre-team PvP allowed!)
             if (areSameJoinedTeam(client.state.team, target.state.team)) return;
-            const dist = Math.hypot(target.state.x - client.state.x, target.state.z - client.state.z);
-            if (dist > 120) return;
+            const tdx = target.state.x - client.state.x;
+            const tdz = target.state.z - client.state.z;
+            const distSq = tdx * tdx + tdz * tdz;
+            if (distSq > 14400) return;
             const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
-            if (dist > 4.5 && !hasRecentShot) return;
+            if (distSq > 20.25 && !hasRecentShot) return;
             if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.state.x, target.state.y + 1.2, target.state.z)) {
               return;
             }
             // Server-capped hit-zone damage bounds
             const zoneCap =
               msg.zone === 'head' ? 65 : msg.zone === 'neck' ? 50 : msg.zone === 'thorax' ? 38 : msg.zone === 'abdomen' || msg.zone === 'pelvis' ? 32 : 24;
-            const meleeCap = dist <= 4.5 && !hasRecentShot ? 28 : zoneCap;
+            const meleeCap = distSq <= 20.25 && !hasRecentShot ? 28 : zoneCap;
             const dmg = Math.max(1, Math.min(meleeCap, Math.round(msg.damage)));
             const nextHp = Math.max(0, target.state.hp - dmg);
             target.state.hp = nextHp;
@@ -1011,13 +1017,15 @@ export function attachMultiplayerServer(
                     ? wildlifeById.get(msg.id)
                     : undefined;
             if (!target || !target.alive) return;
-            const dist = Math.hypot(target.x - client.state.x, target.z - client.state.z);
-            if (dist > 120) return;
-            if (dist > 4.5 && !hasRecentShot) return;
+            const tdx = target.x - client.state.x;
+            const tdz = target.z - client.state.z;
+            const distSq = tdx * tdx + tdz * tdz;
+            if (distSq > 14400) return;
+            if (distSq > 20.25 && !hasRecentShot) return;
             if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.x, target.y + 1.0, target.z)) {
               return;
             }
-            const maxAiDmg = dist <= 4.5 && !hasRecentShot ? 65 : 160;
+            const maxAiDmg = distSq <= 20.25 && !hasRecentShot ? 65 : 160;
             const dmg = Math.max(1, Math.min(maxAiDmg, msg.damage));
             target.hp = Math.max(0, target.hp - dmg);
             if (target.hp <= 0) target.alive = false;
@@ -1026,7 +1034,9 @@ export function attachMultiplayerServer(
 
           case 'explosion': {
             if (!client.state.alive || !canDoAction(client, 'explosion', 250)) return;
-            if (Math.hypot(msg.x - client.state.x, msg.z - client.state.z) > 100) return;
+            const edx = msg.x - client.state.x;
+            const edz = msg.z - client.state.z;
+            if (edx * edx + edz * edz > 10000) return;
             broadcast({ type: 'explosion', x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
             break;
           }
@@ -1252,15 +1262,22 @@ export function attachMultiplayerServer(
       tick++;
       const now = Date.now();
 
-      for (const c of Array.from(clients.values())) {
+      toDisconnectClients.length = 0;
+      toDisconnectReasons.length = 0;
+      for (const c of clients.values()) {
         if (!c.joined && now - c.connectedAtMs > AUTH_TIMEOUT_MS) {
-          disconnectClient(c, 'auth timeout');
+          toDisconnectClients.push(c);
+          toDisconnectReasons.push('auth timeout');
         } else if (now - c.lastHeartbeatMs > MP_HEARTBEAT_TIMEOUT_MS) {
-          disconnectClient(c, 'timed out');
+          toDisconnectClients.push(c);
+          toDisconnectReasons.push('timed out');
         } else if (tick % 40 === 0 && c.ws.readyState === WebSocket.OPEN) {
           c.lastPingSentMs = now;
           try { c.ws.ping(); } catch { /* ignore */ }
         }
+      }
+      for (let i = 0; i < toDisconnectClients.length; i++) {
+        disconnectClient(toDisconnectClients[i], toDisconnectReasons[i]);
       }
 
       const activeClients = joinedClients;
@@ -1378,11 +1395,14 @@ export function attachMultiplayerServer(
 
       const sleepStatus = getSleepStatus();
       // Pre-quantize each active player once per tick instead of once per recipient
-      const quantizedPlayers = activeClients.map((c) => quantizePlayerState(c.state));
+      quantizedPlayers.length = activeClients.length;
+      for (let i = 0; i < activeClients.length; i++) {
+        quantizedPlayers[i] = quantizePlayerState(activeClients[i].state);
+      }
       // Pre-quantize AI once per 10Hz AI snapshot tick outside the recipient loop
       const sendAiThisTick = (tick & 1) === 0;
-      const quantizedAi: Array<{ x: number; z: number; snap: NetAiSnapshot }> = [];
-      if (sendAiThisTick) {
+      const quantizedAi: Array<{ x: number; z: number; snap: NetAiSnapshot }> | null = sendAiThisTick ? [] : null;
+      if (quantizedAi) {
         for (let i = 0; i < infected.length; i++) {
           const inf = infected[i];
           quantizedAi.push({
@@ -1460,7 +1480,7 @@ export function attachMultiplayerServer(
         recipient.visiblePlayerIds = nextVisible;
 
         const aiOut: NetAiSnapshot[] = [];
-        if (sendAiThisTick) {
+        if (quantizedAi) {
           for (let i = 0; i < quantizedAi.length; i++) {
             const q = quantizedAi[i];
             const dx = q.x - rx;

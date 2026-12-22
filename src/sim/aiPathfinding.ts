@@ -79,6 +79,8 @@ function isBreachableWoodDoor(id: number): boolean {
  * Evaluates exact walkable surface Y and movement cost at voxel cell (vx, vz) coming from `fromY`.
  * Returns `null` if blocked, too high to climb/jump, too deep to drop, or lacking headroom.
  */
+const _sampleTrOut = { y: 0, extraCost: 0, inWater: false };
+
 function sampleCellTransition(
   world: HalfVoxelWorld,
   vx: number,
@@ -151,14 +153,20 @@ function sampleCellTransition(
       const midId = world.getBlock(vx, Math.floor((fromY + 0.45) / VOXEL_SIZE), vz);
       const lowId = world.getBlock(vx, Math.floor((fromY + 0.1) / VOXEL_SIZE), vz);
       if (isBreachableWoodDoor(midId) || isBreachableWoodDoor(lowId)) {
-        return { y: fromY, extraCost: extraCost + 8.0, inWater };
+        _sampleTrOut.y = fromY;
+        _sampleTrOut.extraCost = extraCost + 8.0;
+        _sampleTrOut.inWater = inWater;
+        return _sampleTrOut;
       }
     }
     return null;
   }
 
   // Slight wall-clearance cost near doors/corners keeps steering away from grazing walls
-  return { y: surfaceY, extraCost, inWater };
+  _sampleTrOut.y = surfaceY;
+  _sampleTrOut.extraCost = extraCost;
+  _sampleTrOut.inWater = inWater;
+  return _sampleTrOut;
 }
 
 /**
@@ -245,6 +253,8 @@ const DIAGONAL_DIRS: readonly [number, number, number][] = [
  * If the exact goal is unreachable (e.g., locked behind steel wall/cliff), returns the path to the
  * closest reachable node explored within the budget so the entity still approaches intelligently.
  */
+const _astarNodes: AStarNode[] = [];
+const _astarOpen: number[] = [];
 const _astarBestG = new Map<number, number>();
 const _astarClosed = new Map<number, boolean>(); // value = passable (false if breach door)
 const _cardOk: [boolean, boolean, boolean, boolean] = [false, false, false, false];
@@ -332,12 +342,14 @@ export function findLocalPath(
   }
 
   const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
-  const nodes: AStarNode[] = [];
+  const nodes = _astarNodes;
+  nodes.length = 0;
   const bestG = _astarBestG;
   const closed = _astarClosed;
   bestG.clear();
   closed.clear();
-  const open: number[] = [];
+  const open = _astarOpen;
+  open.length = 0;
 
   const heuristic = (vx: number, vz: number) => Math.hypot(gVx - vx, gVz - vz);
   const startKey = xyzKey(sVx, sVz, startY);

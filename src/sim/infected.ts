@@ -712,6 +712,10 @@ const lastLosNpcId = new Map<number, string>();
 const lastLosPlayer = new Map<number, boolean>();
 const windupTargets = new Map<number, { kind: 'player' | 'raider' | 'npc' | 'wildlife'; id?: number | string }>();
 const infectedSimpleGroundCache = new Map<number, { standFloor: number; waterY: number }>();
+const _infRaiderById = new Map<number, InfectedFoeRaider>();
+const _infNpcById = new Map<string, InfectedFoeNpc>();
+const _infWildlifeById = new Map<number, InfectedFoeWildlife>();
+const _infHordeLeaders = new Map<number, InfectedEntity>();
 const INF_STEER_EMPTY: readonly number[] = [];
 const INF_STEER_POS: readonly number[] = [0, 0.45, -0.45, 0.95, -0.95, 1.45, -1.45];
 const INF_STEER_NEG: readonly number[] = [0, -0.45, 0.45, -0.95, 0.95, -1.45, 1.45];
@@ -725,6 +729,10 @@ export function resetInfectedAiCaches(): void {
   lastLosPlayer.clear();
   windupTargets.clear();
   infectedSimpleGroundCache.clear();
+  _infRaiderById.clear();
+  _infNpcById.clear();
+  _infWildlifeById.clear();
+  _infHordeLeaders.clear();
   sharedInfectedTrappedRegister.resetAll();
   sharedInfectedPathCache.resetAll();
 }
@@ -1642,11 +1650,14 @@ export function stepInfectedAI(
     return !world.raycast(ax, ay, az, dx / len, dy / len, dz / len, Math.max(0.15, len - 0.25), false);
   };
 
-  const raiderById = new Map<number, InfectedFoeRaider>();
+  _infRaiderById.clear();
+  const raiderById = _infRaiderById;
   for (let i = 0; i < raiders.length; i++) raiderById.set(raiders[i].id, raiders[i]);
-  const npcById = new Map<string, InfectedFoeNpc>();
+  _infNpcById.clear();
+  const npcById = _infNpcById;
   for (let i = 0; i < npcs.length; i++) npcById.set(npcs[i].id, npcs[i]);
-  const wildlifeById = new Map<number, InfectedFoeWildlife>();
+  _infWildlifeById.clear();
+  const wildlifeById = _infWildlifeById;
   for (let i = 0; i < wildlife.length; i++) wildlifeById.set(wildlife[i].id, wildlife[i]);
 
   // Helper: settle gravity on non-moving states (eat, windup, recover, stagger, close idle)
@@ -1673,7 +1684,8 @@ export function stepInfectedAI(
   const allCandidatePlayers: CharacterState[] =
     extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
 
-  const hordeLeaders = new Map<number, InfectedEntity>();
+  _infHordeLeaders.clear();
+  const hordeLeaders = _infHordeLeaders;
   for (const inf of infectedList) {
     if (inf.alive && inf.hordeId !== undefined && !hordeLeaders.has(inf.hordeId)) {
       hordeLeaders.set(inf.hordeId, inf);
@@ -1689,7 +1701,8 @@ export function stepInfectedAI(
         lastLosPlayer.has(inf.id) ||
         lastLosRaiderId.has(inf.id) ||
         lastLosNpcId.has(inf.id) ||
-        windupTargets.has(inf.id)
+        windupTargets.has(inf.id) ||
+        infectedSimpleGroundCache.has(inf.id)
       ) {
         clearInfectedEntityCaches(inf.id);
       }
@@ -1925,7 +1938,7 @@ export function stepInfectedAI(
           hasLosP = lastLosPlayer.get(inf.id) ?? false;
         }
         if (hasLosP) {
-          const isPlayerMoving = Math.hypot(activePlayer.vx, activePlayer.vz) > 0.35;
+          const isPlayerMoving = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.1225;
           const prevDet = inf.detectionMeter ?? 0;
           const rate = computeStealthDetectionRate({
             distM: distP,
@@ -2455,9 +2468,7 @@ export function stepInfectedAI(
         const stepZ = inf.z + dirZ * stepDist;
         const stepCx = Math.floor(stepX / (16 * VOXEL_SIZE));
         const stepCz = Math.floor(stepZ / (16 * VOXEL_SIZE));
-        if (stepCx !== lastChunkX || stepCz !== lastChunkZ) {
-          world.ensureColumn(stepCx, stepCz);
-        }
+        if ((stepCx !== lastChunkX || stepCz !== lastChunkZ) && world.hasColumnGenerator && !world.isColumnGenerated(stepCx, stepCz)) continue;
 
         // Breach check strictly for doors/barricades/fences (never arbitrary solid walls!)
         if (Math.abs(offsetAng) <= 0.5 && !blockedDoorInfo) {

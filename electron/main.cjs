@@ -475,11 +475,19 @@ function registerIpcHandlers() {
         handle: { getStatus: () => ready.status },
         stop: () =>
           new Promise((resolve) => {
-            const done = () => resolve();
+            let settled = false;
+            let timer = null;
+            const done = () => {
+              if (settled) return;
+              settled = true;
+              if (timer) clearTimeout(timer);
+              resolve();
+            };
             worker.once('exit', done);
             worker.once('message', (m) => { if (m && m.type === 'stopped') done(); });
             try { worker.postMessage({ type: 'stop' }); } catch { done(); }
-            setTimeout(() => { void worker.terminate().finally(done); }, 2500);
+            timer = setTimeout(() => { void worker.terminate().finally(done); }, 2500);
+            timer.unref?.();
           }),
       };
       return {

@@ -1077,7 +1077,9 @@ export class DoorSceneRenderer {
     this.trapGeoCache.clear();
     for (const g of this.vaultSubGeoCache.values()) g.dispose();
     this.vaultSubGeoCache.clear();
+    this.handleMat.roughnessMap?.dispose();
     this.handleMat.dispose();
+    this.vaultWheelMat.roughnessMap?.dispose();
     this.vaultWheelMat.dispose();
     for (const m of Object.values(this.mats)) {
       m.map?.dispose();
@@ -1091,10 +1093,12 @@ export class DoorSceneRenderer {
     }
     for (const m of Object.values(this.trapMats)) {
       m.map?.dispose();
+      m.roughnessMap?.dispose();
       m.dispose();
     }
     for (const m of Object.values(this.trapSideMats)) {
       m.map?.dispose();
+      m.roughnessMap?.dispose();
       m.dispose();
     }
     this.subchunkCache.clear();

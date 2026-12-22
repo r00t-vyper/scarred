@@ -1804,6 +1804,18 @@ export class PlayerRig {
   dispose(): void {
     this.muzzleFlash.dispose();
     this.clearDynamicGear();
+    if (this.dynamicFoodGroup) {
+      while (this.dynamicFoodGroup.children.length > 0) {
+        const ch = this.dynamicFoodGroup.children[0];
+        if (ch instanceof THREE.Mesh) {
+          ch.geometry.dispose();
+          (ch.material as THREE.Material).dispose();
+        }
+        this.dynamicFoodGroup.remove(ch);
+      }
+      this.dynamicFoodGroup.parent?.remove(this.dynamicFoodGroup);
+      this.dynamicFoodGroup = null;
+    }
     for (const g of this.staticGeos) g.dispose();
     for (const m of this.staticMats) m.dispose();
     for (const t of this.staticTexs) t.dispose();

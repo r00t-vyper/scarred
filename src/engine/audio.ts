@@ -75,6 +75,7 @@ export class HighlineAudio {
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private riverSrc: AudioBufferSourceNode | null = null;
+  private riverFilter: BiquadFilterNode | null = null;
   private riverGain: GainNode | null = null;
   private birdTimer = 3.0;
   private wildlifeAmbTimer = 8.0;
@@ -146,12 +147,11 @@ export class HighlineAudio {
           curve[i] = Math.tanh(x * 2.8);
         }
         this.gritCurve = curve;
-        this.gritShaper = this.ctx.createWaveShaper();
-        this.gritShaper.curve = curve;
+        this.gritShaper = null;
         this.gritShaperPool = Array.from({ length: 24 }, () => {
           const ws = this.ctx!.createWaveShaper();
           ws.curve = curve;
-          ws.oversample = this.gritShaper!.oversample;
+          ws.oversample = 'none';
           return ws;
         });
         this.gritShaperCursor = 0;
@@ -236,17 +236,13 @@ export class HighlineAudio {
         this.windSrc.connect(this.windFilter).connect(this.windGain).connect(this.ambienceBus ?? this.masterGain);
         this.windSrc.start();
 
-        this.riverSrc = this.ctx.createBufferSource();
-        this.riverSrc.buffer = this.noiseBuffer;
-        this.riverSrc.loop = true;
-        const rFilter = this.ctx.createBiquadFilter();
-        rFilter.type = 'bandpass';
-        rFilter.frequency.value = 920;
-        rFilter.Q.value = 0.85;
+        this.riverFilter = this.ctx.createBiquadFilter();
+        this.riverFilter.type = 'bandpass';
+        this.riverFilter.frequency.value = 920;
+        this.riverFilter.Q.value = 0.85;
         this.riverGain = this.ctx.createGain();
         this.riverGain.gain.value = 0.0;
-        this.riverSrc.connect(rFilter).connect(this.riverGain).connect(this.ambienceBus ?? this.masterGain);
-        this.riverSrc.start();
+        this.riverFilter.connect(this.riverGain).connect(this.ambienceBus ?? this.masterGain);
       }
       if (this.ctx.state === 'suspended') {
         void this.ctx.resume().then(() => {
@@ -463,10 +459,14 @@ export class HighlineAudio {
     if (this.ctx) {
       void this.ctx.close();
     }
+    try {
+      this.riverFilter?.disconnect();
+    } catch { /* already disconnected */ }
     this.windSrc = null;
     this.windFilter = null;
     this.windGain = null;
     this.riverSrc = null;
+    this.riverFilter = null;
     this.riverGain = null;
     this.gritShaper = null;
     this.gritShaperPool = [];
@@ -797,6 +797,21 @@ export class HighlineAudio {
     const riverProx = Math.max(0, 1 - distToRiverM / 24);
     const targetRiver = this.muted || paused ? 0 : riverProx * riverProx * 0.052 * indoorDamp;
     this.riverGain.gain.setTargetAtTime(targetRiver, t, 0.2);
+    if (targetRiver > 0.0005) {
+      if (!this.riverSrc && this.noiseBuffer && this.riverFilter) {
+        this.riverSrc = this.ctx.createBufferSource();
+        this.riverSrc.buffer = this.noiseBuffer;
+        this.riverSrc.loop = true;
+        this.riverSrc.connect(this.riverFilter);
+        this.riverSrc.start();
+      }
+    } else if (this.riverSrc && this.riverGain.gain.value <= 0.0005) {
+      try {
+        this.riverSrc.stop();
+        this.riverSrc.disconnect();
+      } catch { /* already stopped */ }
+      this.riverSrc = null;
+    }
 
     // Subtle, immersive biome-matched nature soundscape
     if (!this.muted && !paused && !underRoof && !isStorm && !this.isInCave) {
@@ -1666,10 +1681,11 @@ export class HighlineAudio {
     gain.gain.linearRampToValueAtTime(Math.min(1.35, peak), now + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.001, now + (suppressed ? 0.13 : shotgun ? 0.44 : 0.34) * (1 + heavyExtra * 0.25));
 
+    let usedShaper: WaveShaperNode | null = null;
     if (this.gritShaperPool.length > 0 && !suppressed) {
       const idx = this.gritShaperCursor++ % this.gritShaperPool.length;
       const shotShaper = this.gritShaperPool[idx];
-      try { shotShaper.disconnect(); } catch { /* already disconnected */ }
+      usedShaper = shotShaper;
       noise.connect(filter).connect(shotShaper).connect(gain);
     } else {
       noise.connect(filter).connect(gain);
@@ -1677,6 +1693,9 @@ export class HighlineAudio {
     this.routeSfx(gain, suppressed ? 0.24 : 0.96, noise, pan);
     noise.addEventListener('ended', () => {
       this.activeGunshots = Math.max(0, this.activeGunshots - 1);
+      if (usedShaper) {
+        try { usedShaper.disconnect(gain); } catch { /* already disconnected */ }
+      }
     }, { once: true });
     noise.start(now);
     noise.stop(now + 0.46);

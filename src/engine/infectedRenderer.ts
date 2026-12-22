@@ -459,6 +459,26 @@ export class InfectedSceneRenderer {
   getGroup(): THREE.Group { return this.parentGroup; }
   private readonly textureCache = new Map<string, InfectedTextures>();
   private readonly materialCache = new Map<string, InfectedMaterialSet>();
+  private readonly accGeoCache = new Map<string, THREE.BufferGeometry>();
+  private readonly accMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
+  private getAccGeo(key: string, create: () => THREE.BufferGeometry): THREE.BufferGeometry {
+    let geo = this.accGeoCache.get(key);
+    if (!geo) {
+      geo = create();
+      this.accGeoCache.set(key, geo);
+    }
+    return geo;
+  }
+
+  private getAccMat(key: string, create: () => THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+    let mat = this.accMatCache.get(key);
+    if (!mat) {
+      mat = create();
+      this.accMatCache.set(key, mat);
+    }
+    return mat;
+  }
 
   // Shared articulated limb segment geometries matched to exact 32 px/m world voxel pixel density!
   private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.25, 0.25));
@@ -657,7 +677,7 @@ export class InfectedSceneRenderer {
 
     // Darken jumpsuit garments for vault zombies (tactical black coveralls!)
     const blackSuitMat = isVaultMutant
-      ? new THREE.MeshStandardMaterial({ color: 0x212428, roughness: 0.86, metalness: 0.06 })
+      ? this.getAccMat('vault_black_suit', () => new THREE.MeshStandardMaterial({ color: 0x212428, roughness: 0.86, metalness: 0.06 }))
       : null;
     if (blackSuitMat) {
       torsoMesh.material = blackSuitMat;
@@ -672,8 +692,8 @@ export class InfectedSceneRenderer {
       if (spec.hasHelmet === 'riot' || wearsRareFullHelmet) {
         helmMesh.scale.set(1.06, 1.18, 1.12);
         const visor = new THREE.Mesh(
-          new THREE.BoxGeometry(0.28, 0.12, 0.03),
-          new THREE.MeshStandardMaterial({ color: 0x1a2430, roughnessMap: makePixelatedRoughnessMap(16, 0.24, 0.26, 61, 4), roughness: 1.0, metalness: 0.72, transparent: true, opacity: 0.78 }),
+          this.getAccGeo('riot_visor', () => new THREE.BoxGeometry(0.28, 0.12, 0.03)),
+          this.getAccMat('riot_visor', () => new THREE.MeshStandardMaterial({ color: 0x1a2430, roughnessMap: makePixelatedRoughnessMap(16, 0.24, 0.26, 61, 4), roughness: 1.0, metalness: 0.72, transparent: true, opacity: 0.78 })),
         );
         visor.position.set(0, -0.1, 0.16);
         helmMesh.add(visor);
@@ -683,8 +703,8 @@ export class InfectedSceneRenderer {
         // Miner headlamp sub-variant (amber or dim white lamp on hardhat)
         const lampColor = subVariant === 0 ? 0xe6c87a : 0xaad4e6;
         const lamp = new THREE.Mesh(
-          new THREE.BoxGeometry(0.085, 0.055, 0.045),
-          new THREE.MeshStandardMaterial({ color: lampColor, emissive: lampColor, emissiveIntensity: 0.45, roughness: 0.25 }),
+          this.getAccGeo('miner_lamp', () => new THREE.BoxGeometry(0.085, 0.055, 0.045)),
+          this.getAccMat(`miner_lamp_${subVariant}`, () => new THREE.MeshStandardMaterial({ color: lampColor, emissive: lampColor, emissiveIntensity: 0.45, roughness: 0.25 })),
         );
         lamp.position.set(0, -0.02, 0.165);
         helmMesh.add(lamp);
@@ -696,21 +716,23 @@ export class InfectedSceneRenderer {
     // Biome sub-variant head accents (matching existing SCARRED voxel style)
     if (inf.archetype === 'winter_trapper' && subVariant !== 2) {
       // Fur-trimmed alpine hood collar / goggles sub-variant
-      const furMat = new THREE.MeshStandardMaterial({ color: subVariant === 0 ? 0xc2b9a8 : 0x8b7c68, roughness: 0.94 });
-      const furTrim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.29), furMat);
+      const furKey = subVariant === 0 ? 0 : 1;
+      const furMat = this.getAccMat(`winter_fur_${furKey}`, () => new THREE.MeshStandardMaterial({ color: subVariant === 0 ? 0xc2b9a8 : 0x8b7c68, roughness: 0.94 }));
+      const furTrim = new THREE.Mesh(this.getAccGeo('winter_fur', () => new THREE.BoxGeometry(0.32, 0.065, 0.29)), furMat);
       furTrim.position.set(0, 0.25, -0.01);
       neckPivot.add(furTrim);
     } else if (inf.archetype === 'ash_walker' && !wearsGasMask) {
       // Ash/salt-flats dust scarf & goggles sub-variant
-      const scarfMat = new THREE.MeshStandardMaterial({ color: subVariant === 1 ? 0x5c5349 : 0x736c62, roughness: 0.92 });
-      const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.075, 0.275), scarfMat);
+      const scarfKey = subVariant === 1 ? 1 : 0;
+      const scarfMat = this.getAccMat(`ash_scarf_${scarfKey}`, () => new THREE.MeshStandardMaterial({ color: subVariant === 1 ? 0x5c5349 : 0x736c62, roughness: 0.92 }));
+      const scarf = new THREE.Mesh(this.getAccGeo('ash_scarf', () => new THREE.BoxGeometry(0.28, 0.075, 0.275)), scarfMat);
       scarf.position.set(0, 0.055, 0.012);
       neckPivot.add(scarf);
     } else if (inf.archetype === 'logger_brute' && subVariant === 1) {
       // Woodsman beanie sub-variant
       const beanie = new THREE.Mesh(
-        new THREE.BoxGeometry(0.295, 0.095, 0.295),
-        new THREE.MeshStandardMaterial({ color: 0x6e2824, roughness: 0.9 }),
+        this.getAccGeo('logger_beanie', () => new THREE.BoxGeometry(0.295, 0.095, 0.295)),
+        this.getAccMat('logger_beanie', () => new THREE.MeshStandardMaterial({ color: 0x6e2824, roughness: 0.9 })),
       );
       beanie.position.set(0, 0.26, 0);
       neckPivot.add(beanie);
@@ -720,59 +742,64 @@ export class InfectedSceneRenderer {
     if (wearsGasMask) {
       const gmGroup = new THREE.Group();
       const maskTint = isVaultMutant ? 0x1a1e22 : subVariant === 1 ? 0x2e352d : 0x222628;
-      const rubberMat = new THREE.MeshStandardMaterial({ color: maskTint, roughness: 0.62, metalness: 0.14 });
-      const strapMat = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.78, metalness: 0.06 });
-      const lensMat = new THREE.MeshStandardMaterial({
+      const rubberMat = this.getAccMat(`gm_rubber_${maskTint}`, () => new THREE.MeshStandardMaterial({ color: maskTint, roughness: 0.62, metalness: 0.14 }));
+      const strapMat = this.getAccMat('gm_strap', () => new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.78, metalness: 0.06 }));
+      const lensMat = this.getAccMat(`gm_lens_${isVaultMutant ? 1 : 0}`, () => new THREE.MeshStandardMaterial({
         color: isVaultMutant ? 0x3b5848 : 0x2d3f46,
         roughness: 0.12,
         metalness: 0.85,
         transparent: true,
         opacity: 0.86,
-      });
-      const canisterMat = new THREE.MeshStandardMaterial({ color: subVariant === 0 ? 0x4b5646 : 0x3c4348, roughness: 0.48, metalness: 0.48 });
-      const brassRingMat = new THREE.MeshStandardMaterial({ color: 0x8d7244, roughness: 0.36, metalness: 0.75 });
+      }));
+      const canisterMat = this.getAccMat(`gm_canister_${subVariant === 0 ? 0 : 1}`, () => new THREE.MeshStandardMaterial({ color: subVariant === 0 ? 0x4b5646 : 0x3c4348, roughness: 0.48, metalness: 0.48 }));
+      const brassRingMat = this.getAccMat('gm_brass', () => new THREE.MeshStandardMaterial({ color: 0x8d7244, roughness: 0.36, metalness: 0.75 }));
 
       // Full face shell flush against front of head
-      const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.215, 0.055), rubberMat);
+      const facePlate = new THREE.Mesh(this.getAccGeo('gm_face', () => new THREE.BoxGeometry(0.275, 0.215, 0.055)), rubberMat);
       facePlate.position.set(0, 0.12, 0.128);
       gmGroup.add(facePlate);
 
       // Wrap-around head harness straps (side + rear band + crown strap) so mask never looks floating
-      const sideStrapL = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.044, 0.28), strapMat);
+      const sideStrapGeo = this.getAccGeo('gm_side_strap', () => new THREE.BoxGeometry(0.024, 0.044, 0.28));
+      const sideStrapL = new THREE.Mesh(sideStrapGeo, strapMat);
       sideStrapL.position.set(-0.136, 0.15, 0.0);
       const sideStrapR = sideStrapL.clone();
       sideStrapR.position.x = 0.136;
-      const backStrap = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.052, 0.026), strapMat);
+      const backStrap = new THREE.Mesh(this.getAccGeo('gm_back_strap', () => new THREE.BoxGeometry(0.29, 0.052, 0.026)), strapMat);
       backStrap.position.set(0, 0.15, -0.136);
-      const crownStrap = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.024, 0.27), strapMat);
+      const crownStrap = new THREE.Mesh(this.getAccGeo('gm_crown_strap', () => new THREE.BoxGeometry(0.044, 0.024, 0.27)), strapMat);
       crownStrap.position.set(0, 0.272, 0.0);
       gmGroup.add(sideStrapL, sideStrapR, backStrap, crownStrap);
 
       // Dual raised goggle frames + tinted lenses
+      const bezelGeo = this.getAccGeo('gm_bezel', () => new THREE.BoxGeometry(0.098, 0.082, 0.032));
+      const lensGeo = this.getAccGeo('gm_lens', () => new THREE.BoxGeometry(0.076, 0.06, 0.02));
       for (const side of [-1, 1]) {
-        const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.082, 0.032), strapMat);
+        const bezel = new THREE.Mesh(bezelGeo, strapMat);
         bezel.position.set(side * 0.064, 0.16, 0.158);
-        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.06, 0.02), lensMat);
+        const lens = new THREE.Mesh(lensGeo, lensMat);
         lens.position.set(side * 0.064, 0.16, 0.172);
         gmGroup.add(bezel, lens);
       }
 
       // Respirator snout + front exhale valve disc
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.098, 0.085), rubberMat);
+      const snout = new THREE.Mesh(this.getAccGeo('gm_snout', () => new THREE.BoxGeometry(0.108, 0.098, 0.085)), rubberMat);
       snout.position.set(0, 0.068, 0.178);
-      const valve = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.024, 8), brassRingMat);
+      const valve = new THREE.Mesh(this.getAccGeo('gm_valve', () => new THREE.CylinderGeometry(0.024, 0.026, 0.024, 8)), brassRingMat);
       valve.rotation.x = Math.PI * 0.5;
       valve.position.set(0, 0.068, 0.224);
       gmGroup.add(snout, valve);
 
       // Offset cheek filter canister(s) with brass collar rings
       const canSides = dualCanisterMask ? [-1, 1] : [1];
+      const filterCanGeo = this.getAccGeo('gm_filter_can', () => new THREE.CylinderGeometry(0.045, 0.043, 0.075, 10));
+      const collarGeo = this.getAccGeo('gm_collar', () => new THREE.CylinderGeometry(0.047, 0.047, 0.016, 10));
       for (const s of canSides) {
-        const filterCan = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.043, 0.075, 10), canisterMat);
+        const filterCan = new THREE.Mesh(filterCanGeo, canisterMat);
         filterCan.rotation.z = -s * 0.35;
         filterCan.rotation.x = Math.PI * 0.5;
         filterCan.position.set(s * 0.086, 0.056, 0.212);
-        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.047, 0.016, 10), brassRingMat);
+        const collar = new THREE.Mesh(collarGeo, brassRingMat);
         collar.rotation.z = -s * 0.35;
         collar.rotation.x = Math.PI * 0.5;
         collar.position.set(s * 0.08, 0.058, 0.19);
@@ -785,7 +812,7 @@ export class InfectedSceneRenderer {
     if (spec.hasVest || wearsSwatVest || wearsRareFullHelmet) {
       const swatMat =
         wearsSwatVest || wearsRareFullHelmet
-          ? new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.58, metalness: 0.22 })
+          ? this.getAccMat('swat_vest', () => new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.58, metalness: 0.22 }))
           : mats.gear;
       vestMesh = new THREE.Mesh(this.vestGeo, swatMat);
       vestMesh.position.set(0, 0.25, 0);
@@ -795,9 +822,10 @@ export class InfectedSceneRenderer {
         vestMesh.position.set(0, 0.28, -0.18);
       } else if (wearsSwatVest || wearsRareFullHelmet || isRiotOrHaz) {
         // Chest armor plate carrier pouches
-        const pouchMat = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.72, metalness: 0.12 });
+        const pouchMat = this.getAccMat('chest_pouch', () => new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.72, metalness: 0.12 }));
+        const pouchGeo = this.getAccGeo('chest_pouch', () => new THREE.BoxGeometry(0.085, 0.11, 0.055));
         for (const px of [-0.11, 0, 0.11]) {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.055), pouchMat);
+          const p = new THREE.Mesh(pouchGeo, pouchMat);
           p.position.set(px, -0.05, 0.155);
           vestMesh.add(p);
         }
@@ -1263,7 +1291,7 @@ export class InfectedSceneRenderer {
 
       if (isCrawler) {
         // Stepped 8 fps crawler animations on the EXACT SAME zombie rig (zero smooth interpolation!)
-        const horizSpeedC = Math.hypot(inf.vx, inf.vz);
+        const horizSpeedC = Math.sqrt(inf.vx * inf.vx + inf.vz * inf.vz);
         const stepTick = Math.floor(p * 1.28); // quantized stepped ticks (~8fps feel)
         const sStep = Math.sin(stepTick * 1.57); // discrete 4-frame pull cycle (-1, 0, 1, 0)
         const clampedSlope = Math.max(-0.32, Math.min(0.32, inf.groundPitch || 0));
@@ -1351,7 +1379,7 @@ export class InfectedSceneRenderer {
         continue;
       }
 
-      const horizVel = Math.hypot(inf.vx, inf.vz);
+      const horizVel = Math.sqrt(inf.vx * inf.vx + inf.vz * inf.vz);
       if (inf.state === 'eat') {
         const chew = Math.sin(p * 1.6);
         node.pelvis.position.y = 0.56;
@@ -1519,13 +1547,20 @@ export class InfectedSceneRenderer {
     this.stumpFleshMat.dispose();
     this.stumpBoneMat.dispose();
     for (const set of this.materialCache.values()) {
-      set.skin.dispose();
-      set.head.dispose();
-      set.shirt.dispose();
-      set.pants.dispose();
-      set.gear.dispose();
+      for (const m of [set.skin, set.head, set.shirt, set.pants, set.gear]) {
+        m.roughnessMap?.dispose();
+        m.dispose();
+      }
     }
     this.materialCache.clear();
+    for (const g of this.accGeoCache.values()) g.dispose();
+    this.accGeoCache.clear();
+    for (const m of this.accMatCache.values()) {
+      m.roughnessMap?.dispose();
+      m.map?.dispose();
+      m.dispose();
+    }
+    this.accMatCache.clear();
     for (const tex of this.textureCache.values()) {
       tex.face.dispose();
       tex.skin.dispose();

@@ -469,6 +469,7 @@ export async function connectScarredP2pClient(opts: {
   }, timeoutMs);
 
   let sendChain: Promise<void> = Promise.resolve();
+  let sendDepth = 0;
   let recvChain: Promise<void> = Promise.resolve();
   let recvDepth = 0;
 
@@ -596,15 +597,21 @@ export async function connectScarredP2pClient(opts: {
           .catch(() => { /* ignore closed channel race */ });
         return;
       }
-      sendChain = sendChain.then(async () => {
-        if (closed || !authenticated || !conn || !conn.open) return;
-        try {
-          const env = await encryptNetPacket(cipherKey, jsonText);
-          if (!closed && conn && conn.open) conn.send(env);
-        } catch {
-          // ignore closed channel race
-        }
-      });
+      if (sendDepth >= 64) return;
+      sendDepth++;
+      sendChain = sendChain
+        .then(async () => {
+          if (closed || !authenticated || !conn || !conn.open) return;
+          try {
+            const env = await encryptNetPacket(cipherKey, jsonText);
+            if (!closed && conn && conn.open) conn.send(env);
+          } catch {
+            // ignore closed channel race
+          }
+        })
+        .finally(() => {
+          sendDepth = Math.max(0, sendDepth - 1);
+        });
     },
     close: () => {
       const wasClosed = closed;

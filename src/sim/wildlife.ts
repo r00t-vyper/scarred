@@ -1007,6 +1007,8 @@ export function applyBirdHit(bird: SkyBirdEntity): { killed: boolean } {
 }
 
 const wildlifeGroundCache = new Map<number, { x: number; z: number; floorY: number; waterY: number }>();
+const WILDLIFE_STEER_POS = [0, 0.42, -0.42, 0.9, -0.9, 1.45, -1.45, 2.1, -2.1] as const;
+const WILDLIFE_STEER_NEG = [0, -0.42, 0.42, -0.9, 0.9, -1.45, 1.45, -2.1, 2.1] as const;
 
 export function resetWildlifeAiCaches(): void {
   wildlifeGroundCache.clear();
@@ -1089,6 +1091,7 @@ export function stepWildlifeAndBirds(
     }
     if (!a.alive) {
       a.fallTimer = Math.min(1, a.fallTimer + dt * 2.4);
+      if (wildlifeGroundCache.has(a.id)) wildlifeGroundCache.delete(a.id);
       continue;
     }
 
@@ -1432,21 +1435,26 @@ export function stepWildlifeAndBirds(
         }
       }
 
-      if (a.state !== 'flee') {
+      if (a.state !== 'flee' && ((a.id + ((a.stateTimer * 60) | 0)) & 3) === 0) {
+        let nearestInf: (typeof infected)[number] | null = null;
+        let nearestDist2 = 400;
         for (let i = 0; i < infected.length; i++) {
           const inf = infected[i];
-          if (!inf.alive) continue;
+          if (!inf.alive || Math.abs(inf.y - a.y) >= 5.0) continue;
           const idx = a.x - inf.x;
           const idz = a.z - inf.z;
           const idist2 = idx * idx + idz * idz;
-          if (idist2 < 400 && Math.abs(inf.y - a.y) < 5.0 && hasWildlifeLos(a.x, a.y + 0.5, a.z, inf.x, inf.y + 1.0, inf.z)) {
-            a.state = 'flee';
-            a.stateTimer = 6.0;
-            const ft = computePreyFleeTarget(a.x, a.z, inf.x, inf.z, a.id, a.stridePhase * 0.4, 30);
-            a.targetX = ft.x;
-            a.targetZ = ft.z;
-            break;
+          if (idist2 < nearestDist2) {
+            nearestDist2 = idist2;
+            nearestInf = inf;
           }
+        }
+        if (nearestInf && hasWildlifeLos(a.x, a.y + 0.5, a.z, nearestInf.x, nearestInf.y + 1.0, nearestInf.z)) {
+          a.state = 'flee';
+          a.stateTimer = 6.0;
+          const ft = computePreyFleeTarget(a.x, a.z, nearestInf.x, nearestInf.z, a.id, a.stridePhase * 0.4, 30);
+          a.targetX = ft.x;
+          a.targetZ = ft.z;
         }
       }
     }
@@ -1509,25 +1517,17 @@ export function stepWildlifeAndBirds(
         const baseYaw = Math.atan2(wp.x - a.x, wp.z - a.z);
         // Persistent turn bias per animal prevents rapid left/right shaking against blocks/fences!
         const bias = (a.id & 1) === 0 ? 1 : -1;
-        const steerOffsets = [
-          0,
-          0.42 * bias,
-          -0.42 * bias,
-          0.9 * bias,
-          -0.9 * bias,
-          1.45 * bias,
-          -1.45 * bias,
-          2.1 * bias,
-          -2.1 * bias,
-        ];
+        const steerOffsets = bias > 0 ? WILDLIFE_STEER_POS : WILDLIFE_STEER_NEG;
         let moved = false;
         const curWaterY = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
         const curInWater = Boolean(a.isSwimming) || (curWaterY > 0 && curWaterY - a.y > -0.15);
         for (let pass = 0; pass < 2 && !moved; pass++) {
           for (const off of steerOffsets) {
             const tryYaw = baseYaw + off;
-            const stepX = Math.sin(tryYaw) * speed * dt;
-            const stepZ = Math.cos(tryYaw) * speed * dt;
+            const sinY = Math.sin(tryYaw);
+            const cosY = Math.cos(tryYaw);
+            const stepX = sinY * speed * dt;
+            const stepZ = cosY * speed * dt;
             const candX = a.x + stepX;
             const candZ = a.z + stepZ;
             if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(candX / (16 * VOXEL_SIZE)), Math.floor(candZ / (16 * VOXEL_SIZE)))) continue;
@@ -1557,8 +1557,8 @@ export function stepWildlifeAndBirds(
             // Test collision at target stepped height so small 0.5m voxels and slabs NEVER block forward entry
             const clearanceY = Math.max(a.y, floorY) + 0.06;
             const effSpd = inWater ? speed * 0.65 : speed;
-            const adjStepX = Math.sin(tryYaw) * effSpd * dt;
-            const adjStepZ = Math.cos(tryYaw) * effSpd * dt;
+            const adjStepX = sinY * effSpd * dt;
+            const adjStepZ = cosY * effSpd * dt;
             const checkX = a.x + adjStepX;
             const checkZ = a.z + adjStepZ;
             const maxClimbHere = (curInWater && !inWater) ? Math.max(maxStepUp + 0.08, 1.72) : maxStepUp + 0.08;

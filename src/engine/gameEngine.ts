@@ -1251,6 +1251,7 @@ export class HighlineGameEngine {
   private cachedGearStatsHud: ReturnType<typeof computeGearStats> | null = null;
   private cachedActiveTrinketsHud: Array<{ id: string; shortTag: string; name: string; color: string; summary: string }> = [];
   private cachedGearHudVersion = -1;
+  private cachedGearEnduranceLevel = -1;
   private cachedGearHudKey = '';
   private gearHudVersion = 0;
   private cachedInvSlotsHud: Array<InventorySlotItem | null> = [];
@@ -2708,7 +2709,7 @@ export class HighlineGameEngine {
       for (const evicted of res.evictedChunkKeys) {
         this.removeSubchunkMeshes(evicted);
       }
-      this.remeshAllDirtySubchunks();
+      this.remeshAllDirtySubchunks(4.0);
       this.furnitureRenderer.updateVisibility(this.isSubchunkReadyForProps);
       this.propsRenderer.updateVisibility(this.isSubchunkReadyForProps);
       this.lastLodVx = Number.NaN;
@@ -2980,6 +2981,7 @@ export class HighlineGameEngine {
       this.psilocybinPermanentBonus = 0;
       this.weaponAttachments = {};
     }
+    this.gearHudVersion++;
     this.adminGodMode = false;
     this.adminInvisible = false;
     this.recoilPitchOffset = 0;
@@ -3672,7 +3674,7 @@ export class HighlineGameEngine {
       this.triggerBarrelExplosion(next.vx, next.vy, next.vz, 1);
     }
     this.recheckAirdropsSupport();
-    this.remeshAllDirtySubchunks();
+    this.remeshAllDirtySubchunks(4.0);
   }
 
   // =========================================================================
@@ -3843,17 +3845,18 @@ export class HighlineGameEngine {
       onSnapshot: (msg) => {
         const localId = this.mpClient?.getPlayerId() ?? null;
         this.remotePlayerRenderer.syncState(msg.players, localId);
-        // Reconcile authoritative AI state from MP server snapshots using O(1) id Maps
+        // Reconcile authoritative AI state from MP server snapshots using lazily built O(1) id Maps
         if (Array.isArray(msg.ai) && msg.ai.length > 0) {
-          const infById = new Map<number, InfectedEntity>();
-          for (let i = 0; i < this.infected.length; i++) infById.set(this.infected[i].id, this.infected[i]);
-          const raiderById = new Map<number, RaiderEntity>();
-          for (let i = 0; i < this.raiders.length; i++) raiderById.set(this.raiders[i].id, this.raiders[i]);
-          const wildById = new Map<number, WildlifeEntity>();
-          for (let i = 0; i < this.wildlife.length; i++) wildById.set(this.wildlife[i].id, this.wildlife[i]);
+          let infById: Map<number, InfectedEntity> | null = null;
+          let raiderById: Map<number, RaiderEntity> | null = null;
+          let wildById: Map<number, WildlifeEntity> | null = null;
           for (const snap of msg.ai) {
             if (snap.kind === 'infected' && typeof snap.id === 'number') {
-              const inf = infById.get(snap.id);
+              if (!infById) {
+                infById = new Map<number, InfectedEntity>();
+                for (let i = 0; i < this.infected.length; i++) infById.set(this.infected[i].id, this.infected[i]);
+              }
+              const inf = infById?.get(snap.id);
               if (inf) {
                 inf.x += (snap.x - inf.x) * 0.45;
                 inf.y += (snap.y - inf.y) * 0.45;
@@ -3867,7 +3870,11 @@ export class HighlineGameEngine {
                 if (snap.deathZone !== undefined) (inf as { deathZone?: string }).deathZone = snap.deathZone;
               }
             } else if (snap.kind === 'raider' && typeof snap.id === 'number') {
-              const r = raiderById.get(snap.id);
+              if (!raiderById) {
+                raiderById = new Map<number, RaiderEntity>();
+                for (let i = 0; i < this.raiders.length; i++) raiderById.set(this.raiders[i].id, this.raiders[i]);
+              }
+              const r = raiderById?.get(snap.id);
               if (r) {
                 r.x += (snap.x - r.x) * 0.45;
                 r.y += (snap.y - r.y) * 0.45;
@@ -3882,7 +3889,11 @@ export class HighlineGameEngine {
                 if (snap.role) (r as { role?: string }).role = snap.role;
               }
             } else if (snap.kind === 'wildlife' && typeof snap.id === 'number') {
-              const a = wildById.get(snap.id);
+              if (!wildById) {
+                wildById = new Map<number, WildlifeEntity>();
+                for (let i = 0; i < this.wildlife.length; i++) wildById.set(this.wildlife[i].id, this.wildlife[i]);
+              }
+              const a = wildById?.get(snap.id);
               if (a) {
                 a.x += (snap.x - a.x) * 0.45;
                 a.y += (snap.y - a.y) * 0.45;
@@ -4460,8 +4471,11 @@ export class HighlineGameEngine {
   }
 
   private applyRemoteWorldDrop(wd: NetWorldDrop): void {
-    const existing = this.worldLoot.some((l) => String(l.id) === String(wd.lootId));
-    if (existing) return;
+    const targetId = String(wd.lootId);
+    for (let i = 0; i < this.worldLoot.length; i++) {
+      const id = this.worldLoot[i].id;
+      if (id === wd.lootId || String(id) === targetId) return;
+    }
     const item = createWorldLootItem({
       kind: (wd.kind as WorldLootItem['kind']) ?? 'scrap',
       x: wd.x,
@@ -5404,6 +5418,7 @@ export class HighlineGameEngine {
   }
 
   private syncGearLoadoutEffects(reasonBanner?: string): AggregatedGearStats {
+    this.gearHudVersion++;
     const stats = syncLegacyEquipablesFromGear(
       this.equipables,
       this.equippedGear,
@@ -6325,6 +6340,7 @@ export class HighlineGameEngine {
       }
       if (this.equippedGear.vest) {
         this.equippedGear.vest.durability = Math.min(100, this.equippedGear.vest.durability + 10);
+        this.gearHudVersion++;
       }
       this.audio.playWeaponCycle('reload');
       this.pushBanner(`${def.name}: Cleared jams & restored firearm condition${repaired > 0 ? ` (${repaired} item${repaired > 1 ? 's' : ''})` : ''}.`);
@@ -6362,6 +6378,7 @@ export class HighlineGameEngine {
       const mins = def.functionalEffect.filterMinutes;
       if (this.equippedGear.face) {
         this.equippedGear.face.durability = Math.min(100, this.equippedGear.face.durability + 100);
+        this.gearHudVersion++;
       }
       this.player.bio.radBufferMsv = Math.min(160, (this.player.bio.radBufferMsv ?? 0) + mins * 1.5);
       this.audio.playGatherChime();
@@ -9003,16 +9020,21 @@ export class HighlineGameEngine {
     if (hits.length === 0) return false;
     const h = hits[0];
     if (!this.hasClearLineOfSight(eyePos.x, eyePos.y, eyePos.z, h.point.x, h.point.y, h.point.z)) return false;
-    const owner = targets.find((t) => {
+    let owner: (typeof targets)[number] | null = null;
+    for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
       let cur: THREE.Object3D | null = h.object;
       while (cur) {
-        if (cur === t.mesh) return true;
+        if (cur === t.mesh) {
+          owner = t;
+          break;
+        }
         cur = cur.parent;
       }
-      return false;
-    });
+      if (owner) break;
+    }
     if (!owner) return false;
-    const rp = this.mpClient.getRemotePlayers().find((p) => p.id === owner.playerId);
+    const rp = this.mpClient.getRemotePlayer(owner.playerId);
     if (rp && rp.godMode) return false;
     // Allow PvP BEFORE joining a team! Block friendly fire ONLY when both share a real joined team.
     if (areSameJoinedTeam(this.playerTeam, rp?.team)) return false;
@@ -13172,6 +13194,7 @@ export class HighlineGameEngine {
             this.lootRenderer.sync(this.worldLoot, this.player.x, this.player.z, this.simTime, this.settings.showGroundItemRings !== false);
           }
         }
+        let prunedAny = false;
         if (this.props.length > 400) {
           let w = 0;
           for (let i = 0; i < this.props.length; i++) {
@@ -13184,6 +13207,7 @@ export class HighlineGameEngine {
             this.props.length = w;
             this.propsRenderer.sync(this.props, this.isSubchunkReadyForProps);
             this.propsVisDirty = true;
+            prunedAny = true;
           }
         }
         if (this.containers.length > 400) {
@@ -13198,15 +13222,14 @@ export class HighlineGameEngine {
             this.containers.length = w;
             this.furnitureRenderer.sync(this.containers, this.isSubchunkReadyForProps);
             this.propsVisDirty = true;
+            prunedAny = true;
           }
         }
+        if (prunedAny || this.propsVisDirty) this.syncExtraColliders();
       }
       if (streamRes.generatedCols > 0 || streamRes.evictedChunkKeys.length > 0) {
         this.streamedColsSinceLodRebuild += streamRes.generatedCols + streamRes.evictedChunkKeys.length;
         this.lodDirtyFromStream = true;
-        if (streamRes.generatedCols > 0) {
-          this.doorRenderer.forceScan();
-        }
       }
       if (streamRes.newWallDecals.length > 0) {
         this.decalManager.appendWallDecals(streamRes.newWallDecals);
@@ -13546,8 +13569,9 @@ export class HighlineGameEngine {
 
     // Tick 7 Days to Die Timed Container / Abandoned Car Search
     if (this.activeSearch) {
-      const distSearch = Math.hypot(this.player.x - this.activeSearch.x, this.player.z - this.activeSearch.z);
-      if (pausedByUi || this.mountedBikeId !== null || this.mountedKayakId !== null || this.player.creativeFlying || distSearch > 3.9) {
+      const sdx = this.player.x - this.activeSearch.x;
+      const sdz = this.player.z - this.activeSearch.z;
+      if (pausedByUi || this.mountedBikeId !== null || this.mountedKayakId !== null || this.player.creativeFlying || sdx * sdx + sdz * sdz > 15.21) {
         this.activeSearch = null;
       } else {
         this.activeSearch.elapsedSec += dt;
@@ -13826,7 +13850,9 @@ export class HighlineGameEngine {
         if (fallDistM >= CAR_ALARM_FALL_HEIGHT_M) {
           for (const cp of this.props) {
             if (!isVehiclePropKind(cp.kind)) continue;
-            if (Math.hypot(this.player.x - cp.x, this.player.z - cp.z) > 3.2) continue;
+            const cdx = this.player.x - cp.x;
+            const cdz = this.player.z - cp.z;
+            if (cdx * cdx + cdz * cdz > 10.24) continue;
             if (Math.abs(this.player.y - cp.y) > 3.6) continue;
             if (shouldFallTriggerCarAlarm(fallDistM, this.carAlarms.has(cp.id), this.explodedCarIds.has(cp.id))) {
               const alarmEntry = createVehicleAlarmEntry(cp.x, cp.y + 1.0, cp.z);
@@ -14125,11 +14151,14 @@ export class HighlineGameEngine {
           this.cookingSnapTick++;
         }
         if (emitParts && st.lit) {
-          const [svx, svy, svz] = sKey.split(',').map(Number);
-          const wx = (svx + 0.5) * VOXEL_SIZE;
-          const wy = (svy + 0.85) * VOXEL_SIZE;
-          const wz = (svz + 0.5) * VOXEL_SIZE;
-          if (Math.hypot(wx - this.player.x, wz - this.player.z) < 24) {
+          const c1 = sKey.indexOf(',');
+          const c2 = sKey.indexOf(',', c1 + 1);
+          const wx = (+sKey.slice(0, c1) + 0.5) * VOXEL_SIZE;
+          const wy = (+sKey.slice(c1 + 1, c2) + 0.85) * VOXEL_SIZE;
+          const wz = (+sKey.slice(c2 + 1) + 0.5) * VOXEL_SIZE;
+          const cdx = wx - this.player.x;
+          const cdz = wz - this.player.z;
+          if (cdx * cdx + cdz * cdz < 576) {
             if (st.burning) this.spawnParticles(wx, wy, wz, 2, 0x2c2825, 1.8, 0.09);
             else if (st.steaming) this.spawnParticles(wx, wy, wz, 1, 0xd8dee4, 1.1, 0.08);
             else if (st.sizzling) this.spawnParticles(wx, wy, wz, 1, 0xb8a898, 1.0, 0.06);
@@ -14427,7 +14456,7 @@ export class HighlineGameEngine {
 
     // Step active car alarms (dual-tone pulsing horn, off-FOV zombies, & raider scout escalation)
     if (this.carAlarms.size > 0) {
-      for (const [carId, al] of Array.from(this.carAlarms.entries())) {
+      for (const [carId, al] of this.carAlarms.entries()) {
         al.remaining -= dt;
         al.elapsed += dt;
         if (al.remaining <= 0 || this.explodedCarIds.has(carId)) {
@@ -15039,8 +15068,15 @@ export class HighlineGameEngine {
     this.roamingEncounterTimer -= dt;
     if (this.roamingEncounterTimer <= 0 && !pausedByUi) {
       this.roamingEncounterTimer = 58 + Math.random() * 48;
-      const activeWanderers = this.npcs.filter((n) => n.alive && n.isWanderer).length;
-      const activeRoamingRaiders = this.raiders.filter((r) => r.alive).length;
+      let activeWanderers = 0;
+      for (let i = 0; i < this.npcs.length; i++) {
+        const n = this.npcs[i];
+        if (n.alive && n.isWanderer) activeWanderers++;
+      }
+      let activeRoamingRaiders = 0;
+      for (let i = 0; i < this.raiders.length; i++) {
+        if (this.raiders[i].alive) activeRoamingRaiders++;
+      }
       // Bias spawn direction subtly into the player's forward hemisphere so wild survivors are actually encountered
       const baseFwdYaw = Math.atan2(-Math.cos(this.player.yaw), -Math.sin(this.player.yaw));
       const ang = baseFwdYaw + (Math.random() - 0.5) * 1.9;
@@ -15148,9 +15184,11 @@ export class HighlineGameEngine {
     // Update Discovery & Map Fog of War ONLY during active gameplay (never in title/menu/staging!)
     if (this.mode === 'playing' && !this.mpStagingActive) {
       this.discoveryCheckAccum += dt;
+      const ddx = this.player.x - this.lastDiscoveryX;
+      const ddz = this.player.z - this.lastDiscoveryZ;
       const discMoved =
         !Number.isFinite(this.lastDiscoveryX) ||
-        Math.hypot(this.player.x - this.lastDiscoveryX, this.player.z - this.lastDiscoveryZ) >= 4.0;
+        ddx * ddx + ddz * ddz >= 16.0;
       if (this.discoveryCheckAccum >= 0.5 || discMoved) {
         this.discoveryCheckAccum = 0;
         this.lastDiscoveryX = this.player.x;
@@ -15508,13 +15546,15 @@ export class HighlineGameEngine {
         swingCamRoll = -0.016 * w * d * e;
       } else if (t < 0.50) {
         const u = (t - 0.22) / 0.28;
-        const e = 1 - Math.pow(1 - u, 3);
+        const inv = 1 - u;
+        const e = 1 - inv * inv * inv;
         swingCamPitch = (0.018 - 0.056 * e) * w;
         swingCamYaw = (-0.022 + 0.068 * e) * w * d;
         swingCamRoll = (-0.016 + 0.048 * e) * w * d;
       } else {
         const u = (t - 0.50) / 0.50;
-        const e = Math.pow(1 - u, 2);
+        const inv = 1 - u;
+        const e = inv * inv;
         swingCamPitch = -0.038 * w * e;
         swingCamYaw = 0.046 * w * d * e;
         swingCamRoll = 0.032 * w * d * e;
@@ -16865,10 +16905,10 @@ export class HighlineGameEngine {
     const dirtySize = this.world.dirtyKeys.size;
     const needResort =
       this.dirtyCacheCursor >= this.dirtySortedCache.length ||
-      this.simTime - this.lastDirtyCacheTime >= 0.45 ||
-      dirtySize > this.lastDirtyCacheSize ||
+      this.simTime - this.lastDirtyCacheTime >= 0.85 ||
+      dirtySize > this.lastDirtyCacheSize + 12 ||
       !Number.isFinite(this.lastDirtyCacheX) ||
-      (px - this.lastDirtyCacheX) ** 2 + (pz - this.lastDirtyCacheZ) ** 2 > 36;
+      (px - this.lastDirtyCacheX) ** 2 + (pz - this.lastDirtyCacheZ) ** 2 > 64;
 
     if (needResort) {
       this.lastDirtyCacheTime = this.simTime;
@@ -17232,7 +17272,7 @@ export class HighlineGameEngine {
     const pvx = Math.floor(this.player.x / VOXEL_SIZE);
     const pvy = Math.floor(this.player.y / VOXEL_SIZE);
     const pvz = Math.floor(this.player.z / VOXEL_SIZE);
-    const radiusChunks = 4; // ~32m around player
+    const radiusChunks = 2; // ~16m around player
     const pcx = Math.floor(pvx / 16);
     const pcz = Math.floor(pvz / 16);
     const pcy = Math.floor(pvy / 16);
@@ -17242,7 +17282,7 @@ export class HighlineGameEngine {
 
     for (let cx = pcx - radiusChunks; cx <= pcx + radiusChunks; cx++) {
       for (let cz = pcz - radiusChunks; cz <= pcz + radiusChunks; cz++) {
-        for (let cy = Math.max(0, pcy - 2); cy <= Math.min(7, pcy + 2); cy++) {
+        for (let cy = Math.max(0, pcy - 1); cy <= Math.min(7, pcy + 1); cy++) {
           const sc = this.world.getSubchunk(cx, cy, cz);
           if (!sc || sc.isHomogeneous()) continue;
           const bvx = cx * 16;
@@ -17889,9 +17929,9 @@ export class HighlineGameEngine {
       this.cachedMapPois.length !== this.genWorld.pois.length ||
       this.lastMapPoiDiscCount !== this.discoveredPoiIds.size ||
       this.lastMapPoiTagCount !== this.taggedPoiIds.size ||
-      this.simTime - this.lastMapPoiTime >= 0.45 ||
+      (this.mapModalOpen && this.simTime - this.lastMapPoiTime >= 1.0) ||
       !Number.isFinite(this.lastMapPoiX) ||
-      (this.player.x - this.lastMapPoiX) ** 2 + (this.player.z - this.lastMapPoiZ) ** 2 > 16;
+      (this.player.x - this.lastMapPoiX) ** 2 + (this.player.z - this.lastMapPoiZ) ** 2 > 100;
 
     if (needPoiRebuild) {
       this.lastMapPoiTime = this.simTime;
@@ -17943,8 +17983,23 @@ export class HighlineGameEngine {
     let deathPackBearingDeg: number | null = null;
     let deathPackDistM: number | null = null;
     if (this.deathPack) {
-      const dpCnt = this.containers.find((c) => c.id === this.deathPack!.containerId);
-      const stillHasItems = Boolean(dpCnt?.slots?.some((s) => s !== null));
+      let dpCnt: WorldContainer | undefined;
+      const targetDpId = this.deathPack.containerId;
+      for (let i = this.containers.length - 1; i >= 0; i--) {
+        if (this.containers[i].id === targetDpId) {
+          dpCnt = this.containers[i];
+          break;
+        }
+      }
+      let stillHasItems = false;
+      if (dpCnt?.slots) {
+        for (let i = 0; i < dpCnt.slots.length; i++) {
+          if (dpCnt.slots[i] !== null) {
+            stillHasItems = true;
+            break;
+          }
+        }
+      }
       if (!stillHasItems) {
         this.deathPack = null;
       } else {
@@ -18031,32 +18086,39 @@ export class HighlineGameEngine {
     const mWhole = Math.floor((this.climate.timeOfDayHours % 1) * 60);
     const timeOfDayStr = `${String(hWhole).padStart(2, '0')}:${String(mWhole).padStart(2, '0')}`;
     const selectedBlkCat = getBlockCatalogItem(this.selectedBuildBlockId);
-    const usedSlots = this.inventory.slots.filter(Boolean).length;
+    let usedSlots = 0;
+    const invSlots = this.inventory.slots;
+    for (let i = 0; i < invSlots.length; i++) {
+      if (invSlots[i]) usedSlots++;
+    }
     const bloom = getAccuracyBloomFactor(this.player);
 
     const isAimingNow = this.mouseRightDown && activeSlot?.kind === 'weapon' && !this.hasAnyModalOpen() && this.mountedBikeId === null && this.mountedKayakId === null;
-    const eq = this.equippedGear;
-    const eqKey = `${eq.head?.gearId ?? ''}:${eq.head?.durability ?? 0}|${eq.face?.gearId ?? ''}:${eq.face?.durability ?? 0}|${eq.vest?.gearId ?? ''}:${eq.vest?.durability ?? 0}|${eq.jacket?.gearId ?? ''}:${eq.jacket?.durability ?? 0}|${eq.undersuit?.gearId ?? ''}:${eq.undersuit?.durability ?? 0}|${eq.pants?.gearId ?? ''}:${eq.pants?.durability ?? 0}|${eq.boots?.gearId ?? ''}:${eq.boots?.durability ?? 0}|${eq.backpack?.gearId ?? ''}:${eq.backpack?.durability ?? 0}|${eq.watch?.gearId ?? ''}:${eq.watch?.durability ?? 0}|${eq.trinket1?.gearId ?? ''}|${eq.trinket2?.gearId ?? ''}|${eq.trinket3?.gearId ?? ''}|${eq.trinket4?.gearId ?? ''}|${this.skills.endurance.level}`;
-    if (eqKey !== this.cachedGearHudKey || !this.cachedGearStatsHud || !this.cachedEquippedGearHud || this.cachedGearHudVersion !== this.gearHudVersion) {
-      this.cachedGearHudKey = eqKey;
+    if (!this.cachedGearStatsHud || !this.cachedEquippedGearHud || this.cachedGearHudVersion !== this.gearHudVersion || this.cachedGearEnduranceLevel !== this.skills.endurance.level) {
+      const eq = this.equippedGear;
+      const eqKey = `${eq.head?.gearId ?? ''}:${eq.head?.durability ?? 0}|${eq.face?.gearId ?? ''}:${eq.face?.durability ?? 0}|${eq.vest?.gearId ?? ''}:${eq.vest?.durability ?? 0}|${eq.jacket?.gearId ?? ''}:${eq.jacket?.durability ?? 0}|${eq.undersuit?.gearId ?? ''}:${eq.undersuit?.durability ?? 0}|${eq.pants?.gearId ?? ''}:${eq.pants?.durability ?? 0}|${eq.boots?.gearId ?? ''}:${eq.boots?.durability ?? 0}|${eq.backpack?.gearId ?? ''}:${eq.backpack?.durability ?? 0}|${eq.watch?.gearId ?? ''}:${eq.watch?.durability ?? 0}|${eq.trinket1?.gearId ?? ''}|${eq.trinket2?.gearId ?? ''}|${eq.trinket3?.gearId ?? ''}|${eq.trinket4?.gearId ?? ''}|${this.skills.endurance.level}`;
       this.cachedGearHudVersion = this.gearHudVersion;
-      this.cachedEquippedGearHud = cloneEquippedGear(this.equippedGear);
-      this.cachedGearStatsHud = computeGearStats(this.equippedGear, this.skills.endurance.level);
-      this.cachedActiveTrinketsHud = (['trinket1', 'trinket2', 'trinket3', 'trinket4'] as const)
-        .map((ts) => {
-          const inst = this.equippedGear[ts];
-          const def = inst ? getGearItem(inst.gearId) : null;
-          return def
-            ? {
-                id: def.id,
-                shortTag: def.shortTag,
-                name: def.name,
-                color: def.tintColor,
-                summary: def.summary,
-              }
-            : null;
-        })
-        .filter((x): x is { id: string; shortTag: string; name: string; color: string; summary: string } => x !== null);
+      this.cachedGearEnduranceLevel = this.skills.endurance.level;
+      if (eqKey !== this.cachedGearHudKey || !this.cachedGearStatsHud || !this.cachedEquippedGearHud) {
+        this.cachedGearHudKey = eqKey;
+        this.cachedEquippedGearHud = cloneEquippedGear(this.equippedGear);
+        this.cachedGearStatsHud = computeGearStats(this.equippedGear, this.skills.endurance.level);
+        this.cachedActiveTrinketsHud = (['trinket1', 'trinket2', 'trinket3', 'trinket4'] as const)
+          .map((ts) => {
+            const inst = this.equippedGear[ts];
+            const def = inst ? getGearItem(inst.gearId) : null;
+            return def
+              ? {
+                  id: def.id,
+                  shortTag: def.shortTag,
+                  name: def.name,
+                  color: def.tintColor,
+                  summary: def.summary,
+                }
+              : null;
+          })
+          .filter((x): x is { id: string; shortTag: string; name: string; color: string; summary: string } => x !== null);
+      }
     }
     const gearStatsNow = this.cachedGearStatsHud;
     const invKey = `${this.inventory.slots.length}:${usedSlots}:${this.invHudVersion}`;

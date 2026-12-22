@@ -458,12 +458,12 @@ export class WyomingSkyAndClouds {
 
     // True light-view-space texel snapping: project camera focus onto directional light's (right, up, forward) basis
     // and snap right/up to exact shadow-map world texel increments -> zero shadow edge crawl/flicker!
-    const lLen = Math.hypot(lx, ly, lz) || 1;
+    const lLen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
     const fx = lx / lLen;
     const fy = ly / lLen;
     const fz = lz / lLen;
     // right = normalize(cross(worldUp(0,1,0), forward)) = normalize(fz, 0, -fx)
-    const rLen = Math.hypot(fz, fx) || 1;
+    const rLen = Math.sqrt(fz * fz + fx * fx) || 1;
     const rx = fz / rLen;
     const rz = -fx / rLen;
     // up = cross(forward, right)

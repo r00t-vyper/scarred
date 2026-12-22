@@ -286,51 +286,51 @@ export function stepBicycle(
     const BIKE_COLLIDER_R = 0.24;
     const BIKE_COLLIDER_H = 1.18;
 
-    const tryMoveTo = (tx: number, tz: number): { ok: boolean; floorY: number } => {
+    let outFloorY = bike.y;
+    const tryMoveTo = (tx: number, tz: number): boolean => {
       const txCx = Math.floor(tx / 8);
       const txCz = Math.floor(tz / 8);
-      if (txCx !== curCx || txCz !== curCz) {
-        world.ensureColumn(txCx, txCz);
+      if ((txCx !== curCx || txCz !== curCz) && world.hasColumnGenerator && !world.isColumnGenerated(txCx, txCz)) {
+        outFloorY = bike.y;
+        return false;
       }
       // Query support floor allowing up to 1 full block (0.56m) rise from current bike height
       const floorY = world.getSupportFloorY(tx, bike.y, tz, BIKE_COLLIDER_R, MAX_STEP_UP);
+      outFloorY = floorY;
       const stepDelta = floorY - bike.y;
       if (stepDelta > MAX_STEP_UP) {
-        return { ok: false, floorY };
+        return false;
       }
       // Test body clearance ABOVE the target step height (so slabs/0.5m ledges at feet never snag!)
       const clearanceY = Math.max(bike.y, floorY) + 0.14;
       if (world.collidesBox(tx, clearanceY, tz, BIKE_COLLIDER_R, BIKE_COLLIDER_H)) {
-        return { ok: false, floorY };
+        return false;
       }
-      return { ok: true, floorY };
+      return true;
     };
 
-    const fullTry = tryMoveTo(bike.x + dx, bike.z + dz);
     let moved = false;
     let targetFloorY = bike.y;
 
-    if (fullTry.ok) {
+    if (tryMoveTo(bike.x + dx, bike.z + dz)) {
       bike.x += dx;
       bike.z += dz;
-      targetFloorY = fullTry.floorY;
+      targetFloorY = outFloorY;
       bike.vx = moveX;
       bike.vz = moveZ;
       moved = true;
     } else {
       // Independent X/Z wall-slide fallback so grazing a ledge/slab doesn't dead-stop the bike
-      const tryX = Math.abs(dx) > 1e-5 ? tryMoveTo(bike.x + dx, bike.z) : { ok: false, floorY: bike.y };
-      const tryZ = Math.abs(dz) > 1e-5 ? tryMoveTo(bike.x, bike.z + dz) : { ok: false, floorY: bike.y };
-      if (tryX.ok) {
+      if (Math.abs(dx) > 1e-5 && tryMoveTo(bike.x + dx, bike.z)) {
         bike.x += dx;
-        targetFloorY = tryX.floorY;
+        targetFloorY = outFloorY;
         bike.vx = moveX;
         bike.vz = 0;
         bike.speed *= 0.85;
         moved = true;
-      } else if (tryZ.ok) {
+      } else if (Math.abs(dz) > 1e-5 && tryMoveTo(bike.x, bike.z + dz)) {
         bike.z += dz;
-        targetFloorY = tryZ.floorY;
+        targetFloorY = outFloorY;
         bike.vx = 0;
         bike.vz = moveZ;
         bike.speed *= 0.85;

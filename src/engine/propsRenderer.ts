@@ -1044,22 +1044,7 @@ export class WorldPropsRenderer {
       };
 
       const worldBox = (w: number, h: number, d: number, px: number, py: number, pz: number, mat: THREE.Material, rx = 0, ry = 0, rz = 0) => {
-        const g = new THREE.BoxGeometry(w, h, d);
-        const uv = g.attributes.uv;
-        const pos = g.attributes.position;
-        const nrm = g.attributes.normal;
-        const safeW = Math.max(0.01, w);
-        const safeH = Math.max(0.01, h);
-        const safeD = Math.max(0.01, d);
-        for (let i = 0; i < uv.count; i++) {
-          const nx = Math.abs(nrm.getX(i));
-          const ny = Math.abs(nrm.getY(i));
-          // Normalized 0..1 UV per face so worn canvas holes/stains never repeat 4x across a panel
-          if (nx > 0.5) uv.setXY(i, (pos.getZ(i) + d * 0.5) / safeD, (pos.getY(i) + h * 0.5) / safeH);
-          else if (ny > 0.5) uv.setXY(i, (pos.getX(i) + w * 0.5) / safeW, (pos.getZ(i) + d * 0.5) / safeD);
-          else uv.setXY(i, (pos.getX(i) + w * 0.5) / safeW, (pos.getY(i) + h * 0.5) / safeH);
-        }
-        uv.needsUpdate = true;
+        const g = this.getUnitBoxGeo(w, h, d);
         const m = new THREE.Mesh(g, mat);
         m.position.set(px, py, pz);
         m.rotation.set(rx, ry, rz);
@@ -2109,26 +2094,44 @@ export class WorldPropsRenderer {
     for (const g of this.octagonFaceGeoCache.values()) g.dispose();
     this.octagonFaceGeoCache.clear();
     for (const m of Object.values(this.mats)) {
-      if ((m as THREE.MeshStandardMaterial).map) (m as THREE.MeshStandardMaterial).map!.dispose();
+      const std = m as THREE.MeshStandardMaterial;
+      std.map?.dispose();
+      std.roughnessMap?.dispose();
       m.dispose();
     }
     for (const m of this.paintMatCache.values()) {
-      if (m.map) m.map.dispose();
+      m.map?.dispose();
+      m.roughnessMap?.dispose();
       m.dispose();
     }
     this.paintMatCache.clear();
     for (const m of this.shopSignMats.values()) {
-      if (m.map) m.map.dispose();
+      m.map?.dispose();
       m.dispose();
     }
     this.shopSignMats.clear();
     const corpseCache = (this as unknown as { corpseMatCache?: Map<string, THREE.MeshStandardMaterial> }).corpseMatCache;
     if (corpseCache) {
       for (const m of corpseCache.values()) {
-        if (m.map) m.map.dispose();
+        m.map?.dispose();
         m.dispose();
       }
       corpseCache.clear();
+    }
+    const tentCache = (this as unknown as { tentMatCache?: Map<string, THREE.MeshStandardMaterial> }).tentMatCache;
+    if (tentCache) {
+      for (const m of tentCache.values()) {
+        m.map?.dispose();
+        m.dispose();
+      }
+      tentCache.clear();
+      (this as unknown as { tentMatCache?: Map<string, THREE.MeshStandardMaterial> }).tentMatCache = undefined;
+    }
+    const wireMat = (this as unknown as { wireMat?: THREE.MeshStandardMaterial }).wireMat;
+    if (wireMat) {
+      wireMat.map?.dispose();
+      wireMat.dispose();
+      (this as unknown as { wireMat?: THREE.MeshStandardMaterial }).wireMat = undefined;
     }
     this.lampBulbs.clear();
     this.fireflies.geometry.dispose();

@@ -143,6 +143,8 @@ export const VirtualKeyboardModal: React.FC<VirtualKeyboardModalProps> = ({
   const onCancelRef = useRef(onCancel);
   onSubmitRef.current = onSubmit;
   onCancelRef.current = onCancel;
+  const padStateRef = useRef({ row, col, rows, text, activateKey, backspace, insertChar });
+  padStateRef.current = { row, col, rows, text, activateKey, backspace, insertChar };
 
   // Full XInput controller navigation inside the virtual keyboard
   useEffect(() => {
@@ -152,48 +154,49 @@ export const VirtualKeyboardModal: React.FC<VirtualKeyboardModalProps> = ({
       const dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
       sharedControllerInput.poll();
+      const s = padStateRef.current;
 
       const nav = sharedControllerInput.pollMenuNavDirection(dt);
       if (nav === 'up') {
         setRow((r) => {
-          const nextR = (r - 1 + rows.length) % rows.length;
-          setCol((c) => Math.min(rows[nextR].length - 1, c));
+          const nextR = (r - 1 + s.rows.length) % s.rows.length;
+          setCol((c) => Math.min(s.rows[nextR].length - 1, c));
           return nextR;
         });
       } else if (nav === 'down') {
         setRow((r) => {
-          const nextR = (r + 1) % rows.length;
-          setCol((c) => Math.min(rows[nextR].length - 1, c));
+          const nextR = (r + 1) % s.rows.length;
+          setCol((c) => Math.min(s.rows[nextR].length - 1, c));
           return nextR;
         });
       } else if (nav === 'left') {
-        setCol((c) => (c - 1 + rows[row].length) % rows[row].length);
+        setCol((c) => (c - 1 + s.rows[s.row].length) % s.rows[s.row].length);
       } else if (nav === 'right') {
-        setCol((c) => (c + 1) % rows[row].length);
+        setCol((c) => (c + 1) % s.rows[s.row].length);
       }
 
       if (sharedControllerInput.justPressed(XBOX_BTN.A)) {
         sharedControllerInput.consumeButton(XBOX_BTN.A);
-        const k = rows[row]?.[col];
-        if (k) activateKey(k);
+        const k = s.rows[s.row]?.[s.col];
+        if (k) s.activateKey(k);
       } else if (sharedControllerInput.justPressed(XBOX_BTN.X)) {
         sharedControllerInput.consumeButton(XBOX_BTN.X);
-        backspace();
+        s.backspace();
       } else if (sharedControllerInput.justPressed(XBOX_BTN.Y)) {
         sharedControllerInput.consumeButton(XBOX_BTN.Y);
-        insertChar(' ');
+        s.insertChar(' ');
       } else if (sharedControllerInput.justPressed(XBOX_BTN.LB)) {
         sharedControllerInput.consumeButton(XBOX_BTN.LB);
         setCursor((c) => Math.max(0, c - 1));
       } else if (sharedControllerInput.justPressed(XBOX_BTN.RB)) {
         sharedControllerInput.consumeButton(XBOX_BTN.RB);
-        setCursor((c) => Math.min(text.length, c + 1));
+        setCursor((c) => Math.min(s.text.length, c + 1));
       } else if (sharedControllerInput.justPressed(XBOX_BTN.L3)) {
         sharedControllerInput.consumeButton(XBOX_BTN.L3);
-        setShift((s) => !s);
+        setShift((sh) => !sh);
       } else if (sharedControllerInput.justPressed(XBOX_BTN.START)) {
         sharedControllerInput.consumeButton(XBOX_BTN.START);
-        onSubmitRef.current(text);
+        onSubmitRef.current(s.text);
         return;
       } else if (sharedControllerInput.justPressed(XBOX_BTN.B)) {
         sharedControllerInput.consumeButton(XBOX_BTN.B);
@@ -205,7 +208,7 @@ export const VirtualKeyboardModal: React.FC<VirtualKeyboardModalProps> = ({
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [open, row, col, rows, text, activateKey, backspace, insertChar]);
+  }, [open]);
 
   // Also support physical keyboard fallback cleanly while open
   useEffect(() => {

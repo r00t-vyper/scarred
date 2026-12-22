@@ -1154,6 +1154,77 @@ function emitLogBoxGeo(
   }
 }
 
+function emitRockBoxGeo(
+  solid: GeoAccum,
+  ru0: number,
+  rv0: number,
+  rdu: number,
+  rdv: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  shadeBias: number,
+): void {
+  for (let fIdx = 0; fIdx < 6; fIdx++) {
+    const face = FACES[fIdx];
+    const fSpanU = face.tangentU[0] !== 0 ? sx : face.tangentU[1] !== 0 ? sy : sz;
+    const fSpanV = face.tangentV[0] !== 0 ? sx : face.tangentV[1] !== 0 ? sy : sz;
+    const fu1 = ru0 + rdu * Math.min(1, fSpanU / VOXEL_SIZE);
+    const fv1 = rv0 + rdv * Math.min(1, fSpanV / VOXEL_SIZE);
+    const b = face.shade * shadeBias;
+    for (let c = 0; c < 4; c++) {
+      const corner = face.corners[c];
+      solid.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
+      solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+      solid.colors.push(b, b, b);
+    }
+    solid.uvs.push(ru0, rv0, fu1, rv0, fu1, fv1, ru0, fv1);
+    solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
+    solid.vCount += 4;
+    padBlendDefaults(solid);
+  }
+}
+
+function emitFenceBoxGeo(
+  solid: GeoAccum,
+  u0: number,
+  v0: number,
+  du: number,
+  dv: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  shadeTint = 1.0,
+): void {
+  for (let fIdx = 0; fIdx < 6; fIdx++) {
+    const face = FACES[fIdx];
+    const fSpanU = face.tangentU[0] !== 0 ? sx : face.tangentU[1] !== 0 ? sy : sz;
+    const fSpanV = face.tangentV[0] !== 0 ? sx : face.tangentV[1] !== 0 ? sy : sz;
+    const fu1 = u0 + du * Math.min(1, fSpanU / VOXEL_SIZE);
+    const fv1 = v0 + dv * Math.min(1, fSpanV / VOXEL_SIZE);
+    const sh = face.shade * shadeTint;
+    const cr = 0.95 * sh;
+    const cg = 0.94 * sh;
+    const cb = 0.91 * sh;
+    for (let c = 0; c < 4; c++) {
+      const corner = face.corners[c];
+      solid.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
+      solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+      solid.colors.push(cr, cg, cb);
+    }
+    solid.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
+    solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
+    solid.vCount += 4;
+    padBlendDefaults(solid);
+  }
+}
+
 function finishAccum(acc: GeoAccum, includeBlend = false): THREE.BufferGeometry | null {
   if (acc.vCount === 0) return null;
   const geo = new THREE.BufferGeometry();
@@ -1522,7 +1593,7 @@ export function buildSubchunkGeometry(
 
           const slopeX = (y00 + y01) * 0.5 - (y10 + y11) * 0.5;
           const slopeZ = (y00 + y10) * 0.5 - (y01 + y11) * 0.5;
-          const slopeLen = Math.hypot(slopeX, slopeZ);
+          const slopeLen = Math.sqrt(slopeX * slopeX + slopeZ * slopeZ);
           const uvScale = 0.22;
 
           if (!aboveLiquid) {
@@ -1924,32 +1995,11 @@ export function buildSubchunkGeometry(
           const seedHash = ((vx * 73 + vz * 151) & 15) / 15;
           const jx = (seedHash - 0.5) * 0.08;
           const jz = ((((vx * 31 + vz * 97) & 15) / 15) - 0.5) * 0.08;
-          const emitRockBox = (x0: number, y0: number, z0: number, sx: number, sy: number, sz: number, shadeBias: number) => {
-            padBlendDefaults(solid);
-            for (let fIdx = 0; fIdx < 6; fIdx++) {
-              const face = FACES[fIdx];
-              const fSpanU = face.tangentU[0] !== 0 ? sx : face.tangentU[1] !== 0 ? sy : sz;
-              const fSpanV = face.tangentV[0] !== 0 ? sx : face.tangentV[1] !== 0 ? sy : sz;
-              const fu1 = ru0 + rdu * Math.min(1, fSpanU / VOXEL_SIZE);
-              const fv1 = rv0 + rdv * Math.min(1, fSpanV / VOXEL_SIZE);
-              for (let c = 0; c < 4; c++) {
-                const corner = face.corners[c];
-                solid.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
-                solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
-                const b = face.shade * shadeBias;
-                solid.colors.push(b, b, b);
-              }
-              solid.uvs.push(ru0, rv0, fu1, rv0, fu1, fv1, ru0, fv1);
-              solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
-              solid.vCount += 4;
-              padBlendDefaults(solid);
-            }
-          };
           // Grounded multi-cobble 3D cluster seated flush at wy with exact 32 px/m world pixel scale
-          emitRockBox(wx + 0.11 + jx, wy, wz + 0.12 + jz, 0.22, 0.14, 0.19, 0.94);
-          emitRockBox(wx + 0.15 + jx, wy + 0.12, wz + 0.16 + jz, 0.14, 0.06, 0.12, 0.98);
-          emitRockBox(wx + 0.28 + jx, wy, wz + 0.25 + jz, 0.13, 0.09, 0.13, 0.86);
-          emitRockBox(wx + 0.06 + jx, wy, wz + 0.29 + jz, 0.11, 0.07, 0.10, 0.9);
+          emitRockBoxGeo(solid, ru0, rv0, rdu, rdv, wx + 0.11 + jx, wy, wz + 0.12 + jz, 0.22, 0.14, 0.19, 0.94);
+          emitRockBoxGeo(solid, ru0, rv0, rdu, rdv, wx + 0.15 + jx, wy + 0.12, wz + 0.16 + jz, 0.14, 0.06, 0.12, 0.98);
+          emitRockBoxGeo(solid, ru0, rv0, rdu, rdv, wx + 0.28 + jx, wy, wz + 0.25 + jz, 0.13, 0.09, 0.13, 0.86);
+          emitRockBoxGeo(solid, ru0, rv0, rdu, rdv, wx + 0.06 + jx, wy, wz + 0.29 + jz, 0.11, 0.07, 0.10, 0.9);
           continue;
         }
 
@@ -2050,55 +2100,36 @@ export function buildSubchunkGeometry(
           const wz = vz * VOXEL_SIZE;
           const du = u1 - u0;
           const dv = v1 - v0;
-          const emitFenceBox = (x0: number, y0: number, z0: number, sx: number, sy: number, sz: number, shadeTint = 1.0) => {
-            for (let fIdx = 0; fIdx < 6; fIdx++) {
-              const face = FACES[fIdx];
-              const fSpanU = face.tangentU[0] !== 0 ? sx : face.tangentU[1] !== 0 ? sy : sz;
-              const fSpanV = face.tangentV[0] !== 0 ? sx : face.tangentV[1] !== 0 ? sy : sz;
-              const fu1 = u0 + du * Math.min(1, fSpanU / VOXEL_SIZE);
-              const fv1 = v0 + dv * Math.min(1, fSpanV / VOXEL_SIZE);
-              for (let c = 0; c < 4; c++) {
-                const corner = face.corners[c];
-                solid.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
-                solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
-                const sh = face.shade * shadeTint;
-                solid.colors.push(0.95 * sh, 0.94 * sh, 0.91 * sh);
-              }
-              solid.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
-              solid.indices.push(solid.vCount, solid.vCount + 1, solid.vCount + 2, solid.vCount, solid.vCount + 2, solid.vCount + 3);
-              solid.vCount += 4;
-            }
-          };
-          const conn = (dx: number, dz: number) => {
-            const nb = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz);
-            return nb === BLOCK_IDS.WHITE_PICKET_FENCE || isBlockIdOpaqueForCulling(nb);
-          };
-          const nConn = conn(0, -1);
-          const sConn = conn(0, 1);
-          const wConn = conn(-1, 0);
-          const eConn = conn(1, 0);
+          const nbN = getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy, vz - 1);
+          const nConn = nbN === BLOCK_IDS.WHITE_PICKET_FENCE || isBlockIdOpaqueForCulling(nbN);
+          const nbS = getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy, vz + 1);
+          const sConn = nbS === BLOCK_IDS.WHITE_PICKET_FENCE || isBlockIdOpaqueForCulling(nbS);
+          const nbW = getPaddedBlock(world, baseVx, baseVy, baseVz, vx - 1, vy, vz);
+          const wConn = nbW === BLOCK_IDS.WHITE_PICKET_FENCE || isBlockIdOpaqueForCulling(nbW);
+          const nbE = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + 1, vy, vz);
+          const eConn = nbE === BLOCK_IDS.WHITE_PICKET_FENCE || isBlockIdOpaqueForCulling(nbE);
           // Main upright picket post & chamfer cap
-          emitFenceBox(wx + 0.19, wy, wz + 0.19, 0.12, 0.56, 0.12, 1.0);
-          emitFenceBox(wx + 0.21, wy + 0.56, wz + 0.21, 0.08, 0.06, 0.08, 1.02);
+          emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.19, wy, wz + 0.19, 0.12, 0.56, 0.12, 1.0);
+          emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.21, wy + 0.56, wz + 0.21, 0.08, 0.06, 0.08, 1.02);
           if (wConn) {
-            emitFenceBox(wx, wy + 0.14, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
-            emitFenceBox(wx, wy + 0.36, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
-            emitFenceBox(wx + 0.04, wy + 0.02, wz + 0.20, 0.08, 0.46, 0.09, 0.98);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx, wy + 0.14, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx, wy + 0.36, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.04, wy + 0.02, wz + 0.20, 0.08, 0.46, 0.09, 0.98);
           }
           if (eConn) {
-            emitFenceBox(wx + 0.28, wy + 0.14, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
-            emitFenceBox(wx + 0.28, wy + 0.36, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
-            emitFenceBox(wx + 0.38, wy + 0.02, wz + 0.20, 0.08, 0.46, 0.09, 0.98);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.28, wy + 0.14, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.28, wy + 0.36, wz + 0.22, 0.22, 0.05, 0.06, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.38, wy + 0.02, wz + 0.20, 0.08, 0.46, 0.09, 0.98);
           }
           if (nConn) {
-            emitFenceBox(wx + 0.22, wy + 0.14, wz, 0.06, 0.05, 0.22, 0.94);
-            emitFenceBox(wx + 0.22, wy + 0.36, wz, 0.06, 0.05, 0.22, 0.94);
-            emitFenceBox(wx + 0.20, wy + 0.02, wz + 0.04, 0.09, 0.46, 0.08, 0.98);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.22, wy + 0.14, wz, 0.06, 0.05, 0.22, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.22, wy + 0.36, wz, 0.06, 0.05, 0.22, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.20, wy + 0.02, wz + 0.04, 0.09, 0.46, 0.08, 0.98);
           }
           if (sConn) {
-            emitFenceBox(wx + 0.22, wy + 0.14, wz + 0.28, 0.06, 0.05, 0.22, 0.94);
-            emitFenceBox(wx + 0.22, wy + 0.36, wz + 0.28, 0.06, 0.05, 0.22, 0.94);
-            emitFenceBox(wx + 0.20, wy + 0.02, wz + 0.38, 0.09, 0.46, 0.08, 0.98);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.22, wy + 0.14, wz + 0.28, 0.06, 0.05, 0.22, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.22, wy + 0.36, wz + 0.28, 0.06, 0.05, 0.22, 0.94);
+            emitFenceBoxGeo(solid, u0, v0, du, dv, wx + 0.20, wy + 0.02, wz + 0.38, 0.09, 0.46, 0.08, 0.98);
           }
           continue;
         }
@@ -2175,29 +2206,45 @@ export function buildSubchunkGeometry(
           const du = u1 - u0;
           const dv = v1 - v0;
 
-          const emitLogBox = (x0: number, y0: number, z0: number, sx: number, sy: number, sz: number, shadeTint = 1.0) =>
-            emitLogBoxGeo(solid, u0, v0, du, dv, x0, y0, z0, sx, sy, sz, shadeTint);
-
           // Compact realistic slimmed Saguaro Cactus (0.31m trunk, 0.22m arms, elbow-only branch splits!)
           if (isCactus) {
             const onGround = !nD && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, 0, -1, 0);
             const isMainStem = onGround || (nD && nU) || (nD && hCount > 0);
             const r = isMainStem ? 0.145 : !nD && hCount > 0 ? 0.105 : 0.115;
             const span = r * 2;
-            emitLogBox(cx - r, cy - r, cz - r, span, span, span, 1.0);
-            if (nD || onGround) emitLogBox(cx - r, wy, cz - r, span, 0.25 - r + 0.002, span, 0.96);
-            if (nU) emitLogBox(cx - r, cy + r - 0.002, cz - r, span, 0.25 - r + 0.002, span, 1.0);
+            emitLogBoxGeo(solid, u0, v0, du, dv, cx - r, cy - r, cz - r, span, span, span, 1.0);
+            if (nD || onGround) emitLogBoxGeo(solid, u0, v0, du, dv, cx - r, wy, cz - r, span, 0.25 - r + 0.002, span, 0.96);
+            if (nU) emitLogBoxGeo(solid, u0, v0, du, dv, cx - r, cy + r - 0.002, cz - r, span, 0.25 - r + 0.002, span, 1.0);
             // Only bridge horizontally at the base elbow where a branch starts (split upper vertical arms!)
-            const canBridgeDir = (dx: number, dz: number): boolean => {
-              const nbDown = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz, true, 0, -1, 0);
-              const nbOnGround = !nbDown && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz, 0, -1, 0);
-              return shouldCactusBridgeHorizontal(nD, nbDown, onGround, nbOnGround);
-            };
             const ar = 0.10;
-            if (nW && canBridgeDir(-1, 0)) emitLogBox(wx, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
-            if (nE && canBridgeDir(1, 0)) emitLogBox(cx + r - 0.002, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
-            if (nN && canBridgeDir(0, -1)) emitLogBox(cx - ar, cy - ar, wz, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
-            if (nS && canBridgeDir(0, 1)) emitLogBox(cx - ar, cy - ar, cz + r - 0.002, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
+            if (nW) {
+              const nbDown = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx - 1, vy, vz, true, 0, -1, 0);
+              const nbOnGround = !nbDown && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx - 1, vy, vz, 0, -1, 0);
+              if (shouldCactusBridgeHorizontal(nD, nbDown, onGround, nbOnGround)) {
+                emitLogBoxGeo(solid, u0, v0, du, dv, wx, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
+              }
+            }
+            if (nE) {
+              const nbDown = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx + 1, vy, vz, true, 0, -1, 0);
+              const nbOnGround = !nbDown && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx + 1, vy, vz, 0, -1, 0);
+              if (shouldCactusBridgeHorizontal(nD, nbDown, onGround, nbOnGround)) {
+                emitLogBoxGeo(solid, u0, v0, du, dv, cx + r - 0.002, cy - ar, cz - ar, 0.25 - r + 0.002, ar * 2, ar * 2, 0.95);
+              }
+            }
+            if (nN) {
+              const nbDown = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz - 1, true, 0, -1, 0);
+              const nbOnGround = !nbDown && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx, vy, vz - 1, 0, -1, 0);
+              if (shouldCactusBridgeHorizontal(nD, nbDown, onGround, nbOnGround)) {
+                emitLogBoxGeo(solid, u0, v0, du, dv, cx - ar, cy - ar, wz, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
+              }
+            }
+            if (nS) {
+              const nbDown = isLogNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz + 1, true, 0, -1, 0);
+              const nbOnGround = !nbDown && isSolidSupportPadded(world, baseVx, baseVy, baseVz, vx, vy, vz + 1, 0, -1, 0);
+              if (shouldCactusBridgeHorizontal(nD, nbDown, onGround, nbOnGround)) {
+                emitLogBoxGeo(solid, u0, v0, du, dv, cx - ar, cy - ar, cz + r - 0.002, ar * 2, ar * 2, 0.25 - r + 0.002, 0.95);
+              }
+            }
             continue;
           }
 
@@ -2257,33 +2304,33 @@ export function buildSubchunkGeometry(
 
           // Clean centered voxel trunk/bough core (removes blocky side-jutting buttress bevels)
           const span = r * 2;
-          emitLogBox(cx - r, cy - r, cz - r, span, span, span, 1.0);
+          emitLogBoxGeo(solid, u0, v0, du, dv, cx - r, cy - r, cz - r, span, span, span, 1.0);
 
           // Flush vertical & horizontal connectors
           if (nD || (groundedColumn && distAboveGround === 0)) {
-            emitLogBox(cx - r, wy, cz - r, span, 0.25 - r + 0.002, span, 0.96);
+            emitLogBoxGeo(solid, u0, v0, du, dv, cx - r, wy, cz - r, span, 0.25 - r + 0.002, span, 0.96);
           }
           if (nU) {
             const ur = Math.max(0.085, r);
-            emitLogBox(cx - ur, cy + r - 0.002, cz - ur, ur * 2, 0.25 - r + 0.002, ur * 2, 1.0);
+            emitLogBoxGeo(solid, u0, v0, du, dv, cx - ur, cy + r - 0.002, cz - ur, ur * 2, 0.25 - r + 0.002, ur * 2, 1.0);
           }
           const bRad = Math.min(r * 0.94, 0.102);
-          if (nW) emitLogBox(wx, cy - bRad, cz - bRad, 0.25 - r + 0.002, bRad * 2, bRad * 2, 0.94);
-          if (nE) emitLogBox(cx + r - 0.002, cy - bRad, cz - bRad, 0.25 - r + 0.002, bRad * 2, bRad * 2, 0.94);
-          if (nN) emitLogBox(cx - bRad, cy - bRad, wz, bRad * 2, bRad * 2, 0.25 - r + 0.002, 0.94);
-          if (nS) emitLogBox(cx - bRad, cy - bRad, cz + r - 0.002, bRad * 2, bRad * 2, 0.25 - r + 0.002, 0.94);
+          if (nW) emitLogBoxGeo(solid, u0, v0, du, dv, wx, cy - bRad, cz - bRad, 0.25 - r + 0.002, bRad * 2, bRad * 2, 0.94);
+          if (nE) emitLogBoxGeo(solid, u0, v0, du, dv, cx + r - 0.002, cy - bRad, cz - bRad, 0.25 - r + 0.002, bRad * 2, bRad * 2, 0.94);
+          if (nN) emitLogBoxGeo(solid, u0, v0, du, dv, cx - bRad, cy - bRad, wz, bRad * 2, bRad * 2, 0.25 - r + 0.002, 0.94);
+          if (nS) emitLogBoxGeo(solid, u0, v0, du, dv, cx - bRad, cy - bRad, cz + r - 0.002, bRad * 2, bRad * 2, 0.25 - r + 0.002, 0.94);
           // Tuck branches neatly into adjacent leaf blocks
           if (!nW && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, -1, 0, 0) && r <= 0.125) {
-            emitLogBox(wx, cy - 0.06, cz - 0.06, 0.25 - r, 0.12, 0.12, 0.9);
+            emitLogBoxGeo(solid, u0, v0, du, dv, wx, cy - 0.06, cz - 0.06, 0.25 - r, 0.12, 0.12, 0.9);
           }
           if (!nE && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 1, 0, 0) && r <= 0.125) {
-            emitLogBox(cx + r, cy - 0.06, cz - 0.06, 0.25 - r, 0.12, 0.12, 0.9);
+            emitLogBoxGeo(solid, u0, v0, du, dv, cx + r, cy - 0.06, cz - 0.06, 0.25 - r, 0.12, 0.12, 0.9);
           }
           if (!nN && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, -1) && r <= 0.125) {
-            emitLogBox(cx - 0.06, cy - 0.06, wz, 0.12, 0.12, 0.25 - r, 0.9);
+            emitLogBoxGeo(solid, u0, v0, du, dv, cx - 0.06, cy - 0.06, wz, 0.12, 0.12, 0.25 - r, 0.9);
           }
           if (!nS && isLeafNeighborPadded(world, baseVx, baseVy, baseVz, vx, vy, vz, isCactus, 0, 0, 1) && r <= 0.125) {
-            emitLogBox(cx - 0.06, cy - 0.06, cz + r, 0.12, 0.12, 0.25 - r, 0.9);
+            emitLogBoxGeo(solid, u0, v0, du, dv, cx - 0.06, cy - 0.06, cz + r, 0.12, 0.12, 0.25 - r, 0.9);
           }
           continue;
         }

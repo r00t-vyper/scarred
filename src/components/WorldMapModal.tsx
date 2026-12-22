@@ -115,6 +115,7 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
 }) => {
   const fogCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const stampCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fogBufRef = useRef<HTMLCanvasElement | null>(null);
   const [panOffset, setPanOffset] = useState<{ x: number; z: number }>({ x: 0, z: 0 });
   const [zoom, setZoom] = useState<number>(1.0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -166,6 +167,13 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
       sctx.fillRect(0, 0, 64, 64);
     }
     stampCanvasRef.current = stamp;
+    return () => {
+      if (fogBufRef.current) {
+        fogBufRef.current.width = 0;
+        fogBufRef.current.height = 0;
+        fogBufRef.current = null;
+      }
+    };
   }, []);
 
   // Pre-parse discovered cell coordinates once per array update for fast panning/zooming
@@ -249,12 +257,12 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
     // Layer 2: Crisp discovered terrain painted softly into offscreen reveal region
     const revealRadius = cellMeters * 1.48 * invSpan;
     ctx.save();
-    const offscreen = (WorldMapModalInner as { _fogBuf?: HTMLCanvasElement })._fogBuf ?? document.createElement('canvas');
+    const offscreen = fogBufRef.current ?? document.createElement('canvas');
     if (offscreen.width !== CANVAS_SIZE || offscreen.height !== CANVAS_SIZE) {
       offscreen.width = CANVAS_SIZE;
       offscreen.height = CANVAS_SIZE;
     }
-    (WorldMapModalInner as { _fogBuf?: HTMLCanvasElement })._fogBuf = offscreen;
+    fogBufRef.current = offscreen;
     const octx = offscreen.getContext('2d');
     if (octx) {
       octx.globalCompositeOperation = 'source-over';

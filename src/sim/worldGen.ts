@@ -634,7 +634,9 @@ export function getBiomeAt(vx: number, vz: number, seed = activeWorldSeed): Biom
   if (cellX === 0 && cellZ === 0) {
     const jx = (hashInt(0, 0, seed + 17) - 0.5) * 18;
     const jz = (hashInt(0, 0, seed + 29) - 0.5) * 18;
-    if (Math.hypot(vx - (128 + jx), vz - (176 + jz)) < 34) {
+    const dx0 = vx - (128 + jx);
+    const dz0 = vz - (176 + jz);
+    if (dx0 * dx0 + dz0 * dz0 < 1156) {
       res = 'frontier_town';
       foundTown = true;
     }
@@ -644,7 +646,9 @@ export function getBiomeAt(vx: number, vz: number, seed = activeWorldSeed): Biom
       const halfCell = Math.floor(MACRO_CELL_VX * 0.5);
       const cx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 709) - 0.5) * 96);
       const cz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 719) - 0.5) * 96);
-      if (Math.hypot(vx - cx, vz - cz) < 32) {
+      const dxc = vx - cx;
+      const dzc = vz - cz;
+      if (dxc * dxc + dzc * dzc < 1024) {
         res = 'frontier_town';
         foundTown = true;
       }
@@ -814,7 +818,9 @@ export function sampleLodTreeHint(
 } | null {
   const gy = sampleInfiniteTerrainHeightVy(vx, vz, seed);
   if (gy <= WATER_LEVEL_VY || gy >= WATER_LEVEL_VY + 20) return null;
-  if (Math.hypot(vx - 120, vz - 120) < 28) return null;
+  const spDx = vx - 120;
+  const spDz = vz - 120;
+  if (spDx * spDx + spDz * spDz < 784) return null;
   const biome = getBiomeAt(vx, vz, seed);
   if (biome === 'red_badlands' || biome === 'alkali_salt_flats' || biome === 'flooded_quarry_flats') return null;
   const groveField =
@@ -1590,13 +1596,20 @@ export function generateWyomingWorld(
       world.isSolid(Math.floor(tx / VOXEL_SIZE), Math.floor((c.y + 0.2) / VOXEL_SIZE), Math.floor(tz / VOXEL_SIZE));
     const overlapsExisting = (tx: number, tz: number) =>
       isSolidAt(tx, tz) ||
-      containers.some((o) => Math.abs(o.y - c.y) < 1.1 && Math.hypot(o.x - tx, o.z - tz) < 0.92) ||
+      containers.some((o) => {
+        if (Math.abs(o.y - c.y) >= 1.1) return false;
+        const dx = o.x - tx;
+        const dz = o.z - tz;
+        return dx * dx + dz * dz < 0.8464;
+      }) ||
       props.some((p) => {
         if (p.kind === 'skeleton' || p.kind.startsWith('corpse_')) return false;
         if (p.kind === 'canvas_tent' && isBedroll) return false;
         if (Math.abs(p.y - c.y) >= 1.4) return false;
         const minDist = p.kind.startsWith('broken_') ? 2.15 : 0.78;
-        return Math.hypot(p.x - tx, p.z - tz) < minDist;
+        const dx = p.x - tx;
+        const dz = p.z - tz;
+        return dx * dx + dz * dz < minDist * minDist;
       });
     let placeX = c.x;
     let placeZ = c.z;
@@ -1636,16 +1649,26 @@ export function generateWyomingWorld(
       p.kind === 'street_sign' ||
       p.kind === 'street_lamp';
     if (!isExempt) {
-      const clashContainer = containers.some(
-        (c) => Math.abs(c.y - p.y) < 1.1 && Math.hypot(c.x - p.x, c.z - p.z) < 0.78,
-      );
+      const clashContainer = containers.some((c) => {
+        if (Math.abs(c.y - p.y) >= 1.1) return false;
+        const dx = c.x - p.x;
+        const dz = c.z - p.z;
+        return dx * dx + dz * dz < 0.6084;
+      });
       const clashProp = props.some(
-        (o) =>
-          o.kind !== 'skeleton' &&
-          !o.kind.startsWith('corpse_') &&
-          !o.kind.startsWith('broken_') &&
-          Math.abs(o.y - p.y) < 1.1 &&
-          Math.hypot(o.x - p.x, o.z - p.z) < 0.85,
+        (o) => {
+          if (
+            o.kind === 'skeleton' ||
+            o.kind.startsWith('corpse_') ||
+            o.kind.startsWith('broken_') ||
+            Math.abs(o.y - p.y) >= 1.1
+          ) {
+            return false;
+          }
+          const dx = o.x - p.x;
+          const dz = o.z - p.z;
+          return dx * dx + dz * dz < 0.7225;
+        },
       );
       if (clashContainer || clashProp) return;
     }
@@ -2406,6 +2429,10 @@ export function generateWyomingWorld(
             break;
           }
         }
+        if (placedLandmarks.size >= 2048) {
+          const oldest = placedLandmarks.values().next().value;
+          if (oldest !== undefined) placedLandmarks.delete(oldest);
+        }
         placedLandmarks.add(lm.key);
         if (collides) continue;
         // Defense-in-depth stamp-time dry check: never stamp a structure onto or near water!
@@ -2772,6 +2799,7 @@ export function generateWyomingWorld(
     }
   };
 
+  const expKeys = Object.keys(EXPANSION_ITEM_REGISTRY);
   // Bind the infinite on-demand column generator directly to HalfVoxelWorld!
   world.columnGenerator = (cx: number, cz: number) => {
     const startVx = cx * SUBCHUNK_SIZE;
@@ -2935,10 +2963,12 @@ export function generateWyomingWorld(
             sampleRoadAt(vx - 2, vz, effSeed) !== null ||
             sampleRoadAt(vx, vz + 2, effSeed) !== null ||
             sampleRoadAt(vx, vz - 2, effSeed) !== null;
+          const ox = vx - 120;
+          const oz = vz - 120;
           const isSurfaceMouth =
             !nearRoadMouth &&
             gy >= WATER_LEVEL_VY + 4 &&
-            Math.hypot(vx - 120, vz - 120) > 22 &&
+            ox * ox + oz * oz > 484 &&
             wormA < 0.21 &&
             mouthWave > 0.70;
 
@@ -3299,6 +3329,10 @@ export function generateWyomingWorld(
           !isInsideAnyLandmarkClearZone(vx, vz, 6)
         ) {
           placedRoadCarThisCol = true;
+          if (spawnedRoadCars.size >= 2048) {
+            const oldest = spawnedRoadCars.values().next().value;
+            if (oldest !== undefined) spawnedRoadCars.delete(oldest);
+          }
           spawnedRoadCars.add(colRoadCarFlag);
           const carRoll = hashInt(vx, vz, effSeed + 9613);
           const cKind = carRoll > 0.55 ? 'broken_sedan' : carRoll > 0.16 ? 'broken_pickup' : 'broken_ambulance';
@@ -3601,7 +3635,6 @@ export function generateWyomingWorld(
       const worldX = colCenterVx * VOXEL_SIZE;
       const worldY = (centerGy + 1) * VOXEL_SIZE;
       const worldZ = colCenterVz * VOXEL_SIZE;
-      const expKeys = Object.keys(EXPANSION_ITEM_REGISTRY);
       if (isExpBiome && spawnRoll > 0.968) {
         const expBiomeId = centerBiome as ExpansionBiomeId;
         const expDef = EXPANSION_BIOME_REGISTRY[expBiomeId];
@@ -3615,7 +3648,7 @@ export function generateWyomingWorld(
           'military',
         );
         const rolled = rollExpansionLootForContainer(expBiomeId, Math.abs((cx * 73856093) ^ (cz * 19349663) ^ effSeed), 2);
-        const slots: Array<import('./inventory').InventorySlotItem | null> = Array.from({ length: 12 }, () => null);
+        const slots: Array<import('./inventory').InventorySlotItem | null> = new Array(12).fill(null);
         for (let i = 0; i < rolled.length && i < slots.length; i++) {
           slots[i] = rolled[i];
         }

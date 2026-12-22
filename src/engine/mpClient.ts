@@ -156,6 +156,7 @@ export class ScarredMpClient {
   getServerUrl(): string { return this.serverUrl; }
   getJoinLabel(): string { return this.joinAddressLabel; }
   getRemotePlayers(): NetPlayerState[] { return Array.from(this.remotePlayers.values()); }
+  getRemotePlayer(id: string): NetPlayerState | undefined { return this.remotePlayers.get(id); }
   getPlayerCount(): number { return this.remotePlayers.size + (this.status === 'connected' ? 1 : 0); }
   getSleepStatus(): NetSleepStatus | null { return this.sleepStatus; }
 

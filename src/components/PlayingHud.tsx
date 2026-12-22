@@ -135,7 +135,16 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
   const z = bio.zones;
   const hudScale = Math.max(0.8, Math.min(1.25, settings.hudScale ?? 1));
   const hudOpacity = Math.max(0.35, Math.min(1, settings.hudOpacity ?? 0.92));
-  const anyZoneDamaged = Object.values(z).some((zn) => zn.hp < 98 || zn.bleeding > 0 || zn.fractured);
+  const anyZoneDamaged =
+    z.head.hp < 98 || z.head.bleeding > 0 || z.head.fractured ||
+    z.neck.hp < 98 || z.neck.bleeding > 0 || z.neck.fractured ||
+    z.thorax.hp < 98 || z.thorax.bleeding > 0 || z.thorax.fractured ||
+    z.abdomen.hp < 98 || z.abdomen.bleeding > 0 || z.abdomen.fractured ||
+    z.pelvis.hp < 98 || z.pelvis.bleeding > 0 || z.pelvis.fractured ||
+    z.leftArm.hp < 98 || z.leftArm.bleeding > 0 || z.leftArm.fractured ||
+    z.rightArm.hp < 98 || z.rightArm.bleeding > 0 || z.rightArm.fractured ||
+    z.leftLeg.hp < 98 || z.leftLeg.bleeding > 0 || z.leftLeg.fractured ||
+    z.rightLeg.hp < 98 || z.rightLeg.bleeding > 0 || z.rightLeg.fractured;
   const vitalsCalm =
     Boolean(settings.autoHideVitals) &&
     vitalPct >= 99 &&
@@ -282,7 +291,16 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       })()}
 
       {/* Low-HP / Active Bleeding Pixel Blood Overlay & Sickness Tint */}
-      {(vitalPct < 45 || Object.values(z).some((zn) => zn.bleeding > 0.12)) && (
+      {(vitalPct < 45 ||
+        z.head.bleeding > 0.12 ||
+        z.neck.bleeding > 0.12 ||
+        z.thorax.bleeding > 0.12 ||
+        z.abdomen.bleeding > 0.12 ||
+        z.pelvis.bleeding > 0.12 ||
+        z.leftArm.bleeding > 0.12 ||
+        z.rightArm.bleeding > 0.12 ||
+        z.leftLeg.bleeding > 0.12 ||
+        z.rightLeg.bleeding > 0.12) && (
         <div
           className="pointer-events-none fixed inset-0 bg-cover bg-center"
           style={{
@@ -1434,18 +1452,22 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                       : 'BARE HANDS · FAST SPRINT · [F] INTERACT'
                     : 'MELEE / TOOL · HOLD [LMB] CLEAVE OR MINE'}
             </div>
-            {activeSlot?.kind === 'weapon' && hud.activeAttachments && Object.keys(hud.activeAttachments).length > 0 && (
-              <div className="mt-1 flex flex-wrap justify-end gap-1">
-                {Object.entries(hud.activeAttachments).map(([slotKey, attId]) => (
-                  <span
-                    key={slotKey}
-                    className="border border-[#473c2c] bg-[#1c1710] px-1 py-0.5 text-[8px] uppercase text-[#e6bd78]"
-                  >
-                    {attId.replace(/^(opt|muz|und|ub|rail|mag|stk)_/, '').replace(/_/g, ' ')}
-                  </span>
-                ))}
-              </div>
-            )}
+            {activeSlot?.kind === 'weapon' && hud.activeAttachments && (() => {
+              const attEntries = Object.entries(hud.activeAttachments);
+              if (attEntries.length === 0) return null;
+              return (
+                <div className="mt-1 flex flex-wrap justify-end gap-1">
+                  {attEntries.map(([slotKey, attId]) => (
+                    <span
+                      key={slotKey}
+                      className="border border-[#473c2c] bg-[#1c1710] px-1 py-0.5 text-[8px] uppercase text-[#e6bd78]"
+                    >
+                      {attId.replace(/^(opt|muz|und|ub|rail|mag|stk)_/, '').replace(/_/g, ' ')}
+                    </span>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
           {activeSlot?.kind === 'weapon' && (
             <div className="border-l border-[#3f352d] pl-3 text-right">
@@ -1561,7 +1583,13 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       {/* Left-Side Chat Box (supports Singleplayer + Multiplayer typing & World Messages toggle) */}
       {!hud.hudMinimalF1 && settings.showChatBox !== false && (() => {
         const showWorld = Boolean(settings.showWorldMessages);
-        const entries = (hud.chatLog ?? []).filter((e) => e.kind === 'chat' || showWorld).slice(-6);
+        const chatLog = hud.chatLog ?? [];
+        const entries: typeof chatLog = [];
+        for (let i = chatLog.length - 1; i >= 0 && entries.length < 6; i--) {
+          const e = chatLog[i];
+          if (e.kind === 'chat' || showWorld) entries.push(e);
+        }
+        entries.reverse();
         const showPanel = chatOpen || entries.length > 0;
         if (!showPanel && !onOpenChat) return null;
         return (

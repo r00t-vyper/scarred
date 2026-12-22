@@ -1818,15 +1818,15 @@ export class ViewmodelRig {
     sPouch.position.set(0, 0.058, -0.115);
     const sRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.012, 0), bluedSteel);
     sRock.position.set(0, 0.058, -0.125);
-    const zAxisInit = new THREE.Vector3(0, 0, 1);
     const placeBand = (mesh: THREE.Mesh, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
       const dx = bx - ax;
       const dy = by - ay;
       const dz = bz - az;
-      const len = Math.max(0.01, Math.hypot(dx, dy, dz));
+      const len = Math.max(0.01, Math.sqrt(dx * dx + dy * dy + dz * dz));
       mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
       mesh.scale.set(1, 1, len);
-      mesh.quaternion.setFromUnitVectors(zAxisInit, new THREE.Vector3(dx / len, dy / len, dz / len));
+      _vmBandDir.set(dx / len, dy / len, dz / len);
+      mesh.quaternion.setFromUnitVectors(_vmZAxis, _vmBandDir);
     };
     placeBand(sBandL, -tipX, tipY, tipZ, -0.014, 0.058, -0.115);
     placeBand(sBandR, tipX, tipY, tipZ, 0.014, 0.058, -0.115);
@@ -3704,7 +3704,7 @@ export class ViewmodelRig {
           const dx = bx - ax;
           const dy = by - ay;
           const dz = bz - az;
-          const len = Math.max(0.015, Math.hypot(dx, dy, dz));
+          const len = Math.max(0.015, Math.sqrt(dx * dx + dy * dy + dz * dz));
           mesh.scale.set(1, len, 1);
           mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
           _vmBandDir.set(dx / len, dy / len, dz / len);
@@ -3740,7 +3740,7 @@ export class ViewmodelRig {
         const dx = bx - ax;
         const dy = by - ay;
         const dz = bz - az;
-        const len = Math.max(0.01, Math.hypot(dx, dy, dz));
+        const len = Math.max(0.01, Math.sqrt(dx * dx + dy * dy + dz * dz));
         mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
         mesh.scale.set(thin, thin, len);
         _vmBandDir.set(dx / len, dy / len, dz / len);
@@ -3770,7 +3770,7 @@ export class ViewmodelRig {
         const dx = bx - ax;
         const dy = by - ay;
         const dz = bz - az;
-        const len = Math.max(0.01, Math.hypot(dx, dy, dz));
+        const len = Math.max(0.01, Math.sqrt(dx * dx + dy * dy + dz * dz));
         mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
         mesh.scale.set(thin, thin, len);
         _vmBandDir.set(dx / len, dy / len, dz / len);
@@ -3860,7 +3860,11 @@ export class ViewmodelRig {
         for (const m of mList) {
           mats.add(m);
           const std = m as THREE.MeshStandardMaterial;
-          if (std.map && m !== this.buildCubeMat) texs.add(std.map);
+          if (m !== this.buildCubeMat) {
+            if (std.map) texs.add(std.map);
+            if (std.roughnessMap) texs.add(std.roughnessMap);
+            if (std.normalMap) texs.add(std.normalMap);
+          }
         }
       }
     });

@@ -24,6 +24,7 @@ export class BicycleSceneRenderer {
     ownedGeos: THREE.BufferGeometry[];
   }>();
   private readonly activeIds = new Set<number>();
+  private readonly boxGeoCache = new Map<string, THREE.BoxGeometry>();
 
   private readonly frameMat: THREE.MeshStandardMaterial;
   private readonly mopedTrimMat: THREE.MeshStandardMaterial;
@@ -201,28 +202,29 @@ export class BicycleSceneRenderer {
     d: number,
     mat: THREE.Material,
     castShadow = false,
-    geoOut?: THREE.BufferGeometry[],
+    _geoOut?: THREE.BufferGeometry[],
   ): THREE.Mesh {
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const uv = geo.attributes.uv as THREE.BufferAttribute;
-    // Match 32 texels/m (0.5m per 16px tile) so pixels never stretch or shrink
-    const scales: Array<[number, number]> = [
-      [d / 0.5, h / 0.5],
-      [d / 0.5, h / 0.5],
-      [w / 0.5, d / 0.5],
-      [w / 0.5, d / 0.5],
-      [w / 0.5, h / 0.5],
-      [w / 0.5, h / 0.5],
-    ];
-    for (let f = 0; f < 6; f++) {
-      const [su, sv] = scales[f];
-      for (let k = 0; k < 4; k++) {
-        const idx = f * 4 + k;
-        uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+    const key = `${w.toFixed(4)}_${h.toFixed(4)}_${d.toFixed(4)}`;
+    let geo = this.boxGeoCache.get(key);
+    if (!geo) {
+      geo = new THREE.BoxGeometry(w, h, d);
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      // Match 32 texels/m (0.5m per 16px tile) so pixels never stretch or shrink
+      const inv = 1 / 0.5;
+      const su0 = d * inv, sv0 = h * inv;
+      const su2 = w * inv, sv2 = d * inv;
+      const su4 = w * inv, sv4 = h * inv;
+      for (let f = 0; f < 6; f++) {
+        const su = f < 2 ? su0 : f < 4 ? su2 : su4;
+        const sv = f < 2 ? sv0 : f < 4 ? sv2 : sv4;
+        for (let k = 0; k < 4; k++) {
+          const idx = f * 4 + k;
+          uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+        }
       }
+      uv.needsUpdate = true;
+      this.boxGeoCache.set(key, geo);
     }
-    uv.needsUpdate = true;
-    if (geoOut) geoOut.push(geo);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
@@ -702,6 +704,8 @@ export class BicycleSceneRenderer {
     }
     this.bikeMeshes.clear();
     this.activeIds.clear();
+    for (const g of this.boxGeoCache.values()) g.dispose();
+    this.boxGeoCache.clear();
     const sharedMats = [
       this.frameMat,
       this.mopedPaintMat,

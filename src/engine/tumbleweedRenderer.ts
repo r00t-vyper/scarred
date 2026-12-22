@@ -321,7 +321,7 @@ export class TumbleweedRenderer {
         }
       }
 
-      const spd = Math.hypot(it.vx, it.vz);
+      const spd = Math.sqrt(it.vx * it.vx + it.vz * it.vz);
       const rollRad = (spd * stepDt) / Math.max(0.18, it.radius);
       it.rx += rollRad * (it.vz / Math.max(0.1, spd));
       it.rz -= rollRad * (it.vx / Math.max(0.1, spd));

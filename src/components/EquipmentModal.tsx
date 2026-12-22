@@ -290,6 +290,12 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
       pedestalGeo.dispose();
       pedestalMat.dispose();
       mount.replaceChildren();
+      const cachedPreview = previewRendererRef.current;
+      previewRendererRef.current = null;
+      if (cachedPreview) {
+        cachedPreview.renderer.dispose();
+        cachedPreview.renderer.forceContextLoss();
+      }
     };
   }, [tab]);
 
@@ -577,9 +583,14 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                   <div className="mt-2 border-t border-[#332a24] pt-2">
                     <div className="mb-1 flex items-center justify-between font-mono text-[9px] uppercase text-[#9d9286]">
                       <span>Team Armband</span>
-                      <span style={{ color: TEAM_DEFINITIONS.find((t) => t.id === hud.playerTeam)?.css ?? '#9d9286' }}>
-                        {TEAM_DEFINITIONS.find((t) => t.id === hud.playerTeam)?.label ?? 'Unassigned'}
-                      </span>
+                      {(() => {
+                        const activeTeam = TEAM_DEFINITIONS.find((t) => t.id === hud.playerTeam);
+                        return (
+                          <span style={{ color: activeTeam?.css ?? '#9d9286' }}>
+                            {activeTeam?.label ?? 'Unassigned'}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button

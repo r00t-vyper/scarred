@@ -24,6 +24,14 @@ export interface ActiveFireVoxel {
   tempK: number;
 }
 
+const FIRE_SPREAD_DIRS: ReadonlyArray<readonly [number, number, number]> = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0], // upward convection strongest
+  [0, 0, 1],
+  [0, 0, -1],
+];
+
 export class VoxelPropagationSystem {
   readonly activeFires: ActiveFireVoxel[] = [];
   private fireAccum = 0;
@@ -71,14 +79,6 @@ export class VoxelPropagationSystem {
       }
     }
 
-    const dirs: Array<[number, number, number]> = [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0], // upward convection strongest
-      [0, 0, 1],
-      [0, 0, -1],
-    ];
-
     for (let i = this.activeFires.length - 1; i >= 0; i--) {
       const f = this.activeFires[i];
       const blockId = world.getBlock(f.vx, f.vy, f.vz);
@@ -105,7 +105,8 @@ export class VoxelPropagationSystem {
 
       // Conduction + wind-biased convection spread (capped to keep simulation controlled)
       if (this.activeFires.length < 48 && rainIntensity < 0.45) {
-        for (const [dx, dy, dz] of dirs) {
+        for (let di = 0; di < FIRE_SPREAD_DIRS.length; di++) {
+          const [dx, dy, dz] = FIRE_SPREAD_DIRS[di];
           const nx = f.vx + dx;
           const ny = f.vy + dy;
           const nz = f.vz + dz;

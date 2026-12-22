@@ -160,6 +160,10 @@ export class RemotePlayerRenderer {
     this.group.add(root);
 
     const initTeamHex = getTeamColorHex(p.team ?? null);
+    const g = p.gear;
+    const gKey = g
+      ? `${g.head ?? ''}:${g.face ?? ''}:${g.vest ?? ''}:${g.jacket ?? ''}:${g.undersuit ?? ''}:${g.pants ?? ''}:${g.boots ?? ''}:${g.backpack ?? ''}:${g.watch ?? ''}:${g.trinket1 ?? ''}:${g.trinket2 ?? ''}:${g.trinket3 ?? ''}:${g.trinket4 ?? ''}`
+      : '';
     const node: RemotePlayerNode = {
       id: p.id,
       root,
@@ -169,7 +173,7 @@ export class RemotePlayerRenderer {
       nameCtx,
       nameTex,
       lastNameKey: '',
-      lastGearKey: `${p.outfitHex}|${JSON.stringify(p.gear ?? null)}`,
+      lastGearKey: `${p.outfitHex}|${gKey}`,
       lastTeamHex: initTeamHex,
       lastHeldKey: '',
       renderX: Number.isFinite(p.x) ? p.x : 0,
@@ -213,7 +217,11 @@ export class RemotePlayerRenderer {
         if (Number.isFinite(p.z)) node.targetZ = p.z;
         if (Number.isFinite(p.yaw)) node.targetYaw = p.yaw;
         if (Number.isFinite(p.pitch)) node.targetPitch = p.pitch;
-        const gearKey = `${p.outfitHex}|${p.gear ? JSON.stringify(p.gear) : ''}`;
+        const g = p.gear;
+        const gKey = g
+          ? `${g.head ?? ''}:${g.face ?? ''}:${g.vest ?? ''}:${g.jacket ?? ''}:${g.undersuit ?? ''}:${g.pants ?? ''}:${g.boots ?? ''}:${g.backpack ?? ''}:${g.watch ?? ''}:${g.trinket1 ?? ''}:${g.trinket2 ?? ''}:${g.trinket3 ?? ''}:${g.trinket4 ?? ''}`
+          : '';
+        const gearKey = `${p.outfitHex}|${gKey}`;
         if (gearKey !== node.lastGearKey) {
           node.lastGearKey = gearKey;
           node.rig.applyGear(p.gear ?? null, p.outfitHex);
@@ -259,11 +267,10 @@ export class RemotePlayerRenderer {
     const bodyLerpK = 1 - Math.exp(-14 * Math.max(0, dt));
     const animParams = this.scratchAnimParams;
     for (const node of this.nodes.values()) {
-      const snapDist = Math.hypot(
-        node.targetX - node.renderX,
-        node.targetY - node.renderY,
-        node.targetZ - node.renderZ,
-      );
+      const sdx = node.targetX - node.renderX;
+      const sdy = node.targetY - node.renderY;
+      const sdz = node.targetZ - node.renderZ;
+      const snapDistSq = sdx * sdx + sdy * sdy + sdz * sdz;
       if (
         !Number.isFinite(node.renderX) ||
         !Number.isFinite(node.renderY) ||
@@ -271,8 +278,8 @@ export class RemotePlayerRenderer {
         !Number.isFinite(node.targetX) ||
         !Number.isFinite(node.targetY) ||
         !Number.isFinite(node.targetZ) ||
-        !Number.isFinite(snapDist) ||
-        snapDist > 12
+        !Number.isFinite(snapDistSq) ||
+        snapDistSq > 144
       ) {
         if (Number.isFinite(node.targetX)) node.renderX = node.targetX;
         if (Number.isFinite(node.targetY)) node.renderY = node.targetY;
@@ -316,7 +323,11 @@ export class RemotePlayerRenderer {
           : Math.max(-1.02, Math.min(1.02, Math.atan2(Math.sin(node.targetYaw - node.renderYaw), Math.cos(node.targetYaw - node.renderYaw))));
 
       const hideHeld = !p.alive || p.sleeping || p.anim === 'sleep';
-      const heldKey = `${p.heldItem}|${hideHeld ? 1 : 0}|${p.attachments ? JSON.stringify(p.attachments) : ''}`;
+      const att = p.attachments;
+      const attKey = att
+        ? `${att.optic ?? ''}:${att.muzzle ?? ''}:${att.underbarrel ?? ''}:${att.rail ?? ''}:${att.mag ?? ''}:${att.stock ?? ''}`
+        : '';
+      const heldKey = `${p.heldItem}|${hideHeld ? 1 : 0}|${attKey}`;
       if (heldKey !== node.lastHeldKey) {
         node.lastHeldKey = heldKey;
         node.rig.setHeldItem(p.heldItem, p.attachments as Record<string, string> | undefined, hideHeld);

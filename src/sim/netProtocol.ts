@@ -472,8 +472,6 @@ export function clampFinite(val: unknown, min: number, max: number, fallback: nu
   return Math.max(min, Math.min(max, val));
 }
 
-const TEXT_ENCODER = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
-
 const VALID_ANIMS: ReadonlySet<PlayerAnimState> = new Set([
   'idle', 'walk', 'sprint', 'crouch', 'prone', 'swim', 'ladder', 'aim', 'shoot', 'reload', 'interact', 'loot', 'swing', 'hurt', 'dead', 'sleep', 'jump', 'land', 'slide', 'shove', 'eat',
 ]);
@@ -494,8 +492,26 @@ function hasOwnEntries(obj: Record<string, unknown>): boolean {
 }
 
 export function utf8ByteLength(str: string): number {
-  if (TEXT_ENCODER) return TEXT_ENCODER.encode(str).byteLength;
-  return str.length * 3;
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+        continue;
+      }
+      bytes += 3;
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 }
 
 export function sanitizePlayerName(raw: unknown, fallback = 'Survivor'): string {

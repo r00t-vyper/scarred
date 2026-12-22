@@ -436,8 +436,8 @@ export class NpcSceneRenderer {
     // Distinct rugged trail gear for wandering neutral Survivors (backpack + rolled bedroll + chest strap/pouch!)
     if (npc.isWanderer) {
       const packColor = npc.backpackHex ?? 0x564833;
-      const packMat = new THREE.MeshStandardMaterial({ color: packColor, roughness: 0.92, metalness: 0.04 });
-      const bedrollMat = new THREE.MeshStandardMaterial({ color: (npc.gearVariant ?? 0) % 2 === 0 ? 0x455844 : 0x736348, roughness: 0.95 });
+      const packMat = trackMat(new THREE.MeshStandardMaterial({ color: packColor, roughness: 0.92, metalness: 0.04 }));
+      const bedrollMat = trackMat(new THREE.MeshStandardMaterial({ color: (npc.gearVariant ?? 0) % 2 === 0 ? 0x455844 : 0x736348, roughness: 0.95 }));
       const pack = makeWorldBox(0.32, 0.42, 0.18, packMat, true, geoCache);
       pack.position.set(0, 1.07, -0.21);
       const bedroll = makeWorldBox(0.36, 0.11, 0.11, bedrollMat, false, geoCache);
@@ -451,7 +451,7 @@ export class NpcSceneRenderer {
       bodyGroup.add(pack, bedroll, strapL, strapR, sidePouch);
       if (npc.isTrader) {
         // Larger trader caravan pack with lantern tin & top supply crate
-        const cargoMat = new THREE.MeshStandardMaterial({ color: 0x8d6c44, roughness: 0.9 });
+        const cargoMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x8d6c44, roughness: 0.9 }));
         const pouchL = makeWorldBox(0.11, 0.19, 0.15, beltMat, false, geoCache);
         pouchL.position.set(-0.21, 1.04, -0.21);
         const topCrate = makeWorldBox(0.30, 0.16, 0.22, cargoMat, false, geoCache);

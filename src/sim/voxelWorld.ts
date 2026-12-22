@@ -309,12 +309,26 @@ export class HalfVoxelWorld {
 
   markPlayerPlaced(vx: number, vy: number, vz: number): void {
     this.playerPlacedVoxels.add(packedVoxelKey(vx, vy, vz));
-    this.dynamicSlabCache.clear();
+    if (this.dynamicSlabCache.size > 0) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy, vz + dz));
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy + 1, vz + dz));
+        }
+      }
+    }
   }
 
   clearPlayerPlaced(vx: number, vy: number, vz: number): void {
     this.playerPlacedVoxels.delete(packedVoxelKey(vx, vy, vz));
-    this.dynamicSlabCache.clear();
+    if (this.dynamicSlabCache.size > 0) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy, vz + dz));
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy + 1, vz + dz));
+        }
+      }
+    }
   }
 
   isUnbreakableAt(_vx: number, vy: number, _vz: number): boolean {
@@ -397,7 +411,7 @@ export class HalfVoxelWorld {
    */
   evictDistantColumns(centerCx: number, centerCz: number, unloadRadiusChunks: number): number[] {
     const removedKeys: number[] = [];
-    const evictedCols = new Set<number>();
+    let evictedCols: Set<number> | null = null;
     const maxDistSq = unloadRadiusChunks * unloadRadiusChunks;
     for (const ck of this.generatedColumns) {
       if (this.modifiedColumns.has(ck) || this.pinnedColumns.has(ck)) continue;
@@ -407,6 +421,7 @@ export class HalfVoxelWorld {
       const dz = cz - centerCz;
       if (dx * dx + dz * dz > maxDistSq) {
         this.generatedColumns.delete(ck);
+        if (!evictedCols) evictedCols = new Set<number>();
         evictedCols.add(ck);
         for (let cy = 0; cy < CHUNKS_Y; cy++) {
           const id = chunkId(cx, cy, cz);
@@ -417,7 +432,7 @@ export class HalfVoxelWorld {
         }
       }
     }
-    if (evictedCols.size > 0) {
+    if (evictedCols && evictedCols.size > 0) {
       for (let i = this.campfireVoxels.length - 1; i >= 0; i--) {
         const e = this.campfireVoxels[i];
         if (!evictedCols.has(colId(div16(e.vx), div16(e.vz)))) continue;
@@ -498,7 +513,14 @@ export class HalfVoxelWorld {
     if (this.surfaceYCache.size > 0) {
       this.surfaceYCache.delete(voxelColKey(vx, vz));
     }
-    if (this.dynamicSlabCache.size > 0) this.dynamicSlabCache.clear();
+    if (this.dynamicSlabCache.size > 0) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy, vz + dz));
+          this.dynamicSlabCache.delete(packedVoxelKey(vx + dx, vy + 1, vz + dz));
+        }
+      }
+    }
 
     if (markNeighbors) {
       this.modifiedColumns.add(colId(cx, cz));
@@ -1480,31 +1502,24 @@ export class HalfVoxelWorld {
     const maxVy = Math.min(this.sizeY - 1, Math.floor((currentY + searchRangeM) / VOXEL_SIZE));
     const minVy = Math.max(0, Math.floor((currentY - searchRangeM) / VOXEL_SIZE));
 
-    const isLiquid = (id: number) =>
-      id === BLOCK_IDS.SNOWMELT_WATER || (includeSludge && id === BLOCK_IDS.NUCLEAR_SLUDGE);
-
-    const liquidTopY = (vy: number, id: number): number => {
-      if (id === BLOCK_IDS.SNOWMELT_WATER) {
-        const lvl = this.getWaterLevel(vx, vy, vz);
-        if (lvl >= 1 && lvl <= 6) {
-          return (vy + lvl / 7) * VOXEL_SIZE;
-        }
-      }
-      return (vy + 1) * VOXEL_SIZE;
-    };
-
     // Scan upward from current feet height first, stopping immediately if a solid ceiling blocks us
     for (let vy = refVy; vy <= maxVy; vy++) {
       const id = this.getBlock(vx, vy, vz);
-      if (isLiquid(id)) {
+      if (id === BLOCK_IDS.SNOWMELT_WATER || (includeSludge && id === BLOCK_IDS.NUCLEAR_SLUDGE)) {
         // Keep scanning contiguous water column above to report surface
         let topVy = vy;
         let topId = id;
-        while (topVy + 1 <= maxVy && isLiquid(this.getBlock(vx, topVy + 1, vz))) {
+        while (topVy + 1 <= maxVy) {
+          const nextId = this.getBlock(vx, topVy + 1, vz);
+          if (!(nextId === BLOCK_IDS.SNOWMELT_WATER || (includeSludge && nextId === BLOCK_IDS.NUCLEAR_SLUDGE))) break;
           topVy++;
-          topId = this.getBlock(vx, topVy, vz);
+          topId = nextId;
         }
-        return liquidTopY(topVy, topId);
+        if (topId === BLOCK_IDS.SNOWMELT_WATER) {
+          const lvl = this.getWaterLevel(vx, topVy, vz);
+          if (lvl >= 1 && lvl <= 6) return (topVy + lvl / 7) * VOXEL_SIZE;
+        }
+        return (topVy + 1) * VOXEL_SIZE;
       }
       if (vy > refVy && this.isSolid(vx, vy, vz)) break;
     }
@@ -1512,8 +1527,12 @@ export class HalfVoxelWorld {
     // Scan downward from feet (handles stepping down into streams/rivers)
     for (let vy = refVy - 1; vy >= minVy; vy--) {
       const id = this.getBlock(vx, vy, vz);
-      if (isLiquid(id)) {
-        return liquidTopY(vy, id);
+      if (id === BLOCK_IDS.SNOWMELT_WATER || (includeSludge && id === BLOCK_IDS.NUCLEAR_SLUDGE)) {
+        if (id === BLOCK_IDS.SNOWMELT_WATER) {
+          const lvl = this.getWaterLevel(vx, vy, vz);
+          if (lvl >= 1 && lvl <= 6) return (vy + lvl / 7) * VOXEL_SIZE;
+        }
+        return (vy + 1) * VOXEL_SIZE;
       }
       if (this.isSolid(vx, vy, vz)) break;
     }
@@ -1690,8 +1709,9 @@ export class HalfVoxelWorld {
     includeFoliage = false,
     includeOpenDoors = false,
   ): VoxelRaycastHit | null {
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 1e-6) return null;
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1e-12) return null;
+    const len = Math.sqrt(lenSq);
     const ndx = dx / len;
     const ndy = dy / len;
     const ndz = dz / len;

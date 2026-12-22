@@ -60,14 +60,28 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState('');
   const [envPreviewProgress, setEnvPreviewProgress] = useState<{ pct: number; label: string } | null>(null);
+  const envPreviewTimerRef = useRef<number>(0);
+  useEffect(() => {
+    return () => {
+      if (envPreviewTimerRef.current) {
+        window.clearTimeout(envPreviewTimerRef.current);
+        envPreviewTimerRef.current = 0;
+      }
+    };
+  }, []);
   const handlePreviewEnvironmentChange = useCallback(
     (biome: import('./sim/worldGen').BiomeId, weatherPreset: import('./sim/worldGen').WeatherPreset) => {
       const engine = engineRef.current;
       if (!engine) return;
       void engine.previewTitleEnvironment(biome, weatherPreset, (pct, label) => {
+        if (envPreviewTimerRef.current) {
+          window.clearTimeout(envPreviewTimerRef.current);
+          envPreviewTimerRef.current = 0;
+        }
         if (pct >= 100) {
           setEnvPreviewProgress({ pct: 100, label: label || 'Environment ready' });
-          window.setTimeout(() => {
+          envPreviewTimerRef.current = window.setTimeout(() => {
+            envPreviewTimerRef.current = 0;
             setEnvPreviewProgress((cur) => (cur && cur.pct >= 100 ? null : cur));
           }, 180);
         } else {
@@ -411,6 +425,16 @@ export default function App() {
   const handleSelectHotbarIndex = useCallback((idx: number) => {
     engineRef.current?.selectHotbarIndex(idx);
   }, []);
+  const handleSetWaypoint = useCallback((x: number, z: number, label: string) => {
+    engineRef.current?.setWaypoint(x, z, label);
+  }, []);
+  const handleClearWaypoint = useCallback(() => {
+    engineRef.current?.clearWaypoint();
+  }, []);
+  const handleFastTravel = useCallback((poiId: string) => {
+    setActiveOverlay('none');
+    engineRef.current?.fastTravelToPoi(poiId);
+  }, []);
 
   const wytexArchive = engineRef.current?.getWytexArchive() ?? null;
   const tilePreviews = useMemo(() => engineRef.current?.getTilePreviews() ?? [], [hud?.mode]);
@@ -611,12 +635,9 @@ export default function App() {
       {hud && hud.mode === 'playing' && activeOverlay === 'map' && (
         <WorldMapModal
           map={hud.worldMap}
-          onSetWaypoint={(x, z, label) => engineRef.current?.setWaypoint(x, z, label)}
-          onClearWaypoint={() => engineRef.current?.clearWaypoint()}
-          onFastTravel={(poiId) => {
-            setActiveOverlay('none');
-            engineRef.current?.fastTravelToPoi(poiId);
-          }}
+          onSetWaypoint={handleSetWaypoint}
+          onClearWaypoint={handleClearWaypoint}
+          onFastTravel={handleFastTravel}
           onClose={closeOverlayAndResume}
         />
       )}

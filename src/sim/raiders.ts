@@ -310,6 +310,8 @@ const raiderLastLosInfVisible = new Map<number, boolean>();
 const raiderLastLosNpcId = new Map<number, string>();
 const raiderLastLosNpcVisible = new Map<number, boolean>();
 const raiderIdleGroundCache = new Map<number, { floorY: number; waterY: number }>();
+const RAIDER_STEER_ANGLES = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5] as const;
+const _raiderSinglePlayer: CharacterState[] = [];
 
 export function resetRaiderAiCaches(): void {
   raiderAiTick = 0;
@@ -597,8 +599,14 @@ export function stepRaidersAI(
   const speechEvents: RaiderSpeechEvent[] = [];
   const pEyeY = player.y + player.eyeHeight;
 
-  const allCandidatePlayers: CharacterState[] =
-    extraPlayers.length > 0 ? [player, ...extraPlayers] : [player];
+  let allCandidatePlayers: CharacterState[];
+  if (extraPlayers.length > 0) {
+    allCandidatePlayers = [player, ...extraPlayers];
+  } else {
+    _raiderSinglePlayer[0] = player;
+    _raiderSinglePlayer.length = 1;
+    allCandidatePlayers = _raiderSinglePlayer;
+  }
 
   for (const r of raiders) {
     if (r.hitFlashTimer > 0) r.hitFlashTimer = Math.max(0, r.hitFlashTimer - dt);
@@ -612,11 +620,12 @@ export function stepRaidersAI(
     if (!r.alive) {
       if (r.koTimer < 1) r.koTimer = Math.min(1, r.koTimer + dt * 2.1);
       r.deadAgeSec = (r.deadAgeSec ?? 0) + dt;
-      if (raiderLastLosPlayer.has(r.id)) {
-        raiderLastLosPlayer.delete(r.id);
-        raiderLastLosInfId.delete(r.id);
-        raiderLastLosInfVisible.delete(r.id);
-      }
+      raiderLastLosPlayer.delete(r.id);
+      raiderLastLosInfId.delete(r.id);
+      raiderLastLosInfVisible.delete(r.id);
+      raiderLastLosNpcId.delete(r.id);
+      raiderLastLosNpcVisible.delete(r.id);
+      raiderIdleGroundCache.delete(r.id);
       continue;
     }
 
@@ -688,7 +697,7 @@ export function stepRaidersAI(
       }
 
       if (hasClearLosPlayer) {
-        const isMovingP = Math.hypot(activePlayer.vx, activePlayer.vz) > 0.35;
+        const isMovingP = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.1225;
         const rate = computeStealthDetectionRate({
           distM: distP,
           maxVisRangeM: 22 * Math.max(0.7, detectMult),
@@ -1098,7 +1107,9 @@ export function stepRaidersAI(
               const cz = r.z + dirZ * nearestInfDist;
               const infH = nearestInf.archetype === 'crawler' ? 0.65 : 1.8;
               const headY = nearestInf.archetype === 'crawler' ? 0.42 : 1.35;
-              if (Math.hypot(cx - nearestInf.x, cz - nearestInf.z) <= 0.42 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
+              const idx = cx - nearestInf.x;
+              const idz = cz - nearestInf.z;
+              if (idx * idx + idz * idz <= 0.1764 && cy >= nearestInf.y && cy <= nearestInf.y + infH) {
                 const allowGore = isGoreCapableWeapon({ weaponCode: wCode, kineticEnergyJ: wEnergyJ });
                 const zRes = applyInfectedBallisticHit(nearestInf, cy - nearestInf.y > headY ? 'head' : 'torso', wEnergyJ, wPenClass, dirX, dirZ, r.x, r.z, infected, allowGore);
                 hitInfectedId = nearestInf.id;
@@ -1110,7 +1121,9 @@ export function stepRaidersAI(
               const cx = r.x + dirX * nearestNpcDist;
               const cy = eyeY + dirY * nearestNpcDist;
               const cz = r.z + dirZ * nearestNpcDist;
-              if (Math.hypot(cx - nearestNpc.x, cz - nearestNpc.z) <= 0.42 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
+              const ndx = cx - nearestNpc.x;
+              const ndz = cz - nearestNpc.z;
+              if (ndx * ndx + ndz * ndz <= 0.1764 && cy >= nearestNpc.y && cy <= nearestNpc.y + 1.8) {
                 const mutableNpc = nearestNpc as { hp?: number; alive?: boolean; hitFlashTimer?: number };
                 if (typeof mutableNpc.hp === 'number' && mutableNpc.alive !== false) {
                   dmg = Math.round(wBaseDmg * damageMult);
@@ -1285,15 +1298,16 @@ export function stepRaidersAI(
       const baseAng = trapState?.trapped
         ? trapState.paceAngleRad
         : Math.atan2(wpDx / wpLen + sepX * 0.3, wpDz / wpLen + sepZ * 0.3);
-      const steerAngles = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
       let moved = false;
       const curWaterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
       const curInWater = Boolean(r.isSwimming) || (curWaterY > 0 && curWaterY - r.y > -0.25);
       const isRisingFromWater = curInWater && (r.vy ?? 0) > 0.15;
-      for (const off of steerAngles) {
+      for (const off of RAIDER_STEER_ANGLES) {
         const ang = baseAng + off;
-        const nx = r.x + Math.sin(ang) * effSpeed * dt;
-        const nz = r.z + Math.cos(ang) * effSpeed * dt;
+        const sinA = Math.sin(ang);
+        const cosA = Math.cos(ang);
+        const nx = r.x + sinA * effSpeed * dt;
+        const nz = r.z + cosA * effSpeed * dt;
         if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
         let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, (curInWater || isRisingFromWater) ? 1.72 : 1.08);
         const solidFloor = floorY;
@@ -1319,10 +1333,10 @@ export function stepRaidersAI(
             r.isSwimming = inWater;
           }
           if (vRes.horizontalAllowed) {
-            r.x = r.x + Math.sin(ang) * waterSpd * dt;
-            r.z = r.z + Math.cos(ang) * waterSpd * dt;
-            r.vx = Math.sin(ang) * waterSpd;
-            r.vz = Math.cos(ang) * waterSpd;
+            r.x = r.x + sinA * waterSpd * dt;
+            r.z = r.z + cosA * waterSpd * dt;
+            r.vx = sinA * waterSpd;
+            r.vz = cosA * waterSpd;
           } else if (!vRes.jumping) {
             r.vx = 0;
             r.vz = 0;
