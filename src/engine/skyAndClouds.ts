@@ -394,10 +394,15 @@ export class WyomingSkyAndClouds {
     sceneBg: THREE.Color,
     moonPhase?: MoonPhaseInfo,
     shadowFocusPos?: THREE.Vector3,
+    lightningFlash = 0,
   ): void {
     this.skyMesh.position.copy(cameraPos);
 
     const hr = climate.timeOfDayHours;
+    const isSunny = climate.preset === 'sunny';
+    const isCloudy = climate.preset === 'cloudy';
+    const isRain = climate.preset === 'rain';
+    const isThunder = climate.preset === 'thunder';
     const isBlizz = climate.preset === 'blizzard';
     const isSquall = climate.preset === 'squall';
     const isChinook = climate.preset === 'chinook';
@@ -420,8 +425,8 @@ export class WyomingSkyAndClouds {
           ? Math.min(1, (6.4 - hr) / 1.4)
           : 0.0;
 
-    // Cloud/storm/fog attenuation dims night stars authentically during blizzards, squalls & thick fog
-    const weatherClearness = isBlizz ? 0.06 : isSquall ? 0.14 : isFog ? 0.25 : 1.0;
+    // Cloud/storm/fog attenuation dims night stars authentically during blizzards, squalls, rain, thunder & thick fog
+    const weatherClearness = isBlizz ? 0.06 : isThunder ? 0.04 : isRain || isSquall ? 0.14 : isCloudy ? 0.35 : isFog ? 0.25 : 1.0;
     this.skyUniforms.uNightFactor.value = nightWeight;
     this.skyUniforms.uStarVisibility.value = nightWeight * weatherClearness;
     this.skyUniforms.uMoonIllum.value = moonIllum;
@@ -532,6 +537,54 @@ export class WyomingSkyAndClouds {
       hemiInt = 0.42;
       topHex = 0x939ea6;
       baseHex = 0x505a62;
+    } else if (isThunder) {
+      zenith = 0x151e29;
+      horizon = 0x2f3b47;
+      sunCol = 0x7a90a8;
+      hemiSky = 0x2f3e4f;
+      hemiGnd = 0x101315;
+      fogHex = 0x2c3742;
+      fogDensity = 0.0215;
+      sunInt = 0.92;
+      hemiInt = 0.30;
+      topHex = 0x3b4652;
+      baseHex = 0x192028;
+    } else if (isRain) {
+      zenith = 0x2d3c4a;
+      horizon = 0x5c6c78;
+      sunCol = 0x9cb0bf;
+      hemiSky = 0x4f6170;
+      hemiGnd = 0x1a1d1f;
+      fogHex = 0x566570;
+      fogDensity = 0.0175;
+      sunInt = 1.48;
+      hemiInt = 0.42;
+      topHex = 0x677580;
+      baseHex = 0x343f48;
+    } else if (isCloudy) {
+      zenith = 0x4d6070;
+      horizon = 0x969fa3;
+      sunCol = 0xd8dce0;
+      hemiSky = 0x75838f;
+      hemiGnd = 0x272521;
+      fogHex = 0x8d969c;
+      fogDensity = 0.0146;
+      sunInt = 2.08;
+      hemiInt = 0.56;
+      topHex = 0xbec5c9;
+      baseHex = 0x636c73;
+    } else if (isSunny) {
+      zenith = 0x2968b8;
+      horizon = 0xe6cda6;
+      sunCol = 0xfff2c9;
+      hemiSky = 0x82b2e0;
+      hemiGnd = 0x33281b;
+      fogHex = 0xd8c39f;
+      fogDensity = 0.0108;
+      sunInt = 4.15;
+      hemiInt = 0.58;
+      topHex = 0xfff8ea;
+      baseHex = 0x9ea8b0;
     } else if (isSquall) {
       zenith = 0x202c36;
       horizon = 0x45525d;
@@ -608,14 +661,27 @@ export class WyomingSkyAndClouds {
     hemiLight.groundColor.lerp(tmpCol.setHex(hemiGnd), lerpRate);
     hemiLight.intensity += (hemiInt - hemiLight.intensity) * lerpRate;
 
+    // Dramatic lightning flash kick for thunder/squall strikes
+    if (lightningFlash > 0.01) {
+      const f = Math.max(0, Math.min(1, lightningFlash));
+      sunLight.intensity += f * 5.2;
+      sunLight.color.lerp(tmpCol.setHex(0xdceeff), f * 0.85);
+      hemiLight.intensity += f * 1.45;
+      this.skyUniforms.uZenithColor.value.lerp(tmpCol.setHex(0xa8c8ea), f * 0.65);
+      this.skyUniforms.uHorizonColor.value.lerp(tmpCol.setHex(0xddeeff), f * 0.72);
+    }
+
     sceneBg.lerp(tmpCol.setHex(fogHex), lerpRate);
+    if (lightningFlash > 0.01) {
+      sceneBg.lerp(tmpCol.setHex(0xcce2f5), Math.min(0.65, lightningFlash * 0.55));
+    }
     fog.color.copy(sceneBg);
     fog.density += (fogDensity - fog.density) * lerpRate;
 
     this.cloudTopMat.color.lerp(tmpCol.setHex(topHex), lerpRate);
     this.cloudBaseMat.color.lerp(tmpCol.setHex(baseHex), lerpRate);
     this.flatCloudMat.color.copy(this.cloudBaseMat.color).lerp(this.cloudTopMat.color, 0.72);
-    const stormOpaque = isSquall || isBlizz || isFog;
+    const stormOpaque = isSquall || isThunder || isRain || isBlizz || isFog || isCloudy;
     this.cloudTopMat.opacity = stormOpaque ? 0.94 : 0.86;
     this.flatCloudMat.opacity = stormOpaque ? 0.92 : 0.82;
 

@@ -155,9 +155,9 @@ export function resolveLocationalGoreLimb(
   isProneOrDead = false,
 ): GoreLimbKind {
   const h = Math.max(0.6, heightM);
-  // Lateral vector (right side of entity facing +Z rotated by yaw)
-  const rightX = Math.cos(entYaw);
-  const rightZ = -Math.sin(entYaw);
+  // Lateral vector (anatomical right side of entity facing +Z rotated by yaw: fwd x up = (-cos(yaw), 0, sin(yaw)))
+  const rightX = -Math.cos(entYaw);
+  const rightZ = Math.sin(entYaw);
   const dx = hitX - entX;
   const dz = hitZ - entZ;
   const side = dx * rightX + dz * rightZ;

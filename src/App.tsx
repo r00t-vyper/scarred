@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BlockPickerModal } from './components/BlockPickerModal';
+import { BlockPickerModal, prewarmCreativeCatalogIsoIcons } from './components/BlockPickerModal';
 import { CreativeAdminModal } from './components/CreativeAdminModal';
 import { EquipmentModal } from './components/EquipmentModal';
 import { LoadingOverlay } from './components/LoadingOverlay';
@@ -228,6 +228,13 @@ export default function App() {
   useEffect(() => {
     const mode = hud?.mode ?? 'title';
     document.body.dataset.state = mode === 'dead' ? 'gameover' : mode;
+    if (mode === 'dead') {
+      setActiveOverlay('none');
+      setChatOpen(false);
+      setChatDraft('');
+      setVkState((prev) => (prev.open ? { ...prev, open: false, onSubmit: null } : prev));
+      setBuildRadial((prev) => (prev.open ? { ...prev, open: false } : prev));
+    }
   }, [hud?.mode]);
 
   const toggleOverlay = useCallback((target: Exclude<OverlayKind, 'none'>) => {
@@ -440,6 +447,13 @@ export default function App() {
 
   const wytexArchive = engineRef.current?.getWytexArchive() ?? null;
   const tilePreviews = useMemo(() => engineRef.current?.getTilePreviews() ?? [], [hud?.mode]);
+  useEffect(() => {
+    if (tilePreviews.length === 0) return;
+    const t = window.setTimeout(() => {
+      prewarmCreativeCatalogIsoIcons(tilePreviews);
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [tilePreviews]);
   const inspectedNote = hud?.mode === 'playing' ? engineRef.current?.getInspectedNote() ?? null : null;
 
   const hasLootModal = Boolean(hud?.openLootTarget);
@@ -455,7 +469,7 @@ export default function App() {
     inspectedNote !== null;
 
   const menuNavActive =
-    !hud || hud.mode === 'title' || hud.mode === 'paused' || hud.mode === 'dead' || anySubModalOpen;
+    !hud || hud.mode === 'title' || hud.mode === 'paused' || Boolean(hud.mpPauseOpen) || hud.mode === 'dead' || anySubModalOpen;
 
   useControllerMenuNav({
     enabled: menuNavActive,
@@ -467,7 +481,7 @@ export default function App() {
         setActiveOverlay(adminReturnOverlay === 'pause' ? 'none' : 'blocks');
       } else if (anySubModalOpen) {
         closeOverlayAndResume();
-      } else if (hud?.mode === 'paused') {
+      } else if (hud?.mode === 'paused' || hud?.mpPauseOpen) {
         engineRef.current?.resumeFromModal();
       }
     },
@@ -475,6 +489,15 @@ export default function App() {
   });
 
   const activeLut = useMemo(() => getColorLutOption(settings.colorLut), [settings.colorLut]);
+  const displayFilter = useMemo(() => {
+    const b = settings.brightness ?? 1.0;
+    const c = settings.contrast ?? 1.0;
+    const s = settings.saturation ?? 1.0;
+    if (Math.abs(b - 1) < 0.005 && Math.abs(c - 1) < 0.005 && Math.abs(s - 1) < 0.005) {
+      return undefined;
+    }
+    return `brightness(${b.toFixed(2)}) contrast(${c.toFixed(2)}) saturate(${s.toFixed(2)})`;
+  }, [settings.brightness, settings.contrast, settings.saturation]);
   const handleVkSubmit = useCallback((val: string) => {
     setVkState((prev) => {
       const cb = prev.onSubmit;
@@ -492,11 +515,12 @@ export default function App() {
       data-color-lut={activeLut.id}
       className="relative h-screen w-screen overflow-hidden bg-[#0c1014] select-none"
     >
-      {/* Three.js First-Person / Orbital Canvas (no CSS filter compositor pass over WebGL) */}
+      {/* Three.js First-Person / Orbital Canvas (filter applied only when user adjusts sliders) */}
       <div
         ref={canvasMountRef}
         data-testid="scarred-canvas-mount"
         className="fixed inset-0 h-full w-full"
+        style={displayFilter ? { filter: displayFilter } : undefined}
       />
 
       {/* Subtle LUT Atmospheric Color Wash (strictly below HUD/modals so UI stays crisp) */}
@@ -561,6 +585,8 @@ export default function App() {
           rangefinderDistM={hud.hasRangefinder ? hud.rangefinderDistM ?? null : null}
           pipActive={Boolean(hud.pipScopeActive)}
           scopeRenderMode={settings.scopeRenderMode ?? 'pip'}
+          nvgOn={Boolean(hud.nvgOn)}
+          ambientLux={hud.ambientLux ?? 0.5}
         />
       )}
 
@@ -689,6 +715,7 @@ export default function App() {
             setAdminReturnOverlay('blocks');
             setActiveOverlay('admin');
           }}
+          onMenuClick={(variant) => engineRef.current?.playUiMenuClick(variant)}
           onClose={closeOverlayAndResume}
         />
       )}
@@ -788,8 +815,8 @@ export default function App() {
         />
       )}
 
-      {/* Pause Overlay [Esc] */}
-      {hud && hud.mode === 'paused' && activeOverlay !== 'admin' && (
+      {/* Pause Overlay [Esc] — in MP, opens as non-blocking menu so time & character keep running */}
+      {hud && (hud.mode === 'paused' || hud.mpPauseOpen) && activeOverlay !== 'admin' && (
         <PauseModal
           hud={hud}
           settings={settings}

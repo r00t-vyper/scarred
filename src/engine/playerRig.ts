@@ -18,7 +18,9 @@ import {
 } from '../sim/gearRegistry';
 import { DEFAULT_OUTFIT_HEX } from '../sim/netProtocol';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
-import { instantiateSharedHeldModel } from './sharedHeldModels';
+import { getSharedBlockAtlas, instantiateSharedHeldModel, resolvePlayerRigGunOffset } from './sharedHeldModels';
+import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture } from './humanoidSpec';
+import { CharacterAppearance, getFacePreset, sanitizeAppearance } from '../sim/appearance';
 
 function createSeededRng(seed: number): () => number {
   let s = (seed ^ 0x9e3779b9) >>> 0;
@@ -451,6 +453,7 @@ export interface PlayerRigOptions {
   seed?: number;
   outfitHex?: number;
   gear?: NetGearSignature | null;
+  appearance?: Partial<CharacterAppearance> | null;
   showShadow?: boolean;
 }
 
@@ -513,12 +516,26 @@ export class PlayerRig {
 
   private readonly seed: number;
   private outfitHex: number;
+  private appearance: CharacterAppearance;
+  private skinMat!: THREE.MeshStandardMaterial;
+  private faceMat!: THREE.MeshStandardMaterial;
+  private hairMat!: THREE.MeshStandardMaterial;
+  private hairGroup: THREE.Group | null = null;
+  private hairGeos: THREE.BufferGeometry[] = [];
+  private currentFaceTex: THREE.CanvasTexture | null = null;
+  private currentHairTex: THREE.CanvasTexture | null = null;
+  private hasCoveringHeadgear = false;
   private lastGearSigKey = '';
   private lastHeldItemKey = '';
   private itemSwitchTimer = 0;
   private remoteAttsGroup: THREE.Group | null = null;
   private dynamicMeleeGroup: THREE.Group | null = null;
   private dynamicFoodGroup: THREE.Group | null = null;
+  private nvgPivot: THREE.Group | null = null;
+  private nvgLensMat: THREE.MeshStandardMaterial | null = null;
+  private nvgActive = false;
+  private shadowCircle: THREE.Mesh | null = null;
+  private shadowOnlyMode = false;
   private shootRecoil = 0;
 
   // Base static geometries/materials/textures
@@ -555,6 +572,7 @@ export class PlayerRig {
   constructor(options: PlayerRigOptions = {}) {
     this.seed = options.seed ?? 137;
     this.outfitHex = options.outfitHex ?? DEFAULT_OUTFIT_HEX;
+    this.appearance = sanitizeAppearance(options.appearance);
     // Enforce YXZ Euler order on body and joints so world yaw applies BEFORE pitch/roll (fixes barrel-rolling in prone, sprint, slide, lean, bike, kayak)
     this.bodyGroup.rotation.order = 'YXZ';
     this.headPivot.rotation.order = 'YXZ';
@@ -591,14 +609,22 @@ export class PlayerRig {
       return mesh;
     };
 
-    const hairHex = 0x3a2a1e;
-    const faceTex = makeSurvivorFaceTex(this.seed + 19, hairHex);
+    const initPreset = getFacePreset(this.appearance.facePresetId);
+    const hairHex = this.appearance.hairColorHex;
+    const faceTex = makeDetailedFaceTexture(this.seed + 19, hairHex, {
+      preset: initPreset,
+      hairStyleId: this.appearance.hairStyleId,
+    });
     const hairTex = makeHairTex(this.seed + 23, hairHex);
-    this.staticTexs.push(faceTex, hairTex);
+    this.currentFaceTex = faceTex;
+    this.currentHairTex = hairTex;
 
-    const skinMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd2a884, roughness: 0.84 }));
+    const skinMat = trackMat(new THREE.MeshStandardMaterial({ color: initPreset.skinHex, roughness: 0.84 }));
     const faceMat = trackMat(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.82 }));
     const hairMat = trackMat(new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.9 }));
+    this.skinMat = skinMat;
+    this.faceMat = faceMat;
+    this.hairMat = hairMat;
     const gunMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.44, metalness: 0.65 }));
     const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6e472a, roughness: 0.82 }));
     const blockMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x9b7c54, roughness: 0.88 }));
@@ -606,55 +632,57 @@ export class PlayerRig {
 
     const defaultMat = trackMat(new THREE.MeshStandardMaterial({ color: this.outfitHex, roughness: 0.86 }));
 
-    // Layer 0 + Layer 1 Core Anatomy
-    this.torsoMesh = makeStaticBox(0.42, 0.56, 0.24, defaultMat);
-    this.torsoMesh.position.set(0, 1.07, 0);
+    // Layer 0 + Layer 1 Core Anatomy — unified to Raider HUMANOID_SPEC proportions
+    this.torsoMesh = makeStaticBox(HUMANOID_SPEC.torso.w, HUMANOID_SPEC.torso.h, HUMANOID_SPEC.torso.d, defaultMat);
+    this.torsoMesh.position.set(0, HUMANOID_SPEC.torso.y, 0);
     this.bodyGroup.add(this.torsoMesh);
 
-    const belt = makeStaticBox(0.435, 0.072, 0.26, beltMat);
-    belt.position.set(0, 0.81, 0);
+    const belt = makeStaticBox(HUMANOID_SPEC.belt.w, HUMANOID_SPEC.belt.h, HUMANOID_SPEC.belt.d, beltMat);
+    belt.position.set(0, HUMANOID_SPEC.belt.y, 0);
     this.bodyGroup.add(belt);
 
-    const neck = makeStaticBox(0.11, 0.08, 0.11, skinMat);
-    neck.position.set(0, 1.36, 0);
+    const neck = makeStaticBox(HUMANOID_SPEC.neck.w, HUMANOID_SPEC.neck.h, HUMANOID_SPEC.neck.d, skinMat);
+    neck.position.set(0, HUMANOID_SPEC.neck.y, 0);
     this.bodyGroup.add(neck);
 
-    this.headPivot.position.set(0, 1.49, 0);
+    this.headPivot.position.set(0, HUMANOID_SPEC.head.pivotY, 0);
     this.headMesh = makeStaticBox(
-      0.25,
-      0.26,
-      0.25,
+      HUMANOID_SPEC.head.w,
+      HUMANOID_SPEC.head.h,
+      HUMANOID_SPEC.head.d,
       [hairMat, hairMat, hairMat, skinMat, faceMat, hairMat],
       false,
     );
+    this.headMesh.position.set(0, HUMANOID_SPEC.head.centerOffsetY, 0);
     this.headPivot.add(this.headMesh);
+    this.rebuildHairGroup();
     this.bodyGroup.add(this.headPivot);
 
-    // Articulated Arms (shoulder -> upper arm -> elbow joint -> forearm -> hand)
-    this.leftArm.position.set(-0.275, 1.29, 0);
-    this.lSleeveMesh = makeStaticBox(0.14, 0.23, 0.15, defaultMat);
-    this.lSleeveMesh.position.set(0, -0.10, 0);
-    this.lElbowCapMesh = makeStaticBox(0.136, 0.08, 0.146, defaultMat);
-    this.lElbowCapMesh.position.set(0, -0.21, 0);
-    this.leftElbow.position.set(0, -0.21, 0);
-    this.lForearmMesh = makeStaticBox(0.128, 0.22, 0.138, defaultMat);
-    this.lForearmMesh.position.set(0, -0.105, 0);
-    const lHand = makeStaticBox(0.115, 0.115, 0.115, skinMat);
-    lHand.position.set(0, -0.245, 0);
+    // Articulated Arms — true anatomical coordinates facing +Z (+X = left, -X = right)
+    this.leftArm.position.set(HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
+    this.lSleeveMesh = makeStaticBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, defaultMat);
+    this.lSleeveMesh.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
+    this.lElbowCapMesh = makeStaticBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, defaultMat);
+    this.lElbowCapMesh.position.set(0, HUMANOID_SPEC.elbow.y, 0);
+    this.leftElbow.position.set(0, HUMANOID_SPEC.elbow.y, 0);
+    this.lForearmMesh = makeStaticBox(HUMANOID_SPEC.forearm.w, HUMANOID_SPEC.forearm.h, HUMANOID_SPEC.forearm.d, defaultMat);
+    this.lForearmMesh.position.set(0, HUMANOID_SPEC.forearm.centerOffsetY, 0);
+    const lHand = makeStaticBox(HUMANOID_SPEC.hand.w, HUMANOID_SPEC.hand.h, HUMANOID_SPEC.hand.d, skinMat);
+    lHand.position.set(0, HUMANOID_SPEC.hand.offsetY, 0);
     this.leftElbow.add(this.lForearmMesh, lHand);
     this.leftArm.add(this.lSleeveMesh, this.lElbowCapMesh, this.leftElbow);
     this.bodyGroup.add(this.leftArm);
 
-    this.rightArm.position.set(0.275, 1.29, 0);
-    this.rSleeveMesh = makeStaticBox(0.14, 0.23, 0.15, defaultMat);
-    this.rSleeveMesh.position.set(0, -0.10, 0);
-    this.rElbowCapMesh = makeStaticBox(0.136, 0.08, 0.146, defaultMat);
-    this.rElbowCapMesh.position.set(0, -0.21, 0);
-    this.rightElbow.position.set(0, -0.21, 0);
-    this.rForearmMesh = makeStaticBox(0.128, 0.22, 0.138, defaultMat);
-    this.rForearmMesh.position.set(0, -0.105, 0);
-    const rHand = makeStaticBox(0.115, 0.115, 0.115, skinMat);
-    rHand.position.set(0, -0.245, 0);
+    this.rightArm.position.set(-HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
+    this.rSleeveMesh = makeStaticBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, defaultMat);
+    this.rSleeveMesh.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
+    this.rElbowCapMesh = makeStaticBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, defaultMat);
+    this.rElbowCapMesh.position.set(0, HUMANOID_SPEC.elbow.y, 0);
+    this.rightElbow.position.set(0, HUMANOID_SPEC.elbow.y, 0);
+    this.rForearmMesh = makeStaticBox(HUMANOID_SPEC.forearm.w, HUMANOID_SPEC.forearm.h, HUMANOID_SPEC.forearm.d, defaultMat);
+    this.rForearmMesh.position.set(0, HUMANOID_SPEC.forearm.centerOffsetY, 0);
+    const rHand = makeStaticBox(HUMANOID_SPEC.hand.w, HUMANOID_SPEC.hand.h, HUMANOID_SPEC.hand.d, skinMat);
+    rHand.position.set(0, HUMANOID_SPEC.hand.offsetY, 0);
     this.rightElbow.add(this.rForearmMesh, rHand);
     this.teamArmbandMat = trackMat(
       new THREE.MeshStandardMaterial({
@@ -759,31 +787,31 @@ export class PlayerRig {
 
     this.bodyGroup.add(this.rightArm);
 
-    // Articulated Legs & boots (hip -> thigh -> knee joint -> shin -> boot)
-    this.leftLeg.position.set(-0.11, 0.78, 0);
-    this.lThighMesh = makeStaticBox(0.17, 0.32, 0.18, defaultMat);
-    this.lThighMesh.position.set(0, -0.15, 0);
-    this.lKneeCapMesh = makeStaticBox(0.164, 0.085, 0.174, defaultMat);
-    this.lKneeCapMesh.position.set(0, -0.31, 0);
-    this.leftKnee.position.set(0, -0.31, 0);
-    this.lShinMesh = makeStaticBox(0.158, 0.27, 0.166, defaultMat);
-    this.lShinMesh.position.set(0, -0.135, 0);
-    this.lBootMesh = makeStaticBox(0.18, 0.20, 0.24, defaultMat);
-    this.lBootMesh.position.set(0, -0.37, 0.03);
+    // Articulated Legs & boots — unified to Raider HUMANOID_SPEC proportions (+X left, -X right facing +Z)
+    this.leftLeg.position.set(HUMANOID_SPEC.hip.x, HUMANOID_SPEC.hip.y, HUMANOID_SPEC.hip.z);
+    this.lThighMesh = makeStaticBox(HUMANOID_SPEC.thigh.w, HUMANOID_SPEC.thigh.h, HUMANOID_SPEC.thigh.d, defaultMat);
+    this.lThighMesh.position.set(0, HUMANOID_SPEC.thigh.centerOffsetY, 0);
+    this.lKneeCapMesh = makeStaticBox(0.162, 0.08, 0.162, defaultMat);
+    this.lKneeCapMesh.position.set(0, HUMANOID_SPEC.knee.y, 0);
+    this.leftKnee.position.set(0, HUMANOID_SPEC.knee.y, 0);
+    this.lShinMesh = makeStaticBox(HUMANOID_SPEC.shin.w, HUMANOID_SPEC.shin.h, HUMANOID_SPEC.shin.d, defaultMat);
+    this.lShinMesh.position.set(0, HUMANOID_SPEC.shin.centerOffsetY, 0);
+    this.lBootMesh = makeStaticBox(HUMANOID_SPEC.boot.w, HUMANOID_SPEC.boot.h, HUMANOID_SPEC.boot.d, defaultMat);
+    this.lBootMesh.position.set(0, HUMANOID_SPEC.boot.offsetY, HUMANOID_SPEC.boot.offsetZ);
     this.leftKnee.add(this.lShinMesh, this.lBootMesh);
     this.leftLeg.add(this.lThighMesh, this.lKneeCapMesh, this.leftKnee);
     this.bodyGroup.add(this.leftLeg);
 
-    this.rightLeg.position.set(0.11, 0.78, 0);
-    this.rThighMesh = makeStaticBox(0.17, 0.32, 0.18, defaultMat);
-    this.rThighMesh.position.set(0, -0.15, 0);
-    this.rKneeCapMesh = makeStaticBox(0.164, 0.085, 0.174, defaultMat);
-    this.rKneeCapMesh.position.set(0, -0.31, 0);
-    this.rightKnee.position.set(0, -0.31, 0);
-    this.rShinMesh = makeStaticBox(0.158, 0.27, 0.166, defaultMat);
-    this.rShinMesh.position.set(0, -0.135, 0);
-    this.rBootMesh = makeStaticBox(0.18, 0.20, 0.24, defaultMat);
-    this.rBootMesh.position.set(0, -0.37, 0.03);
+    this.rightLeg.position.set(-HUMANOID_SPEC.hip.x, HUMANOID_SPEC.hip.y, HUMANOID_SPEC.hip.z);
+    this.rThighMesh = makeStaticBox(HUMANOID_SPEC.thigh.w, HUMANOID_SPEC.thigh.h, HUMANOID_SPEC.thigh.d, defaultMat);
+    this.rThighMesh.position.set(0, HUMANOID_SPEC.thigh.centerOffsetY, 0);
+    this.rKneeCapMesh = makeStaticBox(0.162, 0.08, 0.162, defaultMat);
+    this.rKneeCapMesh.position.set(0, HUMANOID_SPEC.knee.y, 0);
+    this.rightKnee.position.set(0, HUMANOID_SPEC.knee.y, 0);
+    this.rShinMesh = makeStaticBox(HUMANOID_SPEC.shin.w, HUMANOID_SPEC.shin.h, HUMANOID_SPEC.shin.d, defaultMat);
+    this.rShinMesh.position.set(0, HUMANOID_SPEC.shin.centerOffsetY, 0);
+    this.rBootMesh = makeStaticBox(HUMANOID_SPEC.boot.w, HUMANOID_SPEC.boot.h, HUMANOID_SPEC.boot.d, defaultMat);
+    this.rBootMesh.position.set(0, HUMANOID_SPEC.boot.offsetY, HUMANOID_SPEC.boot.offsetZ);
     this.rightKnee.add(this.rShinMesh, this.rBootMesh);
     this.rightLeg.add(this.rThighMesh, this.rKneeCapMesh, this.rightKnee);
     this.bodyGroup.add(this.rightLeg);
@@ -804,6 +832,7 @@ export class PlayerRig {
       const shadow = new THREE.Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI * 0.5;
       shadow.position.set(0, 0.016, 0);
+      this.shadowCircle = shadow;
       this.bodyGroup.add(shadow);
     }
 
@@ -821,6 +850,80 @@ export class PlayerRig {
     this.gearGeos.length = 0;
     this.gearMats.length = 0;
     this.gearTexs.length = 0;
+    this.nvgPivot = null;
+    this.nvgLensMat = null;
+  }
+
+  setNvgActive(active: boolean): void {
+    this.nvgActive = active;
+    if (this.nvgPivot) {
+      this.nvgPivot.rotation.x = active ? 0.02 : -1.16;
+    }
+    if (this.nvgLensMat) {
+      this.nvgLensMat.emissive.setHex(active ? 0x35ff7a : 0x0b3a1b);
+      this.nvgLensMat.emissiveIntensity = active ? 1.6 : 0.25;
+    }
+  }
+
+  private shadowOnlyMat: THREE.MeshBasicMaterial | null = null;
+  private origShadowMats = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
+
+  private applyShadowOnlyToObject(root: THREE.Object3D): void {
+    if (!this.shadowOnlyMode) return;
+    if (!this.shadowOnlyMat) {
+      this.shadowOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    }
+    const invisibleMat = this.shadowOnlyMat;
+    root.traverse((obj) => {
+      if (obj === this.muzzleFlash.sprite) {
+        obj.visible = false;
+        return;
+      }
+      if (!(obj instanceof THREE.Mesh) || obj === this.shadowCircle) return;
+      if (obj.material !== invisibleMat) {
+        this.origShadowMats.set(obj, obj.material);
+        obj.material = invisibleMat;
+      }
+    });
+  }
+
+  setShadowOnlyMode(shadowOnly: boolean): void {
+    const changed = this.shadowOnlyMode !== shadowOnly;
+    this.shadowOnlyMode = shadowOnly;
+    if (!changed && !shadowOnly) return;
+    if (shadowOnly && !this.shadowOnlyMat) {
+      this.shadowOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    }
+    const invisibleMat = this.shadowOnlyMat!;
+    this.bodyGroup.traverse((obj) => {
+      if (obj === this.muzzleFlash.sprite) {
+        if (shadowOnly) obj.visible = false;
+        return;
+      }
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj === this.shadowCircle) {
+        if (shadowOnly) obj.visible = false;
+        return;
+      }
+      if (shadowOnly) {
+        if (obj.material !== invisibleMat) {
+          this.origShadowMats.set(obj, obj.material);
+          obj.material = invisibleMat;
+        }
+      } else {
+        const orig = this.origShadowMats.get(obj);
+        if (orig) {
+          obj.material = orig;
+          this.origShadowMats.delete(obj);
+        }
+      }
+    });
+    if (this.shadowCircle) {
+      this.shadowCircle.visible = !shadowOnly;
+    }
+    if (shadowOnly) {
+      this.muzzleFlash.sprite.visible = false;
+    }
   }
 
   setTeamColor(hex: number | null): void {
@@ -830,6 +933,63 @@ export class PlayerRig {
       this.teamArmbandMat.emissive.setHex(hex).multiplyScalar(0.18);
     }
     this.teamArmbandMesh.visible = visible;
+  }
+
+  private rebuildHairGroup(): void {
+    if (this.hairGroup) {
+      this.headPivot.remove(this.hairGroup);
+      this.hairGroup = null;
+    }
+    for (const g of this.hairGeos) g.dispose();
+    this.hairGeos = [];
+    if (this.appearance.hairStyleId === 'bald' || this.appearance.hairStyleId === 'buzz') {
+      return;
+    }
+    const grp = buildHairStyleGroup(this.appearance.hairStyleId, this.hairMat, (w, h, d, mat) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      this.hairGeos.push(geo);
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    });
+    grp.visible = !this.hasCoveringHeadgear;
+    this.hairGroup = grp;
+    this.headPivot.add(grp);
+    this.applyShadowOnlyToObject(grp);
+  }
+
+  setAppearance(appearance: Partial<CharacterAppearance> | null | undefined): void {
+    const next = sanitizeAppearance(appearance);
+    const key = `${next.facePresetId}:${next.hairStyleId}:${next.hairColorHex}`;
+    const curKey = `${this.appearance.facePresetId}:${this.appearance.hairStyleId}:${this.appearance.hairColorHex}`;
+    if (key === curKey) return;
+    this.appearance = next;
+    const preset = getFacePreset(next.facePresetId);
+    this.skinMat.color.setHex(preset.skinHex);
+    const nextFace = makeDetailedFaceTexture(this.seed + 19, next.hairColorHex, {
+      preset,
+      hairStyleId: next.hairStyleId,
+      hideHairline: this.hasCoveringHeadgear,
+    });
+    const nextHair = makeHairTex(this.seed + 23, next.hairColorHex);
+    const prevFace = this.currentFaceTex;
+    const prevHair = this.currentHairTex;
+    this.currentFaceTex = nextFace;
+    this.currentHairTex = nextHair;
+    this.faceMat.map = nextFace;
+    this.faceMat.needsUpdate = true;
+    this.hairMat.map = nextHair;
+    this.hairMat.needsUpdate = true;
+    if (prevFace) prevFace.dispose();
+    if (prevHair) prevHair.dispose();
+    this.rebuildHairGroup();
+    if (Array.isArray(this.headMesh.material)) {
+      const isBaldNoHat = next.hairStyleId === 'bald' && !this.hasCoveringHeadgear;
+      const sideMat = isBaldNoHat ? this.skinMat : this.hairMat;
+      this.headMesh.material = [sideMat, sideMat, sideMat, this.skinMat, this.faceMat, sideMat];
+      this.applyShadowOnlyToObject(this.headMesh);
+    }
   }
 
   applyGear(gear: NetGearSignature | null | undefined, outfitHex?: number): void {
@@ -961,31 +1121,92 @@ export class PlayerRig {
     }
 
     // --- Layer 2: Headgear (Helmet / Cowboy Hat / Beanie / Hazmat Hood) ---
+    // Head mesh is centered at HUMANOID_SPEC.head.centerOffsetY (+0.135) inside headPivot (y = 0..0.27).
+    const hc = HUMANOID_SPEC.head.centerOffsetY;
     const headDef = getGearItem(gear?.head);
-    if (headDef) {
+    const hasHeadNvg = headDef?.id === 'nvg_goggles';
+    this.hasCoveringHeadgear = Boolean(headDef && !hasHeadNvg);
+    if (this.hairGroup) {
+      this.hairGroup.visible = !this.hasCoveringHeadgear;
+    }
+    if (Array.isArray(this.headMesh.material)) {
+      const isBaldNoHat = this.appearance.hairStyleId === 'bald' && !this.hasCoveringHeadgear;
+      const sideMat = isBaldNoHat ? this.skinMat : this.hairMat;
+      this.headMesh.material = [sideMat, sideMat, sideMat, this.skinMat, this.faceMat, sideMat];
+    }
+    if (headDef && !hasHeadNvg) {
       const off = Math.max(0.025, Math.min(0.07, headDef.offset));
       const headGearMat = makeGearMat(headDef.texture, 505, true);
       if (headDef.id.includes('cowboy') || headDef.id.includes('ranch') || headDef.id.includes('hat')) {
-        attachBox(this.headPivot, 0.44, 0.032, 0.44, 0, 0.11, 0, headGearMat);
-        attachBox(this.headPivot, 0.27 + off, 0.13, 0.27 + off, 0, 0.18, 0, headGearMat);
+        attachBox(this.headPivot, 0.44, 0.032, 0.44, 0, hc + 0.11, 0, headGearMat);
+        attachBox(this.headPivot, 0.27 + off, 0.13, 0.27 + off, 0, hc + 0.18, 0, headGearMat);
       } else {
-        attachBox(this.headPivot, 0.26 + off, 0.13, 0.26 + off, 0, 0.095, -0.004, headGearMat);
+        attachBox(this.headPivot, 0.26 + off, 0.125, 0.26 + off, 0, hc + 0.10, -0.004, headGearMat);
         if (headDef.id.includes('helmet') || headDef.id.includes('riot')) {
-          attachBox(this.headPivot, 0.28 + off, 0.04, 0.29 + off, 0, 0.04, -0.01, headGearMat);
+          attachBox(this.headPivot, 0.28 + off, 0.042, 0.29 + off, 0, hc + 0.045, -0.01, headGearMat);
         }
       }
     }
 
-    // --- Layer 2: Face Protection / Respirator / Bandana ---
+    // --- Layer 2: Face Protection / Respirator / Bandana / NVG Goggles ---
     const faceDef = getGearItem(gear?.face);
-    if (faceDef) {
+    const hasFaceNvg = faceDef?.id === 'nvg_goggles';
+    if (faceDef && !hasFaceNvg) {
       const faceGearMat = makeGearMat(faceDef.texture, 606, true);
-      attachBox(this.headPivot, 0.265, 0.115, 0.265, 0, -0.055, 0.012, faceGearMat);
+      attachBox(this.headPivot, 0.266, 0.105, 0.266, 0, hc - 0.06, 0.01, faceGearMat);
       if (faceDef.id.includes('gas') || faceDef.id.includes('respirator')) {
         const filterMat = new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.45, metalness: 0.55 });
         this.gearMats.push(filterMat);
-        attachBox(this.headPivot, 0.09, 0.08, 0.09, 0, -0.065, 0.155, filterMat);
+        attachBox(this.headPivot, 0.088, 0.076, 0.088, 0, hc - 0.068, 0.15, filterMat);
       }
+    }
+
+    // --- Layer 2: 3D Dual-Tube PVS-31 Night Vision Goggles ---
+    if (hasFaceNvg || hasHeadNvg) {
+      const nvgBodyMat = new THREE.MeshStandardMaterial({ color: 0x1d2124, roughness: 0.42, metalness: 0.55 });
+      const nvgMetalMat = new THREE.MeshStandardMaterial({ color: 0x4b5157, roughness: 0.36, metalness: 0.72 });
+      const nvgStrapMat = new THREE.MeshStandardMaterial({ color: 0x262923, roughness: 0.85, metalness: 0.08 });
+      const nvgLensMat = new THREE.MeshStandardMaterial({
+        color: 0x164c28,
+        emissive: this.nvgActive ? 0x35ff7a : 0x0b3a1b,
+        emissiveIntensity: this.nvgActive ? 1.6 : 0.25,
+        roughness: 0.16,
+        metalness: 0.15,
+      });
+      this.gearMats.push(nvgBodyMat, nvgMetalMat, nvgStrapMat, nvgLensMat);
+
+      // Head strap band wrapped around temples & forehead shroud
+      attachBox(this.headPivot, 0.278, 0.044, 0.278, 0, hc + 0.055, 0, nvgStrapMat);
+      attachBox(this.headPivot, 0.068, 0.058, 0.022, 0, hc + 0.068, 0.138, nvgMetalMat);
+
+      const nvgPivot = new THREE.Group();
+      nvgPivot.position.set(0, hc + 0.072, 0.148);
+      nvgPivot.rotation.x = this.nvgActive ? 0.02 : -1.16;
+
+      const addNvgMesh = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0) => {
+        this.gearGeos.push(geo);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.rotation.x = rx;
+        m.castShadow = true;
+        m.receiveShadow = true;
+        nvgPivot.add(m);
+      };
+
+      // Flip mount arm + binocular bridge
+      addNvgMesh(new THREE.BoxGeometry(0.028, 0.022, 0.044), nvgMetalMat, 0, -0.008, 0.022);
+      addNvgMesh(new THREE.BoxGeometry(0.118, 0.024, 0.026), nvgBodyMat, 0, -0.042, 0.036);
+      // Left & right cylindrical PVS-31 intensifier tubes + objective lenses + battery pack stub
+      for (const sx of [-0.042, 0.042]) {
+        addNvgMesh(new THREE.CylinderGeometry(0.024, 0.026, 0.095, 10), nvgBodyMat, sx, -0.042, 0.046, Math.PI * 0.5);
+        addNvgMesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 10), nvgLensMat, sx, -0.042, 0.095, Math.PI * 0.5);
+        addNvgMesh(new THREE.TorusGeometry(0.025, 0.004, 6, 12), nvgMetalMat, sx, -0.042, 0.088);
+      }
+      addNvgMesh(new THREE.BoxGeometry(0.032, 0.02, 0.022), nvgBodyMat, 0, -0.02, 0.036);
+      this.headPivot.add(nvgPivot);
+      this.gearAttachments.push(nvgPivot);
+      this.nvgPivot = nvgPivot;
+      this.nvgLensMat = nvgLensMat;
     }
 
     // --- Layer 2: 3D Backpack mounted cleanly behind torso ---
@@ -1017,8 +1238,8 @@ export class PlayerRig {
       });
       this.gearMats.push(strapMat, bezelMat, dialMat);
       attachBox(this.leftElbow, 0.152, 0.042, 0.162, 0, -0.16, 0, strapMat);
-      attachBox(this.leftElbow, 0.06, 0.048, 0.072, -0.06, -0.16, 0.02, bezelMat);
-      attachBox(this.leftElbow, 0.02, 0.036, 0.052, -0.084, -0.16, 0.02, dialMat);
+      attachBox(this.leftElbow, 0.06, 0.048, 0.072, 0.06, -0.16, 0.02, bezelMat);
+      attachBox(this.leftElbow, 0.02, 0.036, 0.052, 0.084, -0.16, 0.02, dialMat);
     }
 
     // --- Layer 2: Equipped Trinket Charms (chest lanyard & belt pouches/clips) ---
@@ -1042,6 +1263,7 @@ export class PlayerRig {
         attachBox(this.bodyGroup, 0.032, 0.028, 0.052, slot.x, slot.y + 0.048, slot.z - 0.008, cordMat);
       }
     }
+    this.applyShadowOnlyToObject(this.bodyGroup);
   }
 
   setHeldItem(heldItem: string, attachments?: Record<string, string>, hidden = false): void {
@@ -1050,6 +1272,8 @@ export class PlayerRig {
       this.heldBow.visible = false;
       this.heldBlock.visible = false;
       this.heldMelee.visible = false;
+      this.heldFood.visible = false;
+      this.muzzleFlash.sprite.visible = false;
       return;
     }
     const isBow = heldItem === 'wpn_hunting_bow';
@@ -1058,6 +1282,7 @@ export class PlayerRig {
         this.itemSwitchTimer = 0.28; // subtle raise/lower from hip transition
       }
       this.lastHeldItemKey = heldItem;
+      this.muzzleFlash.sprite.visible = false;
     }
 
     const isFood = heldItem.startsWith('food:');
@@ -1069,6 +1294,66 @@ export class PlayerRig {
     this.heldFood.visible = isFood;
     this.heldBlock.visible = isBlock;
     this.heldMelee.visible = isMelee;
+    if (!isGun) {
+      this.muzzleFlash.sprite.visible = false;
+    }
+    if (isBlock) {
+      const bid = Number(heldItem.slice(6)) || 1;
+      const atlas = getSharedBlockAtlas();
+      const origMat = this.shadowOnlyMode
+        ? this.origShadowMats.get(this.heldBlock)
+        : this.heldBlock.material;
+      const bm = origMat instanceof THREE.MeshStandardMaterial ? origMat : null;
+      if (atlas && bm) {
+        const { tileId, isGlass } = atlas.resolveBlockTile(bid);
+        if (this.heldBlock.userData.lastBlockTileId !== tileId || this.heldBlock.userData.lastBlockAtlas !== atlas) {
+          this.heldBlock.userData.lastBlockTileId = tileId;
+          this.heldBlock.userData.lastBlockAtlas = atlas;
+          const cols = atlas.atlasCols;
+          const rows = atlas.atlasRows;
+          const col = tileId % cols;
+          const row = Math.floor(tileId / cols);
+          const pad = 0.0014;
+          const u0 = col / cols + pad;
+          const u1 = (col + 1) / cols - pad;
+          const v0 = (rows - 1 - row) / rows + pad;
+          const v1 = (rows - row) / rows - pad;
+          const uvAttr = this.heldBlock.geometry.getAttribute('uv') as THREE.BufferAttribute;
+          for (let f = 0; f < 6; f++) {
+            const base = f * 4;
+            uvAttr.setXY(base + 0, u0, v1);
+            uvAttr.setXY(base + 1, u1, v1);
+            uvAttr.setXY(base + 2, u0, v0);
+            uvAttr.setXY(base + 3, u1, v0);
+          }
+          uvAttr.needsUpdate = true;
+          const transparencyChanged = bm.transparent !== isGlass;
+          bm.color.setHex(0xffffff);
+          bm.map = atlas.albedoTexture;
+          bm.normalMap = atlas.normalTexture;
+          bm.roughnessMap = atlas.roughnessTexture;
+          bm.normalScale.set(0.65, 0.65);
+          bm.transparent = isGlass;
+          bm.opacity = isGlass ? 0.72 : 1.0;
+          if (transparencyChanged || !bm.map) bm.needsUpdate = true;
+          else bm.needsUpdate = true;
+        }
+      } else if (bm) {
+        const hue = ((bid * 47) % 360) / 360;
+        bm.color.setHSL(hue, 0.28, 0.48);
+      }
+    }
+
+    if (isBow && this.heldBow.userData.exactKey !== heldItem) {
+      const exactBow = instantiateSharedHeldModel(heldItem, attachments);
+      if (exactBow) {
+        this.heldBow.userData.exactKey = heldItem;
+        while (this.heldBow.children.length > 0) this.heldBow.remove(this.heldBow.children[0]);
+        exactBow.position.set(0, 0.0, 0.06);
+        this.heldBow.add(exactBow);
+        this.applyShadowOnlyToObject(exactBow);
+      }
+    }
 
     const darkMat = this.staticMats[3] ?? new THREE.MeshStandardMaterial({ color: 0x222529 });
     if (isGun) {
@@ -1087,16 +1372,18 @@ export class PlayerRig {
         }
         const shared = instantiateSharedHeldModel(heldItem, attachments);
         if (shared) {
-          // Hide legacy 2-box placeholder children inside heldGun while keeping the detailed shared gun visible
+          // Hide legacy 2-box placeholder children inside heldGun while NEVER touching muzzleFlash.sprite!
           for (const ch of this.heldGun.children) {
-            if (ch !== attGrp) ch.visible = false;
+            if (ch !== attGrp && ch !== this.muzzleFlash.sprite) ch.visible = false;
           }
           this.heldGun.scale.set(1, 1, 1);
-          shared.position.set(0, 0.0, 0.14);
+          const offset = resolvePlayerRigGunOffset(heldItem);
+          shared.position.set(offset.x, offset.y, offset.z);
           attGrp.add(shared);
+          this.applyShadowOnlyToObject(shared);
         } else {
           for (const ch of this.heldGun.children) {
-            if (ch !== attGrp) ch.visible = true;
+            if (ch !== attGrp && ch !== this.muzzleFlash.sprite) ch.visible = true;
           }
           const lower = heldItem.toLowerCase();
           const isPistol = lower.includes('pistol') || lower.includes('revolver') || lower.includes('9mm') || lower.includes('1911') || lower.includes('deagle') || lower.includes('22lr');
@@ -1107,6 +1394,8 @@ export class PlayerRig {
           const scaleY = isPistol ? 0.86 : isShotgun ? 1.06 : 1.0;
           this.heldGun.scale.set(isPistol ? 0.82 : 1, scaleY, scaleZ);
         }
+        // Always ensure muzzle flash starts hidden after weapon swap
+        this.muzzleFlash.sprite.visible = false;
       }
     }
 
@@ -1129,9 +1418,11 @@ export class PlayerRig {
             if (ch !== mGrp) ch.visible = false;
           }
           this.heldMelee.scale.set(1, 1, 1);
-          sharedMelee.rotation.x = Math.PI * 0.5;
-          sharedMelee.position.set(0, 0, 0.16);
+          // Handle is pre-centered at (0,0,0) in sharedHeldModels; align blade forward along heldMelee axis
+          sharedMelee.rotation.set(0, 0, 0);
+          sharedMelee.position.set(0, 0, 0);
           mGrp.add(sharedMelee);
+          this.applyShadowOnlyToObject(sharedMelee);
         } else {
           for (const ch of this.heldMelee.children) {
             if (ch !== mGrp) ch.visible = true;
@@ -1174,6 +1465,7 @@ export class PlayerRig {
           const lump = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.085, 0.095), foodMat);
           fGrp.add(lump);
         }
+        this.applyShadowOnlyToObject(fGrp);
       }
     }
 
@@ -1392,11 +1684,11 @@ export class PlayerRig {
         dampX(this.headPivot, targetHeadPitch * 0.7, smooth);
         tLA = -1.05 + stroke * 0.34;
         tLE = -0.68 - Math.max(0, lift) * 0.22;
-        tLAY = 0.22 + stroke * 0.28;
+        tLAY = -0.22 + stroke * 0.28;
         tLAZ = 0.22;
         tRA = -1.05 - stroke * 0.34;
         tRE = -0.68 - Math.max(0, -lift) * 0.22;
-        tRAY = -0.22 + stroke * 0.28;
+        tRAY = 0.22 + stroke * 0.28;
         tRAZ = -0.22;
       }
     } else if (vehicle === 'couch') {
@@ -1416,21 +1708,22 @@ export class PlayerRig {
       tRE = this.heldGun.visible ? -0.25 : -0.78;
       tRAZ = -0.18;
     } else if (isSlide) {
-      // Tactical power-slide: leaned back low, front leg tucked bent, rear leg extended straight forward
-      targetBodyY = -0.52;
-      targetBodyX = -0.92;
-      targetBodyZ = 0.14;
-      dampX(this.headPivot, 0.72 + targetHeadPitch * 0.45, smooth);
-      tLL = -0.82;
-      tLK = 1.48;
-      tRL = -1.32;
-      tRK = 0.14;
-      tLA = 0.35;
-      tLE = -0.52;
-      tLAZ = 0.34;
-      tRA = this.heldGun.visible ? -0.55 : 0.45;
-      tRE = this.heldGun.visible ? -0.25 : -0.35;
-      tRAZ = -0.28;
+      // Grounded tactical power-slide: low hip clearance, leaned back torso, lead leg stretched, trail leg tucked
+      const slideAim = Math.max(-0.4, Math.min(0.45, clampedPitch));
+      targetBodyY = -0.38;
+      targetBodyX = -0.84;
+      targetBodyZ = 0.12 + lean * 0.12;
+      dampX(this.headPivot, 0.68 + slideAim * 0.55, smooth);
+      tLL = -0.68;
+      tLK = 1.62;
+      tRL = -1.48;
+      tRK = 0.10;
+      tLA = this.heldGun.visible ? -0.48 + slideAim * 0.35 : 0.52;
+      tLE = this.heldGun.visible ? -0.44 : -0.58;
+      tLAZ = 0.28;
+      tRA = this.heldGun.visible ? -0.62 + slideAim * 0.48 : 0.38;
+      tRE = this.heldGun.visible ? -0.22 : -0.42;
+      tRAZ = -0.22;
     } else if (isProne) {
       // Grounded military prone centered under player hitbox (+π/2 puts +Y head along +Z forward, bodyPosZ shifts torso/head under eye)
       const pronePitch = Math.max(-0.28, Math.min(0.62, clampedPitch));
@@ -1444,27 +1737,27 @@ export class PlayerRig {
       if (this.heldGun.visible) {
         tRA = -2.86 - pronePitch * 0.45;
         tRE = -0.26 - pronePitch * 0.12;
-        tRAY = -0.04;
+        tRAY = 0.04;
         tRAZ = -0.04;
         tLA = -2.62 - pronePitch * 0.36;
         tLE = -0.46;
-        tLAY = 0.28;
+        tLAY = -0.28;
         tLAZ = 0.14;
       } else if (this.heldBow.visible) {
         tLA = -2.92 - pronePitch * 0.45;
         tLE = -0.14;
-        tLAY = 0.10;
+        tLAY = -0.10;
         tRA = -2.35 - pronePitch * 0.30;
         tRE = -0.92;
-        tRAY = -0.18;
+        tRAY = 0.18;
       } else {
         tLA = -2.42 + crawl;
         tLE = -0.68 + Math.max(0, -crawl) * 0.28;
-        tLAY = 0.18 + sideReach;
+        tLAY = -0.18 - sideReach;
         tLAZ = 0.16;
         tRA = -2.42 - crawl;
         tRE = -0.68 + Math.max(0, crawl) * 0.28;
-        tRAY = -0.18 - sideReach;
+        tRAY = 0.18 + sideReach;
         tRAZ = -0.16;
       }
       tLL = -0.06 - crawl * 0.32;
@@ -1488,11 +1781,11 @@ export class PlayerRig {
       // Freestyle sweeping catch/pull/recovery arms
       tLA = (moving ? -2.35 : -1.2) + strokeL * (moving ? 0.72 : 0.28);
       tLE = (moving ? -0.26 : -0.58) - catchL * (moving ? 0.62 : 0.24);
-      tLAY = -0.12 - catchL * 0.26;
+      tLAY = 0.12 + catchL * 0.26;
       tLAZ = 0.24 + catchL * 0.34;
       tRA = (moving ? -2.35 : -1.2) + strokeR * (moving ? 0.72 : 0.28);
       tRE = (moving ? -0.26 : -0.58) - catchR * (moving ? 0.62 : 0.24);
-      tRAY = 0.12 + catchR * 0.26;
+      tRAY = -0.12 - catchR * 0.26;
       tRAZ = -0.24 - catchR * 0.34;
       // Faster alternating flutter kick while swimming forward
       const kick = Math.sin(opts.timeSec * (moving ? 9.6 : 4.2));
@@ -1576,48 +1869,48 @@ export class PlayerRig {
           const sb = organicWave(Math.sin(opts.stridePhase), 0.8) * 0.16;
           tLA = -0.58 + sb;
           tLE = -0.46;
-          tLAY = 0.28;
+          tLAY = -0.28;
           tLAZ = 0.14;
         } else {
           const isDrawing = isAim || isShoot;
           tLA = -1.48 - clampedPitch * 0.82;
           tLE = -0.08;
-          tLAY = 0.08;
+          tLAY = -0.08;
           tLAZ = 0.02;
           tRA = isDrawing ? -1.46 - clampedPitch * 0.82 : -1.16 - clampedPitch * 0.45;
           tRE = isDrawing ? -1.25 : -0.72;
-          tRAY = isDrawing ? -0.18 : -0.26;
+          tRAY = isDrawing ? 0.18 : 0.26;
           tRAZ = -0.08;
         }
       } else if (isAim || isShoot) {
         const kick = this.shootRecoil * 0.14 + (isShoot ? 0.06 : 0);
         tRA = -1.40 - clampedPitch * 0.82 - kick;
         tRE = -0.18 - kick * 0.42;
-        tRAY = -0.04;
+        tRAY = 0.04;
         tRAZ = -0.02;
         tLA = -1.18 - clampedPitch * 0.62 - kick * 0.25;
         tLE = -0.42;
-        tLAY = 0.34;
+        tLAY = -0.34;
         tLAZ = 0.14;
       } else if (hasRanged) {
         if (isSprint) {
           const sb = organicWave(Math.sin(opts.stridePhase), 0.78) * 0.18;
           tRA = -0.78 + sb * 0.75;
           tRE = -0.88 - Math.abs(sb) * 0.35;
-          tRAY = -0.52;
-          tRAZ = 0.12;
+          tRAY = 0.52;
+          tRAZ = -0.12;
           tLA = -0.90 - sb * 0.65;
           tLE = -0.82;
-          tLAY = 0.56;
+          tLAY = -0.56;
           tLAZ = 0.16;
         } else {
           tRA = -1.08 - clampedPitch * 0.42;
           tRE = -0.46;
-          tRAY = -0.10;
+          tRAY = 0.10;
           tRAZ = -0.04;
           tLA = -0.94 - clampedPitch * 0.34;
           tLE = -0.62;
-          tLAY = 0.38;
+          tLAY = -0.38;
           tLAZ = 0.14;
         }
       } else if (this.heldMelee.visible || this.heldBlock.visible) {
@@ -1637,31 +1930,31 @@ export class PlayerRig {
         const stageRack = rp >= 0.72 ? Math.sin(((rp - 0.72) / 0.28) * Math.PI) : 0;
         tRA = -0.96 - stageOut * 0.14;
         tRE = -0.64 + stageOut * 0.1;
-        tRAY = -0.18 - stageOut * 0.24;
-        tRAZ = 0.22 + stageOut * 0.22;
+        tRAY = 0.18 + stageOut * 0.24;
+        tRAZ = -0.22 - stageOut * 0.22;
         tLA = -0.78 + stageOut * 0.42 - stageRack * 0.34;
         tLE = -1.08 + stageOut * 0.35 - stageRack * 0.22;
-        tLAY = 0.52 - stageOut * 0.18;
+        tLAY = -0.52 + stageOut * 0.18;
         tLAZ = 0.18;
         targetBodyX = Math.max(targetBodyX, 0.14 + stageOut * 0.04);
-        targetBodyZ += stageOut * 0.05;
+        targetBodyZ += -stageOut * 0.05;
       } else if (isLoot) {
         const reach = Math.sin(opts.timeSec * 5.2) * 0.16;
         tRA = -0.92 + reach;
         tRE = -0.55 - Math.abs(reach) * 0.4;
         tLA = -0.82 - reach;
         tLE = -0.62 - Math.abs(reach) * 0.35;
-        tLAY = 0.18;
+        tLAY = -0.18;
       } else if (isInteract) {
         const reachP = Math.sin((opts.timeSec * 8.5) % Math.PI);
         tRA = -1.48 - reachP * 0.22;
         tRE = -0.18 - (1 - reachP) * 0.24;
-        tRAY = -0.14 + reachP * 0.18;
+        tRAY = 0.14 - reachP * 0.18;
         tRAZ = -0.06;
         tLA = hasRanged ? -0.88 : -0.35;
         tLE = hasRanged ? -0.68 : -0.48;
         targetBodyX = Math.max(targetBodyX, 0.08 + reachP * 0.06);
-        targetBodyZ += -reachP * 0.08;
+        targetBodyZ += reachP * 0.08;
       }
 
       if (opts.isBlocking && !hasRanged && !this.heldBow.visible) {
@@ -1669,22 +1962,22 @@ export class PlayerRig {
         const guardBob = Math.sin(opts.timeSec * 3.2) * 0.03;
         tRA = -1.62 + guardBob;
         tRE = -1.32;
-        tRAY = -0.34;
-        tRAZ = 0.28;
+        tRAY = 0.34;
+        tRAZ = -0.28;
         tLA = -1.56 - guardBob;
         tLE = -1.36;
-        tLAY = 0.34;
-        tLAZ = -0.24;
+        tLAY = -0.34;
+        tLAZ = 0.24;
         targetBodyX = Math.max(targetBodyX, 0.14);
-        targetBodyZ += -0.06;
+        targetBodyZ += 0.06;
       }
 
       if (opts.anim === 'swing' && typeof opts.swingPhase === 'number') {
         const sw = Math.sin(opts.swingPhase);
         tRA = -1.45 + sw * 1.18;
         tRE = -0.32 + sw * 0.24;
-        tRAZ = -0.18 - sw * 0.12;
-        targetBodyZ += sw * 0.07;
+        tRAZ = 0.18 + sw * 0.12;
+        targetBodyZ += -sw * 0.07;
       }
 
       // Airborne jump / fall animation in 3rd person
@@ -1728,10 +2021,10 @@ export class PlayerRig {
         targetBodyX += push * 0.24;
         tRA = -1.52 - push * 0.34;
         tRE = -0.14;
-        tRAY = -0.18;
+        tRAY = 0.18;
         tLA = -1.42 - push * 0.32;
         tLE = -0.18;
-        tLAY = 0.22;
+        tLAY = -0.22;
       }
 
       // Eating / drinking animation (bring item to mouth with chewing bob)
@@ -1739,8 +2032,8 @@ export class PlayerRig {
         const chew = Math.sin(opts.timeSec * 11.0) * 0.1;
         tRA = -1.85 + chew;
         tRE = -1.35 + chew * 0.5;
-        tRAY = -0.34;
-        tRAZ = 0.16;
+        tRAY = 0.34;
+        tRAZ = -0.16;
         targetHeadX = targetHeadPitch + 0.14 + chew * 0.45;
       }
 

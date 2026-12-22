@@ -7,6 +7,15 @@ import {
   buildUnifiedCreativeCatalog,
 } from '../sim/creativeBrowserCatalog';
 import { getBlockCatalogItem } from '../sim/catalog';
+import {
+  getIsometricItemIconUrl,
+  getIsometricModelIconUrl,
+  prewarmIsometricItemIcons,
+  resolveIsoShapeForBlockName,
+  resolveIsoShapeForModelKind,
+  resolveIsoStyleForItem,
+  subscribeIsoIconReady,
+} from '../sim/isoIcons';
 import { getItemIconUrl } from '../sim/itemIcons';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { HudSnapshot } from '../sim/uiTypes';
@@ -41,6 +50,7 @@ export interface BlockPickerModalProps {
   onRemoveInventorySlot?: (slotIdx: number) => void;
   onRemoveHotbarItem?: (hotbarIdx: number) => void;
   onOpenAdmin?: () => void;
+  onMenuClick?: (variant: 'category' | 'tab' | 'page') => void;
   onClose: () => void;
 }
 
@@ -50,6 +60,25 @@ function resolveBrowserIcon(
   entry: BrowserEntry,
   tilePreviews: string[],
 ): string {
+  // 1. Isometric diagonal 3D icons for all spawned models (doors, trapdoors, vehicles, props, furniture, workbenches)
+  if (entry.action.kind === 'model') {
+    const isoShape = resolveIsoShapeForModelKind(entry.action.modelKind);
+    if (isoShape) {
+      return getIsometricModelIconUrl(entry.uid, isoShape, { baseHex: entry.badgeColor });
+    }
+  }
+
+  // 2. Isometric diagonal 3D block cube icons (warps real block texture tile onto 3 shaded faces)
+  //    Do NOT cache in outer iconCache because tile Image decoding is async on first frame.
+  if (entry.action.kind === 'voxel_block') {
+    const isoShape = resolveIsoShapeForBlockName(entry.name);
+    const tileUrl = entry.wytexTileId !== undefined ? tilePreviews[entry.wytexTileId] : undefined;
+    return getIsometricModelIconUrl(entry.uid, isoShape, {
+      tileDataUrl: tileUrl,
+      baseHex: entry.badgeColor,
+    });
+  }
+
   const cached = iconCache.get(entry.uid);
   if (cached) return cached;
 
@@ -74,53 +103,115 @@ function resolveBrowserIcon(
     }
   }
 
-  if (url) iconCache.set(entry.uid, url);
+  if (url) {
+    const isoUrl = getIsometricItemIconUrl(
+      url,
+      resolveIsoStyleForItem({
+        category:
+          entry.action.kind === 'gear'
+            ? 'equipable'
+            : entry.action.kind === 'attachment'
+              ? 'attachment'
+              : entry.action.kind === 'weapon'
+                ? 'weapon'
+                : entry.tab === 'food_drink'
+                  ? 'food'
+                  : undefined,
+        gearId: entry.action.kind === 'gear' ? entry.action.gearId : undefined,
+        weaponCode: entry.action.kind === 'weapon' ? entry.action.weaponCode : undefined,
+        attachmentId: entry.action.kind === 'attachment' ? entry.action.attachmentId : undefined,
+        code: entry.itemIconKey ?? entry.uid,
+        name: entry.name,
+      }),
+    );
+    if (isoUrl !== url) iconCache.set(entry.uid, isoUrl);
+    return isoUrl;
+  }
   return url;
+}
+
+let catalogPrewarmedKey = '';
+
+export function prewarmCreativeCatalogIsoIcons(tilePreviews: string[]): void {
+  if (typeof document === 'undefined') return;
+  const key = `${tilePreviews.length}`;
+  if (catalogPrewarmedKey === key && tilePreviews.length > 0) return;
+  catalogPrewarmedKey = key;
+  const entries = buildUnifiedCreativeCatalog();
+  const pendingItems: Array<{ srcUrl: string; style: ReturnType<typeof resolveIsoStyleForItem> }> = [];
+  for (const entry of entries) {
+    if (entry.action.kind === 'model' || entry.action.kind === 'voxel_block') {
+      resolveBrowserIcon(entry, tilePreviews);
+      continue;
+    }
+    let url = '';
+    if (entry.expansionIconId) {
+      url = getExpansionIconDataUrl(entry.expansionIconId);
+    } else if (entry.wytexTileId !== undefined && tilePreviews[entry.wytexTileId]) {
+      url = tilePreviews[entry.wytexTileId];
+    }
+    if (!url) {
+      if (entry.action.kind === 'gear') {
+        url = getItemIconUrl({ gearId: entry.action.gearId, code: entry.action.gearId, category: 'equipable' }, entry.action.gearId);
+      } else if (entry.action.kind === 'attachment') {
+        url = getItemIconUrl(entry.itemIconKey ?? 'att_optic', entry.action.attachmentId);
+      } else if (entry.action.kind === 'weapon') {
+        url = getItemIconUrl({ kind: 'weapon', weaponCode: entry.action.weaponCode, code: entry.action.weaponCode }, entry.action.weaponCode);
+      } else if (entry.itemIconKey) {
+        url = getItemIconUrl(entry.itemIconKey, entry.action.kind === 'catalog' ? entry.uid : undefined);
+      } else {
+        url = getItemIconUrl({ code: entry.name.toLowerCase().replace(/\s+/g, '_') }, entry.uid);
+      }
+    }
+    if (url) {
+      pendingItems.push({
+        srcUrl: url,
+        style: resolveIsoStyleForItem({
+          category:
+            entry.action.kind === 'gear'
+              ? 'equipable'
+              : entry.action.kind === 'attachment'
+                ? 'attachment'
+                : entry.action.kind === 'weapon'
+                  ? 'weapon'
+                  : entry.tab === 'food_drink'
+                    ? 'food'
+                    : undefined,
+          gearId: entry.action.kind === 'gear' ? entry.action.gearId : undefined,
+          weaponCode: entry.action.kind === 'weapon' ? entry.action.weaponCode : undefined,
+          attachmentId: entry.action.kind === 'attachment' ? entry.action.attachmentId : undefined,
+          code: entry.itemIconKey ?? entry.uid,
+          name: entry.name,
+        }),
+      });
+    }
+  }
+  prewarmIsometricItemIcons(pendingItems);
 }
 
 function resolveTabIcon(
   tab: BrowserTabDef,
   tilePreviews: string[],
 ): string {
+  if (tab.id === 'models_vehicles') {
+    return getIsometricModelIconUrl('tab_models_vehicles', 'vehicle_moped');
+  }
   if (tab.iconBlockId !== undefined) {
-    const key = `tab_blk_${tab.iconBlockId}`;
-    const c = iconCache.get(key);
-    if (c) return c;
     const tileId = getBlockCatalogItem(tab.iconBlockId)?.voxelBlock?.wytexTileId;
-    const picked =
-      tileId !== undefined && tilePreviews[tileId]
-        ? tilePreviews[tileId]
-        : getItemIconUrl(tab.iconKey);
-    if (picked) iconCache.set(key, picked);
-    return picked;
+    const tileUrl = tileId !== undefined ? tilePreviews[tileId] : undefined;
+    if (tileUrl) {
+      return getIsometricModelIconUrl(`tab_blk_${tab.iconBlockId}`, 'block', { tileDataUrl: tileUrl });
+    }
+    return getItemIconUrl(tab.iconKey);
   }
   return getItemIconUrl(tab.iconKey);
 }
 
-/** SCARRED rusted-steel/bone/oxide borders matching EquipmentModal.tsx (no CSS blur, zero GPU overhead over WebGL). */
-const HL_PANEL_STYLE: React.CSSProperties = {
-  backgroundColor: '#171311',
-  border: '1px solid #4d4036',
-  boxShadow: 'inset 0 1px 0 rgba(212,162,89,0.20), inset 0 -1px 0 #0a0807, 0 20px 44px rgba(0,0,0,0.74)',
-};
-
-const HL_SLOT_STYLE: React.CSSProperties = {
-  backgroundColor: '#120f0d',
-  border: '1px solid #382e28',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)',
-};
-
-const HL_SLOT_SELECTED_STYLE: React.CSSProperties = {
-  backgroundColor: '#2c1c14',
-  border: '1px solid #c95a2e',
-  boxShadow: 'inset 0 0 0 1px rgba(212,162,89,0.35)',
-};
-
-const HL_ARROW_BTN_STYLE: React.CSSProperties = {
-  backgroundColor: '#1e1916',
-  border: '1px solid #4d4036',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.05)',
-};
+/** SCARRED pixel-art rust / steel / iron utility helpers (zero CSS blur). */
+const HL_PANEL_CLASS = 'scarred-panel';
+const HL_SLOT_CLASS = 'scarred-slot';
+const HL_SLOT_SELECTED_CLASS = 'scarred-slot-active';
+const HL_ARROW_BTN_CLASS = 'scarred-btn-iron';
 
 export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
   hud,
@@ -135,6 +226,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
   onRemoveInventorySlot,
   onRemoveHotbarItem,
   onOpenAdmin,
+  onMenuClick,
   onClose,
 }) => {
   const isCreative = hud.playMode === 'creative' && !hud.mpConnected;
@@ -143,6 +235,22 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [scrollRow, setScrollRow] = useState(0);
   const [lastActionBanner, setLastActionBanner] = useState<string>('');
+  const [, setIsoTick] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = subscribeIsoIconReady(() => {
+      if (timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        setIsoTick((t) => t + 1);
+      }, 120);
+    });
+    return () => {
+      unsub();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+  const wheelAccumRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const tooltipTitleRef = useRef<HTMLDivElement | null>(null);
@@ -234,6 +342,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
   }, []);
 
   const handleEntryClick = useCallback((entry: BrowserEntry) => {
+    onMenuClick?.('tab');
     const a = entry.action;
     if (a.kind === 'voxel_block') {
       if (isCreative) {
@@ -293,12 +402,18 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
       onGrantDirectItem({ kind: 'bedroll' });
     }
     setLastActionBanner(`Added ${entry.name}`);
-  }, [isCreative, onGrantCatalogItem, onGrantDirectItem, onGrantExpansionItem, onSelectBlock, onSpawnModel]);
+  }, [isCreative, onGrantCatalogItem, onGrantDirectItem, onGrantExpansionItem, onMenuClick, onSelectBlock, onSpawnModel]);
 
   const handleWheel = useCallback((e: React.WheelEvent) => {
+    e.stopPropagation();
     if (maxScrollRow <= 0) return;
-    const dir = e.deltaY > 0 ? 1 : -1;
-    setScrollRow((prev) => Math.max(0, Math.min(maxScrollRow, prev + dir)));
+    wheelAccumRef.current += e.deltaY;
+    const threshold = 36;
+    if (Math.abs(wheelAccumRef.current) < threshold) return;
+    const steps = Math.trunc(wheelAccumRef.current / threshold);
+    wheelAccumRef.current -= steps * threshold;
+    if (steps === 0) return;
+    setScrollRow((prev) => Math.max(0, Math.min(maxScrollRow, prev + (steps > 0 ? Math.min(3, steps) : Math.max(-3, steps)))));
   }, [maxScrollRow]);
 
   const updateThumbFromPointer = useCallback((clientY: number) => {
@@ -338,40 +453,27 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
         title={tab.label}
         aria-label={tab.label}
         aria-pressed={isActive}
-        onClick={() => setActiveTabId(tab.id)}
+        onClick={() => {
+          onMenuClick?.('category');
+          setActiveTabId(tab.id);
+        }}
         onMouseMove={(e) => showTooltip(e, tab.label, `${tab.id === 'search' ? 'Filter everything' : `${(byTab.get(tab.id)?.length ?? 0)} entries`}`, 'Click to browse this category')}
         onMouseLeave={hideTooltip}
-        className={`relative flex flex-1 shrink-0 items-center justify-center cursor-pointer select-none ${
-          isActive ? 'h-[55px]' : 'h-[52px]'
+        className={`relative flex h-[50px] flex-1 min-w-0 shrink-0 items-center justify-center cursor-pointer select-none transition-transform duration-75 ${
+          isActive ? 'scarred-btn-rust' : 'scarred-btn-iron'
         } ${
-          isActive && isTop ? 'pb-[3px]' : isActive && !isTop ? 'pt-[3px]' : ''
+          isActive && isTop ? '-translate-y-[2px]' : isActive && !isTop ? 'translate-y-[2px]' : ''
         } ${
-          tab.separated ? 'ml-[22px]' : ''
+          tab.separated ? 'ml-[18px]' : ''
         }`}
         style={{
-          backgroundColor: isActive ? '#171311' : '#120f0d',
-          borderTop: isTop ? `1px solid ${isActive ? '#c95a2e' : '#382e28'}` : isActive ? 'none' : '1px solid #382e28',
-          borderBottom: !isTop ? `1px solid ${isActive ? '#c95a2e' : '#382e28'}` : isActive ? 'none' : '1px solid #382e28',
-          borderLeft: `1px solid ${isActive ? '#c95a2e' : '#382e28'}`,
-          borderRight: `1px solid ${isActive ? '#c95a2e' : '#382e28'}`,
-          borderTopLeftRadius: isTop ? 3 : 0,
-          borderTopRightRadius: isTop ? 3 : 0,
-          borderBottomLeftRadius: !isTop ? 3 : 0,
-          borderBottomRightRadius: !isTop ? 3 : 0,
-          boxShadow: isActive
-            ? isTop
-              ? 'inset 0 2px 0 rgba(212,162,89,0.28)'
-              : 'inset 0 -2px 0 rgba(212,162,89,0.28)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.03)',
           zIndex: isActive ? 20 : 5,
-          marginBottom: isTop ? (isActive ? '-2px' : '-1px') : 0,
-          marginTop: !isTop ? (isActive ? '-2px' : '-1px') : 0,
         }}
       >
         <img
           src={iconUrl}
           alt={tab.label}
-          className="h-8 w-8 object-contain"
+          className="h-7 w-7 object-contain pointer-events-none"
           style={{ imageRendering: 'pixelated' }}
           draggable={false}
         />
@@ -395,32 +497,31 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
           <button
             type="button"
             onClick={() => {
+              onMenuClick?.('page');
               setPage(0);
               setActiveTabId('building_blocks');
             }}
             aria-label="Previous Page"
-            className="flex h-10 w-10 items-center justify-center font-mono text-lg font-bold text-[#e8dfd0] hover:border-[#c95a2e] hover:text-[#c95a2e] cursor-pointer"
-            style={HL_ARROW_BTN_STYLE}
+            className={`${HL_ARROW_BTN_CLASS} flex h-10 w-10 items-center justify-center font-mono text-lg font-bold text-[#e8dfd0] cursor-pointer`}
           >
             &lt;
           </button>
 
           <div
-            className="font-mono text-base font-bold tracking-[0.22em] text-[#e8dfd0]"
-            style={{ textShadow: '0 2px 4px rgba(0,0,0,0.65)' }}
+            className="scarred-hud-plate px-4 py-1 font-mono text-base font-bold tracking-[0.22em] text-[#e8dfd0]"
           >
-            <span className="text-[#c95a2e]">{page + 1}</span> / 2
+            <span className="text-[#e08253]">{page + 1}</span> / 2
           </div>
 
           <button
             type="button"
             onClick={() => {
+              onMenuClick?.('page');
               setPage(1);
               setActiveTabId('all_blocks');
             }}
             aria-label="Next Page"
-            className="flex h-10 w-10 items-center justify-center font-mono text-lg font-bold text-[#e8dfd0] hover:border-[#c95a2e] hover:text-[#c95a2e] cursor-pointer"
-            style={HL_ARROW_BTN_STYLE}
+            className={`${HL_ARROW_BTN_CLASS} flex h-10 w-10 items-center justify-center font-mono text-lg font-bold text-[#e8dfd0] cursor-pointer`}
           >
             &gt;
           </button>
@@ -431,10 +532,9 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
           {topTabs.map(renderTabButton)}
         </div>
 
-        {/* Main SCARRED Tactical Inventory Frame */}
+        {/* Main SCARRED Pixel-Art Rust Inventory Frame */}
         <div
-          className="relative w-[548px] max-w-[96vw] p-[14px]"
-          style={HL_PANEL_STYLE}
+          className={`${HL_PANEL_CLASS} relative w-[548px] max-w-[96vw] p-[14px]`}
           onWheel={handleWheel}
         >
           {/* Category Title & Optional Search Input */}
@@ -456,11 +556,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search items & blocks..."
-                  className="h-6 w-56 px-2 font-mono text-[12px] text-[#e8dfd0] outline-none placeholder:text-[#6d7985] focus:border-[#c95a2e]"
-                  style={{
-                    backgroundColor: '#13100e',
-                    border: '1px solid #635144',
-                  }}
+                  className="scarred-bar-track h-6 w-56 px-2 font-mono text-[12px] text-[#f2e8d9] outline-none placeholder:text-[#8f8479] focus:border-[#d97646]"
                 />
               ) : (
                 <>
@@ -472,10 +568,12 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                   {activeTabId !== 'all_blocks' && (
                     <button
                       type="button"
-                      onClick={() => setActiveTabId('all_blocks')}
+                      onClick={() => {
+                        onMenuClick?.('tab');
+                        setActiveTabId('all_blocks');
+                      }}
                       title="Browse every single placeable block type"
-                      className="shrink-0 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d4a259] hover:border-[#c95a2e] hover:text-[#f6d28b] cursor-pointer"
-                      style={HL_ARROW_BTN_STYLE}
+                      className={`${HL_ARROW_BTN_CLASS} shrink-0 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#f0c472] cursor-pointer`}
                     >
                       All ({byTab.get('all_blocks')?.length ?? 0})
                     </button>
@@ -488,8 +586,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                   onClick={onOpenAdmin}
                   title="Admin Commands (Time, Weather, Teleport, Godmode, Invisibility)"
                   aria-label="Open Creative Admin Commands"
-                  className="flex h-6 w-6 cursor-pointer items-center justify-center font-mono text-[13px] font-bold text-[#c95a2e] hover:border-[#f0c472] hover:text-[#f6d28b]"
-                  style={HL_ARROW_BTN_STYLE}
+                  className={`${HL_ARROW_BTN_CLASS} flex h-6 w-6 cursor-pointer items-center justify-center font-mono text-[13px] font-bold text-[#f0c472]`}
                 >
                   ⚙
                 </button>
@@ -498,8 +595,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-2 py-0.5 font-mono text-[10px] font-bold text-[#e8dfd0] cursor-pointer hover:border-[#c95a2e] hover:text-[#c95a2e]"
-                  style={HL_ARROW_BTN_STYLE}
+                  className="scarred-btn-steel px-2 py-0.5 font-mono text-[10px] font-bold text-[#f2ece0] cursor-pointer"
                 >
                   ESC
                 </button>
@@ -541,15 +637,26 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                         }
                       }}
                       onMouseLeave={hideTooltip}
-                      className={`group relative flex h-[50px] w-[50px] items-center justify-center cursor-pointer disabled:cursor-default ${
-                        canRemove ? 'hover:border-[#d95848] hover:bg-[#231413]' : 'hover:border-[#635144]'
+                      className={`${HL_SLOT_CLASS} group relative flex h-[46px] w-full min-w-0 items-center justify-center overflow-hidden cursor-pointer disabled:cursor-default ${
+                        canRemove ? 'hover:border-[#d95848]' : 'hover:border-[#8a6d56]'
                       }`}
-                      style={HL_SLOT_STYLE}
                     >
                       {inv && (
                         <>
                           <img
-                            src={inv.expansionItemId ? getExpansionIconDataUrl(inv.expansionItemId) : inv.wytexTileId !== undefined && tilePreviews[inv.wytexTileId] ? tilePreviews[inv.wytexTileId] : getItemIconUrl(inv)}
+                            src={
+                              inv.expansionItemId
+                                ? getIsometricItemIconUrl(
+                                    getExpansionIconDataUrl(inv.expansionItemId),
+                                    inv.category === 'weapon' ? 'weapon' : inv.category === 'food' ? 'food' : inv.category === 'equipable' ? 'armor' : 'item',
+                                  )
+                                : inv.category === 'block'
+                                  ? getIsometricModelIconUrl(`inv_blk_${inv.blockId ?? inv.code}`, 'block', { tileDataUrl: inv.wytexTileId !== undefined ? tilePreviews[inv.wytexTileId] : undefined })
+                                  : getIsometricItemIconUrl(
+                                      getItemIconUrl(inv),
+                                      inv.category === 'weapon' ? 'weapon' : inv.category === 'food' ? 'food' : inv.category === 'equipable' ? 'armor' : 'item',
+                                    )
+                            }
                             alt={inv.name}
                             className="h-9 w-9 object-contain pointer-events-none"
                             style={{ imageRendering: 'pixelated' }}
@@ -584,11 +691,11 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
             </div>
           ) : (
             <div className="flex gap-2">
-              <div className="grid flex-1 grid-cols-9 gap-[3px] border border-[#382e28] bg-[#100d0c] p-[3px]">
+              <div className="grid min-w-0 flex-1 grid-cols-9 gap-[3px] border border-[#382e28] bg-[#100d0c] p-[3px]">
                 {Array.from({ length: PAGE_SLOTS }).map((_, i) => {
                   const entry = visibleSlice[i];
                   if (!entry) {
-                    return <div key={`empty_${i}`} className="h-[50px] w-[50px]" style={HL_SLOT_STYLE} />;
+                    return <div key={`slot_${i}`} className={`${HL_SLOT_CLASS} h-[46px] w-full min-w-0`} />;
                   }
                   const isSelected =
                     (entry.action.kind === 'voxel_block' && entry.action.blockId === selectedBlockId) ||
@@ -596,60 +703,47 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                   const iconUrl = resolveBrowserIcon(entry, tilePreviews);
                   return (
                     <button
-                      key={entry.uid}
+                      key={`slot_${i}`}
                       type="button"
                       onClick={() => handleEntryClick(entry)}
                       onMouseMove={(e) => showTooltip(e, entry.name, entry.subtitle, entry.summary)}
                       onMouseLeave={hideTooltip}
-                      className="group relative flex h-[50px] w-[50px] items-center justify-center hover:border-[#c95a2e] hover:bg-[#1a2229] active:brightness-95 cursor-pointer"
-                      style={isSelected ? HL_SLOT_SELECTED_STYLE : HL_SLOT_STYLE}
+                      className={`${isSelected ? HL_SLOT_SELECTED_CLASS : HL_SLOT_CLASS} group relative flex h-[46px] w-full min-w-0 items-center justify-center overflow-hidden active:brightness-95 cursor-pointer`}
                     >
                       <img
                         src={iconUrl}
                         alt={entry.name}
-                        className="h-9 w-9 object-contain pointer-events-none"
+                        width={36}
+                        height={36}
+                        className="h-8 w-8 object-contain pointer-events-none"
                         style={{ imageRendering: 'pixelated' }}
-                        loading="lazy"
                         draggable={false}
                       />
-                      {entry.action.kind === 'voxel_block' && entry.badgeColor && (
-                        <span
-                          className="pointer-events-none absolute top-[7px] left-[7px] h-9 w-9 opacity-65"
-                          style={{ backgroundColor: entry.badgeColor, mixBlendMode: 'multiply' }}
-                        />
-                      )}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Tactical Scrollbar Track & Draggable Thumb */}
+              {/* Tactical Rusted Scrollbar Track & Clamped Draggable Thumb */}
               <div
                 ref={trackRef}
                 onMouseDown={(e) => {
                   draggingThumbRef.current = true;
                   updateThumbFromPointer(e.clientY);
                 }}
-                className="relative w-[34px] shrink-0 cursor-pointer p-[2px]"
-                style={{
-                  backgroundColor: '#13100e',
-                  border: '1px solid #382e28',
-                }}
+                className="scarred-bar-track relative w-[28px] shrink-0 cursor-pointer overflow-hidden"
               >
                 <div
-                  className="absolute left-[2px] right-[2px] flex flex-col justify-center gap-[3px] px-[5px]"
+                  className="scarred-bar-fill-rust absolute left-[2px] right-[2px] flex flex-col justify-center gap-[3px] px-[4px] border border-[#e0864c]"
                   style={{
-                    top: `calc(${thumbTopPct}% + 2px)`,
-                    height: `calc(${thumbHeightPct}% - 4px)`,
-                    minHeight: 36,
-                    backgroundColor: maxScrollRow > 0 ? '#2b353e' : '#241e1a',
-                    border: `1px solid ${maxScrollRow > 0 ? '#635144' : '#382e28'}`,
+                    top: `${thumbTopPct}%`,
+                    height: `${Math.max(14, thumbHeightPct)}%`,
+                    opacity: maxScrollRow > 0 ? 1 : 0.35,
                   }}
                 >
-                  <div className="h-[1px] w-full bg-[#6d7985]" />
-                  <div className="h-[1px] w-full bg-[#6d7985]" />
-                  <div className="h-[1px] w-full bg-[#6d7985]" />
-                  <div className="h-[1px] w-full bg-[#6d7985]" />
+                  <div className="h-[1px] w-full bg-[#ffe6c4]/60" />
+                  <div className="h-[1px] w-full bg-[#ffe6c4]/60" />
+                  <div className="h-[1px] w-full bg-[#ffe6c4]/60" />
                 </div>
               </div>
             </div>
@@ -668,10 +762,16 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                 const canRemoveHot = Boolean(hasItem && !isHand && onRemoveHotbarItem);
                 const imgSrc = hSlot
                   ? hSlot.expansionItemId
-                    ? getExpansionIconDataUrl(hSlot.expansionItemId)
-                    : hSlot.wytexTileId !== undefined && tilePreviews[hSlot.wytexTileId]
-                      ? tilePreviews[hSlot.wytexTileId]
-                      : getItemIconUrl(hSlot)
+                    ? getIsometricItemIconUrl(
+                        getExpansionIconDataUrl(hSlot.expansionItemId),
+                        hSlot.kind === 'weapon' ? 'weapon' : hSlot.kind === 'food' ? 'food' : 'item',
+                      )
+                    : hSlot.kind === 'block'
+                      ? getIsometricModelIconUrl(`hot_blk_${hSlot.blockId ?? hSlot.id}`, 'block', { tileDataUrl: hSlot.wytexTileId !== undefined ? tilePreviews[hSlot.wytexTileId] : undefined })
+                      : getIsometricItemIconUrl(
+                          getItemIconUrl(hSlot),
+                          hSlot.kind === 'weapon' ? 'weapon' : hSlot.kind === 'food' ? 'food' : 'item',
+                        )
                   : '';
                 const label = hSlot?.label ?? '';
                 const count = hSlot?.count ?? 0;
@@ -702,10 +802,9 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
                       }
                     }}
                     onMouseLeave={hideTooltip}
-                    className={`group relative flex h-[48px] w-full items-center justify-center disabled:cursor-default ${
-                      canRemoveHot ? 'cursor-pointer hover:border-[#d95848] hover:bg-[#231413]' : ''
+                    className={`${isActiveHot ? HL_SLOT_SELECTED_CLASS : HL_SLOT_CLASS} group relative flex h-[48px] w-full items-center justify-center disabled:cursor-default ${
+                      canRemoveHot ? 'cursor-pointer hover:border-[#d95848]' : ''
                     }`}
-                    style={isActiveHot ? HL_SLOT_SELECTED_STYLE : HL_SLOT_STYLE}
                   >
                     {imgSrc && (
                       <img
@@ -750,11 +849,8 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
       {/* Zero-rerender Floating SCARRED Tooltip */}
       <div
         ref={tooltipRef}
-        className="pointer-events-none fixed top-0 left-0 z-50 max-w-[260px] px-2.5 py-2 font-mono opacity-0"
+        className="scarred-hud-plate pointer-events-none fixed top-0 left-0 z-50 max-w-[260px] border-[#c95a2e] px-2.5 py-2 font-mono opacity-0"
         style={{
-          backgroundColor: 'rgba(18, 15, 13, 0.96)',
-          border: '1px solid #c95a2e',
-          boxShadow: '0 8px 20px rgba(0,0,0,0.68)',
           transition: 'opacity 60ms linear',
         }}
       >

@@ -1740,30 +1740,30 @@ export class HighlineAudio {
     // 3. Heavy Chest-Thump Sub-Bass Kick + Pressure Wave (extra bassy punch on heavy calibers)
     const osc = this.ctx.createOscillator();
     osc.type = suppressed ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime(((suppressed ? 115 : shotgun ? 154 : isRevolver ? 192 : 176) / (1 + heavyExtra * 0.24)) * pitchJitter, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(18, 24 - heavyExtra * 5), now + (shotgun ? 0.19 : 0.14) * (1 + heavyExtra * 0.42));
+    osc.frequency.setValueAtTime(((suppressed ? 112 : shotgun ? 138 : isRevolver ? 176 : 162) / (1 + heavyExtra * 0.30)) * pitchJitter, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(16, 22 - heavyExtra * 5.5), now + (shotgun ? 0.23 : 0.17) * (1 + heavyExtra * 0.48));
     const oGain = this.ctx.createGain();
-    oGain.gain.setValueAtTime(Math.min(1.4, (suppressed ? 0.24 : shotgun ? 0.78 : 0.64) * v * (1 + heavyExtra * 0.52)), now);
-    oGain.gain.exponentialRampToValueAtTime(0.001, now + (shotgun ? 0.21 : 0.15) * (1 + heavyExtra * 0.45));
+    oGain.gain.setValueAtTime(Math.min(1.5, (suppressed ? 0.26 : shotgun ? 0.90 : 0.72) * v * (1 + heavyExtra * 0.64)), now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + (shotgun ? 0.25 : 0.19) * (1 + heavyExtra * 0.50));
     osc.connect(oGain);
-    this.routeSfx(oGain, 0.52 + heavyExtra * 0.22, osc, pan);
+    this.routeSfx(oGain, 0.58 + heavyExtra * 0.26, osc, pan);
     osc.start(now);
-    osc.stop(now + 0.22 * (1 + heavyExtra * 0.5));
+    osc.stop(now + 0.26 * (1 + heavyExtra * 0.56));
 
-    // 3b. Extra sub-octave boom layer strictly for heavy/magnum/AMR calibers (same timbre, more oomph)
-    if (!suppressed && heavyExtra > 0.12) {
+    // 3b. Extra sub-octave boom layer for heavy/magnum/shotgun/AMR/musket calibers
+    if (!suppressed && heavyExtra > 0.08) {
       const subOsc = this.ctx.createOscillator();
       subOsc.type = 'sine';
-      subOsc.frequency.setValueAtTime((86 - Math.min(28, heavyExtra * 28)) * pitchJitter, now);
-      subOsc.frequency.exponentialRampToValueAtTime(22, now + 0.24 + heavyExtra * 0.16);
+      subOsc.frequency.setValueAtTime((80 - Math.min(30, heavyExtra * 30)) * pitchJitter, now);
+      subOsc.frequency.exponentialRampToValueAtTime(19, now + 0.30 + heavyExtra * 0.20);
       const subG = this.ctx.createGain();
       subG.gain.setValueAtTime(0.001, now);
-      subG.gain.linearRampToValueAtTime(Math.min(0.62, 0.34 * heavyExtra * v), now + 0.006);
-      subG.gain.exponentialRampToValueAtTime(0.0005, now + 0.26 + heavyExtra * 0.18);
+      subG.gain.linearRampToValueAtTime(Math.min(0.78, 0.48 * heavyExtra * v), now + 0.005);
+      subG.gain.exponentialRampToValueAtTime(0.0005, now + 0.34 + heavyExtra * 0.22);
       subOsc.connect(subG);
-      this.routeSfx(subG, 0.68, subOsc, pan);
+      this.routeSfx(subG, 0.78, subOsc, pan);
       subOsc.start(now);
-      subOsc.stop(now + 0.32 + heavyExtra * 0.22);
+      subOsc.stop(now + 0.40 + heavyExtra * 0.26);
     }
 
     // 4. Supersonic Whip Crack
@@ -3362,6 +3362,103 @@ export class HighlineAudio {
     };
     osc.start(now);
     osc.stop(now + 0.065);
+  }
+
+  /** Subtle, crisp Rust-style steel/polymer latch click for builder menu tabs, categories, and page switches. */
+  playRustMenuClick(variant: 'category' | 'tab' | 'page' = 'tab'): void {
+    if (this.muted || !this.ctx || !this.uiBus) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.96 + Math.random() * 0.08;
+
+    // 1. Tight damped metallic detent click (filtered noise transient)
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      const centerHz = variant === 'page' ? 1850 : variant === 'category' ? 1420 : 2250;
+      bp.frequency.setValueAtTime(centerHz * jitter, now);
+      bp.frequency.exponentialRampToValueAtTime(centerHz * 0.52 * jitter, now + 0.022);
+      bp.Q.value = variant === 'page' ? 3.2 : 2.6;
+      const ng = this.ctx.createGain();
+      const peak = variant === 'page' ? 0.055 : variant === 'category' ? 0.048 : 0.036;
+      ng.gain.setValueAtTime(peak, now);
+      ng.gain.exponentialRampToValueAtTime(0.0008, now + 0.024);
+      src.connect(bp).connect(ng).connect(this.uiBus);
+      src.onended = () => {
+        try { src.disconnect(); bp.disconnect(); ng.disconnect(); } catch { /* ignore */ }
+      };
+      src.start(now);
+      src.stop(now + 0.028);
+    }
+
+    // 2. Subtle hollow mechanical tick body
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    const fStart = variant === 'page' ? 420 : variant === 'category' ? 310 : 540;
+    const fEnd = variant === 'page' ? 210 : variant === 'category' ? 165 : 290;
+    osc.frequency.setValueAtTime(fStart * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(fEnd * jitter, now + 0.026);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(variant === 'tab' ? 0.028 : 0.042, now);
+    og.gain.exponentialRampToValueAtTime(0.0008, now + 0.03);
+    osc.connect(og).connect(this.uiBus);
+    osc.onended = () => {
+      try { osc.disconnect(); og.disconnect(); } catch { /* ignore */ }
+    };
+    osc.start(now);
+    osc.stop(now + 0.034);
+  }
+
+  /** Procedural lightning snap + rolling canyon thunderclap scaled by proximity/intensity. */
+  playThunderclap(intensity = 0.85): void {
+    if (!this.canPlaySfx() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const lvl = Math.max(0.2, Math.min(1.3, intensity));
+    const jit = 0.85 + Math.random() * 0.3;
+
+    // Sharp electrical crack if close
+    if (this.noiseBuffer && lvl > 0.55) {
+      const crack = this.ctx.createBufferSource();
+      crack.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(1950 * jit, now);
+      hp.frequency.exponentialRampToValueAtTime(340, now + 0.24);
+      hp.Q.value = 0.85;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.001, now);
+      cg.gain.linearRampToValueAtTime(0.18 * lvl, now + 0.014);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      crack.connect(hp).connect(cg);
+      this.routeSfx(cg, 0.2, crack);
+      crack.start(now);
+      crack.stop(now + 0.42);
+    }
+
+    // Long rolling low-frequency thunder boom
+    const buf = this.brownNoiseBuffer ?? this.noiseBuffer;
+    if (buf) {
+      const delay = 0.06 + (1 - Math.min(1, lvl)) * 0.45;
+      const startT = now + delay;
+      const dur = 2.6 + Math.random() * 1.6;
+      const rumble = this.ctx.createBufferSource();
+      rumble.buffer = buf;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(210 * jit, startT);
+      lp.frequency.exponentialRampToValueAtTime(52, startT + dur);
+      const rg = this.ctx.createGain();
+      rg.gain.setValueAtTime(0.001, startT);
+      rg.gain.linearRampToValueAtTime(0.32 * lvl, startT + 0.14);
+      rg.gain.exponentialRampToValueAtTime(0.12 * lvl, startT + dur * 0.38);
+      rg.gain.linearRampToValueAtTime(0.18 * lvl, startT + dur * 0.52);
+      rg.gain.exponentialRampToValueAtTime(0.001, startT + dur);
+      rumble.connect(lp).connect(rg);
+      this.routeSfx(rg, 0.4, rumble);
+      rumble.start(startT);
+      rumble.stop(startT + dur + 0.05);
+    }
   }
 
   /** Distinct chop/snap confirmation cue played whenever a block, tree log, or cactus finishes breaking. */

@@ -85,29 +85,85 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
   beaconZ: number;
 } {
   const { world } = ctx;
-  const baseY = ctx.sampleHeight(cx, cz) + 1;
+  // Sample a grid across the fuselage footprint and pick the median height so hills/gullies never create unnatural shelves
+  const sampleHeights: number[] = [];
+  for (let gx = -10; gx <= 10; gx += 5) {
+    for (let gz = -8; gz <= 8; gz += 4) {
+      sampleHeights.push(ctx.sampleHeight(cx + gx, cz + gz));
+    }
+  }
+  sampleHeights.sort((a, b) => a - b);
+  const baseY = sampleHeights[Math.floor(sampleHeights.length * 0.5)] + 1;
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
-  ctx.levelPad(cx - 12, cz - 10, cx + 10, cz + 10, baseY, 16, naturalGround);
+
+  // Inner flat ellipse directly under fuselage + smooth radial hill-blending skirt (no harsh rectangular cliff cut!)
+  const innerRx = 9.5;
+  const innerRz = 7.5;
+  const outerRx = 18.0;
+  const outerRz = 14.5;
+  for (let dz = -Math.ceil(outerRz); dz <= Math.ceil(outerRz); dz++) {
+    for (let dx = -Math.ceil(outerRx); dx <= Math.ceil(outerRx); dx++) {
+      const ex = dx / outerRx;
+      const ez = dz / outerRz;
+      const dOuter = Math.hypot(ex, ez);
+      if (dOuter > 1.0) continue;
+      const dInner = Math.hypot(dx / innerRx, dz / innerRz);
+      const wx = cx + dx;
+      const wz = cz + dz;
+      const natH = ctx.sampleHeight(wx, wz) + 1;
+      let targetY = baseY;
+      if (dInner > 1.0) {
+        const t = Math.max(0, Math.min(1, (dOuter - (innerRx / outerRx)) / (1.0 - (innerRx / outerRx))));
+        const smooth = t * t * (3 - 2 * t);
+        targetY = Math.round(baseY + (natH - baseY) * smooth);
+      }
+      const surfBlk = dInner <= 1.0 ? naturalGround : (ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(wx, wz) : naturalGround);
+      if (targetY > natH) {
+        for (let y = natH - 1; y < targetY - 1; y++) {
+          world.setBlock(wx, y, wz, BLOCK_IDS.DRY_BENTONITE_CLAY, false);
+        }
+        world.setBlock(wx, targetY - 1, wz, surfBlk, false);
+      } else if (targetY < natH) {
+        world.setBlock(wx, targetY - 1, wz, surfBlk, false);
+      }
+      const clearMax = dInner <= 1.0 ? 12 : 6;
+      for (let y = targetY; y < targetY + clearMax; y++) {
+        world.setBlock(wx, y, wz, BLOCK_IDS.AIR, false);
+      }
+    }
+  }
+
+  const getGroundYAtWorld = (wx: number, wz: number): number => {
+    const vx = Math.round(wx / VOXEL_SIZE);
+    const vz = Math.round(wz / VOXEL_SIZE);
+    const dInner = Math.hypot((vx - cx) / innerRx, (vz - cz) / innerRz);
+    if (dInner <= 1.0) return baseY * VOXEL_SIZE;
+    const dOuter = Math.hypot((vx - cx) / outerRx, (vz - cz) / outerRz);
+    const natH = ctx.sampleHeight(vx, vz) + 1;
+    if (dOuter >= 1.0) return natH * VOXEL_SIZE;
+    const t = Math.max(0, Math.min(1, (dOuter - (innerRx / outerRx)) / (1.0 - (innerRx / outerRx))));
+    const smooth = t * t * (3 - 2 * t);
+    return Math.round(baseY + (natH - baseY) * smooth) * VOXEL_SIZE;
+  };
 
   // Carved impact skid trench along -X approach (snapped trees + scorched furrow into forward fuselage!)
-  for (let i = -18; i <= 5; i++) {
+  for (let i = -16; i <= 5; i++) {
     const halfW = i < -10 ? 2 : 3;
+    const localBaseY = Math.round(getGroundYAtWorld((cx + i) * VOXEL_SIZE, cz * VOXEL_SIZE) / VOXEL_SIZE);
     for (let w = -halfW; w <= halfW; w++) {
       const distEdge = Math.abs(w);
-      if (distEdge <= 1 && i >= -16 && i <= 3) {
-        // Carved 1-voxel deep scorched trench floor
-        world.setBlock(cx + i, baseY - 1, cz + w, BLOCK_IDS.AIR, false);
-        world.setBlock(cx + i, baseY - 2, cz + w, i > -8 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.PACKED_RANCH_DIRT, false);
+      if (distEdge <= 1 && i >= -14 && i <= 3) {
+        world.setBlock(cx + i, localBaseY - 1, cz + w, BLOCK_IDS.AIR, false);
+        world.setBlock(cx + i, localBaseY - 2, cz + w, i > -8 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.PACKED_RANCH_DIRT, false);
       } else {
-        // Scorched banked rim & churned dirt
         world.setBlock(
           cx + i,
-          baseY - 1,
+          localBaseY - 1,
           cz + w,
           i > -6 && distEdge <= 2 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.PACKED_RANCH_DIRT,
           false,
         );
-        world.setBlock(cx + i, baseY, cz + w, BLOCK_IDS.AIR, false);
+        world.setBlock(cx + i, localBaseY, cz + w, BLOCK_IDS.AIR, false);
       }
     }
   }
@@ -118,31 +174,36 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
     [-9, -5, 2],
   ];
   for (const [tx, tz, stumpH] of snappedTrees) {
+    const ty = Math.round(getGroundYAtWorld((cx + tx) * VOXEL_SIZE, (cz + tz) * VOXEL_SIZE) / VOXEL_SIZE);
     for (let y = 0; y < stumpH; y++) {
-      world.setBlock(cx + tx, baseY + y, cz + tz, BLOCK_IDS.LODGEPOLE_LOG, false);
+      world.setBlock(cx + tx, ty + y, cz + tz, BLOCK_IDS.LODGEPOLE_LOG, false);
     }
-    world.setBlock(cx + tx + 1, baseY, cz + tz + (tz < 0 ? 1 : -1), BLOCK_IDS.FALLEN_BRANCH_NODE, false);
+    const btz = tz + (tz < 0 ? 1 : -1);
+    const bty = Math.round(getGroundYAtWorld((cx + tx + 1) * VOXEL_SIZE, (cz + btz) * VOXEL_SIZE) / VOXEL_SIZE);
+    world.setBlock(cx + tx + 1, bty, cz + btz, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   }
   // Broken timber debris, loose rocks, scorched impact ring & makeshift SOS rock marker
-  world.setBlock(cx - 5, baseY, cz + 5, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
-  world.setBlock(cx + 4, baseY, cz - 6, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx - 7, baseY, cz - 4, BLOCK_IDS.RUBBLE_DEBRIS, false);
-  world.setBlock(cx - 11, baseY, cz + 2, BLOCK_IDS.RUBBLE_DEBRIS, false);
-  world.setBlock(cx - 13, baseY, cz - 2, BLOCK_IDS.RUBBLE_DEBRIS, false);
-  world.setBlock(cx - 14, baseY, cz + 3, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
-  world.setBlock(cx - 9, baseY, cz + 8, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 8, baseY, cz + 9, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx - 6, baseY, cz + 9, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  // Subtle survivor windbreak & supply crate near edge of clearing
-  world.setBlock(cx - 8, baseY, cz + 7, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
-  // Subtle ground stone chevron arrow north of fuselage for visual storytelling
+  const placeOnBlend = (dx: number, dz: number, blk: number) => {
+    const py = Math.round(getGroundYAtWorld((cx + dx) * VOXEL_SIZE, (cz + dz) * VOXEL_SIZE) / VOXEL_SIZE);
+    world.setBlock(cx + dx, py, cz + dz, blk, false);
+  };
+  placeOnBlend(-5, 5, BLOCK_IDS.FALLEN_BRANCH_NODE);
+  placeOnBlend(4, -6, BLOCK_IDS.GROUND_ROCK_NODE);
+  placeOnBlend(-7, -4, BLOCK_IDS.RUBBLE_DEBRIS);
+  placeOnBlend(-11, 2, BLOCK_IDS.RUBBLE_DEBRIS);
+  placeOnBlend(-13, -2, BLOCK_IDS.RUBBLE_DEBRIS);
+  placeOnBlend(-14, 3, BLOCK_IDS.FALLEN_BRANCH_NODE);
+  placeOnBlend(-9, 8, BLOCK_IDS.LODGEPOLE_LOG);
+  placeOnBlend(-8, 9, BLOCK_IDS.GROUND_ROCK_NODE);
+  placeOnBlend(-6, 9, BLOCK_IDS.GROUND_ROCK_NODE);
+  placeOnBlend(-8, 7, BLOCK_IDS.MILITARY_SUPPLY_CRATE);
   for (const [rx, rz] of [
-    [cx + 6, cz - 7],
-    [cx + 7, cz - 6],
-    [cx + 8, cz - 7],
-    [cx + 7, cz - 5],
+    [6, -7],
+    [7, -6],
+    [8, -7],
+    [7, -5],
   ]) {
-    world.setBlock(rx, baseY, rz, BLOCK_IDS.GROUND_ROCK_NODE, false);
+    placeOnBlend(rx, rz, BLOCK_IDS.GROUND_ROCK_NODE);
   }
 
   const planeX = cx * VOXEL_SIZE;
@@ -150,19 +211,28 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
   const planeZ = cz * VOXEL_SIZE;
   ctx.registerProp(makeProp('crashed_plane', planeX, planeY, planeZ, 0.25, 'Crashed Bush Plane SC-482'));
 
-  // 3 Ground Skeleton Meshes scattered cleanly clear of the fuselage
-  ctx.registerProp(makeProp('skeleton', planeX - 4.2, planeY, planeZ + 2.8, 0.8));
-  ctx.registerProp(makeProp('skeleton', planeX + 3.6, planeY, planeZ - 3.6, 2.3));
-  ctx.registerProp(makeProp('skeleton', planeX - 1.8, planeY, planeZ - 4.4, -1.1));
+  // 3 Ground Skeleton Meshes seated flush on blended ground height
+  const skelPositions: Array<[number, number, number]> = [
+    [-4.2, 2.8, 0.8],
+    [3.6, -3.6, 2.3],
+    [-1.8, -4.4, -1.1],
+  ];
+  for (const [sdx, sdz, syaw] of skelPositions) {
+    const sx = planeX + sdx;
+    const sz = planeZ + sdz;
+    ctx.registerProp(makeProp('skeleton', sx, getGroundYAtWorld(sx, sz), sz, syaw));
+  }
 
   // Interactive cockpit black box & emergency kit right beside forward cockpit nose
+  const boxX = planeX + 2.6;
+  const boxZ = planeZ + 1.5;
   ctx.registerContainer(
     makeContainer(
       'footlocker',
       'SC-482 Cockpit Black Box & Flight Kit',
-      planeX + 2.6,
-      planeY,
-      planeZ + 1.5,
+      boxX,
+      getGroundYAtWorld(boxX, boxZ),
+      boxZ,
       0.25,
       'crash',
     ),
@@ -183,8 +253,7 @@ export function stampPlaneCrashSite(ctx: StructureContext, cx: number, cz: numbe
     const [dx, dz, label, variant, kind] = luggageOffsets[i];
     const lx = planeX + dx;
     const lz = planeZ + dz;
-    // Always seat crash-site luggage flush on the leveled pad surface (zero floating crates!)
-    const ly = baseY * VOXEL_SIZE;
+    const ly = getGroundYAtWorld(lx, lz);
     ctx.registerContainer(makeContainer(kind, label, lx, ly, lz, i * 1.15, 'crash', true, variant));
   }
 

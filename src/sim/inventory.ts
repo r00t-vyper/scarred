@@ -1404,14 +1404,14 @@ export function mapExpansionItemFields(itemId: string): {
     item_hemp_rucksack: 'hemp_rucksack',
   };
   const weaponCodeMap: Record<string, string> = {
-    item_pipe_pistol: 'wpn_9mm_pistol',
+    item_pipe_pistol: 'wpn_pipe_pistol',
     item_pipe_shotgun: 'wpn_pipe_shotgun',
-    item_black_powder_musket: 'wpn_3030_lever',
-    item_22lr_plinking_pistol: 'wpn_22lr_trail',
+    item_black_powder_musket: 'wpn_black_powder_musket',
+    item_22lr_plinking_pistol: 'wpn_22lr_plinking_pistol',
     item_357_wheel_revolver: 'wpn_357_revolver',
-    item_semi_field_shotgun: 'wpn_benelli_m4_12ga',
-    item_bolt_308_rifle: 'wpn_m24_sniper_308',
-    item_dmr_marksman_rifle: 'wpn_mk14_ebr_762',
+    item_semi_field_shotgun: 'wpn_semi_field_shotgun',
+    item_bolt_308_rifle: 'wpn_bolt_308_rifle',
+    item_dmr_marksman_rifle: 'wpn_dmr_marksman_rifle',
   };
   const meleeIdMap: Record<string, MeleeWeaponId> = {
     item_bone_shiv: 'stone_knife',

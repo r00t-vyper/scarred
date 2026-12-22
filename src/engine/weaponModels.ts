@@ -330,7 +330,7 @@ function addPipOcularLens(
 function addCollimatedLens(
   g: THREE.Group,
   M: WeaponMaterialBank,
-  reticleKind: 'red_dot' | 'holo' | 'reflex_green' | 'rmr_green',
+  reticleKind: 'red_dot' | 'holo' | 'reflex_green' | 'rmr_green' | 'dot_amber' | 'holo_cyan' | 'reflex_tpost' | 'holo_delta' | 'scrap_red_dot',
   width: number,
   height: number,
   y: number,
@@ -1089,6 +1089,196 @@ export function buildNewFirearmModels(M: WeaponMaterialBank): NewFirearmBuildRes
     poses.crossbow_tac = { ...riflePose, adsY: -0.072 };
   }
 
+  // ── 21. Scrap Pipe Pistol (9mm bolt-locked threaded tube pistol) ──
+  {
+    const g = new THREE.Group();
+    const rust = new THREE.MeshStandardMaterial({ color: 0x6b4730, roughness: 0.88, metalness: 0.45 });
+    const tape = new THREE.MeshStandardMaterial({ color: 0x8a8c89, roughness: 0.72, metalness: 0.08 });
+    const scrapWood = new THREE.MeshStandardMaterial({ color: 0x6e4f34, roughness: 0.86, metalness: 0.02 });
+    // Main threaded pipe barrel & collar coupling
+    addCyl(g, 0.012, 0.012, 0.24, 12, M.steel, 0, 0.028, -0.14, Math.PI / 2);
+    addCyl(g, 0.0165, 0.0165, 0.024, 10, rust, 0, 0.028, -0.06, Math.PI / 2);
+    addCyl(g, 0.016, 0.016, 0.022, 10, rust, 0, 0.028, -0.22, Math.PI / 2);
+    addCyl(g, 0.0068, 0.0068, 0.014, 8, M.bore, 0, 0.028, -0.262, Math.PI / 2);
+    // Welded square receiver box & sliding striker bolt knob
+    addBox(g, 0.036, 0.044, 0.14, rust, 0, 0.02, -0.04);
+    addBox(g, 0.042, 0.016, 0.024, tape, 0, 0.012, -0.07); // duct tape band
+    const bolt = new THREE.Group();
+    bolt.position.set(0.02, 0.032, -0.018);
+    addCyl(bolt, 0.006, 0.006, 0.032, 8, M.alloy, 0.012, 0, 0, 0, 0, Math.PI / 2);
+    addCyl(bolt, 0.01, 0.01, 0.014, 8, M.dark, 0.028, 0, 0, 0, 0, Math.PI / 2);
+    g.add(bolt);
+    actionParts.bolts.pipe_pistol = bolt;
+    // Angled plank-wood grip wrapped in silver tape
+    addBox(g, 0.032, 0.118, 0.05, scrapWood, 0, -0.048, 0.012, 0.24);
+    addBox(g, 0.035, 0.026, 0.053, tape, 0, -0.048, 0.012, 0.24);
+    // Trigger guard loop + blade trigger
+    addBox(g, 0.01, 0.034, 0.008, M.dark, 0, -0.012, -0.068);
+    addBox(g, 0.01, 0.008, 0.048, M.dark, 0, -0.028, -0.044);
+    addBox(g, 0.006, 0.022, 0.006, M.alloy, 0, -0.01, -0.034, 0.22);
+    // Aligned open notch rear sight & bead front sight (sightlineY = 0.056)
+    addBox(g, 0.008, 0.016, 0.01, M.dark, -0.009, 0.050, -0.015);
+    addBox(g, 0.008, 0.016, 0.01, M.dark, 0.009, 0.050, -0.015);
+    addBox(g, 0.005, 0.018, 0.006, M.dark, 0, 0.047, -0.235);
+    addBox(g, 0.004, 0.004, 0.005, M.amberGlow, 0, 0.056, -0.235);
+    models.pipe_pistol = g;
+    sockets.pipe_pistol = { muzzleZ: -0.265, muzzleY: 0.028, optic: [0, 0.042, -0.05], rail: [0.02, 0.022, -0.14] };
+    poses.pipe_pistol = { ...pistolPose, adsY: -0.056 };
+  }
+
+  // ── 22. Scrap Pipe Revolver (.357 welded 6-shot cylinder revolver) ──
+  {
+    const g = new THREE.Group();
+    const rust = new THREE.MeshStandardMaterial({ color: 0x62432e, roughness: 0.88, metalness: 0.45 });
+    const tape = new THREE.MeshStandardMaterial({ color: 0x7e8280, roughness: 0.74, metalness: 0.08 });
+    const gripWood = new THREE.MeshStandardMaterial({ color: 0x5c3e26, roughness: 0.88, metalness: 0.02 });
+    // Heavy gas-pipe barrel + welded heat strap + underlug
+    addCyl(g, 0.014, 0.014, 0.24, 12, M.steel, 0, 0.032, -0.235, Math.PI / 2);
+    addCyl(g, 0.018, 0.018, 0.024, 10, rust, 0, 0.032, -0.16, Math.PI / 2);
+    addBox(g, 0.022, 0.022, 0.16, rust, 0, 0.014, -0.22);
+    addCyl(g, 0.0075, 0.0075, 0.014, 8, M.bore, 0, 0.032, -0.356, Math.PI / 2);
+    // Chunky welded frame & open cylinder cage
+    addBox(g, 0.044, 0.068, 0.15, rust, 0, 0.018, -0.09);
+    addCyl(g, 0.027, 0.027, 0.072, 12, M.dark, 0, 0.026, -0.095, Math.PI / 2);
+    for (let c = 0; c < 6; c++) {
+      const a = (c / 6) * Math.PI * 2;
+      addCyl(g, 0.007, 0.007, 0.076, 8, M.brass, Math.cos(a) * 0.016, 0.026 + Math.sin(a) * 0.016, -0.095, Math.PI / 2);
+    }
+    // Exposed bolted hammer spur
+    addBox(g, 0.01, 0.022, 0.016, M.alloy, 0, 0.046, -0.006, 0.42);
+    // Scrap wood & duct-tape grip
+    addBox(g, 0.036, 0.125, 0.056, gripWood, 0, -0.055, -0.006, 0.28);
+    addBox(g, 0.039, 0.028, 0.058, tape, 0, -0.062, -0.006, 0.28);
+    // Aligned notch rear & orange front post (sightlineY = 0.062)
+    addBox(g, 0.01, 0.014, 0.01, M.dark, -0.01, 0.057, -0.042);
+    addBox(g, 0.01, 0.014, 0.01, M.dark, 0.01, 0.057, -0.042);
+    addBox(g, 0.006, 0.022, 0.008, M.dark, 0, 0.052, -0.325);
+    addBox(g, 0.005, 0.005, 0.005, M.redDot, 0, 0.062, -0.325);
+    models.pipe_revolver = g;
+    sockets.pipe_revolver = { muzzleZ: -0.36, muzzleY: 0.032, optic: [0, 0.056, -0.1], rail: [0.026, 0.018, -0.22] };
+    poses.pipe_revolver = { ...pistolPose, adsY: -0.062 };
+  }
+
+  // ── 23. Scrap Bolt Pipe Rifle (.308 Schedule-80 barrel + rebar bolt crank) ──
+  {
+    const g = new THREE.Group();
+    const rust = new THREE.MeshStandardMaterial({ color: 0x5c3f2b, roughness: 0.88, metalness: 0.48 });
+    const tape = new THREE.MeshStandardMaterial({ color: 0x828684, roughness: 0.72, metalness: 0.08 });
+    const plank = new THREE.MeshStandardMaterial({ color: 0x735234, roughness: 0.9, metalness: 0.02 });
+    // Heavy Schedule-80 threaded barrel + hex couplings + perforated sleeve
+    addCyl(g, 0.012, 0.013, 0.56, 12, M.steel, 0, 0.032, -0.36, Math.PI / 2);
+    addCyl(g, 0.019, 0.019, 0.028, 8, rust, 0, 0.032, -0.15, Math.PI / 2);
+    addCyl(g, 0.018, 0.018, 0.028, 8, rust, 0, 0.032, -0.44, Math.PI / 2);
+    addCyl(g, 0.0068, 0.0068, 0.014, 8, M.bore, 0, 0.032, -0.642, Math.PI / 2);
+    // Welded square receiver & rebar bolt crank handle
+    addBox(g, 0.044, 0.052, 0.22, rust, 0, 0.026, -0.03);
+    const bolt = new THREE.Group();
+    bolt.position.set(0.026, 0.034, -0.01);
+    addCyl(bolt, 0.006, 0.006, 0.046, 8, M.alloy, 0.018, -0.004, 0, 0, 0, Math.PI / 2);
+    addCyl(bolt, 0.011, 0.011, 0.022, 8, rust, 0.042, -0.01, 0);
+    g.add(bolt);
+    actionParts.bolts.pipe_rifle = bolt;
+    // Salvaged plank wood stock + duct-tape handguard wrap + rubber recoil pad
+    addBox(g, 0.042, 0.088, 0.26, plank, 0, -0.012, 0.16, -0.08);
+    addBox(g, 0.046, 0.098, 0.018, M.rubber ?? M.dark, 0, -0.02, 0.292);
+    addBox(g, 0.048, 0.042, 0.28, plank, 0, 0.002, -0.26);
+    addBox(g, 0.052, 0.046, 0.04, tape, 0, 0.002, -0.22);
+    addBox(g, 0.052, 0.046, 0.04, tape, 0, 0.002, -0.34);
+    // Exposed vertical scrap box mag
+    addBox(g, 0.026, 0.092, 0.058, M.dark, 0, -0.042, -0.105, 0.08);
+    // Aligned iron sights (sightlineY = 0.068)
+    addBox(g, 0.01, 0.02, 0.012, M.dark, -0.01, 0.061, -0.105);
+    addBox(g, 0.01, 0.02, 0.012, M.dark, 0.01, 0.061, -0.105);
+    addBox(g, 0.006, 0.028, 0.008, M.dark, 0, 0.055, -0.58);
+    addBox(g, 0.0045, 0.0045, 0.005, M.amberGlow, 0, 0.068, -0.58);
+    models.pipe_rifle = g;
+    sockets.pipe_rifle = {
+      muzzleZ: -0.648, muzzleY: 0.032,
+      optic: [0, 0.056, -0.04],
+      underbarrel: [0, -0.024, -0.28],
+      rail: [0.028, 0.026, -0.28],
+      mag: [0, -0.052, -0.105],
+      stock: [0, -0.012, 0.19],
+    };
+    poses.pipe_rifle = { ...riflePose, adsY: -0.068 };
+  }
+
+  // ── 24. Scrap Auto Pipe Carbine (5.56 side-fed perforated shroud carbine) ──
+  {
+    const g = new THREE.Group();
+    const rust = new THREE.MeshStandardMaterial({ color: 0x564331, roughness: 0.85, metalness: 0.45 });
+    const tape = new THREE.MeshStandardMaterial({ color: 0x7e8280, roughness: 0.72, metalness: 0.08 });
+    const olive = new THREE.MeshStandardMaterial({ color: 0x4b5542, roughness: 0.78, metalness: 0.18 });
+    // Perforated cooling shroud + barrel
+    addCyl(g, 0.01, 0.01, 0.44, 12, M.steel, 0, 0.03, -0.28, Math.PI / 2);
+    addCyl(g, 0.021, 0.021, 0.24, 12, rust, 0, 0.03, -0.24, Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      addBox(g, 0.044, 0.008, 0.024, M.bore, 0, 0.032, -0.16 - i * 0.048);
+    }
+    // Box receiver, side-mounted 5.56 curved mag, charging knob
+    addBox(g, 0.048, 0.058, 0.24, M.dark, 0, 0.024, -0.02);
+    addBox(g, 0.052, 0.016, 0.05, tape, 0, 0.024, -0.10);
+    addBox(g, 0.11, 0.026, 0.052, olive, -0.072, 0.028, -0.115, 0, 0, 0.14); // side-fed Sten-style mag!
+    const bolt = new THREE.Group();
+    bolt.position.set(0.026, 0.034, -0.025);
+    addCyl(bolt, 0.006, 0.006, 0.038, 8, M.alloy, 0.014, 0, 0, 0, 0, Math.PI / 2);
+    g.add(bolt);
+    actionParts.bolts.pipe_auto_carbine = bolt;
+    // Wire loop stock + pistol grip + vertical scrap foregrip
+    addCyl(g, 0.006, 0.006, 0.21, 8, M.alloy, 0, 0.03, 0.19, Math.PI / 2);
+    addCyl(g, 0.006, 0.006, 0.21, 8, M.alloy, 0, -0.015, 0.19, Math.PI / 2);
+    addBox(g, 0.022, 0.088, 0.016, M.rubber ?? M.dark, 0, 0.004, 0.295);
+    addBox(g, 0.032, 0.108, 0.046, M.leather, 0, -0.048, 0.035, 0.22);
+    addCyl(g, 0.013, 0.013, 0.082, 8, rust, 0, -0.034, -0.25);
+    // Aligned peep rear & hooded front post (sightlineY = 0.076)
+    const rearRing = new THREE.Mesh(new THREE.TorusGeometry(0.01, 0.0024, 6, 12), M.dark);
+    rearRing.position.set(0, 0.076, 0.02);
+    g.add(rearRing);
+    addBox(g, 0.006, 0.028, 0.008, M.dark, 0, 0.064, -0.40);
+    addBox(g, 0.0045, 0.0045, 0.005, M.amberGlow, 0, 0.076, -0.40);
+    const hood = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0022, 6, 12), M.dark);
+    hood.position.set(0, 0.074, -0.40);
+    g.add(hood);
+    models.pipe_auto_carbine = g;
+    sockets.pipe_auto_carbine = {
+      muzzleZ: -0.505, muzzleY: 0.03,
+      optic: [0, 0.056, -0.02],
+      underbarrel: [0, -0.028, -0.25],
+      rail: [0.028, 0.026, -0.24],
+      mag: [-0.072, 0.028, -0.115],
+      stock: [0, 0.008, 0.19],
+    };
+    poses.pipe_auto_carbine = { ...riflePose, adsY: -0.076 };
+  }
+
+  // ── 25. Black-Powder Musket (long octagonal barrel, walnut stock, brass bands) ──
+  {
+    const g = new THREE.Group();
+    const walnut = new THREE.MeshStandardMaterial({ color: 0x623b21, roughness: 0.78, metalness: 0.04 });
+    // Long heavy octagonal iron barrel
+    addCyl(g, 0.0135, 0.0165, 0.84, 8, M.dark, 0, 0.03, -0.44, Math.PI / 2);
+    addCyl(g, 0.009, 0.009, 0.016, 8, M.bore, 0, 0.03, -0.862, Math.PI / 2);
+    // Ramrod beneath barrel + 3 brass barrel bands
+    addCyl(g, 0.004, 0.004, 0.78, 8, M.alloy, 0, 0.006, -0.43, Math.PI / 2);
+    for (const bz of [-0.20, -0.44, -0.68]) {
+      addBox(g, 0.036, 0.042, 0.018, M.brass, 0, 0.018, bz);
+    }
+    // Full-length walnut stock + brass buttplate + side percussion hammer lockplate
+    addBox(g, 0.038, 0.034, 0.66, walnut, 0, 0.01, -0.32);
+    addBox(g, 0.04, 0.088, 0.30, walnut, 0, -0.02, 0.15, -0.10);
+    addBox(g, 0.042, 0.095, 0.014, M.brass, 0, -0.034, 0.302);
+    addBox(g, 0.01, 0.034, 0.09, M.brass, 0.023, 0.016, -0.03); // brass lockplate
+    addBox(g, 0.01, 0.036, 0.016, M.dark, 0.026, 0.036, -0.015, 0.38); // percussion hammer
+    // Aligned brass bead front & shallow rear notch (sightlineY = 0.058)
+    addBox(g, 0.012, 0.01, 0.012, M.brass, -0.009, 0.053, -0.16);
+    addBox(g, 0.012, 0.01, 0.012, M.brass, 0.009, 0.053, -0.16);
+    addBox(g, 0.005, 0.016, 0.006, M.brass, 0, 0.050, -0.74);
+    addBox(g, 0.0045, 0.0045, 0.0045, M.amberGlow, 0, 0.058, -0.74);
+    models.black_powder_musket = g;
+    sockets.black_powder_musket = { muzzleZ: -0.865, muzzleY: 0.03, stock: [0, -0.02, 0.18] };
+    poses.black_powder_musket = { ...riflePose, adsY: -0.058 };
+  }
+
   return { models, sockets, poses, actionParts };
 }
 
@@ -1210,6 +1400,57 @@ export function buildAttachmentMeshGroup(
       addBox(g, 0.006, 0.008, 0.008, M.alloy, 0.027, 0.029 + hOff, 0.014);
       // Flush rear collimated reticle window (true NDC infinite-focus floating EOTech ring!)
       addCollimatedLens(g, M, 'holo', 0.038, 0.030, 0.0235 + hOff, 0.0285, false);
+    } else if (id === 'opt_dot_amber') {
+      // Sleek open-frame micro amber dot with horizontal stadia reticle
+      addBox(g, 0.028, 0.008, 0.044, M.dark, 0, 0, 0);
+      addBox(g, 0.0036, 0.026, 0.014, M.steel, -0.014, 0.017, -0.01);
+      addBox(g, 0.0036, 0.026, 0.014, M.steel, 0.014, 0.017, -0.01);
+      addBox(g, 0.0316, 0.0036, 0.014, M.steel, 0, 0.031, -0.01);
+      addCyl(g, 0.0042, 0.0042, 0.008, 8, M.brass, 0.017, 0.008, 0.008, 0, 0, Math.PI / 2);
+      addCollimatedLens(g, M, 'dot_amber', 0.025, 0.024, 0.0175, -0.009, false);
+      addDot(0.0018, M.amberGlow, 0, 0.0175, -0.006, true);
+    } else if (id === 'opt_holo_cyan') {
+      // Armored dual-ring diamond cyan holographic sight
+      const hOff = 0.012;
+      addBox(g, 0.036, 0.009, 0.072, M.dark, 0, 0.001, 0);
+      addBox(g, 0.042, 0.006, 0.048, M.polymer, 0, 0.006 + hOff, 0.006);
+      addBox(g, 0.0052, 0.034, 0.048, M.steel, -0.022, 0.024 + hOff, 0.006);
+      addBox(g, 0.0052, 0.034, 0.048, M.steel, 0.022, 0.024 + hOff, 0.006);
+      addBox(g, 0.049, 0.0052, 0.048, M.steel, 0, 0.041 + hOff, 0.006);
+      addBox(g, 0.0022, 0.007, 0.040, M.cyanOled, -0.0255, 0.024 + hOff, 0.006);
+      addBox(g, 0.0022, 0.007, 0.040, M.cyanOled, 0.0255, 0.024 + hOff, 0.006);
+      addCollimatedLens(g, M, 'holo_cyan', 0.038, 0.030, 0.0235 + hOff, 0.027, false);
+    } else if (id === 'opt_reflex_tpost') {
+      // Wide-window tactical green T-post reflex optic
+      addBox(g, 0.034, 0.009, 0.056, M.dark, 0, 0, 0);
+      addBox(g, 0.034, 0.006, 0.022, M.olive, 0, 0.007, 0.015);
+      addBox(g, 0.0042, 0.028, 0.022, M.olive, -0.017, 0.022, -0.01);
+      addBox(g, 0.0042, 0.028, 0.022, M.olive, 0.017, 0.022, -0.01);
+      addBox(g, 0.038, 0.0042, 0.022, M.olive, 0, 0.037, -0.01);
+      addCollimatedLens(g, M, 'reflex_tpost', 0.030, 0.026, 0.022, -0.009, false);
+      addDot(0.0018, M.greenDot, 0, 0.022, -0.006, true);
+    } else if (id === 'opt_holo_delta') {
+      // Coyote-tan delta-triangle armored holosight
+      const hOff = 0.011;
+      addBox(g, 0.036, 0.009, 0.072, M.fdeTan, 0, 0.001, 0);
+      addBox(g, 0.042, 0.006, 0.046, M.fdeTan, 0, 0.006 + hOff, 0.006);
+      addBox(g, 0.0055, 0.032, 0.046, M.fdeTan, -0.021, 0.023 + hOff, 0.006);
+      addBox(g, 0.0055, 0.032, 0.046, M.fdeTan, 0.021, 0.023 + hOff, 0.006);
+      addBox(g, 0.0475, 0.0055, 0.046, M.fdeTan, 0, 0.039 + hOff, 0.006);
+      addBox(g, 0.026, 0.01, 0.022, M.dark, 0, 0.009 + hOff * 0.4, -0.026);
+      addCollimatedLens(g, M, 'holo_delta', 0.036, 0.028, 0.0225 + hOff, 0.026, false);
+    } else if (id === 'opt_scrap_red_dot') {
+      // Makeshift bent sheet-metal & duct-tape collimated reflex dot
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0x868a86, roughness: 0.72, metalness: 0.08 });
+      const rustMat = new THREE.MeshStandardMaterial({ color: 0x6b4b32, roughness: 0.88, metalness: 0.45 });
+      addBox(g, 0.032, 0.008, 0.056, rustMat, 0, 0, 0);
+      addBox(g, 0.036, 0.007, 0.018, tapeMat, 0, 0.002, 0.016);
+      addBox(g, 0.004, 0.028, 0.034, rustMat, -0.016, 0.018, -0.004, 0, 0, -0.06);
+      addBox(g, 0.004, 0.028, 0.034, rustMat, 0.016, 0.018, -0.004, 0, 0, 0.05);
+      addBox(g, 0.035, 0.004, 0.034, rustMat, 0, 0.032, -0.004);
+      addBox(g, 0.008, 0.008, 0.014, M.dark, 0, 0.007, 0.020);
+      addCollimatedLens(g, M, 'scrap_red_dot', 0.028, 0.024, 0.018, 0.010, false);
+      addDot(0.002, M.redDot, 0, 0.018, 0.012, true);
     } else if (id === 'opt_prism_2x' || id === 'opt_scout_3x_long') {
       const isScout = id === 'opt_scout_3x_long';
       const oz = isScout ? -0.04 : 0;
@@ -1307,10 +1548,15 @@ export function buildAttachmentMeshGroup(
       addBox(g, 0.032, 0.016, 0.14, M.dark, 0, 0.002, -0.02);
       addCyl(g, 0.005, 0.005, 0.014, 8, M.brass, -0.019, 0.000, -0.05, 0, 0, Math.PI / 2);
       addCyl(g, 0.005, 0.005, 0.014, 8, M.brass, -0.019, 0.000, 0.02, 0, 0, Math.PI / 2);
-      addBox(g, 0.056, isBm ? 0.048 : 0.052, isBm ? 0.125 : 0.185, isBm ? M.dark : isThermal ? M.polymer : M.olive, 0, py, -0.015);
-      // Cooling heatsink ribs along thermal/NV housing
+      const bodyLen = isBm ? 0.125 : 0.185;
+      const bodyMat = isBm ? M.dark : isThermal ? M.polymer : M.olive;
+      addCyl(g, 0.0225, 0.0225, bodyLen, 16, bodyMat, 0, py, -0.015, Math.PI / 2);
+      addBox(g, 0.032, 0.020, bodyLen * 0.82, M.dark, 0, py - 0.022, -0.015);
+      // Cooling heatsink rings along thermal/NV housing
       for (let k = -2; k <= 2; k++) {
-        addBox(g, 0.06, 0.004, 0.008, M.alloy, 0, py + k * 0.008, -0.018);
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.0235, 0.0022, 6, 16), M.alloy);
+        rib.position.set(0, py, -0.018 + k * 0.018);
+        g.add(rib);
       }
       addCyl(g, 0.027, 0.023, 0.072, 16, isBm ? M.alloy : M.dark, 0, py, isBm ? -0.105 : -0.135, Math.PI / 2);
       addCyl(g, 0.022, 0.022, 0.004, 14, M.glass, 0, py, isBm ? -0.142 : -0.172, Math.PI / 2);
@@ -1319,8 +1565,8 @@ export function buildAttachmentMeshGroup(
       eyecup.position.set(0, py, rearZ);
       g.add(eyecup);
       addPipOcularLens(g, M, 0.0165, py, rearZ + 0.0022);
-      addBox(g, 0.018, 0.012, 0.032, isBm ? M.brass : M.alloy, 0.028, py + 0.018, -0.008);
-      addDot(0.0028, (isThermal || isBm) ? M.amberGlow : M.greenDot, 0.028, py + 0.026, 0.006);
+      addBox(g, 0.014, 0.012, 0.032, isBm ? M.brass : M.alloy, 0.024, py + 0.014, -0.008);
+      addDot(0.0028, (isThermal || isBm) ? M.amberGlow : M.greenDot, 0.024, py + 0.022, 0.006);
       if (isBm) {
         addBox(g, 0.046, 0.006, 0.052, M.brass, 0, py + 0.026, -0.01);
         addCyl(g, 0.009, 0.009, 0.028, 10, M.steel, -0.034, py - 0.002, -0.02, 0, 0, Math.PI / 2);
@@ -1437,6 +1683,20 @@ export function buildAttachmentMeshGroup(
       cRing.position.set(0, 0, -0.056);
       g.add(cRing);
       addCyl(g, 0.011, 0.011, 0.005, 10, M.bore, 0, 0, -0.069, Math.PI / 2);
+    } else if (id === 'muz_scrap_pipe_brake') {
+      const rustMat = new THREE.MeshStandardMaterial({ color: 0x62442e, roughness: 0.88, metalness: 0.48 });
+      addCyl(g, 0.016, 0.016, 0.02, 8, M.brass, 0, 0, -0.006, Math.PI / 2);
+      addBox(g, 0.034, 0.026, 0.068, rustMat, 0, 0, -0.038);
+      addBox(g, 0.038, 0.012, 0.01, M.bore, 0, 0, -0.024);
+      addBox(g, 0.038, 0.012, 0.01, M.bore, 0, 0, -0.052);
+      addCyl(g, 0.01, 0.01, 0.005, 8, M.bore, 0, 0, -0.072, Math.PI / 2);
+    } else if (id === 'muz_tin_can_supp') {
+      const tinMat = new THREE.MeshStandardMaterial({ color: 0x7c7970, roughness: 0.56, metalness: 0.62 });
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0x868a86, roughness: 0.72, metalness: 0.08 });
+      addCyl(g, 0.026, 0.026, 0.16, 14, tinMat, 0, 0, -0.082, Math.PI / 2);
+      addCyl(g, 0.028, 0.028, 0.022, 12, tapeMat, 0, 0, -0.022, Math.PI / 2);
+      addCyl(g, 0.028, 0.028, 0.022, 12, tapeMat, 0, 0, -0.135, Math.PI / 2);
+      addCyl(g, 0.010, 0.010, 0.005, 10, M.bore, 0, 0, -0.162, Math.PI / 2);
     } else if (id === 'muz_duckbill_choke') {
       addCyl(g, 0.016, 0.016, 0.018, 10, M.brass, 0, 0, -0.006, Math.PI / 2);
       addBox(g, 0.054, 0.02, 0.072, M.steel, 0, 0, -0.038);
@@ -1495,6 +1755,12 @@ export function buildAttachmentMeshGroup(
       addBox(g, 0.014, 0.009, 0.34, M.olive, -0.032, -0.012, 0.18);
       addBox(g, 0.018, 0.014, 0.022, M.brass, -0.032, -0.012, 0.02); // sling buckle
       addBox(g, 0.018, 0.014, 0.022, M.brass, -0.032, -0.012, 0.32); // rear swivel buckle
+    } else if (id === 'und_rebar_grip') {
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0x868a86, roughness: 0.72, metalness: 0.08 });
+      const rustMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.88, metalness: 0.45 });
+      addBox(g, 0.026, 0.012, 0.042, rustMat, 0, 0, 0);
+      addCyl(g, 0.012, 0.013, 0.09, 10, rustMat, 0, -0.046, 0);
+      addCyl(g, 0.0145, 0.0145, 0.042, 10, tapeMat, 0, -0.046, 0);
     } else if (id === 'und_bow_stab') {
       addCyl(g, 0.009, 0.009, 0.24, 12, M.carbon ?? M.dark, 0, 0, -0.12, Math.PI / 2);
       addCyl(g, 0.014, 0.014, 0.026, 12, M.olive, 0, 0, -0.22, Math.PI / 2);
@@ -1502,7 +1768,14 @@ export function buildAttachmentMeshGroup(
       addCyl(g, 0.013, 0.013, 0.022, 10, M.rubber ?? M.dark, 0, 0, -0.18, Math.PI / 2);
     }
   } else if (slot === 'rail') {
-    if (id === 'rail_flashlight' || id === 'rail_strobe_light') {
+    if (id === 'rail_taped_light') {
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0x868a86, roughness: 0.72, metalness: 0.08 });
+      addCyl(g, 0.013, 0.013, 0.105, 10, M.dark, 0.01, 0, 0, Math.PI / 2);
+      addCyl(g, 0.018, 0.014, 0.026, 10, M.alloy, 0.01, 0, -0.056, Math.PI / 2);
+      addCyl(g, 0.014, 0.014, 0.02, 10, tapeMat, 0.008, 0, -0.01, Math.PI / 2);
+      addCyl(g, 0.014, 0.014, 0.02, 10, tapeMat, 0.008, 0, 0.024, Math.PI / 2);
+      addCyl(g, 0.013, 0.013, 0.004, 10, M.amberGlow, 0.01, 0, -0.07, Math.PI / 2);
+    } else if (id === 'rail_flashlight' || id === 'rail_strobe_light') {
       const isStrobe = id === 'rail_strobe_light';
       addBox(g, 0.018, 0.018, 0.044, M.steel, 0.001, 0, 0); // picatinny offset clamp
       addCyl(g, 0.012, 0.012, 0.095, 12, M.dark, 0.009, 0, 0, Math.PI / 2);
@@ -1546,6 +1819,11 @@ export function buildAttachmentMeshGroup(
       addBox(g, 0.034, 0.028, 0.068, M.brass, 0, -0.05, 0, 0.14);
       addBox(g, 0.012, 0.034, 0.012, M.rubber ?? M.dark, 0, -0.072, 0.01); // pull tab loop
       addBox(g, 0.038, 0.012, 0.072, M.dark, 0, -0.038, 0, 0.14); // ranger collar
+    } else if (id === 'mag_taped_ext_mag') {
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0x868a86, roughness: 0.72, metalness: 0.08 });
+      addBox(g, 0.032, 0.15, 0.056, M.steel, 0, -0.05, 0, 0.14);
+      addBox(g, 0.036, 0.028, 0.062, tapeMat, 0, -0.038, 0, 0.14);
+      addBox(g, 0.036, 0.024, 0.062, tapeMat, 0, -0.095, -0.006, 0.14);
     } else if (id === 'mag_coupled_dual') {
       addBox(g, 0.03, 0.13, 0.056, M.steel, 0.034, -0.035, 0, 0.14);
       addBox(g, 0.074, 0.028, 0.064, M.fdeTan, 0.017, -0.025, 0, 0.14); // tape band
@@ -1604,6 +1882,13 @@ export function buildAttachmentMeshGroup(
       addCyl(g, 0.006, 0.006, 0.042, 8, M.stainless, -0.018, 0.022, -0.01);
       addCyl(g, 0.006, 0.006, 0.042, 8, M.stainless, 0.018, 0.022, -0.01);
       addBox(g, 0.066, 0.092, 0.018, M.rubber ?? M.polymer, 0, -0.006, 0.105); // recoil pad
+    } else if (id === 'stk_wire_scrap_stock') {
+      const rustMat = new THREE.MeshStandardMaterial({ color: 0x5f432e, roughness: 0.88, metalness: 0.45 });
+      const tapeMat = new THREE.MeshStandardMaterial({ color: 0x868a86, roughness: 0.72, metalness: 0.08 });
+      addBox(g, 0.028, 0.044, 0.022, rustMat, 0, -0.005, -0.10);
+      addCyl(g, 0.0055, 0.0055, 0.21, 8, rustMat, 0, 0.02, 0, Math.PI / 2);
+      addCyl(g, 0.0055, 0.0055, 0.21, 8, rustMat, 0, -0.03, 0, Math.PI / 2);
+      addBox(g, 0.026, 0.08, 0.016, tapeMat, 0, -0.005, 0.108);
     } else if (id === 'stk_folding' || id === 'stk_wire_collapse') {
       const r = id === 'stk_wire_collapse' ? 0.0055 : 0.0075;
       addBox(g, 0.024, 0.046, 0.02, M.dark, -0.018, -0.005, -0.102); // hinge knuckle
@@ -1671,16 +1956,41 @@ export function buildDetailedMeleeGroup(
   };
 
   if (id === 'crowbar') {
-    // Forged hexagonal red crowbar with rubber grip wrap, bare steel pry claw, nail slot & gooseneck curve
-    addBox(g, 0.022, 0.46, 0.022, redPaint, 0, 0.02, -0.21, -0.24);
-    addGripWrap(0, -0.1, -0.175, 0.0175, 0.14, -0.24, rubber, 5);
-    addBox(g, 0.024, 0.016, 0.024, M.stainless, 0, -0.195, -0.15, -0.24); // chisel heel bevel
-    addBox(g, 0.024, 0.055, 0.04, M.steel, 0, 0.23, -0.26, 0.12); // elbow knee
-    addBox(g, 0.028, 0.03, 0.115, M.stainless, 0, 0.265, -0.325, 0.42); // curved gooseneck
-    // Split pry claw forks with crisp gap
-    addBox(g, 0.009, 0.014, 0.048, M.stainless, -0.0095, 0.285, -0.385, 0.65);
-    addBox(g, 0.009, 0.014, 0.048, M.stainless, 0.0095, 0.285, -0.385, 0.65);
-    addCyl(g, 0.004, 0.004, 0.028, 6, M.brass, 0, 0.12, -0.235, 0, 0, Math.PI / 2); // stamped collar rivet
+    // Forged hexagonal red/orange crowbar with rubber grip wrap, beveled heel chisel, and continuous gooseneck split pry claw
+    const hexShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.45, 6), redPaint);
+    hexShaft.position.set(0, 0.02, -0.21);
+    hexShaft.rotation.x = -0.24;
+    g.add(hexShaft);
+    addGripWrap(0, -0.1, -0.175, 0.0168, 0.14, -0.24, rubber, 5);
+    // Flat forged chisel bevel at the bottom heel (aligned to shaft base)
+    addBox(g, 0.028, 0.026, 0.012, M.stainless, 0, -0.198, -0.155, -0.24);
+    addBox(g, 0.03, 0.014, 0.005, M.alloy, 0, -0.212, -0.15, -0.42);
+    // Smooth continuous gooseneck curve arching seamlessly out of top of shaft (0, 0.238, -0.263)
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.228, -0.261),
+      new THREE.Vector3(0, 0.285, -0.278),
+      new THREE.Vector3(0, 0.326, -0.312),
+      new THREE.Vector3(0, 0.322, -0.354),
+      new THREE.Vector3(0, 0.284, -0.382),
+    ]);
+    const neckTube = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 14, 0.0118, 6, false), redPaint);
+    g.add(neckTube);
+    // Forged steel transition shoulder where painted bar flattens into bare-steel pry head
+    addBox(g, 0.028, 0.016, 0.042, M.steel, 0, 0.278, -0.384, 1.05);
+    addBox(g, 0.034, 0.013, 0.046, M.stainless, 0, 0.25, -0.398, 1.18);
+    // Tapered twin claw tines with crisp center V-notch nail-puller slot
+    const tineGeo = new THREE.BoxGeometry(0.0105, 0.009, 0.056);
+    const leftTine = new THREE.Mesh(tineGeo, M.stainless);
+    leftTine.position.set(-0.0115, 0.212, -0.415);
+    leftTine.rotation.set(1.24, -0.06, 0);
+    const rightTine = new THREE.Mesh(tineGeo, M.stainless);
+    rightTine.position.set(0.0115, 0.212, -0.415);
+    rightTine.rotation.set(1.24, 0.06, 0);
+    g.add(leftTine, rightTine);
+    // Sharp chisel bevel tips on each fork
+    addBox(g, 0.0095, 0.004, 0.018, M.alloy, -0.012, 0.184, -0.427, 1.32);
+    addBox(g, 0.0095, 0.004, 0.018, M.alloy, 0.012, 0.184, -0.427, 1.32);
+    addCyl(g, 0.0038, 0.0038, 0.026, 6, M.brass, 0, 0.12, -0.235, 0, 0, Math.PI / 2); // stamped collar rivet
   } else if (id === 'axe' || id === 'hatchet' || id === 'fire_axe') {
     const isFire = id === 'fire_axe';
     const isHatchet = id === 'hatchet';

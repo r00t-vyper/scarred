@@ -36,9 +36,12 @@ import { connectScarredP2pClient, type P2pTransportSocket } from './p2pBridge';
 
 export type MpConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error' | 'disconnected';
 
+import { CharacterAppearance, sanitizeAppearance } from '../sim/appearance';
+
 export interface MpSavedProfile {
   playerName: string;
   outfitHex: number;
+  appearance?: CharacterAppearance;
   recentAddresses: string[];
 }
 
@@ -56,6 +59,7 @@ export function loadMpProfile(): MpSavedProfile {
       return {
         playerName: sanitizePlayerName(parsed.playerName, 'Survivor'),
         outfitHex: sanitizeOutfitHex(parsed.outfitHex ?? DEFAULT_OUTFIT_HEX),
+        appearance: parsed.appearance ? sanitizeAppearance(parsed.appearance) : undefined,
         recentAddresses: recent,
       };
     }
@@ -72,6 +76,7 @@ export function saveMpProfile(profile: MpSavedProfile): void {
       JSON.stringify({
         playerName: sanitizePlayerName(profile.playerName, 'Survivor'),
         outfitHex: sanitizeOutfitHex(profile.outfitHex),
+        appearance: profile.appearance ? sanitizeAppearance(profile.appearance) : undefined,
         recentAddresses: Array.from(new Set(profile.recentAddresses)).slice(0, 6),
       }),
     );
@@ -98,6 +103,7 @@ export interface MpClientCallbacks {
   onPlayerJoin?: (player: NetPlayerState) => void;
   onPlayerLeave?: (playerId: string, name: string) => void;
   onVoxelDelta?: (delta: NetVoxelDelta, byPlayerId: string) => void;
+  onVoxelBatch?: (deltas: NetVoxelDelta[], byPlayerId: string) => void;
   onBlockFacing?: (facing: NetBlockFacing, byPlayerId: string) => void;
   onCollapse?: (msg: Extract<ServerNetMessage, { type: 'collapse' }>) => void;
   onDoorToggle?: (door: NetDoorState, byPlayerId: string) => void;
@@ -493,6 +499,11 @@ export class ScarredMpClient {
       case 'voxel_delta':
         this.callbacks.onVoxelDelta?.(msg.delta, msg.byPlayerId);
         break;
+      case 'voxel_batch':
+        if (Array.isArray(msg.deltas) && msg.deltas.length > 0) {
+          this.callbacks.onVoxelBatch?.(msg.deltas, msg.byPlayerId);
+        }
+        break;
       case 'block_facing':
         this.callbacks.onBlockFacing?.(msg.facing, msg.byPlayerId);
         break;
@@ -568,6 +579,9 @@ export class ScarredMpClient {
         return;
       }
       if (this.serverUrl.startsWith('p2p://') && !this.manualDisconnect) {
+        if (this.pendingP2pMessages.length >= 32) {
+          this.pendingP2pMessages.shift();
+        }
         this.pendingP2pMessages.push(encoded);
         return;
       }

@@ -9,6 +9,11 @@ interface ScopeOverlayProps {
     | 'red_dot'
     | 'holo'
     | 'reflex_green'
+    | 'dot_amber'
+    | 'holo_cyan'
+    | 'reflex_tpost'
+    | 'holo_delta'
+    | 'scrap_red_dot'
     | 'prism_2x'
     | 'acog_4x'
     | 'hunting_6x'
@@ -22,14 +27,14 @@ interface ScopeOverlayProps {
   rangefinderDistM?: number | null;
   pipActive?: boolean;
   scopeRenderMode?: 'pip' | 'overlay';
+  nvgOn?: boolean;
+  ambientLux?: number;
 }
 
 /**
- * CoD-style Tactical Scope Overlays with matte-black blocked surroundings,
- * glass vignette, boxed stadia bars, stadiametric rangefinder, voxel grain,
- * coupled reticle/bullet sway, Night Vision phosphor tube, and Thermal/IR FLIR mode.
- * When live 3D Picture-in-Picture scopes are active, defers lens/vignette/reticle
- * directly to the 3D ocular glass shader and renders only the rangefinder pill.
+ * Tactical Scope Overlays.
+ * When live 3D Picture-in-Picture scopes or collimated 3D reflex optics are active ('pip' mode),
+ * renders ZERO 2D lens/vignette/reticle overlay — strictly one or the other, never both.
  */
 export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   scopeType,
@@ -41,6 +46,8 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   rangefinderDistM = null,
   pipActive = false,
   scopeRenderMode = 'pip',
+  nvgOn = false,
+  ambientLux = 0.5,
 }) => {
   const redDotRef = React.useRef<SVGSVGElement | null>(null);
   const reticleRef = React.useRef<SVGGElement | null>(null);
@@ -72,9 +79,10 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
     if (reticleRef.current) reticleRef.current.style.transform = tr;
   }, [isAiming, visual, swayOffsetX, swayOffsetY]);
 
-  // Animate subtle blocky voxel grain on NV / Thermal optics
+  // Animate subtle blocky voxel grain on NV / Thermal optics & NVG goggles
   React.useEffect(() => {
-    if (!isAiming || (visual !== 'nv_ranger' && visual !== 'thermal_ir')) return;
+    const activeGrain = (isAiming && (visual === 'nv_ranger' || visual === 'thermal_ir')) || nvgOn;
+    if (!activeGrain) return;
     const id = window.setInterval(() => {
       if (grainRef.current) {
         const ox = Math.floor(Math.random() * 64);
@@ -83,27 +91,81 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
       }
     }, 65);
     return () => window.clearInterval(id);
-  }, [isAiming, visual]);
+  }, [isAiming, visual, nvgOn]);
 
-  if (!isAiming || visual === 'none') return null;
+  const voxelGrainBg =
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Crect x='1' y='2' width='2' height='2' fill='%23fff' fill-opacity='0.14'/%3E%3Crect x='9' y='1' width='2' height='2' fill='%23000' fill-opacity='0.22'/%3E%3Crect x='5' y='7' width='2' height='2' fill='%23fff' fill-opacity='0.12'/%3E%3Crect x='12' y='10' width='2' height='2' fill='%23000' fill-opacity='0.18'/%3E%3Crect x='2' y='13' width='2' height='2' fill='%23fff' fill-opacity='0.10'/%3E%3Crect x='13' y='4' width='2' height='2' fill='%23fff' fill-opacity='0.09'/%3E%3C/svg%3E\")";
 
-  // Live 3D Picture-in-Picture scope renders real magnified view, black vignette & reticle directly on the optic lens!
-  // Strictly enforce ONE or the OTHER: never fall through to the 2D overlay scope while pipActive ramps up.
-  if (scopeRenderMode === 'pip' && isPipScopeVisual(visual)) {
+  const clampedLux = Math.max(0, Math.min(1, ambientLux));
+  const dayWashAlpha = Math.max(0, (clampedLux - 0.35) / 0.65);
+
+  const renderNvgGoggles = () => {
+    if (!nvgOn) return null;
     return (
-      <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+      <div className="pointer-events-none fixed inset-0 z-19 select-none overflow-hidden" data-testid="nvg-overlay">
+        {/* Green phosphor intensifier tint + realistic daylight overexposure washout */}
         <div
           className="fixed inset-0"
           style={{
-            background:
-              'radial-gradient(circle at 50% 50%, transparent 0%, transparent 32%, rgba(6,8,10,0.22) 54%, rgba(3,4,6,0.58) 100%)',
+            background: `radial-gradient(circle at 50% 50%, rgba(${Math.round(70 + dayWashAlpha * 145)}, ${Math.round(235 + dayWashAlpha * 20)}, ${Math.round(115 + dayWashAlpha * 105)}, ${(0.18 + dayWashAlpha * 0.42).toFixed(3)}) 0%, rgba(20, 108, 46, ${(0.28 + dayWashAlpha * 0.2).toFixed(3)}) 58%, rgba(3, 14, 7, 0.88) 100%)`,
           }}
         />
-        {rangefinderDistM !== null && pipActive && (
-          <div className="absolute bottom-24 left-1/2 -translate-x-1/2 border border-[#6e523a] bg-[#120f0d]/92 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.18em] text-[#e6be75]">
-            {rangefinderDistM.toFixed(1)}m
-          </div>
-        )}
+        <div
+          ref={!isAiming ? grainRef : undefined}
+          className="fixed inset-0"
+          style={{
+            opacity: 0.48 - dayWashAlpha * 0.25,
+            backgroundImage: voxelGrainBg,
+            backgroundSize: '30px 30px',
+            imageRendering: 'pixelated',
+          }}
+        />
+        {/* Dual-tube overlapping PVS-31 binocular vignette mask */}
+        <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="fixed inset-0 h-full w-full">
+          <defs>
+            <mask id="nvg-binocular-mask">
+              <rect width="1600" height="900" fill="white" />
+              <circle cx="585" cy="450" r="395" fill="black" />
+              <circle cx="1015" cy="450" r="395" fill="black" />
+            </mask>
+            <radialGradient id="nvg-tube-l" cx="50%" cy="50%" r="50%">
+              <stop offset="76%" stopColor="rgba(0,0,0,0)" />
+              <stop offset="93%" stopColor="rgba(2,12,5,0.58)" />
+              <stop offset="100%" stopColor="rgba(0,0,0,0.98)" />
+            </radialGradient>
+            <radialGradient id="nvg-tube-r" cx="50%" cy="50%" r="50%">
+              <stop offset="76%" stopColor="rgba(0,0,0,0)" />
+              <stop offset="93%" stopColor="rgba(2,12,5,0.58)" />
+              <stop offset="100%" stopColor="rgba(0,0,0,0.98)" />
+            </radialGradient>
+          </defs>
+          <rect width="1600" height="900" fill="rgba(2,5,3,0.95)" mask="url(#nvg-binocular-mask)" />
+          <circle cx="585" cy="450" r="395" fill="url(#nvg-tube-l)" />
+          <circle cx="1015" cy="450" r="395" fill="url(#nvg-tube-r)" />
+        </svg>
+        {/* Subtle bottom-left mode tag */}
+        <div className="fixed bottom-4 left-4 flex items-center gap-2 border border-[#245934]/80 bg-[#07140c]/85 px-2.5 py-1 font-mono text-[10px] tracking-[0.16em] text-[#7dff9f]">
+          <span>PVS-31 NVG</span>
+          <span className="text-[#3e7d50]">|</span>
+          <span>{clampedLux > 0.6 ? 'HI-LUX' : 'GAIN MAX'}</span>
+          <span className="text-[#3e7d50]">|</span>
+          <span className="text-[#b8f7c8]">[N]</span>
+        </div>
+      </div>
+    );
+  };
+
+  if (!isAiming || visual === 'none') return renderNvgGoggles();
+
+  // Live 3D Picture-in-Picture scope renders real magnified view, black vignette & reticle directly on the optic lens!
+  // Strictly ONE or the OTHER: ZERO 2D vignette/overlay ever draws in 'pip' mode.
+  if (scopeRenderMode === 'pip' && isPipScopeVisual(visual)) {
+    if (rangefinderDistM === null || !pipActive) return null;
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 border border-[#6e523a] bg-[#120f0d]/92 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.18em] text-[#e6be75]">
+          {rangefinderDistM.toFixed(1)}m
+        </div>
       </div>
     );
   }
@@ -111,7 +173,16 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   // Non-magnified reflex/holo sights:
   // - In 'pip' mode, use the realistic 3D collimated reticle rendered right inside the weapon optic glass (no 2D overlay!).
   // - In 'overlay' mode, render the classic 2D SVG sight overlay.
-  if (visual === 'red_dot' || visual === 'holo' || visual === 'reflex_green') {
+  const isReflexOrHolo =
+    visual === 'red_dot' ||
+    visual === 'holo' ||
+    visual === 'reflex_green' ||
+    visual === 'dot_amber' ||
+    visual === 'holo_cyan' ||
+    visual === 'reflex_tpost' ||
+    visual === 'holo_delta' ||
+    visual === 'scrap_red_dot';
+  if (isReflexOrHolo) {
     if (scopeRenderMode === 'pip') {
       if (rangefinderDistM === null) return null;
       return (
@@ -122,12 +193,10 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
         </div>
       );
     }
-    const isHolo = visual === 'holo';
-    const isGreen = visual === 'reflex_green';
     return (
       <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
         <svg ref={redDotRef} width="240" height="240" viewBox="0 0 240 240" className="opacity-95 will-change-transform">
-          {isHolo ? (
+          {visual === 'holo' ? (
             <>
               <circle cx="120" cy="120" r="28" fill="none" stroke="#ff453a" strokeWidth="1.9" opacity="0.82" />
               <line x1="120" y1="84" x2="120" y2="95" stroke="#ff453a" strokeWidth="1.8" opacity="0.9" />
@@ -136,10 +205,43 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
               <line x1="145" y1="120" x2="156" y2="120" stroke="#ff453a" strokeWidth="1.8" opacity="0.9" />
               <circle cx="120" cy="120" r="2.2" fill="#ff6658" />
             </>
-          ) : isGreen ? (
+          ) : visual === 'reflex_green' ? (
             <>
               <path d="M 120 112 L 111 127 L 120 123 L 129 127 Z" fill="#4eff8a" stroke="#113d20" strokeWidth="0.8" />
               <circle cx="120" cy="120" r="24" fill="none" stroke="#4eff8a" strokeWidth="1.0" opacity="0.34" />
+            </>
+          ) : visual === 'dot_amber' ? (
+            <>
+              <line x1="94" y1="120" x2="111" y2="120" stroke="#ffb340" strokeWidth="1.5" opacity="0.72" />
+              <line x1="129" y1="120" x2="146" y2="120" stroke="#ffb340" strokeWidth="1.5" opacity="0.72" />
+              <circle cx="120" cy="120" r="3.0" fill="#ffbf47" />
+              <circle cx="120" cy="120" r="7" fill="none" stroke="#ffb340" strokeWidth="0.9" opacity="0.35" />
+            </>
+          ) : visual === 'holo_cyan' ? (
+            <>
+              <polygon points="120,90 150,120 120,150 90,120" fill="none" stroke="#45f0ff" strokeWidth="1.5" opacity="0.78" />
+              <circle cx="120" cy="120" r="19" fill="none" stroke="#45f0ff" strokeWidth="1.2" opacity="0.62" />
+              <circle cx="120" cy="120" r="2.2" fill="#9cf8ff" />
+            </>
+          ) : visual === 'reflex_tpost' ? (
+            <>
+              <line x1="96" y1="120" x2="114" y2="120" stroke="#5dff7d" strokeWidth="1.8" opacity="0.88" />
+              <line x1="126" y1="120" x2="144" y2="120" stroke="#5dff7d" strokeWidth="1.8" opacity="0.88" />
+              <line x1="120" y1="125" x2="120" y2="146" stroke="#5dff7d" strokeWidth="2.0" opacity="0.9" />
+              <circle cx="120" cy="120" r="2.3" fill="#8dff9f" />
+            </>
+          ) : visual === 'holo_delta' ? (
+            <>
+              <polygon points="120,108 134,132 106,132" fill="none" stroke="#ffd25a" strokeWidth="1.8" opacity="0.88" />
+              <line x1="120" y1="88" x2="120" y2="100" stroke="#ffd25a" strokeWidth="1.4" opacity="0.65" />
+              <circle cx="120" cy="112" r="2.2" fill="#ffe48c" />
+            </>
+          ) : visual === 'scrap_red_dot' ? (
+            <>
+              <circle cx="120" cy="120" r="22" fill="none" stroke="#ff5e3a" strokeWidth="1.1" strokeDasharray="8 6" opacity="0.52" />
+              <line x1="115" y1="120" x2="125" y2="120" stroke="#ff5230" strokeWidth="1.2" opacity="0.7" />
+              <line x1="120" y1="115" x2="120" y2="125" stroke="#ff5230" strokeWidth="1.2" opacity="0.7" />
+              <circle cx="120" cy="120" r="3.4" fill="#ff3e24" />
             </>
           ) : (
             <>
@@ -166,7 +268,7 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
 
   const apertureR = isSniper || isHunting6x ? 388 : isAcog || isNv || isThermal ? 372 : 345;
   const magBadge = isThermal
-    ? '4.0× FLIR'
+    ? '4.0× THERMAL'
     : isNv
       ? '3.5× NV'
       : isSniper
@@ -180,26 +282,24 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   const reticleStroke = isThermal ? '#f2f7ff' : isNv ? '#76ff9c' : '#080b0d';
   const accentColor = isThermal ? '#ff7d3b' : isNv ? '#b2ffc7' : '#e55a3e';
 
-  // Crisp blocky voxel-grain SVG data pattern for NV & Thermal optics
-  const voxelGrainBg =
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Crect x='1' y='2' width='2' height='2' fill='%23fff' fill-opacity='0.14'/%3E%3Crect x='9' y='1' width='2' height='2' fill='%23000' fill-opacity='0.22'/%3E%3Crect x='5' y='7' width='2' height='2' fill='%23fff' fill-opacity='0.12'/%3E%3Crect x='12' y='10' width='2' height='2' fill='%23000' fill-opacity='0.18'/%3E%3Crect x='2' y='13' width='2' height='2' fill='%23fff' fill-opacity='0.10'/%3E%3Crect x='13' y='4' width='2' height='2' fill='%23fff' fill-opacity='0.09'/%3E%3C/svg%3E\")";
-
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 select-none overflow-hidden">
+    <>
+      {renderNvgGoggles()}
+      <div className="pointer-events-none fixed inset-0 z-20 select-none overflow-hidden">
       {/* Real Night Vision / Thermal optical glass filter + blocky voxel grain */}
       {isNv && (
         <>
           <div
             className="fixed inset-0"
             style={{
-              background:
-                'radial-gradient(circle at 50% 50%, rgba(62, 232, 118, 0.16) 0%, rgba(16, 86, 40, 0.34) 56%, rgba(3, 12, 6, 0.96) 100%)',
+              background: `radial-gradient(circle at 50% 50%, rgba(${Math.round(62 + dayWashAlpha * 165)}, ${Math.round(232 + dayWashAlpha * 23)}, ${Math.round(118 + dayWashAlpha * 115)}, ${(0.18 + dayWashAlpha * 0.45).toFixed(3)}) 0%, rgba(16, 86, 40, ${(0.34 + dayWashAlpha * 0.22).toFixed(3)}) 56%, rgba(3, 12, 6, 0.96) 100%)`,
             }}
           />
           <div
             ref={grainRef}
-            className="fixed inset-0 opacity-60"
+            className="fixed inset-0"
             style={{
+              opacity: 0.6 - dayWashAlpha * 0.28,
               backgroundImage: voxelGrainBg,
               backgroundSize: '32px 32px',
               imageRendering: 'pixelated',
@@ -384,6 +484,7 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
           </>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 };

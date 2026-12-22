@@ -8,8 +8,8 @@ interface QuestNotepadModalProps {
 }
 
 /**
- * Weathered Pixel-Paper Field Notepad [J]
- * Tab 1: Active & Completed Town Quests (Randy, Carol, Dale)
+ * SCARRED Field Journal & Dossier [J]
+ * Tab 1: Active, Available & Completed Town Quests (Randy, Carol, Dale)
  * Tab 2: Native Plants & Fungi Field Guide
  */
 export const QuestNotepadModal: React.FC<QuestNotepadModalProps> = ({ quests, onClose }) => {
@@ -20,46 +20,48 @@ export const QuestNotepadModal: React.FC<QuestNotepadModalProps> = ({ quests, on
   const availableQuests = quests.filter((q) => q.status === 'available');
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080b]/78 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090706]/82 p-4">
       <div
-        className="flex max-h-[84vh] w-full max-w-3xl flex-col border-2 border-[#6e5c44] bg-[#e6dcc6] text-[#272018] shadow-2xl"
-        style={{
-          backgroundImage:
-            'repeating-linear-gradient(to bottom, rgba(120,96,68,0.11) 0px, rgba(120,96,68,0.11) 1px, transparent 1px, transparent 26px)',
-        }}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Field Journal"
+        className="scarred-panel flex max-h-[84vh] w-full max-w-3xl flex-col text-[#ebe2d3]"
       >
-        {/* Top Spiral Binding Bar */}
-        <div className="flex items-center justify-between border-b-2 border-[#7b674c] bg-[#362c22] px-5 py-3 text-[#f2e8d4]">
+        {/* Top Header */}
+        <div className="flex items-center justify-between border-b border-[#3d332c] bg-[#14110f] px-5 py-3">
           <div className="flex items-center gap-2.5">
-            <BookOpen className="h-4 w-4 text-[#d8a95f]" />
+            <div className="scarred-tile-rust flex h-8 w-8 items-center justify-center">
+              <BookOpen className="h-4 w-4 text-[#fff3e2]" />
+            </div>
             <div>
-              <h2 className="font-display text-lg font-bold uppercase tracking-[0.16em]">
-                Field Notepad
+              <h2 className="font-display text-lg font-bold uppercase tracking-[0.16em] text-[#f5ebdc]">
+                Field Journal
               </h2>
-              <p className="font-mono text-[10px] text-[#bfae92]">
-                Townsfolk Requests &amp; Native Flora Notes
+              <p className="font-mono text-[10px] text-[#a5988a]">
+                Townsfolk Assignments &amp; Native Flora Dossier
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center gap-1 border border-[#7c694f] bg-[#4a3c2e] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-[#f2e8d4] hover:bg-[#5c4b39]"
+            className="scarred-btn-steel flex items-center gap-1 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#f2ece0] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
             Close [J]
           </button>
         </div>
+        <div className="scarred-slash-bar w-full" />
 
         {/* Tabs */}
-        <div className="flex border-b border-[#9e8969] bg-[#d9ccb2]">
+        <div className="grid grid-cols-2 gap-1.5 border-b border-[#3d332c] bg-[#14110f] p-2">
           <button
             type="button"
             onClick={() => setTab('quests')}
-            className={`flex items-center gap-2 border-r border-[#9e8969] px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider ${
+            className={`flex items-center justify-center gap-2 py-2 font-mono text-xs font-bold uppercase tracking-wider cursor-pointer ${
               tab === 'quests'
-                ? 'bg-[#e6dcc6] text-[#261d14]'
-                : 'bg-[#cfc0a2] text-[#5e4f3c] hover:bg-[#d8cbb0]'
+                ? 'scarred-btn-rust text-[#fff5e8]'
+                : 'scarred-btn-iron text-[#c6b9ab]'
             }`}
           >
             <CircleDot className="h-3.5 w-3.5" />
@@ -68,55 +70,55 @@ export const QuestNotepadModal: React.FC<QuestNotepadModalProps> = ({ quests, on
           <button
             type="button"
             onClick={() => setTab('plants')}
-            className={`flex items-center gap-2 border-r border-[#9e8969] px-5 py-2.5 font-mono text-xs font-bold uppercase tracking-wider ${
+            className={`flex items-center justify-center gap-2 py-2 font-mono text-xs font-bold uppercase tracking-wider cursor-pointer ${
               tab === 'plants'
-                ? 'bg-[#e6dcc6] text-[#261d14]'
-                : 'bg-[#cfc0a2] text-[#5e4f3c] hover:bg-[#d8cbb0]'
+                ? 'scarred-btn-rust text-[#fff5e8]'
+                : 'scarred-btn-iron text-[#c6b9ab]'
             }`}
           >
             <Sprout className="h-3.5 w-3.5" />
-            Native Plants & Fungi ({FRONTIER_PLANT_GUIDE.length})
+            Native Plants &amp; Fungi ({FRONTIER_PLANT_GUIDE.length})
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="scarred-scroll flex-1 space-y-4 overflow-y-auto p-5">
           {tab === 'quests' ? (
             <>
               <div>
-                <h3 className="mb-2 border-b border-[#8e7a5c] pb-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#5b4730]">
+                <h3 className="mb-2 border-b border-[#3d332c] pb-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#d97646]">
                   Active Assignments
                 </h3>
                 {activeQuests.length === 0 ? (
-                  <p className="font-mono text-xs italic text-[#5e5140]">
+                  <div className="scarred-hud-plate p-3.5 font-mono text-xs italic text-[#a5988a]">
                     No active assignments yet. Visit Randy, Carol, or Dale in Outpost Town and press [F] to talk.
-                  </p>
+                  </div>
                 ) : (
                   <div className="space-y-2.5">
                     {activeQuests.map((q) => {
                       const pct = Math.min(100, Math.round((q.currentCount / Math.max(1, q.targetCount)) * 100));
                       return (
-                        <div key={q.id} className="border border-[#8c785a] bg-[#efe7d6]/90 p-3">
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono text-xs font-bold text-[#251d14]">
+                        <div key={q.id} className="scarred-hud-plate p-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-display text-base font-bold uppercase tracking-wider text-[#f5ebdc]">
                               {q.title}
                             </span>
-                            <span className="border border-[#7b674c] bg-[#dfd3ba] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#4a3a26]">
+                            <span className="scarred-btn-steel px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#f2ece0]">
                               {q.giverName}
                             </span>
                           </div>
-                          <p className="mt-1 font-mono text-[11px] text-[#45392a]">{q.objectiveText}</p>
-                          <div className="mt-2 h-2 w-full border border-[#7c6a4f] bg-[#d2c4a8]">
+                          <p className="mt-1 font-mono text-[11px] text-[#c7bbb0]">{q.objectiveText}</p>
+                          <div className="scarred-bar-track mt-2.5 h-2.5 w-full overflow-hidden">
                             <div
-                              className="h-full bg-[#4e7a48]"
-                              style={{ width: `${pct}%` }}
+                              className="scarred-bar-fill-rust h-full origin-left transition-transform"
+                              style={{ transform: `scaleX(${Math.max(0.02, pct / 100)})` }}
                             />
                           </div>
-                          <div className="mt-1.5 flex items-center justify-between font-mono text-[10px]">
-                            <span className="font-bold text-[#3f5e39]">
+                          <div className="mt-1.5 flex items-center justify-between font-mono-tabular text-[10px]">
+                            <span className="font-bold text-[#8fd48c]">
                               Progress: {q.currentCount} / {q.targetCount}
                             </span>
-                            <span className="text-[#66533a]">Reward: {q.rewardText}</span>
+                            <span className="text-[#d9a45f]">Reward: {q.rewardText}</span>
                           </div>
                         </div>
                       );
@@ -127,16 +129,23 @@ export const QuestNotepadModal: React.FC<QuestNotepadModalProps> = ({ quests, on
 
               {availableQuests.length > 0 && (
                 <div>
-                  <h3 className="mb-2 border-b border-[#8e7a5c] pb-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#5b4730]">
+                  <h3 className="mb-2 border-b border-[#3d332c] pb-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#d97646]">
                     Town Leads (Speak to NPCs)
                   </h3>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {availableQuests.map((q) => (
-                      <div key={q.id} className="border border-[#a18d6e] bg-[#e2d7c0]/80 p-2.5">
-                        <div className="font-mono text-[11px] font-bold text-[#30261b]">
-                          {q.title} — <span className="text-[#6b5336]">{q.giverName}</span>
+                      <div key={q.id} className="scarred-hud-plate flex flex-col justify-between p-4">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="font-display text-sm font-bold uppercase tracking-wider text-[#f2e8d9]">
+                            {q.title}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold uppercase text-[#d97646]">
+                            {q.giverName}
+                          </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#534636]">{q.summary}</p>
+                        <p className="mt-2 font-mono text-[11px] leading-relaxed text-[#bdb1a3]">
+                          {q.summary}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -145,20 +154,20 @@ export const QuestNotepadModal: React.FC<QuestNotepadModalProps> = ({ quests, on
 
               {completedQuests.length > 0 && (
                 <div>
-                  <h3 className="mb-2 border-b border-[#8e7a5c] pb-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#3a5c35]">
+                  <h3 className="mb-2 border-b border-[#3d332c] pb-1 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#8fd48c]">
                     Completed
                   </h3>
                   <div className="space-y-1.5">
                     {completedQuests.map((q) => (
                       <div
                         key={q.id}
-                        className="flex items-center justify-between border border-[#798c6f] bg-[#dce3d3] px-3 py-2 font-mono text-xs text-[#2b4227]"
+                        className="scarred-tile-rust flex items-center justify-between px-3 py-2 font-mono text-xs text-[#e8f5dc]"
                       >
                         <span className="flex items-center gap-2 font-bold">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8fd48c]" />
                           {q.title}
                         </span>
-                        <span className="text-[10px]">{q.giverName}</span>
+                        <span className="text-[10px] text-[#c7bbb0]">{q.giverName}</span>
                       </div>
                     ))}
                   </div>
@@ -166,28 +175,28 @@ export const QuestNotepadModal: React.FC<QuestNotepadModalProps> = ({ quests, on
               )}
             </>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {FRONTIER_PLANT_GUIDE.map((plant) => (
                 <div
                   key={plant.id}
-                  className="border border-[#8e7a5b] bg-[#efe7d5]/95 p-3.5"
-                  style={{ borderLeftWidth: 5, borderLeftColor: plant.accentHex }}
+                  className="scarred-hud-plate p-3.5"
+                  style={{ borderLeftWidth: 4, borderLeftColor: plant.accentHex }}
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#241c13]">
+                    <span className="font-display text-base font-bold uppercase tracking-wider text-[#f5ebdc]">
                       {plant.name}
                     </span>
-                    <span className="font-mono text-[10px] italic text-[#5f503c]">
+                    <span className="font-mono text-[10px] italic text-[#a5988a]">
                       {plant.latinName}
                     </span>
                   </div>
-                  <p className="mt-1.5 font-mono text-[11px] text-[#3a2f22]">
-                    <strong className="text-[#5a452d]">Habitat:</strong> {plant.habitat}
+                  <p className="mt-1.5 font-mono text-[11px] text-[#d6cbbd]">
+                    <strong className="text-[#e0a25e]">Habitat:</strong> {plant.habitat}
                   </p>
-                  <p className="mt-1 font-mono text-[11px] text-[#323d2a]">
-                    <strong className="text-[#3b5732]">Field Uses:</strong> {plant.uses}
+                  <p className="mt-1 font-mono text-[11px] text-[#b9d9b0]">
+                    <strong className="text-[#87d48c]">Field Uses:</strong> {plant.uses}
                   </p>
-                  <p className="mt-1 font-mono text-[10px] text-[#6d382c]">
+                  <p className="mt-1 font-mono text-[10px] text-[#e6988a]">
                     <strong>Caution:</strong> {plant.caution}
                   </p>
                 </div>

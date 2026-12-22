@@ -294,7 +294,13 @@ export type NvidiaReflexMode = 'off' | 'on' | 'boost';
 
 export type GraphicsBackendApi = 'auto' | 'vulkan' | 'dx11' | 'opengl';
 
-export type AntiAliasingMode = 'off' | 'msaa' | 'fxaa' | 'supersample';
+export type AntiAliasingMode = 'off' | 'msaa' | 'fxaa' | 'smaa' | 'smaa2x' | 'supersample';
+
+export type RtgiQuality = 'off' | 'low' | 'medium' | 'high';
+
+export type AmbientOcclusionMode = 'off' | 'ssao' | 'gtao';
+
+export type WeatherQuality = 'low' | 'medium' | 'high' | 'ultra';
 
 export type TextureFilteringMode =
   | 'nearest'
@@ -375,10 +381,12 @@ export interface GameSettings {
 
   // Graphics
   fov: number; // 65..105
-  renderDistanceChunks: number; // 4..10 active LOD0 chunks (LOD rings radiate beyond!)
+  renderDistanceChunks: number; // 4..24 active LOD0 chunks (LOD rings radiate beyond!)
   graphicsPreset: GraphicsPreset;
   shadowsEnabled: boolean;
   shadowQuality: ShadowQuality;
+  shadowDistance?: number; // 48..200m shadow frustum & tree/solid caster distance
+  firstPersonShadow?: boolean;
   antiAliasing?: boolean; // legacy alias kept for backwards compatibility
   antiAliasingMode: AntiAliasingMode;
   textureFiltering: TextureFilteringMode;
@@ -394,6 +402,14 @@ export interface GameSettings {
   normalDofEnabled: boolean;
   celShadingEnabled?: boolean;
   colorLut?: ColorLutPreset;
+  bloomEnabled?: boolean;
+  bloomIntensity?: number; // 0..1
+  rtgiQuality?: RtgiQuality;
+  rayTracedLightingEnabled?: boolean;
+  ssrEnabled?: boolean;
+  ambientOcclusionMode?: AmbientOcclusionMode;
+  weatherQuality?: WeatherQuality;
+  rainPuddlesEnabled?: boolean;
 
   // Gameplay / HUD
   hudScale: number; // 0.8..1.25
@@ -461,6 +477,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   graphicsPreset: 'high',
   shadowsEnabled: true,
   shadowQuality: 'high',
+  shadowDistance: 120,
+  firstPersonShadow: true,
   antiAliasing: true,
   antiAliasingMode: 'fxaa',
   textureFiltering: 'aniso4',
@@ -476,6 +494,14 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   normalDofEnabled: true,
   celShadingEnabled: false,
   colorLut: 'default',
+  bloomEnabled: true,
+  bloomIntensity: 0.36,
+  rtgiQuality: 'medium',
+  rayTracedLightingEnabled: true,
+  ssrEnabled: true,
+  ambientOcclusionMode: 'ssao',
+  weatherQuality: 'high',
+  rainPuddlesEnabled: true,
 
   // Gameplay / HUD
   hudScale: 1.0,
@@ -660,7 +686,7 @@ export interface HudSnapshot {
   weaponName: string;
   activeMeleeId: MeleeWeaponId;
   scopeType: ScopeType;
-  scopeVisual?: 'none' | 'red_dot' | 'holo' | 'reflex_green' | 'prism_2x' | 'acog_4x' | 'hunting_6x' | 'sniper_8x' | 'nv_ranger' | 'thermal_ir';
+  scopeVisual?: 'none' | 'red_dot' | 'holo' | 'reflex_green' | 'dot_amber' | 'holo_cyan' | 'reflex_tpost' | 'holo_delta' | 'scrap_red_dot' | 'prism_2x' | 'acog_4x' | 'hunting_6x' | 'sniper_8x' | 'nv_ranger' | 'thermal_ir';
   pipScopeActive?: boolean;
   scopeSwayX?: number;
   scopeSwayY?: number;
@@ -725,6 +751,9 @@ export interface HudSnapshot {
   vehicleSeat?: 0 | 1;
   wearingGasMask?: boolean;
   gasMaskKind?: string | null;
+  nvgEquipped?: boolean;
+  nvgOn?: boolean;
+  ambientLux?: number;
   infectedAlive: number;
   infectedEliminated: number;
   raidersAlive: number;
@@ -796,7 +825,11 @@ export interface HudSnapshot {
   crosshairOffsetX?: number; // normalized screen px offset for 3rd-person shoulder convergence
   crosshairOffsetY?: number;
   mpStagingActive?: boolean;
+  mpPauseOpen?: boolean;
   mpWorldName?: string;
+  hasRespawnBed?: boolean;
+  respawnBedLabel?: string | null;
+  respawnBedDestroyed?: boolean;
   townReputation?: number;
   scripWallet?: number;
   townDefense?: {

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { WorldLootItem } from '../sim/worldLoot';
 import { resolveConsumableVisualKey } from '../sim/consumablesMeta';
 import { buildConsumableModelBank, ConsumableModelBank } from './consumableModels';
+import { getSharedBlockAtlas } from './sharedHeldModels';
 
 interface LootNode {
   root: THREE.Group;
@@ -65,6 +66,12 @@ export class WorldLootRenderer {
   private readonly panGeo = new THREE.CylinderGeometry(0.125, 0.112, 0.042, 12);
   private readonly panHandleGeo = new THREE.BoxGeometry(0.032, 0.018, 0.19);
   private readonly scrapGeo = new THREE.BoxGeometry(0.22, 0.035, 0.15);
+  private readonly droppedBlockGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+  private readonly droppedLogGeo = new THREE.BoxGeometry(0.32, 0.2, 0.2);
+  private readonly blockGeoCache = new Map<number, THREE.BoxGeometry>();
+  private blockSolidMat: THREE.MeshStandardMaterial | null = null;
+  private blockGlassMat: THREE.MeshStandardMaterial | null = null;
+  private blockAtlasRef: THREE.Texture | null = null;
   private readonly boltGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.05, 6);
   private readonly shaftGeo = new THREE.CylinderGeometry(0.015, 0.018, 0.56, 7);
   private readonly helmetGeo = new THREE.SphereGeometry(0.125, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.6);
@@ -992,29 +999,86 @@ export class WorldLootRenderer {
         visual.add(body, sleeveL, sleeveR, collar, placket);
       }
     } else if (item.kind === 'block') {
-      const mat =
-        lbl.includes('log') || lbl.includes('pine') || lbl.includes('plank') || lbl.includes('wood') || lbl.includes('cedar') || lbl.includes('birch') || lbl.includes('spruce') || lbl.includes('lumber') || lbl.includes('aspen')
-          ? this.walnutWood
-          : lbl.includes('iron') || lbl.includes('steel') || lbl.includes('metal') || lbl.includes('tin') || lbl.includes('scrap')
-            ? this.tinSteel
-            : lbl.includes('copper') || lbl.includes('gold') || lbl.includes('brass') || lbl.includes('sand') || lbl.includes('clay')
-              ? this.brassMat
-              : lbl.includes('brick') || lbl.includes('hematite') || lbl.includes('red')
-                ? this.bakeliteRed
-                : lbl.includes('leaf') || lbl.includes('needle') || lbl.includes('grass') || lbl.includes('moss') || lbl.includes('cactus') || lbl.includes('berry')
-                  ? this.ammoOlive
-                  : this.castIron;
-      const cube = new THREE.Mesh(this.scrapGeo, mat);
       const isLog = lbl.includes('log');
-      if (isLog) {
-        cube.scale.set(1.15, 2.4, 1.15);
-        cube.position.y = 0.08;
-        cube.rotation.z = Math.PI * 0.5;
-      } else {
-        cube.scale.set(1.35, 3.6, 1.35);
-        cube.position.y = 0.09;
+      const atlas = getSharedBlockAtlas();
+      const rawBlockId = (item as { blockId?: number }).blockId;
+      let addedAtlasBlock = false;
+      if (atlas && typeof rawBlockId === 'number' && rawBlockId > 0) {
+        const tileInfo = atlas.resolveBlockTile(rawBlockId);
+        const tileId = tileInfo.tileId;
+        let geo = this.blockGeoCache.get(tileId);
+        if (!geo) {
+          geo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+          const cols = atlas.atlasCols;
+          const rows = atlas.atlasRows;
+          const col = tileId % cols;
+          const row = Math.floor(tileId / cols);
+          const uStep = 1 / cols;
+          const vStep = 1 / rows;
+          const pad = 0.0012;
+          const u0 = col * uStep + pad;
+          const u1 = (col + 1) * uStep - pad;
+          const v0 = (rows - 1 - row) * vStep + pad;
+          const v1 = (rows - row) * vStep - pad;
+          const uv = geo.attributes.uv;
+          for (let i = 0; i < uv.count; i++) {
+            uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+          }
+          uv.needsUpdate = true;
+          this.blockGeoCache.set(tileId, geo);
+        }
+        if (!this.blockSolidMat || this.blockAtlasRef !== atlas.albedoTexture) {
+          this.blockSolidMat?.dispose();
+          this.blockGlassMat?.dispose();
+          this.blockAtlasRef = atlas.albedoTexture;
+          this.blockSolidMat = new THREE.MeshStandardMaterial({
+            map: atlas.albedoTexture,
+            normalMap: atlas.normalTexture,
+            normalScale: new THREE.Vector2(0.32, 0.32),
+            roughnessMap: atlas.roughnessTexture,
+            roughness: 1.0,
+            metalness: 0.03,
+          });
+          this.blockGlassMat = new THREE.MeshStandardMaterial({
+            map: atlas.albedoTexture,
+            roughness: 0.14,
+            metalness: 0.08,
+            transparent: true,
+            opacity: 0.65,
+          });
+        }
+        const cube = new THREE.Mesh(geo, tileInfo.isGlass ? this.blockGlassMat! : this.blockSolidMat);
+        if (isLog) {
+          cube.scale.set(1.22, 0.86, 0.86);
+          cube.position.y = 0.105;
+        } else {
+          cube.position.y = 0.12;
+        }
+        visual.add(cube);
+        addedAtlasBlock = true;
       }
-      visual.add(cube);
+      if (!addedAtlasBlock) {
+        const mat =
+          lbl.includes('log') || lbl.includes('pine') || lbl.includes('plank') || lbl.includes('wood') || lbl.includes('cedar') || lbl.includes('birch') || lbl.includes('spruce') || lbl.includes('lumber') || lbl.includes('aspen')
+            ? this.walnutWood
+            : lbl.includes('iron') || lbl.includes('steel') || lbl.includes('metal') || lbl.includes('tin') || lbl.includes('scrap')
+              ? this.tinSteel
+              : lbl.includes('copper') || lbl.includes('gold') || lbl.includes('brass') || lbl.includes('sand') || lbl.includes('clay')
+                ? this.brassMat
+                : lbl.includes('brick') || lbl.includes('hematite') || lbl.includes('red')
+                  ? this.bakeliteRed
+                  : lbl.includes('leaf') || lbl.includes('needle') || lbl.includes('grass') || lbl.includes('moss') || lbl.includes('cactus') || lbl.includes('berry')
+                    ? this.ammoOlive
+                    : this.castIron;
+        const cube = new THREE.Mesh(isLog ? this.droppedLogGeo : this.droppedBlockGeo, mat);
+        if (isLog) {
+          cube.position.y = 0.1;
+          cube.rotation.z = 0;
+        } else {
+          cube.position.y = 0.12;
+        }
+        visual.add(cube);
+      }
     } else if (item.kind === 'material') {
       const mat =
         lbl.includes('wood') || lbl.includes('lumber') || lbl.includes('pine') || lbl.includes('plank')
@@ -1068,9 +1132,8 @@ export class WorldLootRenderer {
             : lbl.includes('sand') || lbl.includes('adobe') || lbl.includes('mud')
               ? this.rationTan
               : this.rustSteel;
-      const cube = new THREE.Mesh(this.ammoBoxGeo, blkMat);
-      cube.scale.set(0.86, 1.55, 1.48);
-      cube.position.y = 0.115;
+      const cube = new THREE.Mesh(lbl.includes('log') ? this.droppedLogGeo : this.droppedBlockGeo, blkMat);
+      cube.position.y = lbl.includes('log') ? 0.1 : 0.12;
       visual.add(cube);
     } else if (item.expansionItemId?.startsWith('wpn_') || lbl.includes('rifle') || lbl.includes('shotgun') || lbl.includes('pistol') || lbl.includes('musket') || lbl.includes('revolver')) {
       const stock = new THREE.Mesh(this.stockGeo, this.walnutWood);
@@ -1147,6 +1210,10 @@ export class WorldLootRenderer {
     this.bottleNeckGeo.dispose(); this.rationPackGeo.dispose(); this.steakGeo.dispose(); this.potGeo.dispose();
     this.panGeo.dispose(); this.panHandleGeo.dispose(); this.scrapGeo.dispose(); this.boltGeo.dispose();
     this.shaftGeo.dispose(); this.helmetGeo.dispose(); this.drumGeo.dispose(); this.torusGeo.dispose(); this.ringGeo.dispose();
+    for (const g of this.blockGeoCache.values()) g.dispose();
+    this.blockGeoCache.clear();
+    this.blockSolidMat?.dispose();
+    this.blockGlassMat?.dispose();
     this.consumableBank.dispose();
     for (const t of this.textures) t.dispose();
     for (const m of this.mats) m.dispose();

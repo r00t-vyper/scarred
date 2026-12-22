@@ -20,6 +20,9 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import {
   ActiveProjectile,
@@ -348,6 +351,16 @@ import {
   saveWorldSlot,
 } from '../sim/saves';
 import {
+  isRespawnBedValid,
+  resolveRespawnDecision,
+  type BedRespawnPoint,
+} from '../sim/respawn';
+import {
+  type CharacterAppearance,
+  getFacePreset,
+  sanitizeAppearance,
+} from '../sim/appearance';
+import {
   DetachedCompoundBody,
   solveStructuralCollapse,
   stepDetachedBodies,
@@ -399,12 +412,15 @@ import {
   migrateLegacySettings,
   resolveEffectivePixelRatio,
   resolveLeafConfig,
+  resolvePostProcessConfig,
   resolvePresetBundle,
   resolveReflectionConfig,
   resolveShadowConfig,
   resolveTargetFrameIntervalMs,
   resolveUpscalerScale,
 } from '../sim/settingsConfig';
+import { registerSharedBlockAtlas } from './sharedHeldModels';
+import { RainPuddleSystem } from './rainPuddles';
 import { FsrSpatialUpscaler } from './fsrUpscaler';
 import { disposeSharedMuzzleFlashTextures } from './muzzleFlashPool';
 import {
@@ -835,6 +851,15 @@ function getWeaponViewmodelMode(weaponCode: string): HotbarSlotMode {
     // Pipe & vault firearms + explicit standard catalog firearms
     wpn_pipe_shotgun: 'pipe_shotgun',
     wpn_pipe_smg: 'pipe_smg',
+    wpn_pipe_pistol: 'pipe_pistol',
+    wpn_pipe_revolver: 'pipe_revolver',
+    wpn_pipe_rifle: 'pipe_rifle',
+    wpn_pipe_auto_carbine: 'pipe_auto_carbine',
+    wpn_black_powder_musket: 'black_powder_musket',
+    wpn_22lr_plinking_pistol: 'trail_22lr',
+    wpn_semi_field_shotgun: 'benelli_m4',
+    wpn_bolt_308_rifle: 'm24_sniper',
+    wpn_dmr_marksman_rifle: 'mk14_ebr',
     wpn_vault_carbine: 'carbine_556',
     wpn_vault_pdw: 'p90_pdw',
     wpn_ridgeback_700_270_std: 'rifle_3006',
@@ -1085,7 +1110,16 @@ export class HighlineGameEngine {
   private mountedVehicleSeat: 0 | 1 = 0;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private fxaaComposer: EffectComposer | null = null;
+  private ssaoPass: SSAOPass | null = null;
+  private rtgiPass: ShaderPass | null = null;
+  private ssrPass: ShaderPass | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private celShadePass: ShaderPass | null = null;
+  private smaaPass: SMAAPass | null = null;
+  private smaaPass2: SMAAPass | null = null;
+  private readonly rtProjScratch = new THREE.Vector3();
+  private rainPuddles: RainPuddleSystem | null = null;
+  private lightningFlashBoost = 0;
   private fsrUpscaler: FsrSpatialUpscaler | null = null;
   private nativeUpscalerStatus: NativeUpscalerStatus | null = null;
   private upscalerDownloadProgress: UpscalerDownloadProgress | null = null;
@@ -1117,12 +1151,15 @@ export class HighlineGameEngine {
   private ctrlPrevLtDown = false;
   private ctrlSprintToggled = false;
   private ctrlLastAPressMs = 0;
+  private ctrlYHoldSec = 0;
+  private ctrlYHoldTriggered = false;
   private mode: GameMode = 'title';
   private playMode: PlayMode = 'survival';
   private difficulty: DifficultyMode = 'frontier';
   private lootDifficulty: LootDifficultyMode = 'balanced';
   private weaponAttachments: Record<string, WeaponAttachmentLoadout> = {};
   private weaponLightOn = true;
+  private nvgOn = false;
   private weaponCustomizerOpen = false;
   private weaponAttachmentDurability: Record<string, number> = {};
   private cookingStations = new Map<string, CookingStationState>();
@@ -1209,6 +1246,7 @@ export class HighlineGameEngine {
   private equipables: EquipablesState = createInitialEquipables();
   private equippedGear: EquippedGearLoadout = createInitialEquippedGear();
   private playerOutfitHex: number = loadMpProfile().outfitHex || DEFAULT_OUTFIT_HEX;
+  private playerAppearance: CharacterAppearance = sanitizeAppearance(loadMpProfile().appearance);
   private playerTeam: TeamId | null = (() => {
     try {
       return sanitizeTeamId(localStorage.getItem('scarred_team_v1'));
@@ -1419,6 +1457,8 @@ export class HighlineGameEngine {
   private sleepDuration = 3.2;
   private sleepFadeAlpha = 0;
   private sleepAdvanced = false;
+  private respawnBed: BedRespawnPoint | null = null;
+  private respawnBedDestroyed = false;
   private mantleTimer = 0;
   private mantleDuration = 0.28;
   private mantleStartX = 0;
@@ -1451,6 +1491,7 @@ export class HighlineGameEngine {
   private shadowUpdateAccum = 0;
   private lastShadowPx = Number.NaN;
   private lastShadowPz = Number.NaN;
+  private lastShadowYaw = Number.NaN;
   private lastShadowSunSlot = -1;
   private shadowAnchorPos = new THREE.Vector3(Number.NaN, 0, 0);
   private dirtyShadow = true;
@@ -1495,6 +1536,7 @@ export class HighlineGameEngine {
   private parachuteSwayPhase = 0;
   private parachuteLastBannerAlt = -1;
   private mpStagingActive = false;
+  private mpPauseOpen = false;
   private mpStagingWorldName = '';
   private mpStagingOrbitAngle = 0;
   private mpStagingAnchor = { x: 0, y: 60, z: 0 };
@@ -1613,7 +1655,7 @@ export class HighlineGameEngine {
           // ignore IPC errors in older desktop hosts
         });
     }
-    const shadowCfg = resolveShadowConfig(this.settings.shadowQuality);
+    const shadowCfg = resolveShadowConfig(this.settings.shadowQuality, this.settings.shadowDistance);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && shadowCfg.enabled;
     this.renderer.shadowMap.type =
       shadowCfg.type === 'basic'
@@ -1648,7 +1690,7 @@ export class HighlineGameEngine {
       this.settings.fov,
       (container.clientWidth || window.innerWidth) / Math.max(1, container.clientHeight || window.innerHeight),
       0.04,
-      380,
+      520,
     );
     const viewmodelFill = new THREE.PointLight(0xe4be8d, isLowPreset ? 0 : 0.72, 2.3, 1.6);
     viewmodelFill.position.set(0.24, 0.16, -0.08);
@@ -1731,7 +1773,7 @@ export class HighlineGameEngine {
     this.sunLight.shadow.mapSize.set(pCfg.shadowRes, pCfg.shadowRes);
     const halfSpan = pCfg.shadowSpan * 0.5;
     this.sunLight.shadow.camera.near = 6;
-    this.sunLight.shadow.camera.far = 215;
+    this.sunLight.shadow.camera.far = 260;
     this.sunLight.shadow.camera.left = -halfSpan;
     this.sunLight.shadow.camera.right = halfSpan;
     this.sunLight.shadow.camera.top = halfSpan;
@@ -1757,6 +1799,22 @@ export class HighlineGameEngine {
     const bin = buildWyomingWytexBinary();
     this.wytexArchive = decodeWytexBinary(bin);
     this.wytexGpu = createWytexGpuResources(this.renderer.capabilities.getMaxAnisotropy());
+    registerSharedBlockAtlas({
+      albedoTexture: this.wytexGpu.albedoTexture,
+      normalTexture: this.wytexGpu.normalTexture,
+      roughnessTexture: this.wytexGpu.roughnessTexture,
+      atlasCols: ATLAS_COLS,
+      atlasRows: ATLAS_ROWS,
+      resolveBlockTile: (bid) => ({
+        tileId: getBlockCatalogItem(bid)?.voxelBlock?.wytexTileId ?? 0,
+        isGlass: Boolean(getBlockTrait(bid)?.isGlass),
+      }),
+    });
+    this.rainPuddles = new RainPuddleSystem(this.scene);
+    this.rainPuddles.setConfig(
+      this.settings.rainPuddlesEnabled !== false,
+      this.settings.weatherQuality ?? 'high',
+    );
     this.applyReflectionSettings();
     this.applyLeafMaterialSettings();
     this.wytexGpu.applyTextureFiltering(
@@ -1804,7 +1862,8 @@ export class HighlineGameEngine {
     this.remotePlayerRenderer = new RemotePlayerRenderer(this.scene);
     this.localPlayerRig = new PlayerRig({
       seed: 137,
-      outfitHex: DEFAULT_OUTFIT_HEX,
+      outfitHex: this.playerOutfitHex,
+      appearance: this.playerAppearance,
       gear: null,
       showShadow: true,
     });
@@ -2002,9 +2061,60 @@ export class HighlineGameEngine {
       });
     }
 
-    // Falling conifer needles & leaves
-    const leafGeo = new THREE.BoxGeometry(0.11, 0.018, 0.07);
-    const leafMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    // Falling conifer needles & textured species-tinted leaf sprites
+    const leafCanvas = document.createElement('canvas');
+    leafCanvas.width = 16;
+    leafCanvas.height = 16;
+    const lCtx = leafCanvas.getContext('2d');
+    if (lCtx) {
+      lCtx.clearRect(0, 0, 16, 16);
+      // Crisp pixel-art leaf blade silhouette in white/silver so instanceColor tints cleanly per tree species
+      const mask = [
+        '0000000010000000',
+        '0000001222000000',
+        '0000022332200000',
+        '0000223233220000',
+        '0002233133222000',
+        '0002332123322000',
+        '0022333133322000',
+        '0023321123332000',
+        '0023332133322000',
+        '0002333133220000',
+        '0002232123200000',
+        '0000223122000000',
+        '0000022120000000',
+        '0000001100000000',
+        '0000000100000000',
+        '0000000000000000',
+      ];
+      const shades: Record<string, string> = {
+        '1': '#b6b6b6',
+        '2': '#dedede',
+        '3': '#ffffff',
+      };
+      for (let py = 0; py < 16; py++) {
+        const row = mask[py];
+        for (let px = 0; px < 16; px++) {
+          const ch = row[px];
+          if (ch !== '0') {
+            lCtx.fillStyle = shades[ch] ?? '#ffffff';
+            lCtx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+    }
+    const leafTex = new THREE.CanvasTexture(leafCanvas);
+    leafTex.magFilter = THREE.NearestFilter;
+    leafTex.minFilter = THREE.NearestFilter;
+    leafTex.generateMipmaps = false;
+    leafTex.colorSpace = THREE.SRGBColorSpace;
+    const leafGeo = new THREE.PlaneGeometry(0.16, 0.16);
+    const leafMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: leafTex,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+    });
     this.fallingLeafMesh = new THREE.InstancedMesh(leafGeo, leafMat, MAX_FALLING_LEAVES);
     this.fallingLeafMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.fallingLeafMesh.frustumCulled = false;
@@ -2342,42 +2452,354 @@ export class HighlineGameEngine {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
-    if (this.fxaaComposer && this.fxaaPass) {
+    if (this.fxaaComposer) {
       this.fxaaComposer.setPixelRatio(ratio);
       this.fxaaComposer.setSize(w, h);
       const bufW = Math.max(1, Math.floor(w * ratio));
       const bufH = Math.max(1, Math.floor(h * ratio));
-      this.fxaaPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+      if (this.fxaaPass) {
+        this.fxaaPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+      }
       if (this.celShadePass) {
         this.celShadePass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+      }
+      if (this.rtgiPass) {
+        this.rtgiPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+      }
+      if (this.ssrPass) {
+        this.ssrPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+      }
+      if (this.bloomPass) {
+        this.bloomPass.setSize(bufW, bufH);
+      }
+      if (this.ssaoPass) {
+        this.ssaoPass.setSize(Math.max(1, Math.floor(bufW * 0.5)), Math.max(1, Math.floor(bufH * 0.5)));
+      }
+      if (this.smaaPass) {
+        this.smaaPass.setSize(bufW, bufH);
+      }
+      if (this.smaaPass2) {
+        this.smaaPass2.setSize(bufW, bufH);
       }
     }
   }
 
+  private hasActivePostComposer(): boolean {
+    if (this.isSoftwareGl) return false;
+    const pp = resolvePostProcessConfig(this.settings, this.isSoftwareGl);
+    const aa = this.settings.antiAliasingMode;
+    const wantPostAa =
+      (aa === 'fxaa' || aa === 'smaa' || aa === 'smaa2x') &&
+      this.settings.upscalerMode !== 'fsr';
+    const wantCel = Boolean(this.settings.celShadingEnabled);
+    return (
+      wantPostAa ||
+      wantCel ||
+      pp.bloomEnabled ||
+      pp.rtgiStrength > 0 ||
+      pp.rayTracedLightingEnabled ||
+      pp.ssrEnabled ||
+      pp.aoEnabled
+    );
+  }
+
   private syncFxaaPipeline(): void {
-    const wantFxaa =
-      this.settings.antiAliasingMode === 'fxaa' &&
-      this.settings.upscalerMode !== 'fsr' &&
-      !this.isSoftwareGl;
+    const pp = resolvePostProcessConfig(this.settings, this.isSoftwareGl);
+    const aa = this.settings.antiAliasingMode;
+    const upscalerOn = this.settings.upscalerMode === 'fsr';
+    const wantFxaa = aa === 'fxaa' && !upscalerOn && !this.isSoftwareGl;
+    const wantSmaa = (aa === 'smaa' || aa === 'smaa2x') && !upscalerOn && !this.isSoftwareGl;
+    const wantSmaa2 = aa === 'smaa2x' && !upscalerOn && !this.isSoftwareGl;
     const wantCel = Boolean(this.settings.celShadingEnabled) && !this.isSoftwareGl;
-    if (!wantFxaa && !wantCel) {
+    const wantBloom = pp.bloomEnabled && !this.isSoftwareGl;
+    const wantRtgi = (pp.rtgiStrength > 0 || pp.rayTracedLightingEnabled) && !this.isSoftwareGl;
+    const wantSsr = pp.ssrEnabled && !this.isSoftwareGl;
+    const wantAo = pp.aoEnabled && !this.isSoftwareGl;
+    if (!wantFxaa && !wantSmaa && !wantCel && !wantBloom && !wantRtgi && !wantSsr && !wantAo) {
       if (this.fxaaComposer) {
         this.fxaaComposer.dispose();
         this.fxaaComposer = null;
-        this.fxaaPass = null;
+        this.ssaoPass = null;
+        this.rtgiPass = null;
+        this.ssrPass = null;
+        this.bloomPass = null;
         this.celShadePass = null;
+        this.fxaaPass = null;
+        this.smaaPass = null;
+        this.smaaPass2 = null;
       }
       return;
     }
     if (!this.fxaaComposer) {
+      const size = new THREE.Vector2();
+      this.renderer.getSize(size);
+      const initW = Math.max(2, Math.floor(size.x || 1280));
+      const initH = Math.max(2, Math.floor(size.y || 720));
       const composer = new EffectComposer(this.renderer);
       const renderPass = new RenderPass(this.scene, this.camera);
+
+      // Linear-space Ambient Occlusion (half-res for 2.25x speed & smooth, subtle crevice shading on DX11 & Vulkan)
+      // Wrap render so the invisible 1P shadow-only localPlayerRig NEVER writes into SSAOPass's normal/depth buffer.
+      const ssaoPass = new SSAOPass(
+        this.scene,
+        this.camera,
+        Math.max(1, Math.floor(initW * 0.5)),
+        Math.max(1, Math.floor(initH * 0.5)),
+      );
+      ssaoPass.output = SSAOPass.OUTPUT.Default;
+      ssaoPass.kernelRadius = pp.aoKernelRadius || 6.0;
+      ssaoPass.minDistance = pp.aoMinDistance;
+      ssaoPass.maxDistance = pp.aoMaxDistance;
+      // Soften raw DstColor multiply so crevices look natural & atmospheric rather than crushed black
+      ssaoPass.copyMaterial.fragmentShader = /* glsl */ `
+        uniform float opacity;
+        uniform sampler2D tDiffuse;
+        varying vec2 vUv;
+        void main() {
+          vec4 texel = texture2D(tDiffuse, vUv);
+          float ao = clamp(texel.r, 0.0, 1.0);
+          float softAo = mix(1.0, pow(ao, 0.72), opacity);
+          gl_FragColor = vec4(vec3(clamp(softAo, 0.56, 1.0)), 1.0);
+        }
+      `;
+      ssaoPass.copyMaterial.uniforms.opacity.value =
+        this.settings.ambientOcclusionMode === 'gtao' ? 0.52 : 0.38;
+      ssaoPass.copyMaterial.needsUpdate = true;
+      const origSsaoRender = ssaoPass.render.bind(ssaoPass);
+      ssaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
+        const hideLocalRig = this.cameraMode === 'first' && Boolean(this.localPlayerRig?.root.visible);
+        if (hideLocalRig && this.localPlayerRig) {
+          this.localPlayerRig.root.visible = false;
+        }
+        try {
+          origSsaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+        } finally {
+          if (hideLocalRig && this.localPlayerRig) {
+            this.localPlayerRig.root.visible = true;
+          }
+        }
+      };
+
+      // Linear-space Screen-Space Indirect Bounce / RTGI + Hardware-GPU Ray-Traced Sun & Point Lighting
+      const rtgiShader = {
+        uniforms: {
+          tDiffuse: { value: null },
+          resolution: { value: new THREE.Vector2(1 / initW, 1 / initH) },
+          strength: { value: pp.rtgiStrength },
+          radiusPx: { value: pp.rtgiRadiusPx },
+          skyTint: { value: new THREE.Color(0x9ab8d4) },
+          groundTint: { value: new THREE.Color(0x7c6852) },
+          uRayTraceOn: { value: pp.rayTracedLightingEnabled ? 1.0 : 0.0 },
+          uSunScreenPos: { value: new THREE.Vector2(0.5, 0.72) },
+          uSunColor: { value: new THREE.Color(0xffe6bd) },
+          uSunStrength: { value: 0.0 },
+          uPointCount: { value: 0 },
+          uPointPos: {
+            value: [
+              new THREE.Vector2(-2, -2),
+              new THREE.Vector2(-2, -2),
+              new THREE.Vector2(-2, -2),
+              new THREE.Vector2(-2, -2),
+            ],
+          },
+          uPointCol: {
+            value: [
+              new THREE.Color(0x000000),
+              new THREE.Color(0x000000),
+              new THREE.Color(0x000000),
+              new THREE.Color(0x000000),
+            ],
+          },
+          uPointRad: { value: [0, 0, 0, 0] },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform vec2 resolution;
+          uniform float strength;
+          uniform float radiusPx;
+          uniform vec3 skyTint;
+          uniform vec3 groundTint;
+          uniform float uRayTraceOn;
+          uniform vec2 uSunScreenPos;
+          uniform vec3 uSunColor;
+          uniform float uSunStrength;
+          uniform int uPointCount;
+          uniform vec2 uPointPos[4];
+          uniform vec3 uPointCol[4];
+          uniform float uPointRad[4];
+          varying vec2 vUv;
+          float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+          void main() {
+            vec4 base = texture2D(tDiffuse, vUv);
+            if (strength <= 0.001 && uRayTraceOn <= 0.001) {
+              gl_FragColor = base;
+              return;
+            }
+            float baseL = luma(base.rgb);
+            vec3 outCol = base.rgb;
+
+            // 1) Indirect GI bounce ring (linear HDR)
+            if (strength > 0.001) {
+              vec2 stepUv = resolution * max(1.0, radiusPx);
+              vec3 acc = vec3(0.0);
+              float wSum = 0.0;
+              vec2 offs[8];
+              offs[0] = vec2( 1.0,  0.0);
+              offs[1] = vec2(-1.0,  0.0);
+              offs[2] = vec2( 0.0,  1.0);
+              offs[3] = vec2( 0.0, -1.0);
+              offs[4] = vec2( 0.72,  0.72);
+              offs[5] = vec2(-0.72,  0.72);
+              offs[6] = vec2( 0.72, -0.72);
+              offs[7] = vec2(-0.72, -0.72);
+              for (int i = 0; i < 8; i++) {
+                vec3 s = texture2D(tDiffuse, clamp(vUv + offs[i] * stepUv, 0.001, 0.999)).rgb;
+                float sL = luma(s);
+                float brightW = smoothstep(0.05, 0.95, sL) * 1.15 + 0.15;
+                float simW = exp(-abs(sL - baseL) * 1.35);
+                float w = brightW * simW;
+                acc += s * w;
+                wSum += w;
+              }
+              vec3 indirect = wSum > 0.001 ? acc / wSum : base.rgb;
+              vec3 hemi = mix(groundTint, skyTint, clamp(vUv.y, 0.0, 1.0));
+              float shadowMask = clamp(1.0 - smoothstep(0.12, 0.95, baseL), 0.15, 1.0);
+              vec3 bounce = mix(indirect, indirect * hemi * 1.35, 0.35);
+              outCol += bounce * strength * shadowMask * 0.42;
+            }
+
+            // 2) Hardware-GPU screen-space ray-marched lighting from Sun & live PointLights
+            if (uRayTraceOn > 0.5) {
+              if (uSunStrength > 0.005) {
+                vec2 toSun = uSunScreenPos - vUv;
+                float dist = length(toSun);
+                vec2 dir = dist > 0.0005 ? toSun / dist : vec2(0.0, 1.0);
+                float marchLen = min(dist, 0.42);
+                float vis = 0.0;
+                float wAcc = 0.0;
+                for (int s = 1; s <= 10; s++) {
+                  float f = float(s) / 10.0;
+                  vec2 sp = clamp(vUv + dir * marchLen * f, 0.001, 0.999);
+                  float sl = luma(texture2D(tDiffuse, sp).rgb);
+                  float w = 1.0 - f * 0.65;
+                  vis += smoothstep(0.32, 1.15, sl) * w;
+                  wAcc += w;
+                }
+                float shaft = (vis / max(wAcc, 0.001)) * exp(-dist * 1.55);
+                float sunHalo = exp(-dist * 4.2) * 0.32;
+                outCol += uSunColor * (shaft * 0.16 + sunHalo * 0.12) * uSunStrength;
+              }
+              // Live world point lights (campfires, streetlights, bunker/house lamps)
+              for (int i = 0; i < 4; i++) {
+                if (i >= uPointCount) break;
+                vec2 lp = uPointPos[i];
+                if (lp.x < -0.5 || lp.x > 1.5 || lp.y < -0.5 || lp.y > 1.5) continue;
+                vec2 d = lp - vUv;
+                float dist = length(d);
+                float rad = max(0.06, uPointRad[i]);
+                if (dist > rad * 2.2) continue;
+                // Short 4-tap occlusion ray toward the light source
+                float occ = 1.0;
+                for (int t = 1; t <= 4; t++) {
+                  float ft = float(t) / 4.5;
+                  vec2 sp = clamp(vUv + d * ft, 0.001, 0.999);
+                  float sl = luma(texture2D(tDiffuse, sp).rgb);
+                  if (sl < baseL * 0.35 && baseL > 0.06) occ *= 0.72;
+                }
+                float atten = pow(clamp(1.0 - dist / (rad * 2.2), 0.0, 1.0), 2.2);
+                outCol += uPointCol[i] * atten * occ * 0.24;
+              }
+            }
+
+            gl_FragColor = vec4(max(outCol, 0.0), base.a);
+          }
+        `,
+      };
+      const rtgiPass = new ShaderPass(rtgiShader);
+
+      // Linear-space Screen-Space Reflections (SSR) pass for wet surfaces, water, puddles & metallic/gloss angles
+      const ssrShader = {
+        uniforms: {
+          tDiffuse: { value: null },
+          resolution: { value: new THREE.Vector2(1 / initW, 1 / initH) },
+          strength: { value: 0.42 },
+          wetness: { value: 0.0 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform vec2 resolution;
+          uniform float strength;
+          uniform float wetness;
+          varying vec2 vUv;
+          float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+          void main() {
+            vec4 base = texture2D(tDiffuse, vUv);
+            if (strength <= 0.001) {
+              gl_FragColor = base;
+              return;
+            }
+            // Focus SSR on lower-hemisphere glossy/wet/water/puddle pixels and steep Fresnel angles
+            float floorMask = smoothstep(0.58, 0.14, vUv.y);
+            float baseL = luma(base.rgb);
+            float chroma = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+            float coolWater = clamp((base.b - base.r) * 2.4 + 0.15, 0.0, 1.0);
+            float specHint = smoothstep(0.22, 0.92, baseL) * 0.45 + coolWater * 0.42 + wetness * 0.55;
+            float reflMask = clamp(floorMask * specHint * (0.65 + (1.0 - chroma) * 0.35), 0.0, 1.0);
+            if (reflMask < 0.02) {
+              gl_FragColor = base;
+              return;
+            }
+            // Vertical mirrored screen-space ray march with subtle micro-ripple jitter
+            vec2 reflUv = vec2(vUv.x, clamp(1.0 - vUv.y * 0.96, 0.02, 0.98));
+            vec3 reflAcc = vec3(0.0);
+            float wSum = 0.0;
+            for (int i = 0; i < 6; i++) {
+              float fi = float(i) - 2.5;
+              vec2 tap = clamp(reflUv + vec2(fi * resolution.x * 1.4, -abs(fi) * resolution.y * 2.2), 0.002, 0.998);
+              vec3 s = texture2D(tDiffuse, tap).rgb;
+              float w = 1.0 - abs(fi) * 0.18;
+              reflAcc += s * w;
+              wSum += w;
+            }
+            vec3 reflCol = reflAcc / max(wSum, 0.001);
+            // Fresnel weighting (stronger reflections near horizon & on darker wet/water surfaces)
+            float fresnel = pow(clamp(1.0 - abs(vUv.y - 0.5) * 1.65, 0.15, 1.0), 1.6);
+            float mixAmt = clamp(reflMask * fresnel * strength * 0.44, 0.0, 0.42);
+            gl_FragColor = vec4(mix(base.rgb, max(base.rgb, reflCol), mixAmt), base.a);
+          }
+        `,
+      };
+      const ssrPass = new ShaderPass(ssrShader);
+
+      // Linear-space UnrealBloomPass for sun glints, lightning bolts, lamps, muzzle flash & wet puddles
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(initW, initH),
+        pp.bloomStrength,
+        pp.bloomRadius,
+        pp.bloomThreshold,
+      );
+
       const outputPass = new OutputPass();
+      // Crisp, unmistakably stylized Cel-Shading + Sobel Ink Outlines (runs in display sRGB space after OutputPass)
       const celShader = {
         uniforms: {
           tDiffuse: { value: null },
-          resolution: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
-          strength: { value: 0.42 },
+          resolution: { value: new THREE.Vector2(1 / initW, 1 / initH) },
+          strength: { value: 1.0 },
         },
         vertexShader: `
           varying vec2 vUv;
@@ -2394,33 +2816,95 @@ export class HighlineGameEngine {
           float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
           void main() {
             vec4 base = texture2D(tDiffuse, vUv);
+            vec2 px = resolution * 1.25;
+            vec3 cL = texture2D(tDiffuse, clamp(vUv - vec2(px.x, 0.0), 0.001, 0.999)).rgb;
+            vec3 cR = texture2D(tDiffuse, clamp(vUv + vec2(px.x, 0.0), 0.001, 0.999)).rgb;
+            vec3 cD = texture2D(tDiffuse, clamp(vUv - vec2(0.0, px.y), 0.001, 0.999)).rgb;
+            vec3 cU = texture2D(tDiffuse, clamp(vUv + vec2(0.0, px.y), 0.001, 0.999)).rgb;
+
+            // Bold 5-step quantized luminance banding
             float lum = luma(base.rgb);
-            // Gentle 5-band stepped shading blended lightly so the voxel style stays crisp & readable
-            float banded = floor(lum * 5.0 + 0.5) / 5.0;
-            float ratio = lum > 0.002 ? mix(1.0, banded / lum, strength * 0.42) : 1.0;
+            float qSteps = 4.5;
+            float banded = floor(lum * qSteps + 0.5) / qSteps;
+            // Gentle lift so dark shadow bands stay readable & comic-styled
+            banded = max(banded, lum * 0.35);
+            float ratio = lum > 0.003 ? mix(1.0, banded / lum, 0.86 * strength) : 1.0;
             vec3 col = clamp(base.rgb * ratio, 0.0, 1.0);
-            // Soft subtle ink contour on strong silhouette depth/luma edges
-            float lR = luma(texture2D(tDiffuse, vUv + vec2(resolution.x, 0.0)).rgb);
-            float lU = luma(texture2D(tDiffuse, vUv + vec2(0.0, resolution.y)).rgb);
-            float edge = smoothstep(0.18, 0.42, abs(lum - lR) + abs(lum - lU));
-            col *= (1.0 - edge * 0.28 * strength);
+
+            // Mild saturation boost for crisp cel-shaded palette separation
+            float newLum = luma(col);
+            col = clamp(mix(vec3(newLum), col, 1.18), 0.0, 1.0);
+
+            // Crisp Sobel color + luminance ink outlines
+            float gx = length(cR - cL) + abs(luma(cR) - luma(cL)) * 0.9;
+            float gy = length(cU - cD) + abs(luma(cU) - luma(cD)) * 0.9;
+            float edge = smoothstep(0.11, 0.28, sqrt(gx * gx + gy * gy));
+            vec3 ink = vec3(0.05, 0.04, 0.045);
+            col = mix(col, ink, edge * 0.82 * strength);
             gl_FragColor = vec4(col, base.a);
           }
         `,
       };
       const celPass = new ShaderPass(celShader);
       const fxaaPass = new ShaderPass(FXAAShader);
+      const smaaPass = new SMAAPass();
+      const smaaPass2 = new SMAAPass();
+
       composer.addPass(renderPass);
+      composer.addPass(ssaoPass);
+      composer.addPass(rtgiPass);
+      composer.addPass(ssrPass);
+      composer.addPass(bloomPass);
       composer.addPass(outputPass);
       composer.addPass(celPass);
       composer.addPass(fxaaPass);
+      composer.addPass(smaaPass);
+      composer.addPass(smaaPass2);
+
       this.fxaaComposer = composer;
+      this.ssaoPass = ssaoPass;
+      this.rtgiPass = rtgiPass;
+      this.ssrPass = ssrPass;
+      this.bloomPass = bloomPass;
       this.celShadePass = celPass;
       this.fxaaPass = fxaaPass;
+      this.smaaPass = smaaPass;
+      this.smaaPass2 = smaaPass2;
+    }
+
+    if (this.ssaoPass) {
+      this.ssaoPass.enabled = wantAo;
+      this.ssaoPass.kernelRadius = pp.aoKernelRadius || 6.0;
+      this.ssaoPass.minDistance = pp.aoMinDistance;
+      this.ssaoPass.maxDistance = pp.aoMaxDistance;
+      this.ssaoPass.copyMaterial.uniforms.opacity.value =
+        this.settings.ambientOcclusionMode === 'gtao' ? 0.52 : 0.38;
+    }
+    if (this.rtgiPass) {
+      this.rtgiPass.enabled = wantRtgi;
+      this.rtgiPass.material.uniforms.strength.value = pp.rtgiStrength;
+      this.rtgiPass.material.uniforms.radiusPx.value = pp.rtgiRadiusPx;
+      this.rtgiPass.material.uniforms.uRayTraceOn.value = pp.rayTracedLightingEnabled ? 1.0 : 0.0;
+    }
+    if (this.ssrPass) {
+      this.ssrPass.enabled = wantSsr;
+    }
+    if (this.bloomPass) {
+      this.bloomPass.enabled = wantBloom;
+      this.bloomPass.strength = pp.bloomStrength;
+      this.bloomPass.radius = pp.bloomRadius;
+      this.bloomPass.threshold = pp.bloomThreshold;
     }
     if (this.celShadePass) this.celShadePass.enabled = wantCel;
     if (this.fxaaPass) this.fxaaPass.enabled = wantFxaa;
+    if (this.smaaPass) this.smaaPass.enabled = wantSmaa;
+    if (this.smaaPass2) this.smaaPass2.enabled = wantSmaa2;
     this.applyResolutionAndPixelRatio();
+  }
+
+  /** Plays a subtle Rust-style metallic detent click for builder menu tabs, categories, and pages. */
+  playUiMenuClick(variant: 'category' | 'tab' | 'page' = 'tab'): void {
+    this.audio.playRustMenuClick(variant);
   }
 
   private applyReflectionSettings(): void {
@@ -2444,7 +2928,7 @@ export class HighlineGameEngine {
 
   private applyLeafMaterialSettings(): void {
     const leafCfg = resolveLeafConfig(this.settings.leafQuality);
-    if (this.wytexGpu) {
+    if (this.wytexGpu && this.wytexGpu.cutoutMaterial.alphaTest !== leafCfg.cutoutAlphaTest) {
       this.wytexGpu.cutoutMaterial.alphaTest = leafCfg.cutoutAlphaTest;
       this.wytexGpu.cutoutMaterial.needsUpdate = true;
     }
@@ -2454,7 +2938,7 @@ export class HighlineGameEngine {
   }
 
   private applyShadowSettings(): void {
-    const shadowCfg = resolveShadowConfig(this.settings.shadowQuality);
+    const shadowCfg = resolveShadowConfig(this.settings.shadowQuality, this.settings.shadowDistance);
     const useShadows = !this.isSoftwareGl && shadowCfg.enabled;
     this.renderer.shadowMap.enabled = useShadows;
     this.sunLight.castShadow = useShadows;
@@ -2476,6 +2960,7 @@ export class HighlineGameEngine {
     this.sunLight.shadow.camera.right = halfSpan;
     this.sunLight.shadow.camera.top = halfSpan;
     this.sunLight.shadow.camera.bottom = -halfSpan;
+    this.sunLight.shadow.camera.far = Math.max(240, shadowCfg.span * 2.2);
     this.sunLight.shadow.camera.updateProjectionMatrix();
     if (this.sunLight.shadow.mapSize.x !== shadowCfg.mapSize) {
       this.sunLight.shadow.mapSize.set(shadowCfg.mapSize, shadowCfg.mapSize);
@@ -2494,6 +2979,7 @@ export class HighlineGameEngine {
       if (bundle.solid) bundle.solid.castShadow = useShadows && distSq <= shadowCfg.solidDistSq;
       if (bundle.cutout) bundle.cutout.castShadow = useShadows && effectiveCutoutDistSq > 0 && distSq <= effectiveCutoutDistSq;
     }
+    this.lastShadowCullX = NaN;
     this.dirtyShadow = true;
     this.renderer.shadowMap.needsUpdate = useShadows;
   }
@@ -2605,6 +3091,7 @@ export class HighlineGameEngine {
   updateSettings(patch: Partial<GameSettings>): void {
     const prevRenderDist = this.settings.renderDistanceChunks;
     const prevPreset = this.settings.graphicsPreset;
+    const prevLeafQuality = this.settings.leafQuality;
     let next = { ...this.settings, ...patch };
 
     // Apply full preset bundle when user switches the overall Graphics Preset
@@ -2623,6 +3110,11 @@ export class HighlineGameEngine {
       if (patch.cloudQuality === undefined) next.cloudQuality = bundle.cloudQuality;
       if (patch.leafQuality === undefined) next.leafQuality = bundle.leafQuality;
       if (patch.normalDofEnabled === undefined) next.normalDofEnabled = bundle.normalDofEnabled;
+      if (patch.bloomEnabled === undefined) next.bloomEnabled = bundle.bloomEnabled;
+      if (patch.rtgiQuality === undefined) next.rtgiQuality = bundle.rtgiQuality;
+      if (patch.ambientOcclusionMode === undefined) next.ambientOcclusionMode = bundle.ambientOcclusionMode;
+      if (patch.weatherQuality === undefined) next.weatherQuality = bundle.weatherQuality;
+      if (patch.rainPuddlesEnabled === undefined) next.rainPuddlesEnabled = bundle.rainPuddlesEnabled;
       if (typeof patch.renderDistanceChunks !== 'number') {
         next.renderDistanceChunks = bundle.renderDistanceChunks;
       }
@@ -2676,6 +3168,12 @@ export class HighlineGameEngine {
       this.lastUpscalerInH = 0;
     }
     this.skyAndClouds.setCloudQuality(this.settings.cloudQuality);
+    if (this.rainPuddles) {
+      this.rainPuddles.setConfig(
+        this.settings.rainPuddlesEnabled !== false,
+        this.settings.weatherQuality ?? 'high',
+      );
+    }
     this.applyReflectionSettings();
     this.applyLeafMaterialSettings();
     if (this.wytexGpu) {
@@ -2714,6 +3212,12 @@ export class HighlineGameEngine {
       this.propsRenderer.updateVisibility(this.isSubchunkReadyForProps);
       this.lastLodVx = Number.NaN;
       this.updateDistantLodRings(true, cx, cz);
+    }
+    if (this.world && this.settings.leafQuality !== prevLeafQuality) {
+      for (const k of this.subchunkMeshes.keys()) {
+        this.world.dirtyKeys.add(k);
+      }
+      this.remeshAllDirtySubchunks(6.0);
     }
     this.persistSettings();
     this.emitHud();
@@ -2786,6 +3290,7 @@ export class HighlineGameEngine {
       equipables: JSON.parse(JSON.stringify(this.equipables)),
       equippedGear: cloneEquippedGear(this.equippedGear),
       outfitHex: this.playerOutfitHex,
+      appearance: { ...this.playerAppearance },
       inventory: JSON.parse(JSON.stringify(this.inventory)),
       pouch: { ...this.pouch },
       ownedWeaponCodes: [...this.ownedWeaponCodes],
@@ -2822,6 +3327,7 @@ export class HighlineGameEngine {
       activeQuestIds: this.quests.filter((q) => q.status === 'active').map((q) => q.id),
       voxelDeltas: this.voxelDeltas.slice(-3500),
       lootDifficulty: this.lootDifficulty,
+      respawnBed: this.respawnBed,
     };
     saveWorldSlot(slot);
     this.pushBanner(`World "${slot.name}" saved (${slot.voxelDeltas.length} edits).`);
@@ -2879,6 +3385,8 @@ export class HighlineGameEngine {
     }
 
     this.discoveredCells = new Set(opts.savedWorld?.discoveredChunks ?? []);
+    this.respawnBed = opts.savedWorld?.respawnBed ? { ...opts.savedWorld.respawnBed } : null;
+    this.respawnBedDestroyed = false;
     clearBuildHistory(this.buildHistory);
     this.voxelDeltaByKey.clear();
     this.lastMapCacheRefreshMs = 0;
@@ -2916,6 +3424,10 @@ export class HighlineGameEngine {
       if (typeof opts.savedChar.outfitHex === 'number') {
         this.playerOutfitHex = opts.savedChar.outfitHex;
       }
+      if (opts.savedChar.appearance) {
+        this.playerAppearance = sanitizeAppearance(opts.savedChar.appearance);
+      }
+      this.syncPlayerAppearance();
       this.inventory = JSON.parse(JSON.stringify(opts.savedChar.inventory));
       this.pouch = { ...opts.savedChar.pouch };
       this.ownedWeaponCodes = [...opts.savedChar.ownedWeaponCodes];
@@ -3132,6 +3644,9 @@ export class HighlineGameEngine {
     this.birds = eco.birds;
     this.worldLoot = [...this.genWorld.worldLoot];
     this.containers = [...this.genWorld.containers];
+    if (this.respawnBed && !isRespawnBedValid(this.respawnBed, this.containers)) {
+      this.respawnBed = null;
+    }
     this.props = [...this.genWorld.props];
     // Place block-built moving truck cargo vans ONLY on strict flat, solid, unobstructed ground
     const truckAnchor =
@@ -3324,6 +3839,13 @@ export class HighlineGameEngine {
     if (typeof maybeOutfit === 'number' && !savedChar?.outfitHex) {
       this.setPlayerOutfitHex(maybeOutfit);
     }
+    const maybeAppearance = (config as StartDeploymentConfig & { appearance?: CharacterAppearance }).appearance;
+    if (maybeAppearance && !savedChar?.appearance) {
+      this.playerAppearance = sanitizeAppearance(maybeAppearance);
+      const prof = loadMpProfile();
+      saveMpProfile({ ...prof, appearance: this.playerAppearance });
+    }
+    this.syncPlayerAppearance();
 
     this.audio.unlock();
     this.audio.stopTitleMusic();
@@ -3338,7 +3860,67 @@ export class HighlineGameEngine {
     this.emitHud();
   }
 
+  private validateRespawnBed(notify = true): boolean {
+    if (!this.respawnBed) return false;
+    if (isRespawnBedValid(this.respawnBed, this.containers)) return true;
+    const oldLabel = this.respawnBed.label;
+    this.respawnBed = null;
+    this.respawnBedDestroyed = true;
+    if (this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({ type: 'clear_respawn_bed' });
+    }
+    if (notify) {
+      this.pushBanner(`Your respawn bed (${oldLabel}) was destroyed!`);
+    }
+    return false;
+  }
+
+  private collapseBedsSupportedByBlock(vx: number, vy: number, vz: number, notify = true): boolean {
+    const supported = findFurnitureSupportedByBlock(this.containers, vx, vy, vz);
+    let changed = false;
+    for (const c of supported) {
+      if (c.kind !== 'bed' && c.kind !== 'bedroll') continue;
+      const idx = this.containers.indexOf(c);
+      if (idx >= 0) {
+        this.containers.splice(idx, 1);
+        changed = true;
+        this.spawnParticles(c.x, c.y + 0.25, c.z, 10, 0x7c5a3c, 2.8, 0.08);
+        if (this.playMode !== 'creative') {
+          this.dropBlockOnGround(c.x, c.y + 0.15, c.z, BLOCK_IDS.PINE_FLOOR_PLANK, 1);
+        }
+        this.pushFeed(`${c.label || 'Bed'} broke as its support was destroyed!`);
+      }
+    }
+    if (changed) {
+      this.furnitureRenderer.sync(this.containers, this.isSubchunkReadyForProps);
+      this.syncExtraColliders();
+      this.validateRespawnBed(notify);
+    }
+    return changed;
+  }
+
   respawnAtCrash(): void {
+    const isMp = this.mpClient?.getStatus() === 'connected';
+    this.validateRespawnBed(false);
+    const decision = resolveRespawnDecision({
+      bed: this.respawnBed,
+      containers: this.containers,
+      isMultiplayer: isMp,
+      worldSpawn: this.genWorld.spawn,
+      destroyedByFlag: this.respawnBedDestroyed,
+    });
+    if (isMp) {
+      if (this.inventory.slots.every((s) => !s)) {
+        addItemToGrid(this.inventory.slots, makeMeleeInventoryItem('crowbar'));
+        this.rebuildHotbarWheel();
+      }
+      this.handledDeathPack = false;
+      this.externalModalOpen = false;
+      this.mpClient!.send({ type: 'respawn' });
+      this.emitHud();
+      return;
+    }
+    this.stopMultiplayerParachute(false);
     this.player.bio.alive = true;
     this.player.bio.bloodMl = 5000;
     this.player.bio.coreTempC = 37.0;
@@ -3350,24 +3932,24 @@ export class HighlineGameEngine {
       z.fractured = false;
     }
     this.player.oxygenPct = 100;
-    this.player.x = this.genWorld.spawn.x;
-    this.player.y = this.genWorld.spawn.y;
-    this.player.z = this.genWorld.spawn.z;
+    this.player.x = decision.x;
+    this.player.y = decision.y;
+    this.player.z = decision.z;
+    this.player.yaw = decision.yaw;
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.vz = 0;
+    this.player.grounded = true;
     this.handledDeathPack = false;
     if (this.inventory.slots.every((s) => !s)) {
       addItemToGrid(this.inventory.slots, makeMeleeInventoryItem('crowbar'));
       this.rebuildHotbarWheel();
     }
+    this.respawnBedDestroyed = false;
     this.mode = 'playing';
     this.externalModalOpen = false;
     this.acquirePointerLock();
-    if (this.mpClient?.getStatus() === 'connected') {
-      this.mpClient.send({ type: 'respawn' });
-    }
-    this.pushBanner('Woke at the Crash Clearing');
+    this.pushBanner(decision.banner);
     this.emitHud();
   }
 
@@ -3939,6 +4521,10 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
         if (byPlayerId === this.mpClient?.getPlayerId()) return;
         this.applyRemoteVoxelDelta(delta);
       },
+      onVoxelBatch: (deltas, byPlayerId) => {
+        if (byPlayerId === this.mpClient?.getPlayerId()) return;
+        this.applyRemoteVoxelBatch(deltas);
+      },
       onBlockFacing: (facing, byPlayerId) => {
         if (byPlayerId === this.mpClient?.getPlayerId()) return;
         this.world.setBlockFacing(facing.vx, facing.vy, facing.vz, (((Math.round(facing.yaw) % 4) + 4) % 4) as 0 | 1 | 2 | 3);
@@ -4043,10 +4629,13 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
       onCollapse: (msg) => {
         this.mpSuppressNetEmit = true;
         try {
+          const batch: NetVoxelDelta[] = [];
           for (const v of msg.event.removedVoxels) {
             this.world.setBlock(v.vx, v.vy, v.vz, BLOCK_IDS.AIR, true);
-            this.recordVoxelDelta(v.vx, v.vy, v.vz, BLOCK_IDS.AIR);
+            batch.push({ vx: v.vx, vy: v.vy, vz: v.vz, blockId: BLOCK_IDS.AIR });
+            this.collapseBedsSupportedByBlock(v.vx, v.vy, v.vz, true);
           }
+          this.recordVoxelBatch(batch);
         } finally {
           this.mpSuppressNetEmit = false;
         }
@@ -4155,6 +4744,7 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
           if (msg.hp <= 0) {
             this.player.bio.alive = false;
             this.player.bio.zones.thorax.hp = 0;
+            this.closeAllUiOnDeath();
             this.spawnSurvivalDeathBackpack();
           }
           this.damageFlashTimer = 0.4;
@@ -4201,7 +4791,7 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
           this.player.z = msg.z;
           this.player.yaw = msg.yaw;
           this.player.vx = 0;
-          this.player.vy = 0;
+          this.player.vy = msg.parachute ? -2.2 : 0;
           this.player.vz = 0;
           this.player.bio.alive = true;
           this.player.bio.bloodMl = 5000;
@@ -4209,15 +4799,35 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
           this.player.bio.coreTempC = 37.0;
           this.player.bio.foodPoisoning = 0;
           this.player.bio.infection = 0;
+          this.player.bio.radiationMsv = 0;
           for (const z of Object.values(this.player.bio.zones)) {
             z.hp = 100;
             z.bleeding = 0;
             z.fractured = false;
           }
+          this.player.oxygenPct = 100;
           this.mpSleepRequested = false;
           this.sleepTimer = 0;
           this.sleepFadeAlpha = 0;
+          this.handledDeathPack = false;
           this.mode = 'playing';
+          this.externalModalOpen = false;
+          if (msg.parachute) {
+            this.player.grounded = false;
+            this.lastAirVy = 0;
+            this.startMultiplayerParachute();
+            this.pushBanner(
+              this.respawnBedDestroyed
+                ? 'Your bed was destroyed — parachuting back in!'
+                : 'Parachuting back into the valley!',
+            );
+            this.respawnBedDestroyed = false;
+          } else {
+            this.stopMultiplayerParachute(false);
+            this.player.grounded = true;
+            this.pushBanner(`Respawned at ${this.respawnBed?.label ?? 'your bed'}`);
+          }
+          this.acquirePointerLock();
           this.emitHud();
         }
       },
@@ -4274,8 +4884,11 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
     }
     this.mpContainerId = null;
     this.mpSleepRequested = false;
+    this.respawnBed = null;
+    this.respawnBedDestroyed = false;
     this.mpPendingJoinLabel = '';
-this.mpStagingActive = false;
+    this.mpStagingActive = false;
+    this.mpPauseOpen = false;
 this.mpStagingWorldName = '';
     if (this.mpClient) {
       this.mpClient.disconnect(emitStatus);
@@ -4468,6 +5081,29 @@ this.mpStagingWorldName = '';
       this.world.ensureColumn(Math.floor(d.vx / 16), Math.floor(d.vz / 16));
       this.world.setBlock(d.vx, d.vy, d.vz, d.blockId, true);
       this.recordVoxelDelta(d.vx, d.vy, d.vz, d.blockId);
+      if (d.blockId === BLOCK_IDS.AIR) {
+        this.collapseBedsSupportedByBlock(d.vx, d.vy, d.vz, true);
+      }
+    } finally {
+      this.mpSuppressNetEmit = false;
+    }
+  }
+
+  private applyRemoteVoxelBatch(deltas: NetVoxelDelta[]): void {
+    if (deltas.length === 0) return;
+    this.mpSuppressNetEmit = true;
+    try {
+      for (let i = 0; i < deltas.length; i++) {
+        const d = deltas[i];
+        this.world.ensureColumn(Math.floor(d.vx / 16), Math.floor(d.vz / 16));
+        this.world.setBlock(d.vx, d.vy, d.vz, d.blockId, true);
+        if (d.blockId === BLOCK_IDS.AIR) {
+          this.collapseBedsSupportedByBlock(d.vx, d.vy, d.vz, true);
+        }
+      }
+      this.recordVoxelBatch(deltas);
+      this.doorScanAccum = 1.0;
+      this.remeshAllDirtySubchunks(4.5);
     } finally {
       this.mpSuppressNetEmit = false;
     }
@@ -4477,7 +5113,7 @@ this.mpStagingWorldName = '';
     const targetId = String(wd.lootId);
     for (let i = 0; i < this.worldLoot.length; i++) {
       const id = this.worldLoot[i].id;
-      if (id === wd.lootId || String(id) === targetId) return;
+      if (String(id) === targetId) return;
     }
     const item = createWorldLootItem({
       kind: (wd.kind as WorldLootItem['kind']) ?? 'scrap',
@@ -4529,6 +5165,9 @@ this.mpStagingWorldName = '';
 
   returnToTitle(): void {
     this.disconnectMultiplayer(false);
+    this.respawnBed = null;
+    this.respawnBedDestroyed = false;
+    this.mpPauseOpen = false;
     this.mode = 'title';
     this.externalModalOpen = false;
     this.openLootTarget = null;
@@ -4549,7 +5188,7 @@ this.mpStagingWorldName = '';
     if (this.genWorld) {
       const cx = this.genWorld.crashBeacon.x;
       const cz = this.genWorld.crashBeacon.z;
-      const loadR = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
+      const loadR = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
       const res = this.genWorld.streamAround(cx, cz, loadR, loadR + 3, 24);
       for (const evicted of res.evictedChunkKeys) {
         this.removeSubchunkMeshes(evicted);
@@ -4564,6 +5203,17 @@ this.mpStagingWorldName = '';
 
   pauseGame(): void {
     if (this.mode !== 'playing') return;
+    if (this.mpClient?.getStatus() === 'connected') {
+      // In multiplayer, never freeze time or stop the player character — just unlock pointer & show menu
+      this.mpPauseOpen = true;
+      this.mouseLeftDown = false;
+      this.mouseRightDown = false;
+      if (document.pointerLockElement === this.renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+      this.emitHud();
+      return;
+    }
     this.mode = 'paused';
     this.mouseLeftDown = false;
     this.mouseRightDown = false;
@@ -4591,9 +5241,29 @@ this.mpStagingWorldName = '';
     this.inspectedNote = null;
     this.weaponCustomizerOpen = false;
     this.activeCookingStationKey = null;
+    this.mpPauseOpen = false;
     if (this.mode === 'paused') this.mode = 'playing';
     this.acquirePointerLock();
     this.emitHud();
+  }
+
+  private closeAllUiOnDeath(): void {
+    if (this.mpContainerId && this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({ type: 'container_close', containerId: this.mpContainerId });
+      this.mpContainerId = null;
+    }
+    this.externalModalOpen = false;
+    this.openLootTarget = null;
+    this.openLootRef = null;
+    this.activeNpcDialogue = null;
+    this.inspectedNote = null;
+    this.weaponCustomizerOpen = false;
+    this.activeCookingStationKey = null;
+    this.mpPauseOpen = false;
+    this.mouseLeftDown = false;
+    this.mouseRightDown = false;
+    this.keys.clear();
+    this.onModalAction?.('close_modals');
   }
 
   setExternalModalOpen(isOpen: boolean): void {
@@ -4690,7 +5360,8 @@ this.mpStagingWorldName = '';
       if (seenWeapons.has(code)) continue;
       seenWeapons.add(code);
       const cat = getCatalogItemByCode(code);
-      if (!cat) continue;
+      if (!cat?.firearm) continue;
+      this.ensureWeaponRuntimeState(code, cat.name);
       items.push({
         id: `slot_wpn_${code}`,
         label: FIREARM_DISPLAY_LABELS[code] ?? cat.name,
@@ -5440,6 +6111,8 @@ this.mpStagingWorldName = '';
   private syncFirstPersonClothing(): void {
     const gearSig = serializeNetGearSignature(this.equippedGear);
     this.viewmodel.setClothingAppearance(gearSig, this.playerOutfitHex);
+    const preset = getFacePreset(this.playerAppearance.facePresetId);
+    this.viewmodel.setSkinHex(preset.skinHex, preset.skinShadowHex);
     this.viewmodel.setTeamColor(getTeamColorHex(this.playerTeam));
     this.firstPersonLegs.setClothingAppearance(gearSig, this.playerOutfitHex);
   }
@@ -5581,6 +6254,12 @@ this.mpStagingWorldName = '';
     saveMpProfile({ ...prof, outfitHex: this.playerOutfitHex });
     this.syncFirstPersonClothing();
     this.emitHud();
+  }
+
+  private syncPlayerAppearance(): void {
+    const preset = getFacePreset(this.playerAppearance.facePresetId);
+    this.localPlayerRig?.setAppearance(this.playerAppearance);
+    this.viewmodel?.setSkinHex(preset.skinHex, preset.skinShadowHex);
   }
 
   getPlayerOutfitHex(): number {
@@ -6695,6 +7374,11 @@ this.mpStagingWorldName = '';
         }
       }
     }
+    if (hotbarIdx < this.activeHotbarIndex) {
+      this.activeHotbarIndex = Math.max(0, this.activeHotbarIndex - 1);
+    } else if (hotbarIdx === this.activeHotbarIndex) {
+      this.activeHotbarIndex = Math.max(0, hotbarIdx - 1);
+    }
     this.pushFeed(`Removed ${h.label} from hotbar.`);
     this.rebuildHotbarWheel();
     this.emitHud();
@@ -7055,13 +7739,31 @@ this.mpStagingWorldName = '';
     if (this.playMode !== 'creative' || this.mpClient?.getStatus() === 'connected') return;
     const item = makeExpansionInventoryItem(expansionId, quantity);
     if (!item) return;
-    const leftover = addItemToGrid(this.inventory.slots, item);
     if (item.category === 'weapon' && item.weaponCode) {
       this.ensureWeaponRuntimeState(item.weaponCode, item.name);
-      if (!this.ownedWeaponCodes.includes(item.weaponCode)) {
-        this.ownedWeaponCodes.push(item.weaponCode);
+      const alreadyOwned =
+        this.ownedWeaponCodes.includes(item.weaponCode) &&
+        this.inventory.slots.some((s) => s && s.weaponCode === item.weaponCode);
+      if (alreadyOwned) {
+        this.rebuildHotbarWheel();
+        this.equipHotbarWeaponByCode(item.weaponCode);
+        this.pushFeed(`Equipped ${item.name}`);
+        this.emitHud();
+        return;
       }
+      const leftoverW = addItemToGrid(this.inventory.slots, item);
+      if (leftoverW === 0) {
+        if (!this.ownedWeaponCodes.includes(item.weaponCode)) this.ownedWeaponCodes.push(item.weaponCode);
+        this.pushFeed(`Added ${item.name}`);
+        this.rebuildHotbarWheel();
+        this.equipHotbarWeaponByCode(item.weaponCode);
+      } else {
+        this.pushFeed(`Backpack full — remove an item before adding ${item.name}.`);
+      }
+      this.emitHud();
+      return;
     }
+    const leftover = addItemToGrid(this.inventory.slots, item);
     if (item.category === 'block' && item.blockId !== undefined) {
       this.selectBuildBlock(item.blockId);
     }
@@ -7134,14 +7836,30 @@ this.mpStagingWorldName = '';
       slot = makeBlockInventoryItem(payload.blockId, payload.qty ?? 64);
       this.selectBuildBlock(payload.blockId);
     } else if (payload.kind === 'weapon') {
-      this.ensureWeaponRuntimeState(payload.weaponCode, payload.label);
-      if (!this.ownedWeaponCodes.includes(payload.weaponCode)) {
-        this.ownedWeaponCodes.push(payload.weaponCode);
+      const wLabel = payload.label ?? FIREARM_DISPLAY_LABELS[payload.weaponCode] ?? payload.weaponCode;
+      this.ensureWeaponRuntimeState(payload.weaponCode, wLabel);
+      const alreadyOwned =
+        this.ownedWeaponCodes.includes(payload.weaponCode) &&
+        this.inventory.slots.some((s) => s && s.weaponCode === payload.weaponCode);
+      if (alreadyOwned) {
+        this.rebuildHotbarWheel();
+        this.equipHotbarWeaponByCode(payload.weaponCode);
+        this.pushFeed(`Equipped ${wLabel}`);
+        this.emitHud();
+        return;
       }
-      slot = makeWeaponInventoryItem(
-        payload.weaponCode,
-        payload.label ?? FIREARM_DISPLAY_LABELS[payload.weaponCode] ?? payload.weaponCode,
-      );
+      slot = makeWeaponInventoryItem(payload.weaponCode, wLabel);
+      const leftoverW = addItemToGrid(this.inventory.slots, slot);
+      if (leftoverW === 0) {
+        if (!this.ownedWeaponCodes.includes(payload.weaponCode)) this.ownedWeaponCodes.push(payload.weaponCode);
+        this.pushFeed(`Added ${slot.name}`);
+        this.rebuildHotbarWheel();
+        this.equipHotbarWeaponByCode(payload.weaponCode);
+      } else {
+        this.pushFeed(`Backpack full — remove an item before adding ${slot.name}.`);
+      }
+      this.emitHud();
+      return;
     } else if (payload.kind === 'melee') {
       slot = makeMeleeInventoryItem(payload.meleeId);
     } else if (payload.kind === 'gear') {
@@ -7177,9 +7895,6 @@ this.mpStagingWorldName = '';
           : 'Backpack full — drop an item first.',
     );
     this.rebuildHotbarWheel();
-    if (payload.kind === 'weapon') {
-      this.equipHotbarWeaponByCode(payload.weaponCode);
-    }
     this.emitHud();
   }
 
@@ -7333,7 +8048,7 @@ this.mpStagingWorldName = '';
       this.addItemOrDrop(makeWeaponInventoryItem('wpn_3030_lever', FIREARM_DISPLAY_LABELS.wpn_3030_lever));
       this.ammoReserves.rifle3006 += 24;
       addSkillXp(this.skills, 'zombies', 160);
-      this.pushBanner('Quest Complete: Model 94 .30-30 Lever Rifle!');
+      this.pushBanner('Quest Complete: Saddleline .30-30 Lever Rifle!');
     } else if (q.kind === 'bring_venison') {
       this.pouch.rawVenison = Math.max(0, this.pouch.rawVenison - 3);
       if (!this.ownedWeaponCodes.includes('wpn_hunting_bow')) {
@@ -7546,6 +8261,34 @@ this.mpStagingWorldName = '';
       this.freeCamInitialized = false;
       this.pushFeed('Camera: First-Person [F5]');
     }
+    this.emitHud();
+  }
+
+  isNvgEquipped(): boolean {
+    return (
+      this.equippedGear.face?.gearId === 'nvg_goggles' ||
+      this.equippedGear.head?.gearId === 'nvg_goggles'
+    );
+  }
+
+  getAmbientLux(): number {
+    const h = ((this.climate.timeOfDayHours % 24) + 24) % 24;
+    const raw = 0.5 - 0.5 * Math.cos((h / 24) * Math.PI * 2);
+    const dayLux = Math.max(0.04, Math.min(1.0, Math.pow(raw, 0.72) * 1.05));
+    return this.inCave ? Math.min(dayLux, 0.14) : dayLux;
+  }
+
+  toggleNvg(): void {
+    if (!this.isNvgEquipped()) {
+      this.nvgOn = false;
+      this.pushFeed('Equip PVS-31 Night Vision Goggles in Face slot first.');
+      this.emitHud();
+      return;
+    }
+    this.nvgOn = !this.nvgOn;
+    this.localPlayerRig.setNvgActive(this.nvgOn);
+    this.audio.playWeaponCycle('bolt');
+    this.pushBanner(this.nvgOn ? 'PVS-31 NVG ENGAGED [N]' : 'PVS-31 NVG STOWED [N]');
     this.emitHud();
   }
 
@@ -8112,14 +8855,46 @@ this.mpStagingWorldName = '';
     }
   }
 
+  private recordVoxelBatch(entries: NetVoxelDelta[]): void {
+    if (entries.length === 0) return;
+    if (this.voxelDeltaByKey.size !== this.voxelDeltas.length) {
+      this.voxelDeltaByKey.clear();
+      for (let i = 0; i < this.voxelDeltas.length; i++) {
+        const d = this.voxelDeltas[i];
+        this.voxelDeltaByKey.set(d.vx + ',' + d.vy + ',' + d.vz, d);
+      }
+    }
+    const toSend: NetVoxelDelta[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const key = e.vx + ',' + e.vy + ',' + e.vz;
+      const existing = this.voxelDeltaByKey.get(key);
+      if (existing) {
+        existing.blockId = e.blockId;
+      } else {
+        const copy: NetVoxelDelta = { vx: e.vx, vy: e.vy, vz: e.vz, blockId: e.blockId };
+        this.voxelDeltas.push(copy);
+        this.voxelDeltaByKey.set(key, copy);
+      }
+      toSend.push({ vx: e.vx, vy: e.vy, vz: e.vz, blockId: e.blockId });
+    }
+    if (!this.mpSuppressNetEmit && this.mpClient?.getStatus() === 'connected') {
+      for (let i = 0; i < toSend.length; i += 128) {
+        this.mpClient.send({ type: 'voxel_batch', deltas: toSend.slice(i, i + 128) });
+      }
+    }
+  }
+
   public undoBuildEdit(): boolean {
     const res = popUndoBatch(this.buildHistory);
     if (!res) return false;
+    const undoBatch: NetVoxelDelta[] = [];
     for (const w of res.writes) {
       if (!this.world.inBounds(w.vx, w.vy, w.vz)) continue;
       this.world.setBlock(w.vx, w.vy, w.vz, w.blockId, true);
-      this.recordVoxelDelta(w.vx, w.vy, w.vz, w.blockId);
+      undoBatch.push({ vx: w.vx, vy: w.vy, vz: w.vz, blockId: w.blockId });
     }
+    this.recordVoxelBatch(undoBatch);
     if (this.playMode !== 'creative') {
       for (const [blockId, delta] of res.materialDeltas.entries()) {
         if (delta > 0) {
@@ -8156,12 +8931,14 @@ this.mpStagingWorldName = '';
         }
       }
     }
+    const redoBatch: NetVoxelDelta[] = [];
     for (const w of res.writes) {
       if (!this.world.inBounds(w.vx, w.vy, w.vz)) continue;
       this.world.setBlock(w.vx, w.vy, w.vz, w.blockId, true);
       if (w.blockId !== BLOCK_IDS.AIR) this.world.markPlayerPlaced(w.vx, w.vy, w.vz);
-      this.recordVoxelDelta(w.vx, w.vy, w.vz, w.blockId);
+      redoBatch.push({ vx: w.vx, vy: w.vy, vz: w.vz, blockId: w.blockId });
     }
+    this.recordVoxelBatch(redoBatch);
     if (this.playMode !== 'creative') {
       for (const [blockId, delta] of res.materialDeltas.entries()) {
         if (delta > 0) {
@@ -8296,7 +9073,7 @@ this.mpStagingWorldName = '';
         } else if (this.hasAnyModalOpen()) {
           this.onModalAction?.('close_modals');
           this.resumeFromModal();
-        } else if (this.mode === 'paused') {
+        } else if (this.mode === 'paused' || this.mpPauseOpen) {
           this.resumeFromModal();
         } else {
           this.pauseGame();
@@ -8400,7 +9177,7 @@ this.mpStagingWorldName = '';
       if (code === kb.reload) {
         this.startReload();
       }
-      if (code === kb.switchFireMode && !e.repeat) {
+      const cycleActiveFireMode = () => {
         const aw = this.getActiveWeaponState();
         if (aw && aw.code !== 'wpn_hunting_bow' && aw.code !== 'wpn_slingshot' && aw.code !== 'wpn_slingshot_pro') {
           const modes = getWeaponFireModes(aw.code);
@@ -8413,6 +9190,15 @@ this.mpStagingWorldName = '';
             this.emitHud();
           }
         }
+      };
+      if (code === kb.toggleNvg && !e.repeat) {
+        if (this.isNvgEquipped()) {
+          this.toggleNvg();
+        } else if (kb.toggleNvg === 'KeyN') {
+          cycleActiveFireMode();
+        }
+      } else if (code === kb.switchFireMode && !e.repeat) {
+        cycleActiveFireMode();
       }
       if (code === kb.toggleThirdPerson && !e.repeat) {
         e.preventDefault();
@@ -8499,7 +9285,7 @@ this.mpStagingWorldName = '';
 
     const onMouseDown = (e: MouseEvent) => {
       unlockOnce();
-      if (this.mode !== 'playing' || this.mpStagingActive || this.hasAnyModalOpen()) return;
+      if (this.mode !== 'playing' || this.mpStagingActive || this.mpPauseOpen || this.hasAnyModalOpen()) return;
       if (e.target !== this.renderer.domElement && !this.pointerLocked) return;
 
       if (!this.pointerLocked && typeof this.renderer.domElement.requestPointerLock === 'function') {
@@ -8661,7 +9447,7 @@ this.mpStagingWorldName = '';
     };
 
     const onMouseMove = (e: MouseEvent) => {
-      if (this.mode !== 'playing' || this.hasAnyModalOpen()) return;
+      if (this.mode !== 'playing' || this.mpPauseOpen || this.hasAnyModalOpen()) return;
       if (!this.pointerLocked && !this.draggingLook) return;
 
       let dx = 0;
@@ -8746,7 +9532,7 @@ this.mpStagingWorldName = '';
       const nowLocked = document.pointerLockElement === this.renderer.domElement;
       const wasLocked = this.pointerLocked;
       this.pointerLocked = nowLocked;
-      if (wasLocked && !nowLocked && this.mode === 'playing' && !this.hasAnyModalOpen()) {
+      if (wasLocked && !nowLocked && this.mode === 'playing' && !this.mpPauseOpen && !this.hasAnyModalOpen()) {
         if (performance.now() > this.pointerLockGraceUntil) {
           this.pauseGame();
         }
@@ -9259,27 +10045,31 @@ this.mpStagingWorldName = '';
       const wc = w.code;
       const caliberWeight =
         wc.includes('barrett') || wc.includes('50_amr')
-          ? 1.65
-          : wc.includes('deagle') || wc.includes('300_mag') || wc.includes('45_70') || wc.includes('44_mag') || wc.includes('trailhawk')
-            ? 1.42
-            : wc.includes('3006') ||
-                wc.includes('308') ||
-                wc.includes('762') ||
-                wc.includes('7_62') ||
-                wc.includes('m24') ||
-                wc.includes('scar_h') ||
-                wc.includes('svd') ||
-                wc.includes('mk14') ||
-                wc.includes('sks') ||
-                wc.includes('akm') ||
-                wc.includes('357') ||
-                wc.includes('45_wheelgun')
-              ? 1.28
+          ? 1.78
+          : wc.includes('black_powder') || wc.includes('musket')
+            ? 1.64
+            : wc.includes('deagle') || wc.includes('300_mag') || wc.includes('45_70') || wc.includes('44_mag') || wc.includes('trailhawk')
+              ? 1.48
               : firearm.pellets && firearm.pellets > 1
-                ? 1.24
-                : wc.includes('22lr') || wc.includes('22_lr') || wc.includes('22_revolver')
-                  ? 0.85
-                  : 1.0;
+                ? 1.38
+                : wc.includes('3006') ||
+                    wc.includes('308') ||
+                    wc.includes('762') ||
+                    wc.includes('7_62') ||
+                    wc.includes('m24') ||
+                    wc.includes('scar_h') ||
+                    wc.includes('svd') ||
+                    wc.includes('mk14') ||
+                    wc.includes('sks') ||
+                    wc.includes('akm') ||
+                    wc.includes('pipe_rifle') ||
+                    wc.includes('357') ||
+                    wc.includes('pipe_revolver') ||
+                    wc.includes('45_wheelgun')
+                  ? 1.36
+                  : wc.includes('22lr') || wc.includes('22_lr') || wc.includes('22_revolver')
+                    ? 0.85
+                    : 1.0;
       this.audio.playGunshot(
         eff.suppressed,
         ac.hasSupersonicCrack,
@@ -9890,6 +10680,7 @@ this.mpStagingWorldName = '';
     let lastY = 0;
     let lastZ = 0;
     const batchEntries: BlockEditEntry[] = [];
+    const netDragBatch: NetVoxelDelta[] = [];
     for (let i = 0; i < coords.length && remaining > 0; i++) {
       const [px, py, pz] = coords[i];
       if (!this.world.inBounds(px, py, pz)) continue;
@@ -9897,7 +10688,7 @@ this.mpStagingWorldName = '';
       if (this.isVoxelBlockedByPlayer(px, py, pz)) continue;
       this.world.setBlock(px, py, pz, blockId, true);
       this.world.markPlayerPlaced(px, py, pz);
-      this.recordVoxelDelta(px, py, pz, blockId);
+      netDragBatch.push({ vx: px, vy: py, vz: pz, blockId });
       batchEntries.push({ vx: px, vy: py, vz: pz, prevBlockId: BLOCK_IDS.AIR, nextBlockId: blockId });
       placedCount++;
       if (this.playMode !== 'creative') remaining--;
@@ -9905,6 +10696,7 @@ this.mpStagingWorldName = '';
       lastY = (py + 0.5) * VOXEL_SIZE;
       lastZ = (pz + 0.5) * VOXEL_SIZE;
     }
+    this.recordVoxelBatch(netDragBatch);
 
     if (placedCount === 0) return;
     recordBuildBatch(this.buildHistory, batchEntries, `${mode} (${placedCount})`, blockId);
@@ -10402,10 +11194,12 @@ this.mpStagingWorldName = '';
     if (doorFamily) {
       // Break entire connected multi-voxel door assembly together and collect 1 complete door item!
       const doorVoxels = collectConnectedDoorVoxels(this.world, vx, vy, vz);
+      const breakDoorBatch: NetVoxelDelta[] = [];
       for (const dv of doorVoxels) {
         this.world.setBlock(dv.vx, dv.vy, dv.vz, BLOCK_IDS.AIR, true);
-        this.recordVoxelDelta(dv.vx, dv.vy, dv.vz, BLOCK_IDS.AIR);
+        breakDoorBatch.push({ vx: dv.vx, vy: dv.vy, vz: dv.vz, blockId: BLOCK_IDS.AIR });
       }
+      this.recordVoxelBatch(breakDoorBatch);
       const dropDoorId = getDoorClosedItemId(doorFamily);
       if (this.playMode !== 'creative') {
         const ok = this.addItemOrDrop(makeBlockInventoryItem(dropDoorId, 1));
@@ -10426,10 +11220,11 @@ this.mpStagingWorldName = '';
           : BLOCK_IDS.WOOD_TRAPDOOR_CLOSED;
       const queue: Array<[number, number, number]> = [[vx, vy, vz]];
       const seen = new Set<string>([`${vx},${vy},${vz}`]);
+      const breakTrapBatch: NetVoxelDelta[] = [];
       while (queue.length > 0 && seen.size < 16) {
         const [cx, cy, cz] = queue.shift()!;
         this.world.setBlock(cx, cy, cz, BLOCK_IDS.AIR, true);
-        this.recordVoxelDelta(cx, cy, cz, BLOCK_IDS.AIR);
+        breakTrapBatch.push({ vx: cx, vy: cy, vz: cz, blockId: BLOCK_IDS.AIR });
         const adj: Array<[number, number, number]> = [
           [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],
         ];
@@ -10446,6 +11241,7 @@ this.mpStagingWorldName = '';
           }
         }
       }
+      this.recordVoxelBatch(breakTrapBatch);
       if (this.playMode !== 'creative') {
         const ok = this.addItemOrDrop(makeBlockInventoryItem(dropTrapId, 1));
         this.pushFeed(ok ? `Removed ${getBlockCatalogItem(dropTrapId)?.name ?? 'Trapdoor'} (+1).` : `Removed Trapdoor (dropped at feet).`);
@@ -10456,6 +11252,7 @@ this.mpStagingWorldName = '';
       this.world.clearPlayerPlaced(vx, vy, vz);
       this.recordVoxelDelta(vx, vy, vz, BLOCK_IDS.AIR);
       this.decalManager.removeDecalsAtVoxel(vx, vy, vz);
+      this.collapseBedsSupportedByBlock(vx, vy, vz, true);
       if (isWorkbenchBlock(blockId) || blockId === BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK) {
         this.workbenchScanAccum = 99;
       }
@@ -10757,6 +11554,7 @@ this.mpStagingWorldName = '';
       let lastY = (py + 0.5) * VOXEL_SIZE;
       let lastZ = (pz + 0.5) * VOXEL_SIZE;
       const wandEntries: BlockEditEntry[] = [];
+      const netWandBatch: NetVoxelDelta[] = [];
       for (let i = 0; i < coords.length && remaining > 0; i++) {
         const [wx, wy, wz] = coords[i];
         if (!this.world.inBounds(wx, wy, wz)) continue;
@@ -10764,7 +11562,7 @@ this.mpStagingWorldName = '';
         if (this.isVoxelBlockedByPlayer(wx, wy, wz)) continue;
         this.world.setBlock(wx, wy, wz, blockId, true);
         this.world.markPlayerPlaced(wx, wy, wz);
-        this.recordVoxelDelta(wx, wy, wz, blockId);
+        netWandBatch.push({ vx: wx, vy: wy, vz: wz, blockId });
         wandEntries.push({ vx: wx, vy: wy, vz: wz, prevBlockId: BLOCK_IDS.AIR, nextBlockId: blockId });
         placedCount++;
         if (this.playMode !== 'creative') remaining--;
@@ -10772,6 +11570,7 @@ this.mpStagingWorldName = '';
         lastY = (wy + 0.5) * VOXEL_SIZE;
         lastZ = (wz + 0.5) * VOXEL_SIZE;
       }
+      this.recordVoxelBatch(netWandBatch);
       if (placedCount > 0) {
         recordBuildBatch(this.buildHistory, wandEntries, `${this.buildWandMode} (${placedCount})`, blockId);
         if (this.playMode !== 'creative') {
@@ -10795,13 +11594,15 @@ this.mpStagingWorldName = '';
         return;
       }
       const tdEntries: BlockEditEntry[] = [];
+      const netTdBatch: NetVoxelDelta[] = [];
       for (const [cx, cy, cz] of cells) {
         const prev = this.world.getBlock(cx, cy, cz);
         this.world.setBlock(cx, cy, cz, blockId, true);
         this.world.markPlayerPlaced(cx, cy, cz);
-        this.recordVoxelDelta(cx, cy, cz, blockId);
+        netTdBatch.push({ vx: cx, vy: cy, vz: cz, blockId });
         tdEntries.push({ vx: cx, vy: cy, vz: cz, prevBlockId: prev, nextBlockId: blockId });
       }
+      this.recordVoxelBatch(netTdBatch);
       recordBuildBatch(this.buildHistory, tdEntries, 'Trapdoor', blockId);
       if (this.playMode !== 'creative') {
         removeItemCodeFromGrid(this.inventory.slots, blkCode, 1);
@@ -10838,13 +11639,15 @@ this.mpStagingWorldName = '';
         }
       }
       const doorEntries: BlockEditEntry[] = [];
+      const netDoorBatch: NetVoxelDelta[] = [];
       for (const dv of placement.voxels) {
         const prev = this.world.getBlock(dv.vx, dv.vy, dv.vz);
         this.world.setBlock(dv.vx, dv.vy, dv.vz, placement.placedId, true);
         this.world.markPlayerPlaced(dv.vx, dv.vy, dv.vz);
-        this.recordVoxelDelta(dv.vx, dv.vy, dv.vz, placement.placedId);
+        netDoorBatch.push({ vx: dv.vx, vy: dv.vy, vz: dv.vz, blockId: placement.placedId });
         doorEntries.push({ vx: dv.vx, vy: dv.vy, vz: dv.vz, prevBlockId: prev, nextBlockId: placement.placedId });
       }
+      this.recordVoxelBatch(netDoorBatch);
       recordBuildBatch(this.buildHistory, doorEntries, 'Door', blockId);
       if (this.playMode !== 'creative') {
         removeItemCodeFromGrid(this.inventory.slots, blkCode, 1);
@@ -11115,9 +11918,19 @@ this.mpStagingWorldName = '';
     this.emitHud();
   }
 
-  private startBedSleep(bedName: string): void {
+  private startBedSleep(bed: { id: string; label: string; x: number; y: number; z: number }): void {
     if (this.sleepTimer > 0) return;
+    this.respawnBed = {
+      bedId: bed.id,
+      label: bed.label,
+      x: bed.x,
+      y: bed.y,
+      z: bed.z,
+      yaw: this.player.yaw,
+    };
+    this.respawnBedDestroyed = false;
     if (this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({ type: 'set_respawn_bed', ...this.respawnBed });
       this.mpSleepRequested = !this.mpSleepRequested;
       this.mpClient.send({ type: 'sleep_set', sleeping: this.mpSleepRequested });
       this.mouseLeftDown = false;
@@ -11126,10 +11939,11 @@ this.mpStagingWorldName = '';
       if (this.mountedBikeId !== null) this.dismountBicycle();
       if (this.mountedKayakId !== null) this.dismountKayak();
       const status = this.mpClient.getSleepStatus();
+      this.pushFeed(`Respawn point set at ${bed.label}.`);
       this.pushBanner(
         this.mpSleepRequested
           ? `Waiting for other survivors to rest (${status ? `${status.sleeping + 1}/${status.total}` : '...'})`
-          : 'Left bed — sleep cancelled.',
+          : 'Left bed — respawn point kept.',
       );
       this.emitHud();
       return;
@@ -11141,7 +11955,8 @@ this.mpStagingWorldName = '';
     this.keys.clear();
     if (this.mountedBikeId !== null) this.dismountBicycle();
     if (this.mountedKayakId !== null) this.dismountKayak();
-    this.pushBanner(`Resting in ${bedName}...`);
+    this.pushFeed(`Respawn point set at ${bed.label}.`);
+    this.pushBanner(`Resting in ${bed.label}...`);
     this.emitHud();
   }
 
@@ -11150,7 +11965,7 @@ this.mpStagingWorldName = '';
     const cz = overrideZ ?? this.player.z;
     const cvx = Math.floor(cx / VOXEL_SIZE);
     const cvz = Math.floor(cz / VOXEL_SIZE);
-    const loadR = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
+    const loadR = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
     const baseInnerVox = Math.max(48, (loadR - 1) * SUBCHUNK_SIZE);
     const tierScale = this.isSoftwareGl ? 0.65 : 1.0;
     const maxTierCount = this.isSoftwareGl ? 3 : LOD_TIER_SPECS.length;
@@ -11493,6 +12308,7 @@ this.mpStagingWorldName = '';
     this.containers.splice(bestIdx, 1);
     this.furnitureRenderer.sync(this.containers, this.isSubchunkReadyForProps);
     this.syncExtraColliders();
+    this.validateRespawnBed(true);
     this.audio.playGatherChime();
     this.pushFeed(`Packed up ${picked.label} into backpack (use from Inventory to deploy).`);
     this.emitHud();
@@ -11615,7 +12431,7 @@ this.mpStagingWorldName = '';
             c.kind === 'bedroll'
               ? `[F] Sleep | [G] Pick Up Bedroll`
               : `[F] Sleep Until Morning (${c.label})`;
-          bestAction = () => this.startBedSleep(c.label);
+          bestAction = () => this.startBedSleep(c);
         }
         continue;
       }
@@ -12522,10 +13338,11 @@ this.mpStagingWorldName = '';
 
     const queue: Array<[number, number, number]> = [[vx, vy, vz]];
     const seen = new Set<string>([`${vx},${vy},${vz}`]);
+    const toggleDoorBatch: NetVoxelDelta[] = [];
     while (queue.length > 0 && seen.size < 18) {
       const [cx, cy, cz] = queue.shift()!;
       this.world.setBlock(cx, cy, cz, nextId, false);
-      this.recordVoxelDelta(cx, cy, cz, nextId);
+      toggleDoorBatch.push({ vx: cx, vy: cy, vz: cz, blockId: nextId });
       const dirs: Array<[number, number, number]> = [
         [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],
       ];
@@ -12541,6 +13358,7 @@ this.mpStagingWorldName = '';
       }
     }
 
+    this.recordVoxelBatch(toggleDoorBatch);
     const opening =
       nextId === BLOCK_IDS.PINE_DOOR_OPEN ||
       nextId === BLOCK_IDS.IRON_DOOR_OPEN ||
@@ -12573,10 +13391,11 @@ this.mpStagingWorldName = '';
 
     const queue: Array<[number, number, number]> = [[vx, vy, vz]];
     const seen = new Set<string>([`${vx},${vy},${vz}`]);
+    const npcDoorBatch: NetVoxelDelta[] = [];
     while (queue.length > 0 && seen.size < 18) {
       const [cx, cy, cz] = queue.shift()!;
       this.world.setBlock(cx, cy, cz, dstId, true);
-      this.recordVoxelDelta(cx, cy, cz, dstId);
+      npcDoorBatch.push({ vx: cx, vy: cy, vz: cz, blockId: dstId });
       const dirs: Array<[number, number, number]> = [
         [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],
       ];
@@ -12592,6 +13411,7 @@ this.mpStagingWorldName = '';
       }
     }
 
+    this.recordVoxelBatch(npcDoorBatch);
     this.doorRenderer.setDoorOpenImmediate(vx, vy, vz, open);
     const wx = (vx + 0.5) * VOXEL_SIZE;
     const wz = (vz + 0.5) * VOXEL_SIZE;
@@ -12759,19 +13579,25 @@ this.mpStagingWorldName = '';
       this.syncWorldPointLights(false);
     }
 
-    // Lock directional light frustum and shadow-map updates together so forest shadows never crawl or flash
+    // Real-time shadow map updates when First-Person Shadow is enabled (otherwise throttled for performance)
     if (this.renderer.shadowMap.enabled) {
+      const realtimeFpShadow = this.settings.firstPersonShadow !== false && this.mode === 'playing';
       this.shadowUpdateAccum += dt;
       const sunSlot = Math.round(this.climate.timeOfDayHours * 24);
       const sunChanged = sunSlot !== this.lastShadowSunSlot;
+      const moveThresh = realtimeFpShadow ? 0.18 : 9.0;
       const movedShadow =
         this.mode === 'playing' &&
         this.player &&
         (Number.isNaN(this.lastShadowPx) ||
-          Math.abs(this.player.x - this.lastShadowPx) > 9.0 ||
-          Math.abs(this.player.z - this.lastShadowPz) > 9.0);
-      const minInterval = 4.0;
-      if (this.dirtyShadow || sunChanged || movedShadow || this.shadowUpdateAccum >= minInterval) {
+          Math.abs(this.player.x - this.lastShadowPx) > moveThresh ||
+          Math.abs(this.player.z - this.lastShadowPz) > moveThresh);
+      const yawChanged =
+        realtimeFpShadow &&
+        this.player &&
+        (Number.isNaN(this.lastShadowYaw) || Math.abs(this.player.yaw - this.lastShadowYaw) > 0.04);
+      const minInterval = realtimeFpShadow ? 0.085 : 4.0;
+      if (this.dirtyShadow || sunChanged || movedShadow || yawChanged || this.shadowUpdateAccum >= minInterval) {
         this.renderer.shadowMap.needsUpdate = true;
         this.dirtyShadow = false;
         this.shadowUpdateAccum = 0;
@@ -12779,12 +13605,32 @@ this.mpStagingWorldName = '';
         if (this.player) {
           this.lastShadowPx = this.player.x;
           this.lastShadowPz = this.player.z;
+          this.lastShadowYaw = this.player.yaw;
         }
         this.shadowAnchorPos.copy(this.camera.position);
       }
     }
 
     const _perfRenderStart = performance.now();
+    // Synchronize lastScopeVisual & viewport aspect BEFORE PiP/collimated pass (zero 1-frame flash!)
+    this.viewmodel.setViewportAspect(this.camera.aspect || 16 / 9);
+    if (this.mode === 'playing') {
+      const slotNow = this.hotbarWheel[this.activeHotbarIndex];
+      const mountedNow = this.mountedBikeId !== null || this.mountedKayakId !== null;
+      const aimingNowSync =
+        this.mouseRightDown &&
+        slotNow?.kind === 'weapon' &&
+        !this.hasAnyModalOpen() &&
+        !this.mpPauseOpen &&
+        !mountedNow &&
+        !this.mpStagingActive;
+      this.lastScopeVisual =
+        aimingNowSync && slotNow?.weaponCode
+          ? this.getEffectiveFirearmStats(slotNow.weaponCode)?.scopeVisual ?? 'none'
+          : 'none';
+    } else {
+      this.lastScopeVisual = 'none';
+    }
     // Render live magnified Picture-in-Picture scope lens BEFORE the main frame pass (only in 'pip' optic mode!)
     const opticMode = this.settings.scopeRenderMode ?? 'pip';
     if (
@@ -12792,6 +13638,7 @@ this.mpStagingWorldName = '';
       this.pipScope &&
       this.mode === 'playing' &&
       this.cameraMode === 'first' &&
+      !this.mpStagingActive &&
       isPipScopeVisual(this.lastScopeVisual)
     ) {
       const vmRec = this.viewmodel.getRecoilState();
@@ -12812,6 +13659,7 @@ this.mpStagingWorldName = '';
         recoilPitch: vmRec.pitch,
         recoilRoll: vmRec.roll,
         timeSec: this.simTime,
+        ambientLux: this.getAmbientLux(),
         hideObjects: [this.localPlayerRig.root],
       });
     } else {
@@ -12876,7 +13724,7 @@ this.mpStagingWorldName = '';
           this.fsrFgSubFrame = 0;
         }
       }
-    } else if (this.fxaaComposer && (this.settings.antiAliasingMode === 'fxaa' || this.settings.celShadingEnabled)) {
+    } else if (this.fxaaComposer && this.hasActivePostComposer()) {
       this.fxaaComposer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
@@ -12975,9 +13823,20 @@ this.mpStagingWorldName = '';
       if (sharedControllerInput.justPressed(XBOX_BTN.START)) {
         if (this.uiToggleCallbacks?.togglePause) this.uiToggleCallbacks.togglePause();
         else this.pauseGame();
-      } else if (sharedControllerInput.justPressed(XBOX_BTN.Y)) {
-        this.preferredDrawerTab = 'equipment';
-        this.uiToggleCallbacks?.toggleInventory?.();
+      } else if (sharedControllerInput.isDown(XBOX_BTN.Y)) {
+        this.ctrlYHoldSec += visualDt;
+        if (!this.ctrlYHoldTriggered && this.ctrlYHoldSec >= 0.42) {
+          this.ctrlYHoldTriggered = true;
+          this.toggleNvg();
+        }
+      } else if (this.ctrlYHoldSec > 0) {
+        const wasHold = this.ctrlYHoldTriggered;
+        this.ctrlYHoldSec = 0;
+        this.ctrlYHoldTriggered = false;
+        if (!wasHold) {
+          this.preferredDrawerTab = 'equipment';
+          this.uiToggleCallbacks?.toggleInventory?.();
+        }
       } else if (sharedControllerInput.justPressed(XBOX_BTN.DPAD_LEFT)) {
         this.preferredDrawerTab = 'crafting';
         this.uiToggleCallbacks?.toggleCraft?.();
@@ -13147,7 +14006,7 @@ this.mpStagingWorldName = '';
       this.lastShadowCullX = this.player.x;
       this.lastShadowCullZ = this.player.z;
       this.lastShadowCullOn = shadowsOn;
-      const sCfg = resolveShadowConfig(this.settings.shadowQuality);
+      const sCfg = resolveShadowConfig(this.settings.shadowQuality, this.settings.shadowDistance);
       const lCfg = resolveLeafConfig(this.settings.leafQuality);
       const maxSolidSq = sCfg.solidDistSq;
       const maxCutoutSq = Math.min(sCfg.cutoutDistSq, lCfg.cutoutShadowDistCapSq);
@@ -13171,7 +14030,7 @@ this.mpStagingWorldName = '';
       // Frustum-biased column streaming (1 column/tick while moving keeps frame times silky smooth)
       const lookDirX = -Math.sin(this.player.yaw);
       const lookDirZ = -Math.cos(this.player.yaw);
-      const loadR = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
+      const loadR = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
       const moveSpeedSq = this.player.vx * this.player.vx + this.player.vz * this.player.vz;
       const streamCols = this.isSoftwareGl || moveSpeedSq > 4.0 ? 1 : 2;
       const streamRes = this.genWorld.streamAround(this.player.x, this.player.z, loadR, loadR + 3, streamCols, lookDirX, lookDirZ);
@@ -13751,6 +14610,19 @@ this.mpStagingWorldName = '';
       }
       phys = { stepped: false, swimStroke: false, foliageRustle: false };
       this.jumpJustPressed = false;
+    } else if (this.mpStagingActive) {
+      this.player.x = this.mpStagingAnchor.x;
+      this.player.y = this.mpStagingAnchor.y + 52;
+      this.player.z = this.mpStagingAnchor.z;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.vz = 0;
+      this.player.grounded = false;
+      this.lastAirVy = 0;
+      this.jumpJustPressed = false;
+      this.slideJustPressed = false;
+      this.slideToPronePending = false;
+      phys = { stepped: false, swimStroke: false, foliageRustle: false };
     } else if (this.parachuteActive) {
       // Exclusive steered multiplayer parachute glide & flare physics (zero fall damage!)
       const flaring = !pausedByUi && (this.keys.has('Space') || this.keys.has('KeyS'));
@@ -14114,7 +14986,9 @@ this.mpStagingWorldName = '';
     }
 
     if (!this.player.bio.alive && this.playMode !== 'creative' && !this.adminGodMode) {
+      this.closeAllUiOnDeath();
       this.spawnSurvivalDeathBackpack();
+      this.validateRespawnBed(false);
       this.mode = 'dead';
       if (document.pointerLockElement === this.renderer.domElement) {
         document.exitPointerLock?.();
@@ -15776,7 +16650,9 @@ this.mpStagingWorldName = '';
         isPipScopeVisual(scopeVisual) &&
         this.cameraMode === 'first';
       const isReflexOptic =
-        scopeVisual === 'red_dot' || scopeVisual === 'holo' || scopeVisual === 'reflex_green';
+        scopeVisual === 'red_dot' || scopeVisual === 'holo' || scopeVisual === 'reflex_green' ||
+        scopeVisual === 'dot_amber' || scopeVisual === 'holo_cyan' || scopeVisual === 'reflex_tpost' ||
+        scopeVisual === 'holo_delta' || scopeVisual === 'scrap_red_dot';
       const hideForMagnifiedScope =
         isAimingNow &&
         (opticRenderMode === 'overlay'
@@ -15808,7 +16684,7 @@ this.mpStagingWorldName = '';
         miningActive: this.miningTargetKey !== null && this.getActiveMeleeId() !== 'handsaw',
         activeLight: this.equipables.activeLight,
         lightOn: this.equipables.lightOn,
-        scopedHideViewmodel: hideForMagnifiedScope || inThirdOrFree,
+        scopedHideViewmodel: hideForMagnifiedScope || inThirdOrFree || this.mpStagingActive,
         bikeHeadYawOffset: (this.mountedBikeId !== null || this.mountedKayakId !== null) ? this.bikeHeadYawOffset : 0,
         bikeSteerAngle: this.mountedBikeId !== null ? this.bikeSteerInput : 0,
         kayakPaddlePhase: activeKayak ? activeKayak.paddlePhase : 0,
@@ -15858,14 +16734,15 @@ this.mpStagingWorldName = '';
         this.lastFpGroundZ = this.player.z;
         this.cachedFpGroundY = this.world.getSupportFloorY(this.player.x, this.player.y + 0.28, this.player.z, 0.16, 0.85);
       }
-      this.firstPersonLegs.group.visible = false;
-      if (false) {
+      const showFpLegs = this.cameraMode === 'first' && !this.mpStagingActive && this.player.bio.alive;
+      this.firstPersonLegs.group.visible = showFpLegs;
+      if (showFpLegs) {
         this.firstPersonLegs.update({
           x: this.player.x,
           y: this.player.y + this.player.visualStepOffset,
           z: this.player.z,
           footGroundY: this.cachedFpGroundY,
-          yaw: activeBike ? activeBike.yaw - Math.PI : this.player.yaw,
+          yaw: activeBike ? (activeBike as { yaw: number }).yaw - Math.PI : this.player.yaw,
           horizSpeed: moveSpeedMs,
           vy: this.player.vy,
           grounded: this.player.grounded,
@@ -15877,7 +16754,7 @@ this.mpStagingWorldName = '';
           swimPhase: this.player.swimPhase,
           gaitPhase: this.player.gaitPhase,
           mountedBicycle: activeBike !== null && activeBike !== undefined,
-          bikePedalPhase: activeBike ? activeBike.pedalPhase : 0,
+          bikePedalPhase: activeBike ? (activeBike as { pedalPhase: number }).pedalPhase : 0,
           creativeFlying: this.player.creativeFlying,
           dt: visualDt,
         });
@@ -15903,9 +16780,21 @@ this.mpStagingWorldName = '';
       this.localBodyYaw = hbLocal.bodyYaw;
       this.localHeadYaw = hbLocal.headYaw;
 
-      // Local 3rd-Person Body (PlayerRig) shown cleanly in 3P shoulder cam & Free Cam
-      this.localPlayerRig.root.visible = inThirdOrFree && !this.mpStagingActive;
-      if (inThirdOrFree && !this.mpStagingActive) {
+      // Local 3rd-Person Body (PlayerRig):
+      // Fully visible in 3P/FreeCam or MP with nearby players; shadow-only in Solo FP when shadows are enabled.
+      const hasNearbyMpPlayers =
+        this.mpClient?.getStatus() === 'connected' &&
+        this.remotePlayerRenderer.hasNearbyPlayers(this.player.x, this.player.y, this.player.z, 110);
+      const fpShadowOnly =
+        this.cameraMode === 'first' &&
+        !this.mpStagingActive &&
+        !hasNearbyMpPlayers &&
+        this.settings.shadowsEnabled &&
+        this.settings.firstPersonShadow !== false;
+      const shouldUpdateLocalRig = (inThirdOrFree || fpShadowOnly) && !this.mpStagingActive;
+      this.localPlayerRig.setNvgActive(this.isNvgEquipped() && this.nvgOn);
+      this.localPlayerRig.root.visible = shouldUpdateLocalRig;
+      if (shouldUpdateLocalRig) {
         const activeSlotLocal = this.hotbarWheel[this.activeHotbarIndex];
         let localHeld = 'empty_hand';
         if (activeSlotLocal?.kind === 'weapon' && activeSlotLocal.weaponCode) localHeld = activeSlotLocal.weaponCode;
@@ -15940,10 +16829,13 @@ this.mpStagingWorldName = '';
         this.localPlayerRig.root.position.set(this.player.x, this.player.y + this.player.visualStepOffset, this.player.z);
         // Flip PI because PlayerRig forward is +Z while camera forward at yaw=0 is -Z; body follows head dead-zone
         this.localPlayerRig.bodyGroup.rotation.y = this.localBodyYaw + Math.PI;
-        this.localPlayerRig.applyGear(serializeNetGearSignature(this.equippedGear), DEFAULT_OUTFIT_HEX);
+        this.localPlayerRig.applyGear(serializeNetGearSignature(this.equippedGear), this.playerOutfitHex);
+        this.localPlayerRig.setAppearance(this.playerAppearance);
         this.localPlayerRig.setTeamColor(null);
         const lAtt = activeSlotLocal?.kind === 'weapon' && activeSlotLocal.weaponCode ? sanitizeNetWeaponAttachments(this.weaponAttachments[activeSlotLocal.weaponCode]) : undefined;
         this.localPlayerRig.setHeldItem(localHeld, lAtt, !this.player.bio.alive || this.sleepTimer > 0);
+        // Apply shadow-only mode AFTER gear/appearance/held-item rebuilds so newly created meshes never flash in 1P
+        this.localPlayerRig.setShadowOnlyMode(fpShadowOnly);
         const mountedVehicleLocal: 'none' | 'bike' | 'moped' | 'kayak' | 'couch' =
           activeBike
             ? activeBike.kind === 'moped' ? 'moped' : 'bike'
@@ -15989,19 +16881,87 @@ this.mpStagingWorldName = '';
         });
       }
 
-      // Sky, Clouds, Moon Lighting & Dynamic Exposure (shadow frustum locked to shadowAnchorPos)
+      // Sky, Clouds, Moon Lighting, Rain Puddles, Lightning & Dynamic Exposure
       if (Number.isNaN(this.shadowAnchorPos.x)) {
         this.shadowAnchorPos.copy(this.camera.position);
       }
-      this.skyAndClouds.update(visualDt, this.climate, this.camera.position, this.sunLight, this.hemiLight, this.fog, this.scene.background as THREE.Color, moonPhase, this.shadowAnchorPos);
-      // Functional Night Vision amplification & Thermal/IR FLIR hot-entity signature override
-      const wantNvBoost = isAimingNow && scopeVisual === 'nv_ranger' && this.mode === 'playing';
+      if (this.rainPuddles) {
+        const bgCol = this.scene.background instanceof THREE.Color ? this.scene.background.getHex() : 0x5c7084;
+        this.rainPuddles.update({
+          dt: visualDt,
+          playerX: this.player.x,
+          playerY: this.player.y,
+          playerZ: this.player.z,
+          preset: this.climate.preset,
+          rainIntensity: this.climate.rainIntensity,
+          skyHex: bgCol,
+          sampleGroundY: (wx, wz) => this.world.getGroundHeightAt(wx, wz),
+          onThunderStrike: (intensity) => {
+            this.audio.playThunderclap(intensity);
+          },
+        });
+        this.lightningFlashBoost = this.rainPuddles.getLightningFlash();
+      } else {
+        this.lightningFlashBoost = 0;
+      }
+      this.skyAndClouds.update(
+        visualDt,
+        this.climate,
+        this.camera.position,
+        this.sunLight,
+        this.hemiLight,
+        this.fog,
+        this.scene.background as THREE.Color,
+        moonPhase,
+        this.shadowAnchorPos,
+        this.lightningFlashBoost,
+      );
+      if (this.rtgiPass && this.rtgiPass.enabled) {
+        const u = this.rtgiPass.material.uniforms;
+        u.skyTint.value.copy(this.hemiLight.color);
+        u.groundTint.value.copy(this.hemiLight.groundColor).multiplyScalar(2.4);
+        if (u.uRayTraceOn.value > 0.5) {
+          // Project sun direction vector into screen UV space for live sun ray-marching
+          const sunProj = this.rtProjScratch;
+          sunProj.copy(this.sunLight.position).sub(this.sunLight.target.position).normalize().multiplyScalar(120).add(this.camera.position);
+          sunProj.project(this.camera);
+          const sunInFront = sunProj.z < 1.0 && this.sunLight.intensity > 0.15;
+          u.uSunScreenPos.value.set(sunProj.x * 0.5 + 0.5, sunProj.y * 0.5 + 0.5);
+          u.uSunColor.value.copy(this.sunLight.color);
+          const sunDayFactor = Math.max(0, Math.min(1, (this.sunLight.intensity - 0.15) / 2.2));
+          u.uSunStrength.value = sunInFront ? sunDayFactor * (1.0 - Math.min(0.75, this.climate.rainIntensity * 0.7)) : 0.0;
+          // Project active world point lights (campfires, streetlights, bunker/house lamps)
+          let pIdx = 0;
+          for (let i = 0; i < this.worldLightPool.length && pIdx < 4; i++) {
+            const pl = this.worldLightPool[i];
+            if (pl.intensity <= 0.05) continue;
+            const lp = this.rtProjScratch;
+            lp.copy(pl.position).project(this.camera);
+            if (lp.z >= 1.0 || lp.z <= -1.0) continue;
+            const distM = Math.max(1.0, this.camera.position.distanceTo(pl.position));
+            u.uPointPos.value[pIdx].set(lp.x * 0.5 + 0.5, lp.y * 0.5 + 0.5);
+            u.uPointCol.value[pIdx].copy(pl.color).multiplyScalar(Math.min(1.6, pl.intensity * 0.6));
+            u.uPointRad.value[pIdx] = Math.min(0.32, Math.max(0.06, 2.2 / distM));
+            pIdx++;
+          }
+          u.uPointCount.value = pIdx;
+        }
+      }
+      if (this.ssrPass && this.ssrPass.enabled) {
+        this.ssrPass.material.uniforms.wetness.value = Math.min(1, this.climate.surfaceWetness + this.climate.rainIntensity * 0.65);
+      }
+      // Functional Night Vision amplification (NVG goggles + NV scope) & Thermal/IR FLIR hot-entity signature override
+      if (this.nvgOn && !this.isNvgEquipped()) this.nvgOn = false;
+      const ambientLuxNow = this.getAmbientLux();
+      const wantNvScopeBoost = isAimingNow && scopeVisual === 'nv_ranger' && this.mode === 'playing';
+      const wantNvgBoost = this.nvgOn && this.isNvgEquipped() && this.mode === 'playing';
       const wantThermal = isAimingNow && scopeVisual === 'thermal_ir' && this.mode === 'playing';
       const useOverlayNvThermal = opticRenderMode === 'overlay';
-      if (wantNvBoost && useOverlayNvThermal) {
-        this.hemiLight.intensity = Math.max(this.hemiLight.intensity, 1.95);
-        this.sunLight.intensity = Math.max(this.sunLight.intensity, 1.3);
-        this.renderer.toneMappingExposure = Math.max(this.renderer.toneMappingExposure, 1.55);
+      if ((wantNvScopeBoost && useOverlayNvThermal) || wantNvgBoost) {
+        const dayMult = 1.0 + Math.max(0, ambientLuxNow - 0.35) * 0.85;
+        this.hemiLight.intensity = Math.max(this.hemiLight.intensity, 1.85 * dayMult);
+        this.sunLight.intensity = Math.max(this.sunLight.intensity, 1.25 * dayMult);
+        this.renderer.toneMappingExposure = Math.max(this.renderer.toneMappingExposure, 1.48 + Math.max(0, ambientLuxNow - 0.45) * 0.55);
       }
       if (wantThermal) {
         if (useOverlayNvThermal) {
@@ -16015,15 +16975,15 @@ this.mpStagingWorldName = '';
           const applyHeat = (grp: THREE.Object3D | undefined, heatHex: number, heatInt: number) => {
             if (!grp) return;
             grp.traverse((obj) => {
-              if ((obj as THREE.Mesh).isMesh) {
-                const mat = (obj as THREE.Mesh).material;
-                const list = Array.isArray(mat) ? mat : [mat];
-                for (const m of list) {
-                  if (m instanceof THREE.MeshStandardMaterial && !this.savedThermalMats.has(m)) {
-                    this.savedThermalMats.set(m, { hex: m.emissive.getHex(), intensity: m.emissiveIntensity });
-                    m.emissive.setHex(heatHex);
-                    m.emissiveIntensity = heatInt;
-                  }
+              if (!(obj as THREE.Mesh).isMesh) return;
+              if (obj.userData?.isHeldWeapon || obj.userData?.ignoreRaycast) return;
+              const mat = (obj as THREE.Mesh).material;
+              const list = Array.isArray(mat) ? mat : [mat];
+              for (const m of list) {
+                if (m instanceof THREE.MeshStandardMaterial && !this.savedThermalMats.has(m)) {
+                  this.savedThermalMats.set(m, { hex: m.emissive.getHex(), intensity: m.emissiveIntensity });
+                  m.emissive.setHex(heatHex);
+                  m.emissiveIntensity = heatInt;
                 }
               }
             });
@@ -16217,7 +17177,7 @@ this.mpStagingWorldName = '';
         );
       }
       this.mpInputAccum += dt;
-      if (this.mpInputAccum >= 0.05) {
+      if (!this.mpStagingActive && this.mpInputAccum >= 0.05) {
         this.mpInputAccum = 0;
         const activeSlot = this.hotbarWheel[this.activeHotbarIndex];
         let heldItem = 'empty_hand';
@@ -16303,6 +17263,7 @@ this.mpStagingWorldName = '';
           heldItem,
           attachments: this.cachedMpAtt,
           lightOn: mpLightOn,
+          nvgOn: this.isNvgEquipped() && this.nvgOn,
           hp: getOverallHealthPercent(this.player.bio),
           alive: this.player.bio.alive,
           gear: this.cachedMpGearSig,
@@ -16695,14 +17656,23 @@ this.mpStagingWorldName = '';
         this.discoveredCells.add(`${cellX + dx},${cellZ + dz}`);
       }
     }
-    const poiRadiusSq = 42 * 42;
     for (let idx = 0; idx < this.genWorld.pois.length; idx++) {
       const pid = `poi_${idx}`;
       if (this.discoveredPoiIds.has(pid)) continue;
       const poi = this.genWorld.pois[idx];
       const dx = poi.x - this.player.x;
       const dz = poi.z - this.player.z;
-      if (dx * dx + dz * dz < poiRadiusSq) {
+      const distSq = dx * dx + dz * dz;
+      // Shortened structure discovery radius; Vault Bunkers only reveal when finding the vault entrance!
+      let radius = 16;
+      if (poi.kind === 'vault') {
+        radius = 8.5;
+      } else if (poi.kind === 'town' || poi.kind === 'suburb' || poi.kind === 'trailer_park' || poi.kind === 'checkpoint') {
+        radius = 22;
+      } else if (poi.kind === 'crash') {
+        radius = 18;
+      }
+      if (distSq < radius * radius) {
         this.discoveredPoiIds.add(pid);
         if (!silent) {
           this.discoveryBannerState = {
@@ -16770,15 +17740,17 @@ this.mpStagingWorldName = '';
       this.wytexArchive,
       this.climate.surfaceWetness,
       this.climate.surfaceSnowDust,
+      this.settings.leafQuality ?? 'high',
     );
     const centerX = (sc.cx + 0.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const centerZ = (sc.cz + 0.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const px = this.player ? this.player.x : centerX;
     const pz = this.player ? this.player.z : centerZ;
     const distSq = (centerX - px) ** 2 + (centerZ - pz) ** 2;
-    if (this.cachedShadowCfgKey !== this.settings.shadowQuality || !this.cachedShadowCfg) {
-      this.cachedShadowCfgKey = this.settings.shadowQuality;
-      this.cachedShadowCfg = resolveShadowConfig(this.settings.shadowQuality);
+    const shadowCacheKey = `${this.settings.shadowQuality}:${this.settings.shadowDistance ?? 120}`;
+    if (this.cachedShadowCfgKey !== shadowCacheKey || !this.cachedShadowCfg) {
+      this.cachedShadowCfgKey = shadowCacheKey;
+      this.cachedShadowCfg = resolveShadowConfig(this.settings.shadowQuality, this.settings.shadowDistance);
     }
     if (this.cachedLeafCfgKey !== this.settings.leafQuality || !this.cachedLeafCfg) {
       this.cachedLeafCfgKey = this.settings.leafQuality;
@@ -16898,7 +17870,7 @@ this.mpStagingWorldName = '';
     const px = this.player ? this.player.x : 0;
     const py = this.player ? this.player.y : 22;
     const pz = this.player ? this.player.z : 0;
-    const loadR = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
+    const loadR = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
     const loadMeters = (loadR + 1.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const maxDistSq = this.isSoftwareGl ? 54 * 54 : Math.max(78, loadMeters) ** 2;
     const frameConstrained = this.isSoftwareGl || this.frameMsAvg > 16.5;
@@ -16955,7 +17927,7 @@ this.mpStagingWorldName = '';
     const px = this.player ? this.player.x : 0;
     const py = this.player ? this.player.y : 22;
     const pz = this.player ? this.player.z : 0;
-    const loadR = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
+    const loadR = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
     const loadMeters = (loadR + 1.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const maxDistSq = this.isSoftwareGl ? 52 * 52 : Math.max(78, loadMeters) ** 2;
     const deepNearSq = this.isSoftwareGl ? 18 * 18 : 26 * 26;
@@ -17642,6 +18614,7 @@ this.mpStagingWorldName = '';
       if (containersChanged) {
         this.furnitureRenderer.sync(this.containers, this.isSubchunkReadyForProps);
         this.syncExtraColliders();
+        this.validateRespawnBed(true);
       }
       if (lootChanged) {
         this.lootRenderer?.sync(this.worldLoot, this.player.x, this.player.z, this.simTime, this.settings.showGroundItemRings !== false);
@@ -17697,8 +18670,10 @@ this.mpStagingWorldName = '';
           break;
         }
       }
+      let leafColorDirty = false;
       if (foundLeafId !== 0) {
-        const f = this.fallingLeaves[this.leafCursor];
+        const idx = this.leafCursor;
+        const f = this.fallingLeaves[idx];
         this.leafCursor = (this.leafCursor + 1) % activeCap;
         f.active = true;
         f.x = lx;
@@ -17718,6 +18693,8 @@ this.mpStagingWorldName = '';
           f.colorHex = Math.random() < 0.5 ? 0x8ea04e : 0x7a8d42;
         } else if (foundLeafId === BLOCK_IDS.BLUE_SPRUCE_NEEDLES) {
           f.colorHex = 0x4b7470;
+        } else if (foundLeafId === BLOCK_IDS.ENGELMANN_SPRUCE_NEEDLES) {
+          f.colorHex = 0x436a60;
         } else if (foundLeafId === BLOCK_IDS.DOUGLAS_FIR_NEEDLES) {
           f.colorHex = 0x3f6142;
         } else if (foundLeafId === BLOCK_IDS.PONDEROSA_NEEDLES) {
@@ -17725,6 +18702,11 @@ this.mpStagingWorldName = '';
         } else {
           f.colorHex = 0x4f7044;
         }
+        this.fallingLeafMesh.setColorAt(idx, _c.setHex(f.colorHex));
+        leafColorDirty = true;
+      }
+      if (leafColorDirty && this.fallingLeafMesh.instanceColor) {
+        this.fallingLeafMesh.instanceColor.needsUpdate = true;
       }
     }
 
@@ -17751,11 +18733,9 @@ this.mpStagingWorldName = '';
       _q.setFromEuler(_euler);
       _m4.compose(_v1.set(f.x, f.y, f.z), _q, _s.set(1, 1, 1));
       this.fallingLeafMesh.setMatrixAt(i, _m4);
-      this.fallingLeafMesh.setColorAt(i, _c.setHex(f.colorHex));
     }
     if (anyLeafUpdated) {
       this.fallingLeafMesh.instanceMatrix.needsUpdate = true;
-      if (this.fallingLeafMesh.instanceColor) this.fallingLeafMesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -17802,7 +18782,8 @@ this.mpStagingWorldName = '';
     const activeCap = Math.min(MAX_FALLING_LEAVES, leafCfg.maxActiveLeaves);
     const n = Math.min(activeCap, Math.max(1, count));
     for (let k = 0; k < n; k++) {
-      const f = this.fallingLeaves[this.leafCursor];
+      const idx = this.leafCursor;
+      const f = this.fallingLeaves[idx];
       this.leafCursor = (this.leafCursor + 1) % activeCap;
       f.active = true;
       f.x = x + (Math.random() - 0.5) * 0.9;
@@ -17821,6 +18802,8 @@ this.mpStagingWorldName = '';
         f.colorHex = Math.random() < 0.5 ? 0x8ea04e : 0x7a8d42;
       } else if (blockId === BLOCK_IDS.BLUE_SPRUCE_NEEDLES) {
         f.colorHex = 0x4b7470;
+      } else if (blockId === BLOCK_IDS.ENGELMANN_SPRUCE_NEEDLES) {
+        f.colorHex = 0x436a60;
       } else if (blockId === BLOCK_IDS.DOUGLAS_FIR_NEEDLES) {
         f.colorHex = 0x3f6142;
       } else if (blockId === BLOCK_IDS.PONDEROSA_NEEDLES) {
@@ -17828,7 +18811,9 @@ this.mpStagingWorldName = '';
       } else {
         f.colorHex = Math.random() < 0.5 ? 0x567a44 : 0x3f6338;
       }
+      this.fallingLeafMesh.setColorAt(idx, _c.setHex(f.colorHex));
     }
+    if (this.fallingLeafMesh.instanceColor) this.fallingLeafMesh.instanceColor.needsUpdate = true;
     this.fallingLeafMesh.visible = true;
   }
 
@@ -18060,7 +19045,7 @@ this.mpStagingWorldName = '';
         count: counts[f.id] ?? 0,
       }));
     }
-    const loadRMap = Math.max(4, Math.min(16, Math.round(this.settings.renderDistanceChunks ?? 6)));
+    const loadRMap = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
     const activeRadiusM = Math.max(48, (loadRMap - 1) * SUBCHUNK_SIZE) * VOXEL_SIZE;
     const tierScaleMap = this.isSoftwareGl ? 0.65 : 1.0;
     const maxTierMap = this.isSoftwareGl ? 3 : LOD_TIER_SPECS.length;
@@ -18441,6 +19426,9 @@ this.mpStagingWorldName = '';
       vehicleSeat: this.mountedVehicleSeat,
       wearingGasMask: isGasMaskGearId(this.equippedGear.face?.gearId),
       gasMaskKind: this.equippedGear.face?.gearId ?? null,
+      nvgEquipped: this.isNvgEquipped(),
+      nvgOn: this.isNvgEquipped() && this.nvgOn,
+      ambientLux: this.getAmbientLux(),
       infectedAlive: this.infected.filter((i) => i.alive).length,
       infectedEliminated: this.kills,
       raidersAlive: this.raiders.filter((r) => r.alive).length,
@@ -18490,6 +19478,7 @@ this.mpStagingWorldName = '';
       crosshairOffsetX: this.cameraMode === 'third' ? this.thirdCrosshairOffX : 0,
       crosshairOffsetY: this.cameraMode === 'third' ? this.thirdCrosshairOffY : 0,
       mpStagingActive: this.mpStagingActive,
+      mpPauseOpen: this.mpPauseOpen,
       mpWorldName: this.mpStagingWorldName,
       interactPrompt: this.collidesWithLootPrompt,
       activeBanner: this.bannerMsg,
@@ -18512,6 +19501,9 @@ this.mpStagingWorldName = '';
       mpPlayerCount: this.mpClient?.getStatus() === 'connected' ? this.mpClient.getPlayerCount() : undefined,
       mpJoinAddress: this.mpClient?.getStatus() === 'connected' ? this.mpClient.getJoinLabel() : undefined,
       mpSleepStatus: this.mpClient?.getStatus() === 'connected' ? this.mpClient.getSleepStatus() : null,
+      hasRespawnBed: isRespawnBedValid(this.respawnBed, this.containers),
+      respawnBedLabel: this.respawnBed?.label ?? null,
+      respawnBedDestroyed: this.respawnBedDestroyed,
       activeCookingStationKey: this.activeCookingStationKey,
       weaponCustomizerOpen: this.weaponCustomizerOpen,
       townReputation: this.townReputation,
@@ -18559,7 +19551,9 @@ this.mpStagingWorldName = '';
     this.particleMesh.geometry.dispose();
     (this.particleMesh.material as THREE.Material).dispose();
     this.fallingLeafMesh.geometry.dispose();
-    (this.fallingLeafMesh.material as THREE.Material).dispose();
+    const leafMat = this.fallingLeafMesh.material as THREE.MeshBasicMaterial;
+    leafMat.map?.dispose();
+    leafMat.dispose();
     this.precipPoints.geometry.dispose();
     (this.precipPoints.material as THREE.Material).dispose();
     this.ambientBiomePoints.geometry.dispose();
@@ -18652,10 +19646,20 @@ this.mpStagingWorldName = '';
       window.clearTimeout(this.frameLimitTimer);
       this.frameLimitTimer = 0;
     }
+    if (this.rainPuddles) {
+      this.rainPuddles.dispose();
+      this.rainPuddles = null;
+    }
     if (this.fxaaComposer) {
       this.fxaaComposer.dispose();
       this.fxaaComposer = null;
+      this.ssaoPass = null;
+      this.rtgiPass = null;
+      this.ssrPass = null;
+      this.bloomPass = null;
       this.fxaaPass = null;
+      this.smaaPass = null;
+      this.smaaPass2 = null;
       this.celShadePass = null;
     }
     this.unsubUpscalerProgress?.();

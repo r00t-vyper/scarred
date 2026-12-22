@@ -324,18 +324,18 @@ export function buildWyomingWytexBinary(): Uint8Array {
     return [knot ? rampIdx(2, 0.22) : rampIdx(12, 0.62 + hash2d(x, y, 161) * 0.3), 5, 1, knot ? 0 : 2, 0];
   });
 
-  // 16: Pine Needles — Minecraft Fancy Leaves style (alpha cutout sky gaps between dark conifer needles!)
+  // 16: Pine Needles — Fancy Leaves with generous transparent sky-gap holes so sunlight filters through!
   writeTile(WYTEX_TILES.PINE_NEEDLES, [0.86, 0.55, 0.2, 0.78, WYTEX_FLAG_CUTOUT], (x, y) => {
-    const cluster = hash2d(x >> 1, y >> 1, 170) * 0.5 + hash2d(x, y, 171) * 0.5;
-    const hole = cluster < 0.27 && !((x === 0 || x === 15) && (y === 0 || y === 15));
+    const cluster = hash2d(x >> 1, y >> 1, 170) * 0.48 + hash2d(x, y, 171) * 0.52;
+    const hole = cluster < 0.40 && !((x === 0 || x === 15) && (y === 0 || y === 15));
     const n = hash2d(x, y, 172);
-    return [rampIdx(9, 0.16 + n * 0.72), 6, 2, hole ? 0 : Math.floor(n * 3.9), hole ? 1 : 0];
+    return [rampIdx(9, 0.18 + n * 0.74), 6, 2, hole ? 0 : Math.floor(n * 3.9), hole ? 1 : 0];
   });
 
-  // 17: Aspen Leaves — Fancy cutout golden-olive Wyoming autumn canopy
+  // 17: Aspen Leaves — Fancy cutout golden-olive canopy with dappled sky-light gaps
   writeTile(WYTEX_TILES.ASPEN_LEAVES, [0.8, 0.45, 0.18, 0.7, WYTEX_FLAG_CUTOUT], (x, y) => {
-    const cluster = hash2d(x >> 1, y >> 1, 180) * 0.45 + hash2d(x, y, 181) * 0.55;
-    const hole = cluster < 0.30;
+    const cluster = hash2d(x >> 1, y >> 1, 180) * 0.44 + hash2d(x, y, 181) * 0.56;
+    const hole = cluster < 0.43;
     const n = hash2d(x, y, 182);
     return [rampIdx(10, 0.30 + n * 0.66), 5, 2, hole ? 0 : Math.floor(n * 3.9), hole ? 1 : 0];
   });
@@ -652,10 +652,10 @@ export function buildWyomingWytexBinary(): Uint8Array {
     return [rampIdx(5, 0.26 + n), 5, 2, 2, 0];
   });
 
-  // 55: Cottonwood Leaves (Fancy see-through lush riparian canopy)
+  // 55: Cottonwood Leaves (Fancy see-through lush riparian canopy with light-filtering holes)
   writeTile(WYTEX_TILES.COTTONWOOD_LEAVES, [0.82, 0.48, 0.18, 0.72, WYTEX_FLAG_CUTOUT], (x, y) => {
-    const cluster = hash2d(x >> 1, y >> 1, 550) * 0.45 + hash2d(x, y, 551) * 0.55;
-    const hole = cluster < 0.29;
+    const cluster = hash2d(x >> 1, y >> 1, 550) * 0.44 + hash2d(x, y, 551) * 0.56;
+    const hole = cluster < 0.42;
     const n = hash2d(x, y, 552);
     const ramp = n > 0.6 ? 10 : 8;
     return [rampIdx(ramp, 0.34 + n * 0.55), 5, 2, hole ? 0 : Math.floor(n * 3.8), hole ? 1 : 0];
@@ -782,28 +782,28 @@ export function buildWyomingWytexBinary(): Uint8Array {
     return [rampIdx(2, 0.16 + n * 0.24), 5, 1, Math.floor(n * 3), 0];
   });
 
-  // 67: Ponderosa Pine Needles (warm olive-emerald BetterLeaves needles, cutout)
+  // 67: Ponderosa Pine Needles (warm olive-emerald BetterLeaves needles, airy light-filtering cutout)
   writeTile(WYTEX_TILES.PONDEROSA_NEEDLES, [0.84, 0.46, 0.18, 0.78, WYTEX_FLAG_CUTOUT], (x, y) => {
     const cluster = hash2d(x >> 1, y >> 1, 670) * 0.44 + hash2d(x, y, 671) * 0.56;
-    const hole = cluster < 0.27;
+    const hole = cluster < 0.41;
     const n = hash2d(x, y, 672);
     const ramp = n > 0.68 ? 8 : 9;
     return [rampIdx(ramp, 0.32 + n * 0.52), 5, 2, hole ? 0 : Math.floor(n * 3.8), hole ? 1 : 0];
   });
 
-  // 68: Engelmann Spruce Needles (cool high-altitude blue-green needles, cutout)
+  // 68: Engelmann Spruce Needles (cool high-altitude blue-green needles, airy cutout)
   writeTile(WYTEX_TILES.SPRUCE_NEEDLES, [0.84, 0.46, 0.18, 0.78, WYTEX_FLAG_CUTOUT], (x, y) => {
-    const cluster = hash2d(x >> 1, y >> 1, 680) * 0.45 + hash2d(x, y, 681) * 0.55;
-    const hole = cluster < 0.26;
+    const cluster = hash2d(x >> 1, y >> 1, 680) * 0.44 + hash2d(x, y, 681) * 0.56;
+    const hole = cluster < 0.39;
     const n = hash2d(x, y, 682);
     const ramp = n > 0.6 ? 13 : 9;
     return [rampIdx(ramp, 0.22 + n * 0.42), 5, 2, hole ? 0 : Math.floor(n * 3.8), hole ? 1 : 0];
   });
 
-  // 69: Douglas Fir Needles (deep shaded montane forest needles, cutout)
+  // 69: Douglas Fir Needles (deep shaded montane forest needles, airy cutout)
   writeTile(WYTEX_TILES.DOUGLAS_FIR_NEEDLES, [0.86, 0.48, 0.18, 0.78, WYTEX_FLAG_CUTOUT], (x, y) => {
-    const cluster = hash2d(x >> 1, y >> 1, 690) * 0.45 + hash2d(x, y, 691) * 0.55;
-    const hole = cluster < 0.28;
+    const cluster = hash2d(x >> 1, y >> 1, 690) * 0.44 + hash2d(x, y, 691) * 0.56;
+    const hole = cluster < 0.40;
     const n = hash2d(x, y, 692);
     return [rampIdx(9, 0.16 + n * 0.44), 5, 2, hole ? 0 : Math.floor(n * 3.8), hole ? 1 : 0];
   });
@@ -1038,10 +1038,10 @@ export function buildWyomingWytexBinary(): Uint8Array {
     return [rampIdx(5, Math.max(0.12, Math.min(0.74, 0.34 + ridge + n))), 6, 2, ridge > 0 ? 3 : 0, 0];
   });
 
-  // 94: Colorado Blue Spruce Needles (frosty silvery-blue alpine spruce needles, cutout)
+  // 94: Colorado Blue Spruce Needles (frosty silvery-blue alpine spruce needles, airy cutout)
   writeTile(WYTEX_TILES.BLUE_SPRUCE_NEEDLES, [0.82, 0.44, 0.18, 0.78, WYTEX_FLAG_CUTOUT], (x, y) => {
     const cluster = hash2d(x >> 1, y >> 1, 940) * 0.44 + hash2d(x, y, 941) * 0.56;
-    const hole = cluster < 0.27;
+    const hole = cluster < 0.40;
     const n = hash2d(x, y, 942);
     const ramp = n > 0.42 ? 13 : 8;
     return [rampIdx(ramp, 0.34 + n * 0.46), 5, 2, hole ? 0 : Math.floor(n * 3.8), hole ? 1 : 0];

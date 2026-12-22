@@ -40,6 +40,8 @@ import {
 import { SavedCharacterProfile, SavedWorldSlot } from '../sim/saves';
 import { DifficultyMode, GameSettings, PlayMode, RuntimeGraphicsInfo } from '../sim/uiTypes';
 import { PLAYER_OUTFIT_COLORS } from '../sim/netProtocol';
+import { DEFAULT_APPEARANCE, sanitizeAppearance, type CharacterAppearance } from '../sim/appearance';
+import { AppearancePicker } from './AppearancePicker';
 import { generateRoomCode, isRoomCodeFormat, normalizeRoomCode } from '../sim/roomCode';
 import { ScarredP2pHost } from '../engine/p2pBridge';
 import { getElectronBridge } from '../engine/electronBridge';
@@ -55,6 +57,7 @@ export interface MultiplayerConnectRequest {
   password?: string;
   playerName: string;
   outfitHex: number;
+  appearance?: CharacterAppearance;
   playMode: PlayMode;
   joinLabel?: string;
 }
@@ -71,6 +74,7 @@ export interface StartDeploymentConfig {
   characterName: string;
   worldName: string;
   outfitHex?: number;
+  appearance?: CharacterAppearance;
 }
 
 interface TitleScreenProps {
@@ -165,6 +169,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [characterName, setCharacterName] = useState('Survivor');
   const [worldName, setWorldName] = useState('Ashfall Sector');
   const [soloOutfitHex, setSoloOutfitHex] = useState<number>(PLAYER_OUTFIT_COLORS[0].hex);
+  const [soloAppearance, setSoloAppearance] = useState<CharacterAppearance>(() =>
+    sanitizeAppearance(loadMpProfile().appearance ?? DEFAULT_APPEARANCE),
+  );
 
   const [mpProfile, setMpProfile] = useState(() => loadMpProfile());
   const [mpAddress, setMpAddress] = useState(() => {
@@ -207,6 +214,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     saveMpProfile(next);
   };
 
+  const updateMpAppearance = (app: CharacterAppearance) => {
+    const next = { ...mpProfile, appearance: app };
+    setMpProfile(next);
+    saveMpProfile(next);
+    setSoloAppearance(app);
+  };
+
   const handleCopyAddress = (text: string) => {
     if (!text) return;
     navigator.clipboard
@@ -239,6 +253,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       password: overridePassword ?? mpJoinPassword,
       playerName: mpProfile.playerName.trim() || 'Survivor',
       outfitHex: mpProfile.outfitHex,
+      appearance: sanitizeAppearance(mpProfile.appearance ?? soloAppearance),
       playMode,
       joinLabel: label,
     });
@@ -370,6 +385,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       characterName: characterName.trim() || 'Survivor',
       worldName: worldName.trim() || 'Ashfall Sector',
       outfitHex: soloOutfitHex,
+      appearance: soloAppearance,
     });
   };
 
@@ -482,7 +498,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     }
                     setView('quit');
                   }}
-                  className="flex items-center justify-center gap-1.5 rounded-[2px] border border-[#5e2a24] bg-[#211311] px-3 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#dfa299] shadow-[inset_0_1px_0_rgba(255,190,175,0.08),0_2px_0_rgba(0,0,0,0.55)] transition-colors duration-100 hover:border-[#9e241b] hover:bg-[#2d1714] hover:text-[#f8d0ca] active:translate-y-[1px] cursor-pointer"
+                  className="scarred-btn-iron flex items-center justify-center gap-1.5 px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#f0b4ad] cursor-pointer"
                 >
                   <Power className="h-3.5 w-3.5" />
                   Quit
@@ -503,17 +519,25 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {isSubView && (
         <div className="relative z-10 flex w-full flex-col items-center justify-center p-4">
           {view !== 'singleplayer' && view !== 'multiplayer' && (
-            <img
-              src="./assets/scarred-logo.png"
-              alt="SCARRED"
-              className="mb-4 h-12 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
-            />
+            <div className="relative mb-4 inline-flex items-center justify-center px-5 py-1.5">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0) 74%)' }}
+              />
+              <img
+                src="./assets/scarred-logo.png"
+                alt="SCARRED"
+                className="relative h-16 w-auto object-contain [image-rendering:pixelated]"
+                style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.96)) drop-shadow(0 8px 20px rgba(0,0,0,0.92))' }}
+              />
+            </div>
           )}
 
           {/* SINGLEPLAYER EXPEDITION — Left-anchored SCARRED command rail matching Main Menu */}
           {view === 'singleplayer' && (
-            <div className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-7 sm:px-14 sm:py-10">
-              <div className="flex items-center justify-between gap-4">
+            <div className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-3 sm:px-10 sm:py-4">
+              <div className="flex shrink-0 items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <button
                     type="button"
@@ -523,30 +547,40 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     <ChevronLeft className="h-3.5 w-3.5" />
                     Back
                   </button>
-                  <img
-                    src="./assets/scarred-logo.png"
-                    alt="SCARRED"
-                    className="h-9 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
-                  />
+                  <div className="relative inline-flex items-center justify-center px-3 py-1">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full"
+                      style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0) 74%)' }}
+                    />
+                    <img
+                      src="./assets/scarred-logo.png"
+                      alt="SCARRED"
+                      className="relative h-10 w-auto object-contain [image-rendering:pixelated]"
+                      style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.96)) drop-shadow(0 7px 16px rgba(0,0,0,0.92))' }}
+                    />
+                  </div>
                 </div>
                 <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#9d9286]">
                   Custom Expedition &middot; Solo
                 </span>
               </div>
 
-              <div className="scarred-panel my-auto w-full max-w-[560px] max-h-[82vh] overflow-y-auto scarred-scroll p-5 text-[#ebe2d3]">
-                <div className="mb-4">
+              <div className="scarred-panel mx-auto my-auto flex w-full max-w-[1000px] max-h-[calc(100vh-76px)] flex-col overflow-hidden p-4 text-[#ebe2d3]">
+                <div className="mb-2.5 shrink-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
+                    <h2 className="font-display text-xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
                       Custom Expedition
                     </h2>
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#9d9286]">
                       {playMode === 'creative' ? 'Builder Sandbox' : 'Survival Run'}
                     </span>
                   </div>
-                  <div className="scarred-slash-bar mt-2 w-full" />
+                  <div className="scarred-slash-bar mt-1.5 w-full" />
                 </div>
 
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-0.5 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
+                <div className="flex flex-col justify-between">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
                   <div className="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#d97646]">
@@ -802,41 +836,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-[2px] border border-[#3a3029] bg-[#14110f] px-3 py-2">
-                <span className="font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
-                  Base Shirt Dye
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {PLAYER_OUTFIT_COLORS.map((c) => {
-                    const active = soloOutfitHex === c.hex;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        title={c.label}
-                        aria-label={`Survivor outfit ${c.label}`}
-                        onClick={() => setSoloOutfitHex(c.hex)}
-                        className={`h-5 w-5 rounded-[1px] border cursor-pointer ${
-                          active
-                            ? 'scale-110 border-[#f4e4bf] ring-1 ring-[#d15a2d]'
-                            : 'border-[#2d2520] hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: c.css }}
-                      />
-                    );
-                  })}
                 </div>
-              </div>
-
-              <button
-                type="button"
-                data-start="true"
-                onClick={handleDeploy}
-                className="scarred-primary-btn mt-4 flex w-full items-center justify-center gap-2 py-3 font-display text-lg font-bold uppercase tracking-[0.22em] cursor-pointer"
-              >
-                <Play className="h-4 w-4 fill-current" />
-                {characterProfileId || worldSlotId ? 'Resume Save' : 'Deploy Expedition'}
-              </button>
+                <div className="flex flex-col justify-between gap-2">
+                  <AppearancePicker
+                    appearance={soloAppearance}
+                    onChangeAppearance={setSoloAppearance}
+                    outfitHex={soloOutfitHex}
+                    onChangeOutfitHex={setSoloOutfitHex}
+                    outfitLabel="Base Shirt Dye"
+                  />
+                </div>
+                </div>
+                <div className="mt-3 shrink-0 border-t border-[#2f2722] pt-2.5">
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={handleDeploy}
+                    className="scarred-primary-btn flex w-full items-center justify-center gap-2 py-2.5 font-display text-base font-bold uppercase tracking-[0.22em] cursor-pointer"
+                  >
+                    <Play className="h-4 w-4 fill-current" />
+                    {characterProfileId || worldSlotId ? 'Resume Save' : 'Deploy Expedition'}
+                  </button>
+                </div>
               </div>
               <div />
             </div>
@@ -846,9 +867,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {view === 'multiplayer' && (
             <div
               data-testid="multiplayer-menu-layout"
-              className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-7 sm:px-14 sm:py-10"
+              className="fixed inset-0 z-10 flex flex-col justify-between px-6 py-3 sm:px-10 sm:py-4"
             >
-              <div className="flex items-center justify-between gap-4">
+              <div className="flex shrink-0 items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <button
                     type="button"
@@ -861,75 +882,57 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     <ChevronLeft className="h-3.5 w-3.5" />
                     Back
                   </button>
-                  <img
-                    src="./assets/scarred-logo.png"
-                    alt="SCARRED"
-                    className="h-9 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)]"
-                  />
+                  <div className="relative inline-flex items-center justify-center px-3 py-0.5">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-full"
+                      style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0) 74%)' }}
+                    />
+                    <img
+                      src="./assets/scarred-logo.png"
+                      alt="SCARRED"
+                      className="relative h-10 w-auto object-contain [image-rendering:pixelated]"
+                      style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.96)) drop-shadow(0 7px 16px rgba(0,0,0,0.92))' }}
+                    />
+                  </div>
                 </div>
                 <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8fad6d]">
                   Co-Op Session &middot; 20 Hz
                 </span>
               </div>
 
-              <div className="scarred-panel my-auto w-full max-w-[560px] max-h-[82vh] overflow-y-auto scarred-scroll p-5 text-[#ebe2d3]">
-                <div className="mb-4">
+              <div className="scarred-panel mx-auto my-auto flex w-full max-w-[1000px] max-h-[calc(100vh-76px)] flex-col overflow-hidden p-4 text-[#ebe2d3]">
+                <div className="mb-2.5 shrink-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="font-display text-2xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
+                    <h2 className="font-display text-xl font-bold uppercase tracking-[0.2em] text-[#f5ebdc]">
                       Multiplayer
                     </h2>
                     <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8fad6d]">
                       20 Hz Co-Op
                     </span>
                   </div>
-                  <div className="scarred-slash-bar mt-2 w-full" />
+                  <div className="scarred-slash-bar mt-1.5 w-full" />
                 </div>
 
-              <div className="mb-3.5 grid grid-cols-1 gap-3 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3 sm:grid-cols-2">
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto pr-0.5 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1fr)]">
                 <div>
-                  <label
-                    htmlFor="mp-player-name"
-                    className="mb-1 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d97646]"
-                  >
-                    <User className="h-3.5 w-3.5" />
-                    Callsign
-                  </label>
-                  <input
-                    id="mp-player-name"
-                    type="text"
-                    maxLength={20}
-                    value={mpProfile.playerName}
-                    onChange={(e) => updateMpName(e.target.value)}
-                    placeholder="Callsign"
-                    className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2.5 py-1.5 font-mono text-xs text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <div className="mb-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#9d9286]">
-                    Jacket &amp; Helmet Color
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {PLAYER_OUTFIT_COLORS.map((c) => {
-                      const active = mpProfile.outfitHex === c.hex;
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          title={c.label}
-                          aria-label={c.label}
-                          onClick={() => updateMpOutfit(c.hex)}
-                          className={`h-6 w-6 rounded-[1px] border transition-transform cursor-pointer ${
-                            active
-                              ? 'scale-110 border-[#f4e4bf] ring-1 ring-[#d15a2d]'
-                              : 'border-[#2d2520] hover:scale-105'
-                          }`}
-                          style={{ backgroundColor: c.css }}
-                        />
-                      );
-                    })}
-                  </div>
-                </div>
+              <div className="mb-3 rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
+                <label
+                  htmlFor="mp-player-name"
+                  className="mb-1 flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#d97646]"
+                >
+                  <User className="h-3.5 w-3.5" />
+                  Callsign
+                </label>
+                <input
+                  id="mp-player-name"
+                  type="text"
+                  maxLength={20}
+                  value={mpProfile.playerName}
+                  onChange={(e) => updateMpName(e.target.value)}
+                  placeholder="Callsign"
+                  className="w-full rounded-[2px] border border-[#473b32] bg-[#0e0c0b] px-2.5 py-2 font-mono text-xs text-[#ebe2d3] focus:border-[#b84a22] focus:outline-none"
+                />
               </div>
 
               <div className="mb-3 grid grid-cols-2 rounded-[2px] border border-[#473b32]">
@@ -1270,6 +1273,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
                 </div>
               )}
+                </div>
+                <div>
+                  <AppearancePicker
+                    appearance={sanitizeAppearance(mpProfile.appearance ?? soloAppearance)}
+                    onChangeAppearance={updateMpAppearance}
+                    outfitHex={mpProfile.outfitHex}
+                    onChangeOutfitHex={updateMpOutfit}
+                    outfitLabel="Jacket & Helmet Color"
+                  />
+                </div>
+                </div>
               </div>
               <div />
             </div>

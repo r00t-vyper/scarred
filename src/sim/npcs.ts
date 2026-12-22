@@ -246,7 +246,7 @@ export function createInitialQuests(): FrontierQuest[] {
       kind: 'clear_raiders',
       targetCount: 2,
       currentCount: 0,
-      rewardText: 'Model 94 .30-30 Lever + 24 Rifle Rounds + 160 Combat XP',
+      rewardText: 'Saddleline .30-30 Lever + 24 Rifle Rounds + 160 Combat XP',
     },
     {
       id: 'q_dale_venison',

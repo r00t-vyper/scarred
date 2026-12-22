@@ -53,6 +53,11 @@ export const IRON_SIGHT_SPECS: Record<string, IronSightSpec> = {
   akm_762: { sightlineY: 0.074, rearZ: -0.155, frontZ: -0.615, style: 'tangent_leaf', frontDotHex: 0xffb84d, hoodedFront: true },
   pipe_shotgun: { sightlineY: 0.078, rearZ: -0.07, frontZ: -0.305, style: 'bead_rib', frontDotHex: 0xff9b40 },
   pipe_smg: { sightlineY: 0.062, rearZ: 0.085, frontZ: -0.235, style: 'notch_post', frontDotHex: 0xffc84a },
+  pipe_pistol: { sightlineY: 0.056, rearZ: -0.015, frontZ: -0.235, style: 'notch_post', frontDotHex: 0xff9b40 },
+  pipe_revolver: { sightlineY: 0.062, rearZ: -0.042, frontZ: -0.325, style: 'notch_post', frontDotHex: 0xff7034, rearDotHex: 0xe8efe4 },
+  pipe_rifle: { sightlineY: 0.068, rearZ: -0.105, frontZ: -0.58, style: 'notch_post', frontDotHex: 0xffb84d },
+  pipe_auto_carbine: { sightlineY: 0.076, rearZ: 0.02, frontZ: -0.40, style: 'peep_post', frontDotHex: 0xffc84a, hoodedFront: true },
+  black_powder_musket: { sightlineY: 0.058, rearZ: -0.16, frontZ: -0.74, style: 'bead_rib', frontDotHex: 0xffc84a },
   vault_carbine: { sightlineY: 0.074, rearZ: 0.025, frontZ: -0.42, style: 'peep_post', frontDotHex: 0x4eff8a, hoodedFront: true },
   vault_pdw: { sightlineY: 0.076, rearZ: 0.025, frontZ: -0.305, style: 'ghost_ring', frontDotHex: 0x4eff8a, hoodedFront: true },
 
@@ -135,20 +140,26 @@ const DEFAULT_PROFILE: GunRecoilProfile = {
 };
 
 export function getGunRecoilProfile(mode: string): GunRecoilProfile {
-  if (mode === 'barrett_50') {
-    return { kickZ: 0.132, climbPitch: 0.275, yawKick: 0.038, rollKick: 0.098, stiffnessZ: 112, dampingZ: 15, stiffnessPitch: 86, dampingPitch: 12.5, eyeBoxPunch: 0.62 };
+  if (mode === 'barrett_50' || mode === 'black_powder_musket') {
+    return { kickZ: 0.155, climbPitch: 0.325, yawKick: 0.046, rollKick: 0.118, stiffnessZ: 100, dampingZ: 13.8, stiffnessPitch: 78, dampingPitch: 11.4, eyeBoxPunch: 0.72 };
   }
-  if (mode === 'm24_sniper' || mode === 'rifle_3006' || mode === 'svd_dragunov' || mode === 'mk14_ebr') {
-    return { kickZ: 0.096, climbPitch: 0.205, yawKick: 0.026, rollKick: 0.068, stiffnessZ: 145, dampingZ: 18, stiffnessPitch: 115, dampingPitch: 15, eyeBoxPunch: 0.42 };
+  if (mode === 'm24_sniper' || mode === 'rifle_3006' || mode === 'svd_dragunov' || mode === 'mk14_ebr' || mode === 'pipe_rifle') {
+    return { kickZ: 0.114, climbPitch: 0.242, yawKick: 0.032, rollKick: 0.082, stiffnessZ: 132, dampingZ: 16.5, stiffnessPitch: 104, dampingPitch: 13.8, eyeBoxPunch: 0.48 };
   }
   if (mode === 'shotgun_12ga' || mode === 'trench_1897' || mode === 'dbl_12ga' || mode === 'ksg_12' || mode === 'saiga_12' || mode === 'benelli_m4' || mode === 'pipe_shotgun') {
-    return { kickZ: 0.114, climbPitch: 0.24, yawKick: 0.04, rollKick: 0.084, stiffnessZ: 136, dampingZ: 17, stiffnessPitch: 104, dampingPitch: 14, eyeBoxPunch: 0.48 };
+    return { kickZ: 0.132, climbPitch: 0.278, yawKick: 0.046, rollKick: 0.098, stiffnessZ: 124, dampingZ: 15.8, stiffnessPitch: 95, dampingPitch: 13.0, eyeBoxPunch: 0.56 };
   }
   if (mode === 'deagle_50' || mode === 'revolver_44mag') {
-    return { kickZ: 0.092, climbPitch: 0.258, yawKick: 0.032, rollKick: 0.09, stiffnessZ: 154, dampingZ: 18, stiffnessPitch: 124, dampingPitch: 14.8, eyeBoxPunch: 0.4 };
+    return { kickZ: 0.108, climbPitch: 0.296, yawKick: 0.038, rollKick: 0.106, stiffnessZ: 142, dampingZ: 16.8, stiffnessPitch: 112, dampingPitch: 13.6, eyeBoxPunch: 0.46 };
   }
   if (mode === 'scar_h') {
-    return { kickZ: 0.086, climbPitch: 0.185, yawKick: 0.026, rollKick: 0.062, stiffnessZ: 162, dampingZ: 19, stiffnessPitch: 128, dampingPitch: 15.8, eyeBoxPunch: 0.36 };
+    return { kickZ: 0.102, climbPitch: 0.218, yawKick: 0.031, rollKick: 0.074, stiffnessZ: 150, dampingZ: 17.6, stiffnessPitch: 116, dampingPitch: 14.5, eyeBoxPunch: 0.42 };
+  }
+  if (mode === 'pipe_revolver') {
+    return { kickZ: 0.072, climbPitch: 0.185, yawKick: 0.030, rollKick: 0.072, stiffnessZ: 178, dampingZ: 19, stiffnessPitch: 138, dampingPitch: 15.5, eyeBoxPunch: 0.34 };
+  }
+  if (mode === 'pipe_pistol' || mode === 'pipe_auto_carbine') {
+    return { kickZ: 0.062, climbPitch: 0.145, yawKick: 0.026, rollKick: 0.056, stiffnessZ: 192, dampingZ: 20.5, stiffnessPitch: 148, dampingPitch: 16.5, eyeBoxPunch: 0.26 };
   }
   if (mode === 'akm_762' || mode === 'lever_3030' || mode === 'sks_classic' || mode === 'galil_ace') {
     return { kickZ: 0.072, climbPitch: 0.156, yawKick: 0.026, rollKick: 0.058, stiffnessZ: 176, dampingZ: 20, stiffnessPitch: 138, dampingPitch: 16.5, eyeBoxPunch: 0.31 };

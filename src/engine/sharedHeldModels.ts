@@ -76,6 +76,18 @@ let cachedMats: WeaponMaterialBank | null = null;
 let cachedNewModels: Record<string, THREE.Group> | null = null;
 let cachedNewSockets: Record<string, { muzzleZ: number; muzzleY: number; optic?: [number, number, number]; muzzle?: [number, number, number]; underbarrel?: [number, number, number]; rail?: [number, number, number]; mag?: [number, number, number]; stock?: [number, number, number] }> | null = null;
 const cachedProtos = new Map<string, THREE.Group>();
+let firstPersonModelProvider: ((mode: string) => THREE.Group | null) | null = null;
+
+/**
+ * Registers the active Viewmodel's exact 1P weapon/bow/crossbow/melee clone provider
+ * so 3P local players, MP remote peers, raiders, and NPCs ALL render the exact 1P models.
+ */
+export function registerFirstPersonModelProvider(
+  provider: (mode: string) => THREE.Group | null,
+): void {
+  firstPersonModelProvider = provider;
+  cachedProtos.clear();
+}
 
 export function getSharedWeaponMaterialBank(): WeaponMaterialBank {
   if (cachedMats) return cachedMats;
@@ -146,24 +158,149 @@ function ensureNewRegistry(): void {
 
 export function normalizeHeldWeaponKey(raw: string): string {
   const k = raw.toLowerCase().replace(/^wpn_/, '');
-  if (k === 'akm' || k === 'ak47' || k.includes('akm')) return 'akm_762';
-  if (k === 'lever' || k.includes('3030')) return 'lever_3030';
-  if (k === 'shotgun' || k.includes('pump_12')) return 'shotgun_12ga';
-  if (k === 'smg' || k.includes('mp5')) return 'mp5_smg';
-  if (k === 'pistol' || k.includes('9mm_m9') || k.includes('pistol_9')) return 'pistol_9mm';
-  if (k === 'rifle' || k.includes('3006')) return 'rifle_3006';
+  // Exact modern/expansion mappings (matching gameEngine getWeaponViewmodelMode)
+  const exact: Record<string, string> = {
+    ranch_3006_bolt: 'rifle_3006',
+    '300blk_suppressed': 'carbine_300blk',
+    '12ga_pump': 'shotgun_12ga',
+    '3030_lever': 'lever_3030',
+    '357_revolver': 'revolver_357',
+    ar15_556: 'carbine_556',
+    '9mm_pistol': 'pistol_9mm',
+    mp5_smg: 'mp5_smg',
+    dbl_12ga: 'dbl_12ga',
+    '22lr_trail': 'trail_22lr',
+    trench_1897: 'trench_1897',
+    akm_762: 'akm_762',
+    hunting_bow: 'hunting_bow',
+    slingshot: 'slingshot',
+    slingshot_pro: 'slingshot_pro',
+    m24_sniper_308: 'm24_sniper',
+    barrett_50_amr: 'barrett_50',
+    svd_dragunov_762: 'svd_dragunov',
+    mk14_ebr_762: 'mk14_ebr',
+    scar_h_308: 'scar_h',
+    aug_a3_556: 'aug_a3',
+    famas_f1_556: 'famas_f1',
+    galil_ace_762: 'galil_ace',
+    sks_classic_762: 'sks_classic',
+    p90_pdw_57: 'p90_pdw',
+    vector_45_smg: 'vector_45',
+    ump45_smg: 'ump45_smg',
+    uzi_micro_9mm: 'uzi_micro',
+    saiga_12ga_auto: 'saiga_12',
+    benelli_m4_12ga: 'benelli_m4',
+    ksg_12ga_bullpup: 'ksg_12',
+    '1911_45_acp': 'pistol_1911',
+    deagle_50_ae: 'deagle_50',
+    mac10_9mm_machine: 'mac10_9mm',
+    crossbow_tactical: 'crossbow_tac',
+    pipe_shotgun: 'pipe_shotgun',
+    pipe_smg: 'pipe_smg',
+    pipe_pistol: 'pipe_pistol',
+    pipe_revolver: 'pipe_revolver',
+    pipe_rifle: 'pipe_rifle',
+    pipe_auto_carbine: 'pipe_auto_carbine',
+    black_powder_musket: 'black_powder_musket',
+    '22lr_plinking_pistol': 'trail_22lr',
+    semi_field_shotgun: 'benelli_m4',
+    bolt_308_rifle: 'm24_sniper',
+    dmr_marksman_rifle: 'mk14_ebr',
+    vault_carbine: 'carbine_556',
+    vault_pdw: 'p90_pdw',
+    ridgeback_700_270_std: 'rifle_3006',
+    creekline_243_bolt_std: 'rifle_3006',
+    apex_t3_308_bolt_std: 'm24_sniper',
+    summit_mk5_300_mag_std: 'm24_sniper',
+    timber_110_6_5mm_std: 'rifle_3006',
+    ironwood_45_70_lever_std: 'lever_3030',
+    ranch_boss_44_mag_std: 'lever_3030',
+    drifter_1873_357_std: 'lever_3030',
+    fieldmaster_12ga_pump_std: 'shotgun_12ga',
+    upland_20ga_pump_std: 'shotgun_12ga',
+    stage_coach_12ga_sxs_std: 'dbl_12ga',
+    timberline_22_lr_ranch_std: 'trail_22lr',
+    ranch_carbine_223_std: 'carbine_556',
+    scout_m14_308_std: 'mk14_ebr',
+    marshal_12ga_riot_std: 'trench_1897',
+    deputy_p17_9mm_std: 'pistol_9mm',
+    sheriff_p22_40_cal_std: 'pistol_9mm',
+    trailhawk_44_mag_std: 'revolver_44mag',
+    frontier_wheelgun_45_std: 'revolver_45_wheelgun',
+    trail_kit_22_revolver_std: 'revolver_22_kit',
+    guard_dmr_7_62_std: 'mk14_ebr',
+    guard_sidearm_9mm_std: 'pistol_9mm',
+    // Short aliases
+    akm: 'akm_762',
+    ak47: 'akm_762',
+    lever: 'lever_3030',
+    shotgun: 'shotgun_12ga',
+    smg: 'mp5_smg',
+    pistol: 'pistol_9mm',
+    rifle: 'rifle_3006',
+    bat: 'spiked_bat',
+    bow: 'hunting_bow',
+    pipe: 'copper_pipe_club',
+    fireaxe: 'fire_axe',
+    fire_axe: 'fire_axe',
+  };
+  if (exact[k]) return exact[k];
+  if (k.includes('saiga')) return 'saiga_12';
+  if (k.includes('benelli')) return 'benelli_m4';
+  if (k.includes('ksg')) return 'ksg_12';
+  if (k.includes('barrett') || k.includes('50_amr')) return 'barrett_50';
+  if (k.includes('svd') || k.includes('dragunov')) return 'svd_dragunov';
+  if (k.includes('mk14') || k.includes('dmr') || k.includes('m14')) return 'mk14_ebr';
+  if (k.includes('scar')) return 'scar_h';
+  if (k.includes('aug')) return 'aug_a3';
+  if (k.includes('famas')) return 'famas_f1';
+  if (k.includes('galil')) return 'galil_ace';
+  if (k.includes('sks')) return 'sks_classic';
+  if (k.includes('p90') || k.includes('pdw')) return 'p90_pdw';
+  if (k.includes('vector')) return 'vector_45';
+  if (k.includes('ump')) return 'ump45_smg';
+  if (k.includes('uzi')) return 'uzi_micro';
+  if (k.includes('mac10')) return 'mac10_9mm';
+  if (k.includes('1911')) return 'pistol_1911';
+  if (k.includes('deagle')) return 'deagle_50';
+  if (k.includes('crossbow')) return 'crossbow_tac';
+  if (k.includes('slingshot_pro')) return 'slingshot_pro';
+  if (k.includes('slingshot')) return 'slingshot';
+  if (k.includes('hunting_bow') || k.includes('bow')) return 'hunting_bow';
+  if (k.includes('pipe_pistol')) return 'pipe_pistol';
+  if (k.includes('pipe_revolver')) return 'pipe_revolver';
+  if (k.includes('pipe_rifle')) return 'pipe_rifle';
+  if (k.includes('pipe_auto_carbine')) return 'pipe_auto_carbine';
+  if (k.includes('pipe_shotgun')) return 'pipe_shotgun';
+  if (k.includes('pipe_smg')) return 'pipe_smg';
+  if (k.includes('musket') || k.includes('black_powder')) return 'black_powder_musket';
+  if (k.includes('sxs') || k.includes('dbl') || k.includes('double')) return 'dbl_12ga';
+  if (k.includes('riot') || k.includes('trench')) return 'trench_1897';
+  if (k.includes('12ga') || k.includes('20ga') || k.includes('shotgun')) return 'shotgun_12ga';
+  if (k.includes('lever') || k.includes('3030')) return 'lever_3030';
+  if (k.includes('akm') || k.includes('ak47')) return 'akm_762';
   if (k.includes('300blk')) return 'carbine_300blk';
-  if (k.includes('556')) return 'carbine_556';
-  if (k.includes('trench')) return 'trench_1897';
-  if (k.includes('dbl') || k.includes('double')) return 'dbl_12ga';
-  if (k.includes('trail') || k.includes('22lr')) return 'trail_22lr';
-  if (k.includes('44mag')) return 'revolver_44mag';
-  if (k.includes('45_wheel') || k.includes('frontier')) return 'revolver_45_wheelgun';
+  if (k.includes('556') || k.includes('223') || k.includes('ar15') || k.includes('carbine')) return 'carbine_556';
+  if (k.includes('smg') || k.includes('mp5')) return 'mp5_smg';
+  if (k.includes('trailhawk') || k.includes('44mag') || k.includes('44_mag')) return 'revolver_44mag';
+  if (k.includes('wheelgun') || k.includes('frontier') || k.includes('45_wheel')) return 'revolver_45_wheelgun';
   if (k.includes('22_kit')) return 'revolver_22_kit';
   if (k.includes('revolver') || k.includes('357')) return 'revolver_357';
-  if (k === 'bat') return 'spiked_bat';
-  if (k === 'pipe') return 'copper_pipe_club';
-  if (k === 'fire_axe' || k === 'fireaxe') return 'fire_axe';
+  if (k.includes('p17') || k.includes('p22') || k.includes('sidearm') || k.includes('pistol') || k.includes('9mm')) return 'pistol_9mm';
+  if (k.includes('22lr') || k.includes('22_lr') || k.includes('trail')) return 'trail_22lr';
+  if (k.includes('bolt_308') || k.includes('sniper') || k.includes('m24')) return 'm24_sniper';
+  if (k.includes('3006') || k.includes('rifle') || k.includes('bolt')) return 'rifle_3006';
+  if (k.includes('machete')) return 'machete';
+  if (k.includes('hatchet')) return 'hatchet';
+  if (k.includes('pickaxe')) return 'pickaxe';
+  if (k.includes('shovel')) return 'shovel';
+  if (k.includes('handsaw')) return 'handsaw';
+  if (k.includes('crowbar')) return 'crowbar';
+  if (k.includes('fire_axe') || k.includes('fireaxe')) return 'fire_axe';
+  if (k.includes('axe')) return 'axe';
+  if (k.includes('bat')) return 'spiked_bat';
+  if (k.includes('knife') || k.includes('blade')) return 'stone_knife';
+  if (k.includes('spear')) return 'wooden_spear';
   return k;
 }
 
@@ -172,18 +309,18 @@ function getClassicFirearmProto(key: string): THREE.Group | null {
   const g = new THREE.Group();
   const rubber = M.rubber ?? M.polymer;
 
-  if (key === 'akm_762') {
+  if (key === 'akm_762' || key === 'saiga_12' || key === 'galil_ace' || key === 'sks_classic') {
     addB(g, 0.048, 0.088, 0.3, M.walnut, 0, -0.02, 0.2);
     addB(g, 0.05, 0.068, 0.28, M.dark, 0, 0.014, -0.03);
     addB(g, 0.046, 0.018, 0.22, M.steel, 0, 0.05, -0.02);
-    addB(g, 0.052, 0.056, 0.22, M.walnut, 0, 0.012, -0.26);
-    addC(g, 0.011, 0.012, 0.32, 10, M.dark, 0, 0.02, -0.5);
+    addB(g, 0.052, 0.056, 0.22, key === 'saiga_12' ? M.polymer : M.walnut, 0, 0.012, -0.26);
+    addC(g, key === 'saiga_12' ? 0.015 : 0.011, key === 'saiga_12' ? 0.015 : 0.012, 0.32, 10, M.dark, 0, 0.02, -0.5);
     addC(g, 0.01, 0.01, 0.22, 8, M.steel, 0, 0.042, -0.34);
     addC(g, 0.013, 0.013, 0.042, 8, M.alloy, 0, 0.02, -0.66);
-    addB(g, 0.028, 0.18, 0.064, M.bakelite, 0, -0.1, -0.11, 0.34);
-    addB(g, 0.028, 0.095, 0.044, M.walnut, 0, -0.055, 0.065, 0.28);
+    addB(g, key === 'saiga_12' ? 0.04 : 0.028, 0.18, key === 'saiga_12' ? 0.086 : 0.064, key === 'saiga_12' ? M.polymer : M.bakelite, 0, -0.1, -0.11, 0.34);
+    addB(g, 0.028, 0.095, 0.044, key === 'saiga_12' ? rubber : M.walnut, 0, -0.055, 0.065, 0.28);
     addB(g, 0.048, 0.088, 0.016, rubber, 0, -0.02, 0.355);
-  } else if (key === 'rifle_3006' || key === 'trail_22lr') {
+  } else if (key === 'rifle_3006' || key === 'trail_22lr' || key === 'm24_sniper' || key === 'svd_dragunov' || key === 'barrett_50' || key === 'mk14_ebr' || key === 'black_powder_musket') {
     const is22 = key === 'trail_22lr';
     addB(g, 0.044, 0.082, 0.36, is22 ? M.hickory : M.walnut, 0, -0.02, 0.15);
     addB(g, 0.042, 0.044, 0.32, is22 ? M.hickory : M.walnut, 0, -0.008, -0.22);
@@ -193,7 +330,7 @@ function getClassicFirearmProto(key: string): THREE.Group | null {
     if (!is22) {
       addC(g, 0.008, 0.008, 0.04, 8, M.alloy, 0.032, 0.02, 0.01, 0);
     }
-  } else if (key === 'shotgun_12ga' || key === 'trench_1897' || key === 'dbl_12ga') {
+  } else if (key === 'shotgun_12ga' || key === 'trench_1897' || key === 'dbl_12ga' || key === 'benelli_m4' || key === 'ksg_12') {
     addB(g, 0.048, 0.088, 0.34, M.walnut, 0, -0.025, 0.15);
     addB(g, 0.052, 0.062, 0.2, key === 'dbl_12ga' ? M.brass : M.dark, 0, 0.014, -0.04);
     addC(g, 0.015, 0.016, 0.52, 10, M.steel, 0, 0.03, -0.38);
@@ -212,23 +349,23 @@ function getClassicFirearmProto(key: string): THREE.Group | null {
     addC(g, 0.011, 0.012, 0.52, 10, M.steel, 0, 0.026, -0.38);
     addC(g, 0.01, 0.01, 0.44, 8, M.steel, 0, 0.002, -0.34);
     addB(g, 0.016, 0.052, 0.11, M.dark, 0, -0.046, 0.01);
-  } else if (key === 'carbine_556' || key === 'carbine_300blk' || key === 'vault_carbine') {
-    addB(g, 0.052, 0.07, 0.28, key === 'carbine_300blk' ? M.alloy : M.dark, 0, 0.015, -0.02);
+  } else if (key === 'carbine_556' || key === 'carbine_300blk' || key === 'vault_carbine' || key === 'scar_h' || key === 'aug_a3' || key === 'famas_f1' || key === 'pipe_rifle' || key === 'pipe_auto_carbine') {
+    addB(g, 0.052, 0.07, 0.28, key === 'carbine_300blk' ? M.alloy : key === 'scar_h' ? M.fdeTan : M.dark, 0, 0.015, -0.02);
     addB(g, 0.046, 0.09, 0.22, rubber, 0, -0.012, 0.22);
     addB(g, 0.05, 0.054, 0.26, key === 'carbine_300blk' ? M.olive : M.alloy, 0, 0.018, -0.28);
     addC(g, 0.011, 0.012, 0.22, 10, M.dark, 0, 0.022, -0.49);
     addB(g, 0.026, 0.16, 0.062, key === 'carbine_556' ? M.olive : M.dark, 0, -0.088, -0.09, 0.18);
     addB(g, 0.03, 0.095, 0.046, rubber, 0, -0.055, 0.07, 0.3);
-  } else if (key === 'mp5_smg' || key === 'vault_pdw' || key === 'pipe_smg') {
+  } else if (key === 'mp5_smg' || key === 'vault_pdw' || key === 'pipe_smg' || kIsSmg(key)) {
     addB(g, 0.046, 0.064, 0.32, M.dark, 0, 0.014, -0.08);
     addB(g, 0.046, 0.048, 0.16, key === 'pipe_smg' ? M.orangeOil : M.alloy, 0, 0.002, -0.25);
     addC(g, 0.012, 0.012, 0.14, 10, M.dark, 0, 0.018, -0.38);
     addB(g, 0.024, 0.18, 0.042, M.dark, 0, -0.095, -0.15, 0.22);
     addB(g, 0.038, 0.068, 0.18, M.polymer, 0, -0.008, 0.16);
-  } else if (key === 'pistol_9mm') {
+  } else if (key === 'pistol_9mm' || key === 'pistol_1911' || key === 'deagle_50' || key === 'pipe_pistol') {
     addB(g, 0.032, 0.115, 0.054, rubber, 0, -0.054, -0.02, 0.24);
-    addB(g, 0.034, 0.024, 0.2, M.alloy, 0, 0, -0.1);
-    addB(g, 0.038, 0.04, 0.24, M.steel, 0, 0.022, -0.12);
+    addB(g, 0.034, 0.024, 0.2, key === 'deagle_50' ? M.stainless : M.alloy, 0, 0, -0.1);
+    addB(g, 0.038, 0.04, 0.24, key === 'pipe_pistol' ? M.orangeOil : M.steel, 0, 0.022, -0.12);
     addC(g, 0.009, 0.009, 0.03, 8, M.stainless, 0, 0.026, -0.245);
   } else if (key.startsWith('revolver_')) {
     const is44 = key === 'revolver_44mag';
@@ -249,6 +386,10 @@ function getClassicFirearmProto(key: string): THREE.Group | null {
   return g;
 }
 
+function kIsSmg(key: string): boolean {
+  return key === 'p90_pdw' || key === 'vector_45' || key === 'ump45_smg' || key === 'uzi_micro' || key === 'mac10_9mm';
+}
+
 const MELEE_KEYS = new Set<string>([
   'crowbar', 'axe', 'hatchet', 'fire_axe', 'spiked_bat', 'machete', 'pickaxe',
   'shovel', 'handsaw', 'stone_knife', 'stone_hatchet', 'stone_pickaxe',
@@ -256,10 +397,82 @@ const MELEE_KEYS = new Set<string>([
 ]);
 
 /**
+ * Replaces 1P viewmodel material references on a cloned 3P weapon with isolated
+ * material instances so effects (like Thermal FLIR emissive heat highlights on
+ * remote players/AI) NEVER bleed back onto the local player's 1P viewmodel gun!
+ */
+const isolatedMatCache = new WeakMap<THREE.Material, THREE.Material>();
+function isolateThirdPersonMaterials(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (Array.isArray(obj.material)) {
+      obj.material = obj.material.map((m) => {
+        if (!m) return m;
+        const cached = isolatedMatCache.get(m);
+        if (cached) return cached;
+        const cloned = m.clone();
+        isolatedMatCache.set(m, cloned);
+        return cloned;
+      });
+    } else if (obj.material) {
+      const mat = obj.material;
+      const cached = isolatedMatCache.get(mat);
+      if (cached) {
+        obj.material = cached;
+      } else {
+        const cloned = mat.clone();
+        isolatedMatCache.set(mat, cloned);
+        obj.material = cloned;
+      }
+    }
+  });
+}
+
+/**
  * Returns a fresh cloned 3D weapon/melee Group oriented with barrel/blade facing +Z
  * (matching PlayerRig / RaiderRenderer / NpcRenderer world forward convention!).
- * Geometries & materials are shared across all instances for ultra-low memory & fast draw!
+ * Materials are isolated from the 1P viewmodel bank so thermal/hit-flash effects never leak.
  */
+export interface SharedBlockAtlasInfo {
+  albedoTexture: THREE.Texture;
+  normalTexture: THREE.Texture;
+  roughnessTexture: THREE.Texture;
+  atlasCols: number;
+  atlasRows: number;
+  resolveBlockTile: (blockId: number) => { tileId: number; isGlass: boolean };
+}
+
+let sharedBlockAtlas: SharedBlockAtlasInfo | null = null;
+
+/** Registers the active .wytex atlas so every PlayerRig (local 3P, MP peers, previews) renders real block textures. */
+export function registerSharedBlockAtlas(info: SharedBlockAtlasInfo | null): void {
+  sharedBlockAtlas = info;
+}
+
+export function getSharedBlockAtlas(): SharedBlockAtlasInfo | null {
+  return sharedBlockAtlas;
+}
+
+/** Returns true for handguns (pistols & revolvers) whose grip sits near (0, -0.055, -0.018) in 1P space. */
+export function isHandgunHeldKey(rawKey: string): boolean {
+  const key = normalizeHeldWeaponKey(rawKey);
+  return (
+    key === 'pistol_9mm' ||
+    key === 'pistol_1911' ||
+    key === 'deagle_50' ||
+    key === 'pipe_pistol' ||
+    key.startsWith('revolver_') ||
+    key === 'pipe_revolver'
+  );
+}
+
+/** Per-class mount offset inside PlayerRig's heldGun group (long guns keep +0.14 Z; handguns are already palm-centered). */
+export function resolvePlayerRigGunOffset(rawKey: string): { x: number; y: number; z: number } {
+  return isHandgunHeldKey(rawKey)
+    ? { x: 0, y: 0.0, z: 0.0 }
+    : { x: 0, y: 0.0, z: 0.14 };
+}
+
 export function instantiateSharedHeldModel(
   rawKey: string,
   attachments?: Record<string, string>,
@@ -275,8 +488,15 @@ export function instantiateSharedHeldModel(
       built = buildDetailedMeleeGroup(key as DetailedMeleeId, getSharedWeaponMaterialBank());
     } else if (cachedNewModels && cachedNewModels[key]) {
       built = cachedNewModels[key];
-    } else {
+    } else if (firstPersonModelProvider) {
+      built = firstPersonModelProvider(key);
+    }
+    if (!built) {
       built = getClassicFirearmProto(key);
+    }
+    // Ultimate safety fallback for any unknown firearm key: render a real rifle/carbine, never null/black cube!
+    if (!built && rawKey.toLowerCase().startsWith('wpn_')) {
+      built = getClassicFirearmProto('carbine_556');
     }
     if (!built) return null;
     proto = built;
@@ -287,6 +507,15 @@ export function instantiateSharedHeldModel(
   const modelClone = proto.clone(true);
   // Flip -Z (1P forward) -> +Z (3P/AI rig forward!)
   modelClone.rotation.y = Math.PI;
+  if (MELEE_KEYS.has(key)) {
+    // Detailed melee handles sit around (0, -0.15, -0.15) in 1P space; after Y=PI flip
+    // that becomes (0, -0.15, +0.15), so shift back so the palm closes flush on the grip.
+    modelClone.position.set(0, 0.15, -0.15);
+  } else if (isHandgunHeldKey(key)) {
+    // Pistol & revolver grips sit around (0, -0.055, -0.018) in 1P space; after Y=PI flip
+    // that becomes (0, -0.055, +0.018), so shift so the grip seats squarely inside the palm.
+    modelClone.position.set(0, 0.055, -0.018);
+  }
   wrap.add(modelClone);
 
   // Attach real 3D weapon attachments on firearms when provided!
@@ -313,12 +542,17 @@ export function instantiateSharedHeldModel(
     }
   }
 
+  // Isolate materials so remote hit-flash or thermal highlights NEVER mutate 1P viewmodel!
+  isolateThirdPersonMaterials(wrap);
+
   wrap.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = false;
       obj.receiveShadow = false;
       obj.userData.ignoreRaycast = true;
+      obj.userData.isHeldWeapon = true;
     }
   });
+  wrap.userData.isHeldWeapon = true;
   return wrap;
 }

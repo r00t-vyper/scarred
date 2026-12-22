@@ -70,11 +70,19 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       <div role="dialog" aria-modal="true" className="fixed inset-0 z-45 flex items-center justify-center bg-[#090706]/84 p-4">
         <div className="scarred-panel w-full max-w-[350px] p-5 text-[#ebe2d3]">
           <div className="mb-3 text-center">
-            <img
-              src="./assets/scarred-logo.png"
-              alt="SCARRED"
-              className="mx-auto mb-2 h-9 w-auto object-contain [image-rendering:pixelated]"
-            />
+            <div className="relative mx-auto mb-2 inline-flex items-center justify-center px-5 py-1.5">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{ background: 'radial-gradient(ellipse at center, rgba(18,12,8,0.92) 0%, rgba(18,12,8,0.45) 55%, rgba(0,0,0,0) 78%)' }}
+              />
+              <img
+                src="./assets/scarred-logo.png"
+                alt="SCARRED"
+                className="relative h-16 w-auto object-contain [image-rendering:pixelated]"
+                style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.98)) drop-shadow(0 0 12px rgba(215,105,40,0.32)) drop-shadow(0 8px 20px rgba(0,0,0,0.95))' }}
+              />
+            </div>
             <div className="scarred-slash-bar mb-2 w-full" />
             <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[#9d9286]">
               {hud.characterName} &middot; {hud.worldName} &middot; Day {hud.dayCount}
@@ -230,40 +238,60 @@ export const DeathModal: React.FC<DeathModalProps> = ({
   hud,
   onRespawn,
   onReturnToTitle,
-}) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#140707]/88 p-4">
-    <div className="scarred-panel w-full max-w-md border-[#8f443d] p-6 text-center text-[#f4ebe8]">
-      <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#db6a5e]">
-        Vital Signs Lost
-      </div>
-      <div className="scarred-slash-bar my-2.5 w-full" />
-      <h2 className="font-display text-4xl font-bold uppercase tracking-[0.18em]">
-        Claimed By The Wastes
-      </h2>
-      <p className="mt-3 font-mono-tabular text-xs text-[#c2b2ae]">
-        Survived {hud.dayCount} day(s) in {hud.biomeLabel} &middot; Eliminated {hud.infectedEliminated} infected.
-      </p>
-      <div className="mt-6 flex flex-col gap-2.5">
-        <button
-          type="button"
-          data-start="true"
-          onClick={onRespawn}
-          className="scarred-primary-btn flex items-center justify-center gap-2 py-2.5 font-display text-base font-bold uppercase tracking-[0.2em] cursor-pointer"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Wake At Crash Clearing
-        </button>
-        <button
-          type="button"
-          onClick={onReturnToTitle}
-          className="scarred-bevel-btn py-2 font-mono text-xs uppercase text-[#d8b8b4] cursor-pointer"
-        >
-          Title Menu
-        </button>
+}) => {
+  const hasBed = Boolean(hud.hasRespawnBed);
+  const buttonLabel = hasBed
+    ? 'Respawn'
+    : hud.mpConnected
+      ? 'Parachute Drop'
+      : 'Wake At Crash Clearing';
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#140707]/88 p-4">
+      <div className="scarred-panel w-full max-w-md border-[#8f443d] p-6 text-center text-[#f4ebe8]">
+        <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#db6a5e]">
+          Vital Signs Lost
+        </div>
+        <div className="scarred-slash-bar my-2.5 w-full" />
+        <h2 className="font-display text-4xl font-bold uppercase tracking-[0.18em]">
+          Claimed By The Wastes
+        </h2>
+        <p className="mt-3 font-mono-tabular text-xs text-[#c2b2ae]">
+          Survived {hud.dayCount} day(s) in {hud.biomeLabel} &middot; Eliminated {hud.infectedEliminated} infected.
+        </p>
+        {hasBed && hud.respawnBedLabel && (
+          <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#9be88c]">
+            Bed Respawn Ready &middot; {hud.respawnBedLabel}
+          </p>
+        )}
+        {!hasBed && hud.respawnBedDestroyed && (
+          <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#e89d6b]">
+            {hud.mpConnected
+              ? 'Bed destroyed — respawning via parachute drop'
+              : 'Bed destroyed — returning to Crash Clearing'}
+          </p>
+        )}
+        <div className="mt-6 flex flex-col gap-2.5">
+          <button
+            type="button"
+            data-start="true"
+            onClick={onRespawn}
+            className="scarred-primary-btn flex items-center justify-center gap-2 py-2.5 font-display text-base font-bold uppercase tracking-[0.2em] cursor-pointer"
+          >
+            <RotateCcw className="h-4 w-4" />
+            {buttonLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onReturnToTitle}
+            className="scarred-bevel-btn py-2 font-mono text-xs uppercase text-[#d8b8b4] cursor-pointer"
+          >
+            Title Menu
+          </button>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 interface NpcDialogueModalProps {
   dialogue: NpcDialogueState;

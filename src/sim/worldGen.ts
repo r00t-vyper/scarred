@@ -73,6 +73,10 @@ import {
 
 export type WeatherPreset =
   | 'clear'
+  | 'sunny'
+  | 'cloudy'
+  | 'rain'
+  | 'thunder'
   | 'dawn'
   | 'noon'
   | 'fog'
@@ -82,7 +86,7 @@ export type WeatherPreset =
   | 'night'
   | 'full_moon';
 
-export type PureWeatherPreset = 'clear' | 'fog' | 'chinook' | 'squall' | 'blizzard';
+export type PureWeatherPreset = 'clear' | 'sunny' | 'cloudy' | 'rain' | 'thunder' | 'fog' | 'chinook' | 'squall' | 'blizzard';
 export type TimeOfDayPreset = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'dusk' | 'night' | 'full_moon';
 export type StartingWeatherChoice = 'random' | PureWeatherPreset;
 export type StartingTimeChoice = 'random' | TimeOfDayPreset;
@@ -90,6 +94,10 @@ export type StartingBiomeChoice = 'random' | BiomeId;
 
 export const PURE_WEATHER_PRESETS: readonly PureWeatherPreset[] = [
   'clear',
+  'sunny',
+  'cloudy',
+  'rain',
+  'thunder',
   'fog',
   'chinook',
   'squall',
@@ -374,6 +382,50 @@ export function applyWeatherPreset(
     targetVis = 240;
     if (immediate) {
       climate.surfaceWetness = 0.04;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === 'sunny') {
+    if (!preserveTime) climate.timeOfDayHours = 13.8;
+    targetTemp = 21.0;
+    targetWindMs = 3.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 265;
+    if (immediate) {
+      climate.surfaceWetness = 0.0;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === 'cloudy') {
+    if (!preserveTime) climate.timeOfDayHours = 14.0;
+    targetTemp = 11.5;
+    targetWindMs = 6.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 185;
+    if (immediate) {
+      climate.surfaceWetness = 0.14;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === 'rain') {
+    if (!preserveTime) climate.timeOfDayHours = 14.8;
+    targetTemp = 7.5;
+    targetWindMs = 8.4;
+    targetRain = 0.72;
+    targetSnow = 0;
+    targetVis = 112;
+    if (immediate) {
+      climate.surfaceWetness = 0.88;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === 'thunder') {
+    if (!preserveTime) climate.timeOfDayHours = 15.6;
+    targetTemp = 5.5;
+    targetWindMs = 15.2;
+    targetRain = 1.0;
+    targetSnow = 0;
+    targetVis = 78;
+    if (immediate) {
+      climate.surfaceWetness = 0.98;
       climate.surfaceSnowDust = 0;
     }
   } else if (preset === 'dawn') {
@@ -1703,22 +1755,44 @@ export function generateWyomingWorld(
     return res;
   };
 
-  // Plane Crash opening clearing sits isolated on guaranteed dry high ground with full shoreline buffer!
+  // Plane Crash opening clearing sits isolated on guaranteed dry, FLAT high ground with full shoreline buffer!
   let crashClearVx = 120;
   let crashClearVz = 120;
-  if (!isStructureFootprintDry(crashClearVx, crashClearVz, 'crash', effSeed, STRUCTURE_SHORE_BUFFER_VX)) {
+  const scoreCrashFlatness = (vx: number, vz: number): number => {
+    let minH = Infinity;
+    let maxH = -Infinity;
+    for (let dx = -12; dx <= 12; dx += 6) {
+      for (let dz = -10; dz <= 10; dz += 5) {
+        const h = sampleInfiniteTerrainHeightVy(vx + dx, vz + dz, effSeed);
+        if (h < minH) minH = h;
+        if (h > maxH) maxH = h;
+      }
+    }
+    return maxH - minH;
+  };
+  const isCrashDryAndFlat =
+    isStructureFootprintDry(crashClearVx, crashClearVz, 'crash', effSeed, STRUCTURE_SHORE_BUFFER_VX) &&
+    scoreCrashFlatness(crashClearVx, crashClearVz) <= 3;
+  if (!isCrashDryAndFlat) {
+    let bestSpread = Infinity;
+    let bestX = crashClearVx;
+    let bestZ = crashClearVz;
     let foundDry = false;
-    for (let r = 8; r <= 440 && !foundDry; r += 8) {
+    for (let r = 8; r <= 440; r += 8) {
       for (let a = 0; a < 16; a++) {
         const tx = Math.round(120 + Math.cos((a / 16) * Math.PI * 2) * r);
         const tz = Math.round(120 + Math.sin((a / 16) * Math.PI * 2) * r);
-        if (isStructureFootprintDry(tx, tz, 'crash', effSeed, STRUCTURE_SHORE_BUFFER_VX)) {
-          crashClearVx = tx;
-          crashClearVz = tz;
+        if (!isStructureFootprintDry(tx, tz, 'crash', effSeed, STRUCTURE_SHORE_BUFFER_VX)) continue;
+        const spread = scoreCrashFlatness(tx, tz);
+        if (!foundDry || spread < bestSpread) {
+          bestSpread = spread;
+          bestX = tx;
+          bestZ = tz;
           foundDry = true;
-          break;
         }
+        if (spread <= 2) break;
       }
+      if (foundDry && bestSpread <= 2) break;
     }
     if (!foundDry) {
       // Wide deterministic fallback grid search — NEVER place the plane crash on or near water!
@@ -1727,14 +1801,16 @@ export function generateWyomingWorld(
           const tx = Math.round(120 + Math.cos((a / 24) * Math.PI * 2) * ring);
           const tz = Math.round(120 + Math.sin((a / 24) * Math.PI * 2) * ring);
           if (isStructureFootprintDry(tx, tz, 'crash', effSeed, STRUCTURE_SHORE_BUFFER_VX)) {
-            crashClearVx = tx;
-            crashClearVz = tz;
+            bestX = tx;
+            bestZ = tz;
             foundDry = true;
             break;
           }
         }
       }
     }
+    crashClearVx = bestX;
+    crashClearVz = bestZ;
   }
   reservedFootprints.push({
     x0: crashClearVx - 24,

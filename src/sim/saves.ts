@@ -14,6 +14,8 @@ import { InventoryState } from './inventory';
 import { EquipablesState, SkillsState } from './progression';
 import { BiomeId, WeatherPreset } from './worldGen';
 import type { ExpansionSaveState } from './ironAshfallRegistry';
+import type { BedRespawnPoint } from './respawn';
+import type { CharacterAppearance } from './appearance';
 
 export const CHARACTER_SAVES_KEY = 'scarred_character_saves_v2';
 export const WORLD_SAVES_KEY = 'scarred_world_saves_v2';
@@ -29,6 +31,7 @@ export interface SavedCharacterProfile {
   equipables: EquipablesState;
   equippedGear?: EquippedGearLoadout;
   outfitHex?: number;
+  appearance?: CharacterAppearance;
   inventory: InventoryState;
   pouch: ResourcePouch;
   ownedWeaponCodes: string[];
@@ -67,6 +70,7 @@ export interface SavedWorldSlot {
   completedQuestIds: string[];
   activeQuestIds: string[];
   voxelDeltas: WorldVoxelDelta[];
+  respawnBed?: BedRespawnPoint | null;
   expansion?: ExpansionSaveState;
 }
 

@@ -22,6 +22,7 @@ import { BLOCK_IDS } from '../src/sim/catalog';
 import { createInitialCharacter, type CharacterState } from '../src/sim/character';
 import { stepCookingStation, type CookingStationState } from '../src/sim/cooking';
 import { VOXEL_SIZE } from '../src/sim/voxelWorld';
+import { isBedSupportedByBlock, MP_PARACHUTE_DROP_HEIGHT, type BedRespawnPoint } from '../src/sim/respawn';
 import { areSameJoinedTeam } from '../src/sim/buildHistory';
 import {
   maintainInfiniteInfected,
@@ -97,6 +98,7 @@ interface ServerClient {
   state: NetPlayerState;
   simChar: CharacterState;
   activeLockedContainerId: string | null;
+  respawnBed: BedRespawnPoint | null;
   visiblePlayerIds: Set<string>;
   _scratchVisibleIds?: Set<string>;
   authSalt: string;
@@ -519,6 +521,7 @@ export function attachMultiplayerServer(
       lastActionMs: {},
       recentShots: [],
       activeLockedContainerId: null,
+      respawnBed: null,
       visiblePlayerIds: new Set(),
       authSalt: generateSaltHex(16),
       failedAuthAttempts: 0,
@@ -738,6 +741,7 @@ export function attachMultiplayerServer(
             client.state.heldItem = msg.heldItem;
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
+            client.state.nvgOn = Boolean(msg.nvgOn);
             client.state.lean = msg.lean ?? 0;
             client.state.vehicle = vehicleKind;
             client.state.vehicleSeat = msg.vehicleSeat === 1 ? 1 : 0;
@@ -825,6 +829,88 @@ export function attachMultiplayerServer(
               }
               if (removedVoxels.length > 0) {
                 broadcast({ type: 'collapse', event: { sourceVx: msg.vx, sourceVy: msg.vy, sourceVz: msg.vz, removedVoxels } });
+                for (const rv of removedVoxels) {
+                  for (const other of clients.values()) {
+                    if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, rv.vx, rv.vy, rv.vz, VOXEL_SIZE)) {
+                      other.respawnBed = null;
+                    }
+                  }
+                }
+              }
+            }
+            if (msg.blockId === BLOCK_IDS.AIR) {
+              for (const other of clients.values()) {
+                if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, msg.vx, msg.vy, msg.vz, VOXEL_SIZE)) {
+                  other.respawnBed = null;
+                }
+              }
+            }
+            break;
+          }
+
+          case 'voxel_batch': {
+            if (!client.state.alive || !canDoAction(client, 'voxel_batch', 60)) return;
+            const maxReach = client.state.playMode === 'creative' ? 36 : 20;
+            const accepted: NetVoxelDelta[] = [];
+            const airSources: Array<{ vx: number; vy: number; vz: number }> = [];
+            const setVoxelDeltaCapped = (dk: string, dVal: NetVoxelDelta) => {
+              if (voxelDeltas.size >= MAX_VOXEL_DELTAS && !voxelDeltas.has(dk)) {
+                const oldest = voxelDeltas.keys().next().value;
+                if (oldest) voxelDeltas.delete(oldest);
+              }
+              voxelDeltas.set(dk, dVal);
+            };
+            for (const c of msg.deltas) {
+              if (c.vy <= 1 || c.vy > 127) continue;
+              const d = Math.hypot(c.vx * VOXEL_SIZE - client.state.x, c.vz * VOXEL_SIZE - client.state.z);
+              if (d > maxReach) continue;
+              if (genWorld.world.isUnbreakableAt(c.vx, c.vy, c.vz) && client.state.playMode !== 'creative') continue;
+              const delta: NetVoxelDelta = { vx: c.vx, vy: c.vy, vz: c.vz, blockId: c.blockId };
+              genWorld.world.ensureColumn(Math.floor(c.vx / 16), Math.floor(c.vz / 16));
+              genWorld.world.setBlock(c.vx, c.vy, c.vz, c.blockId, false);
+              setVoxelDeltaCapped(`${c.vx},${c.vy},${c.vz}`, delta);
+              accepted.push(delta);
+              if (c.blockId === BLOCK_IDS.AIR && airSources.length < 16) {
+                airSources.push({ vx: c.vx, vy: c.vy, vz: c.vz });
+              }
+            }
+            if (accepted.length === 0) break;
+            broadcast({ type: 'voxel_batch', deltas: accepted, byPlayerId: id });
+            if (airSources.length > 0 && now - lastCollapseMs >= 160) {
+              lastCollapseMs = now;
+              const collapse = solveStructuralCollapse(genWorld.world, airSources);
+              const removedVoxels: Array<{ vx: number; vy: number; vz: number }> = [];
+              for (const body of collapse.detachedBodies) {
+                for (const cell of body.cells) {
+                  const rv = {
+                    vx: Math.floor((body.cx + cell.rx) / VOXEL_SIZE),
+                    vy: Math.floor((body.cy + cell.ry) / VOXEL_SIZE),
+                    vz: Math.floor((body.cz + cell.rz) / VOXEL_SIZE),
+                  };
+                  if (rv.vy > 1 && rv.vy <= 127) {
+                    genWorld.world.setBlock(rv.vx, rv.vy, rv.vz, BLOCK_IDS.AIR, false);
+                  }
+                  removedVoxels.push(rv);
+                  setVoxelDeltaCapped(`${rv.vx},${rv.vy},${rv.vz}`, { vx: rv.vx, vy: rv.vy, vz: rv.vz, blockId: BLOCK_IDS.AIR });
+                }
+              }
+              if (removedVoxels.length > 0) {
+                const src = airSources[0];
+                broadcast({ type: 'collapse', event: { sourceVx: src.vx, sourceVy: src.vy, sourceVz: src.vz, removedVoxels } });
+                for (const rv of removedVoxels) {
+                  for (const other of clients.values()) {
+                    if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, rv.vx, rv.vy, rv.vz, VOXEL_SIZE)) {
+                      other.respawnBed = null;
+                    }
+                  }
+                }
+              }
+            }
+            for (const src of airSources) {
+              for (const other of clients.values()) {
+                if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, src.vx, src.vy, src.vz, VOXEL_SIZE)) {
+                  other.respawnBed = null;
+                }
               }
             }
             break;
@@ -1149,20 +1235,73 @@ export function attachMultiplayerServer(
             break;
           }
 
+          case 'set_respawn_bed': {
+            client.respawnBed = {
+              bedId: msg.bedId,
+              label: msg.label,
+              x: msg.x,
+              y: msg.y,
+              z: msg.z,
+              yaw: msg.yaw,
+            };
+            break;
+          }
+
+          case 'clear_respawn_bed': {
+            client.respawnBed = null;
+            break;
+          }
+
           case 'respawn': {
             // Only allow respawn when actually dead (prevents free heal/teleport exploits!)
             if (client.state.alive) return;
+            const bed = client.respawnBed;
+            if (bed) {
+              const bx = bed.x;
+              const by = bed.y + 0.08;
+              const bz = bed.z;
+              const byaw = bed.yaw;
+              client.state.x = bx; client.state.y = by; client.state.z = bz;
+              client.state.vx = 0; client.state.vy = 0; client.state.vz = 0;
+              client.state.hp = 100; client.state.alive = true;
+              client.state.sleeping = false; client.state.anim = 'idle';
+              client.simChar.x = bx; client.simChar.y = by; client.simChar.z = bz;
+              client.simChar.bio.alive = true;
+              broadcast({
+                type: 'player_respawn',
+                playerId: id,
+                x: bx,
+                y: by,
+                z: bz,
+                yaw: byaw,
+                hp: 100,
+                parachute: false,
+                usedBed: true,
+              });
+              break;
+            }
             const ox = genWorld.spawn.x + (Math.random() - 0.5) * 3;
             const oz = genWorld.spawn.z + (Math.random() - 0.5) * 3;
             const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
-            const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : genWorld.spawn.y;
+            const groundY = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : genWorld.spawn.y;
+            const oy = groundY + MP_PARACHUTE_DROP_HEIGHT;
             client.state.x = ox; client.state.y = oy; client.state.z = oz;
-            client.state.vx = 0; client.state.vy = 0; client.state.vz = 0;
+            client.state.vx = 0; client.state.vy = -2.2; client.state.vz = 0;
             client.state.hp = 100; client.state.alive = true;
             client.state.sleeping = false; client.state.anim = 'idle';
             client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
             client.simChar.bio.alive = true;
-            broadcast({ type: 'player_respawn', playerId: id, x: ox, y: oy, z: oz, yaw: genWorld.spawn.yaw, hp: 100 });
+            broadcast({
+              type: 'player_respawn',
+              playerId: id,
+              x: ox,
+              y: oy,
+              z: oz,
+              yaw: genWorld.spawn.yaw,
+              hp: 100,
+              parachute: true,
+              usedBed: false,
+            });
             break;
           }
 

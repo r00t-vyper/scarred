@@ -1,5 +1,5 @@
 import React from 'react';
-import { Crosshair, Flashlight, Sliders, X } from 'lucide-react';
+import { Flashlight, Sliders, X } from 'lucide-react';
 import {
   ATTACHMENT_SLOT_LABELS,
   ATTACHMENT_SLOTS,
@@ -10,7 +10,7 @@ import {
   isAttachmentCompatible,
 } from '../sim/attachments';
 import { getCatalogItemByCode } from '../sim/catalog';
-import { getItemIconUrl } from '../sim/itemIcons';
+import { ATTACHMENT_CATEGORY_ICON_URLS } from '../sim/itemIcons';
 import { HudSnapshot } from '../sim/uiTypes';
 
 interface WeaponCustomizerModalProps {
@@ -48,12 +48,12 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
     });
 
   const statRow = (label: string, val: string, deltaGood?: boolean, deltaText?: string) => (
-    <div className="flex items-center justify-between gap-2 border-b border-[#252d35] py-1 font-mono text-[10px]">
-      <span className="shrink-0 text-[#8e9aa4]">{label}</span>
-      <span className="flex items-center gap-1 whitespace-nowrap font-bold text-[#efe6d8]">
+    <div className="flex items-center justify-between gap-2 border-b border-[#3a3029] py-1.5 font-mono text-[10px]">
+      <span className="shrink-0 text-[#a5988a]">{label}</span>
+      <span className="flex items-center gap-1 whitespace-nowrap font-bold text-[#f2e8d9]">
         <span>{val}</span>
         {deltaText && (
-          <span className={`text-[9px] ${deltaGood ? 'text-[#7fd184]' : 'text-[#e37d62]'}`}>
+          <span className={`text-[9px] ${deltaGood ? 'text-[#87d48c]' : 'text-[#e37d62]'}`}>
             {deltaText}
           </span>
         )}
@@ -74,17 +74,19 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Weapon Field Customization"
-        className="w-full max-w-3xl border border-[#4d4036] bg-[#14110f] text-[#ebe2d3] shadow-2xl"
+        className="scarred-panel w-full max-w-3xl text-[#ebe2d3]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#3d332c] bg-[#1b1715] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3d332c] bg-[#14110f] px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <Sliders className="h-4 w-4 text-[#d15a2d]" />
+            <div className="scarred-tile-rust flex h-8 w-8 items-center justify-center">
+              <Sliders className="h-4 w-4 text-[#fff3e2]" />
+            </div>
             <div>
-              <h2 className="font-display text-base font-bold uppercase tracking-[0.14em] text-[#ebe2d3]">
+              <h2 className="font-display text-lg font-bold uppercase tracking-[0.14em] text-[#f5ebdc]">
                 {hud.weaponName} · Field Mod Bench
               </h2>
-              <p className="font-mono text-[10px] text-[#9b8d7d]">
+              <p className="font-mono text-[10px] text-[#a69888]">
                 {base.caliber} · {base.action.toUpperCase()} · Live 3D Attachments [V]
               </p>
             </div>
@@ -94,10 +96,10 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
               <button
                 type="button"
                 onClick={onToggleWeaponLight}
-                className={`flex items-center gap-1 border px-2.5 py-1 font-mono text-[10px] font-bold uppercase cursor-pointer ${
+                className={`flex items-center gap-1 px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase cursor-pointer ${
                   hud.weaponLightOn
-                    ? 'border-[#d15a2d] bg-[#362015] text-[#ffd484]'
-                    : 'border-[#3d332c] bg-[#211c19] text-[#a69888]'
+                    ? 'scarred-btn-rust text-[#fff5e8]'
+                    : 'scarred-btn-iron text-[#c6b9ab]'
                 }`}
               >
                 <Flashlight className="h-3 w-3" />
@@ -107,19 +109,20 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex items-center gap-1 border border-[#4d4036] bg-[#211c19] px-2.5 py-1 font-mono text-[10px] uppercase text-[#ebe2d3] hover:border-[#d15a2d] cursor-pointer"
+              className="scarred-btn-steel flex items-center gap-1 px-3 py-1.5 font-mono text-[10px] font-bold uppercase text-[#f2ece0] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
               Close [V]
             </button>
           </div>
         </div>
+        <div className="scarred-slash-bar w-full" />
 
         {/* Body */}
         <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-12">
           {/* Left: 6 Mount Sockets */}
           <div className="space-y-2 md:col-span-5">
-            <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#9d9286]">
+            <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#d97646]">
               Mount Sockets
             </div>
             {ATTACHMENT_SLOTS.map((slot) => {
@@ -133,10 +136,8 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
               return (
                 <div
                   key={slot}
-                  className={`flex items-center justify-between gap-2 border p-2 transition-colors ${
-                    isSelected
-                      ? 'border-[#e0ac5b] bg-[#1e1912]'
-                      : 'border-[#2c353e] bg-[#131920] hover:border-[#4c5864]'
+                  className={`flex items-center justify-between gap-2 p-2 transition-colors ${
+                    isSelected ? 'scarred-slot-active' : 'scarred-slot hover:border-[#8a6d56]'
                   }`}
                 >
                   <button
@@ -144,26 +145,22 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
                     onClick={() => setSelectedSlot(slot)}
                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#303a44] bg-[#0c1015]">
-                      {equippedDef ? (
-                        <img
-                          src={getItemIconUrl({ attachmentId: equippedDef.id })}
-                          alt={equippedDef.name}
-                          className="h-7 w-7 object-contain"
-                          style={{ imageRendering: 'pixelated' }}
-                        />
-                      ) : (
-                        <Crosshair className="h-4 w-4 text-[#4a5560]" />
-                      )}
+                    <div className="scarred-hud-plate flex h-10 w-10 shrink-0 items-center justify-center p-1">
+                      <img
+                        src={ATTACHMENT_CATEGORY_ICON_URLS[slot]}
+                        alt={equippedDef ? equippedDef.name : ATTACHMENT_SLOT_LABELS[slot]}
+                        className={`h-8 w-8 object-contain ${equippedDef ? 'opacity-100' : 'opacity-65'}`}
+                        style={{ imageRendering: 'pixelated' }}
+                      />
                     </div>
                     <div className="min-w-0">
-                      <div className="font-mono text-[9px] uppercase tracking-wider text-[#8e9aa4]">
+                      <div className="font-mono text-[9px] uppercase tracking-wider text-[#a5988a]">
                         {ATTACHMENT_SLOT_LABELS[slot]}
                         {bagCount > 0 && (
-                          <span className="ml-1.5 text-[#7fd184]">· {bagCount} in bag</span>
+                          <span className="ml-1.5 text-[#87d48c]">· {bagCount} in bag</span>
                         )}
                       </div>
-                      <div className="truncate font-mono text-xs font-bold text-[#efe6d8]">
+                      <div className="truncate font-mono text-xs font-bold text-[#f2e8d9]">
                         {equippedDef ? equippedDef.name : 'Stock / Empty'}
                       </div>
                     </div>
@@ -172,7 +169,7 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onUnequipAttachment(weaponCode, slot)}
-                      className="shrink-0 border border-[#5e3f3a] bg-[#2a1a18] px-2 py-1 font-mono text-[9px] uppercase text-[#f0aea3] hover:bg-[#3a2320] cursor-pointer"
+                      className="scarred-btn-iron shrink-0 px-2 py-1 font-mono text-[9px] font-bold uppercase text-[#f0aea3] cursor-pointer"
                     >
                       Detach
                     </button>
@@ -184,14 +181,14 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
 
           {/* Middle: Compatible Inventory Mods for Selected Slot */}
           <div className="flex flex-col md:col-span-4">
-            <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[#9d9286]">
+            <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[#d97646]">
               Compatible {ATTACHMENT_SLOT_LABELS[selectedSlot]}s
             </div>
-            <div className="flex-1 space-y-2 border border-[#28313a] bg-[#120f0d] p-2.5">
+            <div className="scarred-hud-plate flex-1 space-y-2 p-2.5">
               {compatibleInBag.length === 0 ? (
-                <div className="flex h-full min-h-[160px] flex-col items-center justify-center text-center font-mono text-[11px] text-[#6d7983]">
+                <div className="flex h-full min-h-[160px] flex-col items-center justify-center text-center font-mono text-[11px] text-[#9b8e80]">
                   <p>No compatible {ATTACHMENT_SLOT_LABELS[selectedSlot].toLowerCase()} in backpack.</p>
-                  <p className="mt-1.5 text-[9px] text-[#55606a]">
+                  <p className="mt-1.5 text-[9px] text-[#786b5f]">
                     Loot gun shops, lockers &amp; raider caches — or craft improvised mods at a Smithing bench.
                   </p>
                 </div>
@@ -203,26 +200,26 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
                       key={`${item!.id}_${idx}`}
                       type="button"
                       onClick={() => onEquipAttachment(weaponCode, selectedSlot, idx)}
-                      className="flex w-full items-start gap-2.5 border border-[#34404a] bg-[#141b22] p-2 text-left hover:border-[#e0ac5b] hover:bg-[#1f1c16] cursor-pointer"
+                      className="scarred-slot flex w-full items-start gap-2.5 p-2 text-left hover:border-[#d97646] cursor-pointer"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#2e3842] bg-[#161311]">
+                      <div className="scarred-hud-plate flex h-9 w-9 shrink-0 items-center justify-center p-1">
                         <img
-                          src={getItemIconUrl({ attachmentId: def.id })}
+                          src={ATTACHMENT_CATEGORY_ICON_URLS[def.slot]}
                           alt={def.name}
-                          className="h-6 w-6 object-contain"
+                          className="h-7 w-7 object-contain"
                           style={{ imageRendering: 'pixelated' }}
                         />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-mono text-[11px] font-bold text-[#efe6d8]">
+                          <span className="truncate font-mono text-[11px] font-bold text-[#f2e8d9]">
                             {def.name}
                           </span>
-                          <span className="shrink-0 font-mono text-[9px] uppercase text-[#7fd184]">
+                          <span className="scarred-btn-rust shrink-0 px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-[#fff5e8]">
                             Mount
                           </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[9px] leading-snug text-[#8e9aa4]">
+                        <p className="mt-1 font-mono text-[9px] leading-snug text-[#a5988a]">
                           {def.description}
                         </p>
                       </div>
@@ -235,10 +232,10 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
 
           {/* Right: Live Ballistics & Handling Telemetry */}
           <div className="md:col-span-3">
-            <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[#9d9286]">
+            <div className="mb-2 font-mono text-[10px] font-bold uppercase tracking-widest text-[#d97646]">
               Live Telemetry
             </div>
-            <div className="border border-[#28313a] bg-[#120f0d] p-3">
+            <div className="scarred-hud-plate p-3">
               {statRow(
                 'Optic',
                 effectiveStats.scopeVisual === 'none'
@@ -294,22 +291,22 @@ export const WeaponCustomizerModal: React.FC<WeaponCustomizerModalProps> = ({
               )}
               <div className="mt-2.5 flex flex-wrap gap-1">
                 {effectiveStats.laserColor && (
-                  <span className="border border-[#476b48] bg-[#162618] px-1.5 py-0.5 font-mono text-[8px] uppercase text-[#95e398]">
+                  <span className="scarred-btn-steel px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-[#9be89e]">
                     Laser
                   </span>
                 )}
                 {effectiveStats.hasFlashlight && (
-                  <span className="border border-[#756235] bg-[#292112] px-1.5 py-0.5 font-mono text-[8px] uppercase text-[#f0cf7d]">
+                  <span className="scarred-btn-rust px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-[#ffe8b3]">
                     Light [L]
                   </span>
                 )}
                 {effectiveStats.hasRangefinder && (
-                  <span className="border border-[#3d6473] bg-[#142329] px-1.5 py-0.5 font-mono text-[8px] uppercase text-[#8fd3f5]">
+                  <span className="scarred-btn-steel px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-[#9cdbf8]">
                     Rangefinder
                   </span>
                 )}
                 {effectiveStats.hasNightVision && (
-                  <span className="border border-[#3b6e4c] bg-[#122618] px-1.5 py-0.5 font-mono text-[8px] uppercase text-[#7ef2a0]">
+                  <span className="scarred-btn-steel px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase text-[#87f2a8]">
                     NV Optic
                   </span>
                 )}

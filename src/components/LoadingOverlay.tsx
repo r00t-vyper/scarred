@@ -15,11 +15,12 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ loading, onCance
       }`}
     >
       <div className="scarred-panel w-full max-w-md px-8 py-7">
-        <div className="mb-4 flex items-center justify-center">
+        <div className="mb-4 flex items-center justify-center px-3 py-1.5" style={{ background: 'radial-gradient(ellipse at center, rgba(10,8,6,0.75) 0%, rgba(10,8,6,0.22) 65%, transparent 100%)' }}>
           <img
             src="./assets/scarred-logo.png"
             alt="SCARRED"
-            className="h-14 w-auto object-contain [image-rendering:pixelated] drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
+            className="h-16 w-auto object-contain [image-rendering:pixelated]"
+            style={{ filter: 'drop-shadow(0 3px 0 rgba(0,0,0,0.95)) drop-shadow(0 8px 18px rgba(0,0,0,0.92))' }}
           />
         </div>
 
@@ -30,20 +31,20 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({ loading, onCance
           <span className="tabular-nums font-semibold text-[#ebe2d3]">{Math.round(loading.progress)}%</span>
         </div>
 
-        <div className="h-2.5 w-full overflow-hidden rounded-[2px] border border-[#4a3b30] bg-[#14110f] p-[1px]">
+        <div className="scarred-bar-track h-4 w-full overflow-hidden p-[2px]">
           <div
-            className="h-full origin-left bg-gradient-to-r from-[#8f2419] via-[#b84a22] to-[#d97646] transition-transform duration-150 ease-out"
+            className="scarred-bar-fill-rust h-full origin-left transition-transform duration-150 ease-out"
             style={{ transform: `scaleX(${Math.max(0.02, Math.min(1, loading.progress / 100))})` }}
           />
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="font-mono text-[10px] text-[#8f8479]">{loading.detail}</span>
+          <span className="font-mono text-[10px] text-[#a99c8e]">{loading.detail}</span>
           {onCancel && !loading.done && (
             <button
               type="button"
               onClick={onCancel}
-              className="scarred-bevel-btn px-2.5 py-1 font-mono text-[10px] font-bold uppercase text-[#c7bbb0] cursor-pointer"
+              className="scarred-btn-steel px-3 py-1 font-mono text-[10px] font-bold uppercase cursor-pointer"
             >
               Cancel
             </button>

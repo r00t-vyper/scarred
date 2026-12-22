@@ -29423,6 +29423,268 @@ function buildMasterCatalog() {
       }
     },
     {
+      code: "wpn_pipe_pistol",
+      name: "Scrap Pipe Pistol",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 1.35,
+      volumeL: 1.4,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 5.5,
+      acousticLossDb: 0,
+      summary: "Crude bolt-locked threaded tube pistol with wire-wrapped grip firing 9mm.",
+      firearm: {
+        action: "semi",
+        caliber: "9\xD719mm",
+        magCapacity: 1,
+        barrelLengthM: 0.16,
+        muzzleVelocityMs: 315,
+        bulletMassG: 8,
+        suppressed: false,
+        subsonic: false,
+        rpm: 95,
+        adsFov: 56,
+        recoilImpulseNs: 5.8,
+        baseSway: 5e-3,
+        spreadRad: 0.012,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_pipe_revolver",
+      name: "Scrap Pipe Revolver",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 1.75,
+      volumeL: 1.8,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 6,
+      acousticLossDb: 0,
+      summary: "Heavy welded 6-shot scrap cylinder revolver firing punchy .357 Magnum.",
+      firearm: {
+        action: "revolver",
+        caliber: ".357 Mag",
+        magCapacity: 6,
+        barrelLengthM: 0.18,
+        muzzleVelocityMs: 410,
+        bulletMassG: 10.2,
+        suppressed: false,
+        subsonic: false,
+        rpm: 145,
+        adsFov: 55,
+        recoilImpulseNs: 10.2,
+        baseSway: 46e-4,
+        spreadRad: 9e-3,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_pipe_rifle",
+      name: "Scrap Bolt Pipe Rifle",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 3.35,
+      volumeL: 3.8,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 6.4,
+      acousticLossDb: 0,
+      summary: "Heavy Schedule-80 bolt-action scrap rifle with rebar crank handle firing .308 Win.",
+      firearm: {
+        action: "bolt",
+        caliber: ".308 Win",
+        magCapacity: 5,
+        barrelLengthM: 0.56,
+        muzzleVelocityMs: 790,
+        bulletMassG: 11.7,
+        suppressed: false,
+        subsonic: false,
+        rpm: 46,
+        adsFov: 50,
+        recoilImpulseNs: 15.8,
+        baseSway: 38e-4,
+        spreadRad: 42e-4,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_pipe_auto_carbine",
+      name: "Scrap Auto Pipe Carbine",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 3.1,
+      volumeL: 3.5,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 6.2,
+      acousticLossDb: 0,
+      summary: "Improvised side-fed 5.56mm pipe carbine with heat-shield shroud and wire stock.",
+      firearm: {
+        action: "semi",
+        caliber: "5.56\xD745mm",
+        magCapacity: 20,
+        barrelLengthM: 0.34,
+        muzzleVelocityMs: 760,
+        bulletMassG: 4,
+        suppressed: false,
+        subsonic: false,
+        rpm: 610,
+        adsFov: 52,
+        recoilImpulseNs: 7.4,
+        baseSway: 44e-4,
+        spreadRad: 82e-4,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_black_powder_musket",
+      name: "Black-Powder Musket",
+      category: "weapons_ammo",
+      subcategory: "Pipe & Makeshift",
+      massKg: 4.1,
+      volumeL: 4.4,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 5.8,
+      acousticLossDb: 0,
+      summary: "Long smoothbore black-powder musket throwing heavy .50 lead balls with massive boom.",
+      firearm: {
+        action: "bolt",
+        caliber: ".50 Ball",
+        magCapacity: 1,
+        barrelLengthM: 0.82,
+        muzzleVelocityMs: 420,
+        bulletMassG: 20.5,
+        suppressed: false,
+        subsonic: false,
+        rpm: 28,
+        adsFov: 50,
+        recoilImpulseNs: 18.5,
+        baseSway: 48e-4,
+        spreadRad: 7e-3,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_22lr_plinking_pistol",
+      name: ".22 LR Plinking Pistol",
+      category: "weapons_ammo",
+      subcategory: "Handguns",
+      massKg: 0.72,
+      volumeL: 0.9,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 6.2,
+      acousticLossDb: 0,
+      summary: "Quiet rimfire pistol ideal for small game and stealth plinking.",
+      firearm: {
+        action: "semi",
+        caliber: ".22 LR",
+        magCapacity: 10,
+        barrelLengthM: 0.14,
+        muzzleVelocityMs: 325,
+        bulletMassG: 2.6,
+        suppressed: false,
+        subsonic: true,
+        rpm: 360,
+        adsFov: 56,
+        recoilImpulseNs: 1.9,
+        baseSway: 28e-4,
+        spreadRad: 45e-4,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_semi_field_shotgun",
+      name: "Semi-Auto Field Shotgun",
+      category: "weapons_ammo",
+      subcategory: "Shotguns",
+      massKg: 3.4,
+      volumeL: 4.1,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 7.4,
+      acousticLossDb: 0,
+      summary: "Gas-cycled 5-shell 12ga field shotgun with heavy buckshot knockback.",
+      firearm: {
+        action: "semi",
+        caliber: "12ga",
+        magCapacity: 5,
+        barrelLengthM: 0.62,
+        muzzleVelocityMs: 405,
+        bulletMassG: 32,
+        suppressed: false,
+        subsonic: false,
+        rpm: 195,
+        adsFov: 54,
+        recoilImpulseNs: 14.8,
+        baseSway: 41e-4,
+        pellets: 8,
+        spreadRad: 0.036,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_bolt_308_rifle",
+      name: "Bolt-Action .308 Rifle",
+      category: "weapons_ammo",
+      subcategory: "Rifles",
+      massKg: 3.9,
+      volumeL: 4.5,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 8.2,
+      acousticLossDb: 0,
+      summary: "Precision .308 bolt-action rifle punching straight through armored plates.",
+      firearm: {
+        action: "bolt",
+        caliber: ".308 Win",
+        magCapacity: 5,
+        barrelLengthM: 0.6,
+        muzzleVelocityMs: 840,
+        bulletMassG: 11.7,
+        suppressed: false,
+        subsonic: false,
+        rpm: 52,
+        adsFov: 44,
+        recoilImpulseNs: 15.2,
+        baseSway: 29e-4,
+        spreadRad: 18e-4,
+        scopeType: "iron"
+      }
+    },
+    {
+      code: "wpn_dmr_marksman_rifle",
+      name: "DMR Marksman Rifle",
+      category: "weapons_ammo",
+      subcategory: "Rifles",
+      massKg: 4.4,
+      volumeL: 4.9,
+      durability: 100,
+      thermalInsulationClo: 0,
+      hardness: 8.6,
+      acousticLossDb: 0,
+      summary: "Semi-auto 7.62\xD751mm designated marksman rifle with rapid follow-up recoil recovery.",
+      firearm: {
+        action: "semi",
+        caliber: "7.62\xD751mm",
+        magCapacity: 10,
+        barrelLengthM: 0.52,
+        muzzleVelocityMs: 820,
+        bulletMassG: 11.4,
+        suppressed: false,
+        subsonic: false,
+        rpm: 260,
+        adsFov: 42,
+        recoilImpulseNs: 13.4,
+        baseSway: 28e-4,
+        spreadRad: 2e-3,
+        scopeType: "iron"
+      }
+    },
+    {
       code: "wpn_vault_carbine",
       name: "Site-7 Tactical Carbine",
       category: "weapons_ammo",
@@ -36256,6 +36518,182 @@ var ATTACHMENT_REGISTRY = {
     swayMult: 0.88,
     adsSpeedMult: 1.04,
     compatibleWeapons: "all"
+  },
+  // ── NEW OPTICS & RETICLES ──
+  opt_dot_amber: {
+    id: "opt_dot_amber",
+    name: "Amber Stadia Micro Dot",
+    shortTag: "AMB",
+    slot: "optic",
+    rarity: "uncommon",
+    weightKg: 0.14,
+    colorHex: "#313438",
+    accentHex: "#ffb340",
+    description: "Open-frame micro reflex optic projecting a high-contrast amber dot with fine horizontal stadia wings.",
+    adsFovOverride: 49,
+    adsSpeedMult: 1.15,
+    swayMult: 0.91,
+    scopeType: "red_dot",
+    scopeVisual: "dot_amber",
+    compatibleWeapons: "all"
+  },
+  opt_holo_cyan: {
+    id: "opt_holo_cyan",
+    name: "Diamond Cyan Holo Sight",
+    shortTag: "DCY",
+    slot: "optic",
+    rarity: "rare",
+    weightKg: 0.27,
+    colorHex: "#283038",
+    accentHex: "#45f0ff",
+    description: "Armored holographic sight with dual-ring cyan diamond reticle engineered for fast low-light tracking.",
+    adsFovOverride: 48,
+    adsSpeedMult: 1.14,
+    recoilMult: 0.95,
+    swayMult: 0.88,
+    scopeType: "red_dot",
+    scopeVisual: "holo_cyan",
+    compatibleWeapons: "all"
+  },
+  opt_reflex_tpost: {
+    id: "opt_reflex_tpost",
+    name: "T-Post Green Reflex Sight",
+    shortTag: "TPS",
+    slot: "optic",
+    rarity: "uncommon",
+    weightKg: 0.19,
+    colorHex: "#2e3530",
+    accentHex: "#5dff7d",
+    description: "Wide-window green reflex optic with precision German T-post reticle for crisp headshot holds.",
+    adsFovOverride: 49,
+    adsSpeedMult: 1.13,
+    swayMult: 0.9,
+    scopeType: "red_dot",
+    scopeVisual: "reflex_tpost",
+    compatibleWeapons: "all"
+  },
+  opt_holo_delta: {
+    id: "opt_holo_delta",
+    name: "Delta Triangle Tan Holo",
+    shortTag: "DLT",
+    slot: "optic",
+    rarity: "rare",
+    weightKg: 0.29,
+    colorHex: "#7a6850",
+    accentHex: "#ffd25a",
+    description: "Desert-tan armored holosight featuring an illuminated delta triangle reticle with top tick stadia.",
+    adsFovOverride: 48,
+    adsSpeedMult: 1.15,
+    recoilMult: 0.94,
+    swayMult: 0.89,
+    scopeType: "red_dot",
+    scopeVisual: "holo_delta",
+    compatibleWeapons: "all"
+  },
+  opt_scrap_red_dot: {
+    id: "opt_scrap_red_dot",
+    name: "Makeshift Tin-Can Red Dot",
+    shortTag: "SRD",
+    slot: "optic",
+    rarity: "common",
+    weightKg: 0.21,
+    colorHex: "#5a5248",
+    accentHex: "#ff5230",
+    description: "Bent sheet-metal hood taped over a salvaged laser diode \u2014 crude but genuinely collimated.",
+    adsFovOverride: 51,
+    adsSpeedMult: 1.08,
+    swayMult: 0.96,
+    scopeType: "red_dot",
+    scopeVisual: "scrap_red_dot",
+    compatibleWeapons: "all"
+  },
+  // ── NEW MAKESHIFT ATTACHMENTS ──
+  muz_scrap_pipe_brake: {
+    id: "muz_scrap_pipe_brake",
+    name: "Welded Slotted Pipe Brake",
+    shortTag: "SPB",
+    slot: "muzzle",
+    rarity: "common",
+    weightKg: 0.22,
+    colorHex: "#524d47",
+    accentHex: "#9a704a",
+    description: "Grinder-slotted iron pipe fitting welded to tame heavy muzzle rise at the cost of extra blast.",
+    recoilMult: 0.8,
+    soundDbDelta: 4,
+    compatibleWeapons: "all"
+  },
+  muz_tin_can_supp: {
+    id: "muz_tin_can_supp",
+    name: "Taped Soup-Can Suppressor",
+    shortTag: "TCS",
+    slot: "muzzle",
+    rarity: "common",
+    weightKg: 0.28,
+    colorHex: "#69645d",
+    accentHex: "#a59f92",
+    description: "Baffled food tin hose-clamped onto the muzzle. Cuts signature sharply until worn out.",
+    soundDbDelta: -18,
+    suppressesShot: true,
+    muzzleFlashMult: 0.3,
+    wearPerShot: 0.055,
+    maxDurability: 1,
+    compatibleWeapons: "all"
+  },
+  und_rebar_grip: {
+    id: "und_rebar_grip",
+    name: "Taped Rebar Vertical Grip",
+    shortTag: "RBG",
+    slot: "underbarrel",
+    rarity: "common",
+    weightKg: 0.26,
+    colorHex: "#5a4638",
+    accentHex: "#8e6f52",
+    description: "Short length of ribbed rebar wrapped in cloth tape and bolted beneath the handguard.",
+    recoilMult: 0.86,
+    hipfireSpreadMult: 0.88,
+    compatibleWeapons: "all"
+  },
+  rail_taped_light: {
+    id: "rail_taped_light",
+    name: "Duct-Taped Work Flashlight",
+    shortTag: "TFL",
+    slot: "rail",
+    rarity: "common",
+    weightKg: 0.18,
+    colorHex: "#707478",
+    accentHex: "#ffe69c",
+    description: "Salvaged hardware torch bound tight with silver duct tape to illuminate dark interiors.",
+    providesFlashlight: true,
+    compatibleWeapons: "all"
+  },
+  stk_wire_scrap_stock: {
+    id: "stk_wire_scrap_stock",
+    name: "Bent Rebar & Tape Stock",
+    shortTag: "RSS",
+    slot: "stock",
+    rarity: "common",
+    weightKg: 0.32,
+    colorHex: "#4e4944",
+    accentHex: "#8a6d52",
+    description: "Hand-bent rebar loop buttstock welded to the receiver tang for steadier bursts.",
+    recoilMult: 0.88,
+    swayMult: 0.9,
+    adsSpeedMult: 1.06,
+    compatibleWeapons: "all"
+  },
+  mag_taped_ext_mag: {
+    id: "mag_taped_ext_mag",
+    name: "Scrap-Welded Extended Mag",
+    shortTag: "SEM",
+    slot: "mag",
+    rarity: "common",
+    weightKg: 0.24,
+    colorHex: "#534e48",
+    accentHex: "#999287",
+    description: "Two scavenged magazines spot-welded end-to-end and reinforced with silver tape.",
+    magMult: 1.4,
+    reloadSpeedMult: 1.1,
+    compatibleWeapons: "all"
   }
 };
 var ALL_ATTACHMENT_IDS = Object.keys(ATTACHMENT_REGISTRY);
@@ -36960,14 +37398,14 @@ function mapExpansionItemFields(itemId) {
     item_hemp_rucksack: "hemp_rucksack"
   };
   const weaponCodeMap = {
-    item_pipe_pistol: "wpn_9mm_pistol",
+    item_pipe_pistol: "wpn_pipe_pistol",
     item_pipe_shotgun: "wpn_pipe_shotgun",
-    item_black_powder_musket: "wpn_3030_lever",
-    item_22lr_plinking_pistol: "wpn_22lr_trail",
+    item_black_powder_musket: "wpn_black_powder_musket",
+    item_22lr_plinking_pistol: "wpn_22lr_plinking_pistol",
     item_357_wheel_revolver: "wpn_357_revolver",
-    item_semi_field_shotgun: "wpn_benelli_m4_12ga",
-    item_bolt_308_rifle: "wpn_m24_sniper_308",
-    item_dmr_marksman_rifle: "wpn_mk14_ebr_762"
+    item_semi_field_shotgun: "wpn_semi_field_shotgun",
+    item_bolt_308_rifle: "wpn_bolt_308_rifle",
+    item_dmr_marksman_rifle: "wpn_dmr_marksman_rifle"
   };
   const meleeIdMap = {
     item_bone_shiv: "stone_knife",
@@ -37234,6 +37672,15 @@ var FIREARM_DISPLAY_LABELS = {
   wpn_crossbow_tactical: "Compound Tactical Crossbow",
   wpn_pipe_shotgun: "Scrap 12ga Pipe Shotgun",
   wpn_pipe_smg: "Scrap 9mm Pipe SMG",
+  wpn_pipe_pistol: "Scrap 9mm Pipe Pistol",
+  wpn_pipe_revolver: "Scrap .357 Pipe Revolver",
+  wpn_pipe_rifle: "Scrap .308 Bolt Pipe Rifle",
+  wpn_pipe_auto_carbine: "Scrap 5.56 Auto Pipe Carbine",
+  wpn_black_powder_musket: "Black-Powder .50 Musket",
+  wpn_22lr_plinking_pistol: ".22 LR Plinking Pistol",
+  wpn_semi_field_shotgun: "Semi-Auto Field 12ga",
+  wpn_bolt_308_rifle: "Bolt-Action .308 Rifle",
+  wpn_dmr_marksman_rifle: "DMR 7.62mm Marksman Rifle",
   wpn_vault_carbine: "Vault 5.56mm Carbine",
   wpn_vault_pdw: "Vault 5.7mm PDW",
   wpn_slingshot_pro: "Pro Hunter Slingshot"
@@ -45674,6 +46121,7 @@ var PLAYER_OUTFIT_COLORS = [
   { id: "oxblood", label: "Oxblood Red", hex: 7680568, css: "#753238", accentHex: 5053987 }
 ];
 var DEFAULT_OUTFIT_HEX = PLAYER_OUTFIT_COLORS[0].hex;
+var MP_MAX_VOXEL_BATCH = 128;
 function round2(n) {
   return Math.round(n * 100) / 100;
 }
@@ -46021,6 +46469,25 @@ function validateClientMessage(raw) {
         vz: Math.floor(clampFinite(obj.vz, -1e5, 1e5, 0)),
         blockId: Math.floor(clampFinite(obj.blockId, 0, 511, 0))
       };
+    }
+    case "voxel_batch": {
+      if (!Array.isArray(obj.deltas) || obj.deltas.length === 0 || obj.deltas.length > MP_MAX_VOXEL_BATCH) {
+        return null;
+      }
+      const deltas = [];
+      for (let i = 0; i < obj.deltas.length; i++) {
+        const raw2 = obj.deltas[i];
+        if (!raw2 || typeof raw2 !== "object") return null;
+        const r = raw2;
+        if (typeof r.vx !== "number" || !Number.isFinite(r.vx) || !Number.isInteger(r.vx) || typeof r.vy !== "number" || !Number.isFinite(r.vy) || !Number.isInteger(r.vy) || typeof r.vz !== "number" || !Number.isFinite(r.vz) || !Number.isInteger(r.vz) || typeof r.blockId !== "number" || !Number.isFinite(r.blockId) || !Number.isInteger(r.blockId)) {
+          return null;
+        }
+        if (r.vx < -1e5 || r.vx > 1e5 || r.vz < -1e5 || r.vz > 1e5) return null;
+        if (r.vy <= 1 || r.vy > 127) return null;
+        if (r.blockId < 0 || r.blockId > 511) return null;
+        deltas.push({ vx: r.vx, vy: r.vy, vz: r.vz, blockId: r.blockId });
+      }
+      return { type: "voxel_batch", deltas };
     }
     case "block_facing":
       return {
@@ -49439,6 +49906,59 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               }
               if (removedVoxels.length > 0) {
                 broadcast({ type: "collapse", event: { sourceVx: msg.vx, sourceVy: msg.vy, sourceVz: msg.vz, removedVoxels } });
+              }
+            }
+            break;
+          }
+          case "voxel_batch": {
+            if (!client.state.alive || !canDoAction(client, "voxel_batch", 60)) return;
+            const maxReach = client.state.playMode === "creative" ? 36 : 20;
+            const accepted = [];
+            const airSources = [];
+            const setVoxelDeltaCapped = (dk, dVal) => {
+              if (voxelDeltas.size >= MAX_VOXEL_DELTAS && !voxelDeltas.has(dk)) {
+                const oldest = voxelDeltas.keys().next().value;
+                if (oldest) voxelDeltas.delete(oldest);
+              }
+              voxelDeltas.set(dk, dVal);
+            };
+            for (const c of msg.deltas) {
+              if (c.vy <= 1 || c.vy > 127) continue;
+              const d = Math.hypot(c.vx * VOXEL_SIZE - client.state.x, c.vz * VOXEL_SIZE - client.state.z);
+              if (d > maxReach) continue;
+              if (genWorld.world.isUnbreakableAt(c.vx, c.vy, c.vz) && client.state.playMode !== "creative") continue;
+              const delta = { vx: c.vx, vy: c.vy, vz: c.vz, blockId: c.blockId };
+              genWorld.world.ensureColumn(Math.floor(c.vx / 16), Math.floor(c.vz / 16));
+              genWorld.world.setBlock(c.vx, c.vy, c.vz, c.blockId, false);
+              setVoxelDeltaCapped(`${c.vx},${c.vy},${c.vz}`, delta);
+              accepted.push(delta);
+              if (c.blockId === BLOCK_IDS.AIR && airSources.length < 16) {
+                airSources.push({ vx: c.vx, vy: c.vy, vz: c.vz });
+              }
+            }
+            if (accepted.length === 0) break;
+            broadcast({ type: "voxel_batch", deltas: accepted, byPlayerId: id });
+            if (airSources.length > 0 && now - lastCollapseMs >= 160) {
+              lastCollapseMs = now;
+              const collapse = solveStructuralCollapse(genWorld.world, airSources);
+              const removedVoxels = [];
+              for (const body of collapse.detachedBodies) {
+                for (const cell of body.cells) {
+                  const rv = {
+                    vx: Math.floor((body.cx + cell.rx) / VOXEL_SIZE),
+                    vy: Math.floor((body.cy + cell.ry) / VOXEL_SIZE),
+                    vz: Math.floor((body.cz + cell.rz) / VOXEL_SIZE)
+                  };
+                  if (rv.vy > 1 && rv.vy <= 127) {
+                    genWorld.world.setBlock(rv.vx, rv.vy, rv.vz, BLOCK_IDS.AIR, false);
+                  }
+                  removedVoxels.push(rv);
+                  setVoxelDeltaCapped(`${rv.vx},${rv.vy},${rv.vz}`, { vx: rv.vx, vy: rv.vy, vz: rv.vz, blockId: BLOCK_IDS.AIR });
+                }
+              }
+              if (removedVoxels.length > 0) {
+                const src = airSources[0];
+                broadcast({ type: "collapse", event: { sourceVx: src.vx, sourceVy: src.vy, sourceVz: src.vz, removedVoxels } });
               }
             }
             break;

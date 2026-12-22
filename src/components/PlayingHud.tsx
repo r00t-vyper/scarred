@@ -20,6 +20,12 @@ import {
 import { GameSettings, HudSnapshot } from '../sim/uiTypes';
 import { getOverallHealthPercent } from '../sim/character';
 import { getItemIconUrl } from '../sim/itemIcons';
+import {
+  getIsometricItemIconUrl,
+  getIsometricModelIconUrl,
+  resolveIsoStyleForItem,
+  subscribeIsoIconReady,
+} from '../sim/isoIcons';
 import { HANDHELD_LIGHTS } from '../sim/progression';
 import { createPixelBloodOverlayDataUrl } from '../engine/decals';
 import {
@@ -114,6 +120,22 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 }) => {
   const { bio, equipables, moonPhase, hotbar, activeHotbarIndex } = hud;
   const activeSlot = hotbar[activeHotbarIndex];
+  const [, setIsoTick] = React.useState(0);
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsub = subscribeIsoIconReady(() => {
+      if (timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        setIsoTick((t) => t + 1);
+      }, 150);
+    });
+    return () => {
+      unsub();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+
   const vitalPct = Math.round(getOverallHealthPercent(bio));
   const staminaPct = Math.round(bio.stamina);
   const showOxygen = hud.isUnderwater || hud.oxygenPct < 99;
@@ -162,6 +184,38 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 
   const hudElementScale = Math.max(0.5, Math.min(1.0, settings.hudElementScale ?? 1.0));
 
+  // Pre-load multiplayer staging menu: rendered BEFORE the character & HUD enter the world
+  if (hud.mpStagingActive) {
+    return (
+      <div
+        data-testid="mp-staging-overlay"
+        className="pointer-events-auto fixed inset-0 z-[45] flex flex-col items-center justify-center bg-[#0d0b09]/72"
+      >
+        <div className="scarred-panel flex flex-col items-center gap-3 px-10 py-8 text-center">
+          <div className="font-mono text-[10px] uppercase tracking-[0.26em] text-[#e0b892]">
+            Multiplayer Server Ready
+          </div>
+          <div className="font-display text-2xl font-bold uppercase tracking-wider text-[#fff6ea] hud-text-shadow">
+            {hud.mpWorldName || 'SCARRED FRONTIER'}
+          </div>
+          <div className="font-mono text-[11px] text-[#c7b8a6]">
+            {hud.mpPlayerCount ? `${hud.mpPlayerCount} Survivor${hud.mpPlayerCount === 1 ? '' : 's'} Connected` : 'Parachute Drop Standing By'}
+          </div>
+          <button
+            type="button"
+            data-testid="mp-start-drop-btn"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('scarred:start-mp-drop'));
+            }}
+            className="scarred-btn-rust pointer-events-auto mt-3 px-12 py-3 font-display text-base font-bold uppercase tracking-[0.22em] cursor-pointer"
+          >
+            Deploy Drop
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pointer-events-none fixed inset-0 z-10 select-none overflow-hidden text-[#ebe2d3]">
       <div
@@ -174,7 +228,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         }}
       >
       {hud.hudMinimalF1 && (
-        <div className="fixed bottom-3 right-3 border border-[#4e4137]/75 bg-[#191513]/80 px-2.5 py-1 font-mono text-[9px] uppercase tracking-wider text-[#9d9286]">
+        <div className="scarred-hud-plate fixed bottom-3 right-3 px-2.5 py-1 font-mono text-[9px] uppercase tracking-wider text-[#e2d6c6] hud-text-shadow">
           [F1] Restore HUD
         </div>
       )}
@@ -332,14 +386,14 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           transformOrigin: 'top left',
         }}
       >
-        <div className="flex min-w-0 items-center gap-2.5 border border-[#4e4137]/85 bg-[#191513]/86 px-3 py-1.5 font-mono text-[11px]">
-          <span className="truncate font-bold uppercase tracking-wider text-[#de7a48]">
+        <div className="scarred-hud-strip flex min-w-0 items-center gap-2.5 px-3 py-1.5 font-mono text-[11px] hud-text-shadow">
+          <span className="truncate font-bold uppercase tracking-wider text-[#ef9658]">
             {hud.biomeLabel}
           </span>
-          <span className="text-[#615043]">|</span>
+          <span className="text-[#786556]">|</span>
           {equipables.watchEquipped ? (
-            <span className="flex shrink-0 items-center gap-1.5 text-[#edf2f5]">
-              <Watch className="h-3.5 w-3.5 text-[#c95a2e]" />
+            <span className="flex shrink-0 items-center gap-1.5 text-[#f6eee2]">
+              <Watch className="h-3.5 w-3.5 text-[#e27a42]" />
               <span>
                 DAY {hud.dayCount} · {hud.timeOfDayStr}
               </span>
@@ -347,21 +401,21 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                 className={`border px-1 text-[9px] font-bold uppercase ${
                   moonPhase.isFullMoon
                     ? 'border-[#e08c5c] bg-[#361d14] text-[#ffd4a6]'
-                    : 'border-[#3a454f] bg-[#161e26] text-[#a9bac7]'
+                    : 'border-[#5a656e] bg-[#161e26] text-[#c7d5e0]'
                 }`}
               >
                 {moonPhase.name}
               </span>
             </span>
           ) : (
-            <span className="flex shrink-0 items-center gap-1 text-[#8d99a3]" title="Find a Field Wristwatch to unlock Time & Moon Phase">
-              <Watch className="h-3 w-3 opacity-60" />
+            <span className="flex shrink-0 items-center gap-1 text-[#b2a89c]" title="Find a Field Wristwatch to unlock Time & Moon Phase">
+              <Watch className="h-3 w-3 opacity-80" />
               NO WATCH
             </span>
           )}
         </div>
 
-        <div className="flex min-w-0 items-center gap-2.5 border border-[#3f352d]/80 bg-[#161311]/78 px-3 py-1 font-mono text-[10px] text-[#b8aca0]">
+        <div className="scarred-hud-plate flex min-w-0 items-center gap-2.5 px-3 py-1 font-mono text-[10px] text-[#e0d4c6] hud-text-shadow">
           <span className="flex shrink-0 items-center gap-1">
             <Thermometer className="h-3 w-3 text-[#7fb2cf]" />
             {hud.ambientTempC.toFixed(0)}°C
@@ -408,13 +462,13 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         {settings.showCompass !== false && (
         <div className="flex flex-col items-center gap-0.5">
           <div
-            className={`relative h-10 w-[380px] overflow-hidden border bg-[#12100e]/88 shadow-[0_2px_10px_rgba(0,0,0,0.45)] ${
-              hud.compassAssistActive ? 'border-[#c95a2e]/90' : 'border-[#54463b]/85'
+            className={`scarred-compass-strip relative h-10 w-[380px] overflow-hidden ${
+              hud.compassAssistActive ? 'border-[#e0864c]' : ''
             }`}
           >
             {/* Soft left/right fade masks so labels & ticks glide in smoothly instead of popping */}
-            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#12100e] to-transparent" />
-            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#12100e] to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-[#14110f]/95 to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-[#14110f]/95 to-transparent" />
 
             {/* Graduation ticks every 5° (minor), 15° (mid + degree number), 45° (major) */}
             {COMPASS_TICKS.map((deg) => {
@@ -628,10 +682,10 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           </div>
           <div
             data-testid="compass-heading-readout"
-            className={`border bg-[#14110f]/88 px-2 py-[1px] font-mono text-[9px] font-bold tabular-nums leading-tight ${
+            className={`scarred-ne-badge px-2.5 py-[2px] font-mono text-[9px] font-bold tabular-nums leading-tight hud-text-shadow ${
               hud.compassAssistActive
-                ? 'border-[#c95a2e]/85 text-[#f0a478]'
-                : 'border-[#4e4137]/75 text-[#e2d8cc]'
+                ? 'border-[#e0864c] text-[#ffc08c]'
+                : 'text-[#f2e8d9]'
             }`}
           >
             {formatCardinalHeading(hud.compassDeg)}
@@ -694,7 +748,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         {settings.showBanners !== false &&
           hud.activeBanner &&
           !(hud.townDefense && hud.activeBanner.startsWith('DEFEND ')) && (
-          <div className="max-w-md border border-[#c95a2e]/80 bg-[#18140e]/92 px-3 py-1 text-center font-mono text-[10px] font-semibold tracking-wider text-[#f5e3be]">
+          <div className="scarred-hud-strip-rust max-w-md px-3.5 py-1 text-center font-mono text-[10px] font-semibold tracking-wider text-[#fff2d8] hud-text-shadow">
             {hud.activeBanner}
           </div>
         )}
@@ -703,7 +757,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         {hud.townDefense && (
           <div
             data-testid="town-defense-card"
-            className="mt-1 flex items-center gap-3 border border-[#c95a2e]/85 bg-[#18110c]/92 px-3 py-1.5 font-mono text-[10px] tracking-wider text-[#f5e3be]"
+            className="scarred-hud-strip-rust mt-1 flex items-center gap-3 px-3.5 py-1.5 font-mono text-[10px] tracking-wider text-[#fff2d8] hud-text-shadow"
           >
             <span className="font-bold text-[#e87f4d]">
               DEFEND &ldquo;{hud.townDefense.townName.toUpperCase()}&rdquo;
@@ -810,9 +864,9 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Sector Map [M]"
           aria-label="Sector Map"
-          className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#e0d6c8] hover:border-[#c95a2e] cursor-pointer"
+          className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
         >
-          <Map className="h-3.5 w-3.5 text-[#c95a2e]" />
+          <Map className="h-3.5 w-3.5 text-[#ee8d4e]" />
           <span className="hidden sm:inline">M</span>
         </button>
         <button
@@ -823,12 +877,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Quest & Plant Notepad [J]"
           aria-label="Quest and Plant Notepad"
-          className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#e0d6c8] hover:border-[#c95a2e] cursor-pointer"
+          className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
         >
-          <BookOpen className="h-3.5 w-3.5 text-[#c7b385]" />
+          <BookOpen className="h-3.5 w-3.5 text-[#e2cc98]" />
           <span className="hidden sm:inline">J</span>
           {hud.activeQuestsCount > 0 && (
-            <span className="bg-[#c98b3e] px-1 text-[9px] font-bold text-[#101417]">
+            <span className="bg-[#d9843b] px-1 text-[9px] font-black text-[#120b05]">
               {hud.activeQuestsCount}
             </span>
           )}
@@ -841,9 +895,9 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Equipment, Armor & Backpack [Tab / I]"
           aria-label="Equipment and Backpack"
-          className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#e0d6c8] hover:border-[#c95a2e] cursor-pointer"
+          className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
         >
-          <Backpack className="h-3.5 w-3.5 text-[#8bb883]" />
+          <Backpack className="h-3.5 w-3.5 text-[#94cf8a]" />
           <span className="hidden sm:inline">TAB</span>
         </button>
         {hud.playMode === 'creative' && (
@@ -855,9 +909,9 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             }}
             title="Block Palette [B]"
             aria-label="Block Palette"
-            className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#e0d6c8] hover:border-[#c95a2e] cursor-pointer"
+            className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
           >
-            <Grid2x2 className="h-3.5 w-3.5 text-[#9eb5c4]" />
+            <Grid2x2 className="h-3.5 w-3.5 text-[#b5cbda]" />
             <span className="hidden sm:inline">B</span>
           </button>
         )}
@@ -869,10 +923,10 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Cycle / Toggle Handheld Light [L]"
           aria-label="Toggle Handheld Light"
-          className={`flex items-center gap-1 border px-2 py-1.5 font-mono text-[10px] cursor-pointer ${
+          className={`flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold hud-text-shadow cursor-pointer ${
             equipables.lightOn
-              ? 'border-[#e3b568] bg-[#2c2214]/92 text-[#fae4b4]'
-              : 'border-[#4e4137] bg-[#191513]/88 text-[#9da8b1] hover:border-[#c95a2e]'
+              ? 'scarred-tile-rust text-[#fff2d2]'
+              : 'scarred-tile-iron text-[#d2d7dc]'
           }`}
         >
           <Flashlight className="h-3.5 w-3.5" />
@@ -887,7 +941,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             }}
             title="Cycle Camera Mode [F5]"
             aria-label="Cycle Camera Mode"
-            className="flex items-center gap-1 border border-[#4e4137] bg-[#191513]/88 px-2 py-1.5 font-mono text-[10px] text-[#cdd5dc] hover:border-[#c95a2e] cursor-pointer"
+            className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#e8ecef] hud-text-shadow cursor-pointer"
           >
             <Camera className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">F5</span>
@@ -901,10 +955,10 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Toggle Fullscreen [F11]"
           aria-label="Toggle Fullscreen"
-          className={`border p-1.5 cursor-pointer ${
+          className={`p-1.5 cursor-pointer ${
             hud.isFullscreen
-              ? 'border-[#c95a2e] bg-[#2c1c14] text-[#f2d89e]'
-              : 'border-[#4e4137] bg-[#191513]/88 text-[#cdd5dc] hover:border-[#c95a2e]'
+              ? 'scarred-tile-rust text-[#fff0ca]'
+              : 'scarred-tile-iron text-[#e8ecef]'
           }`}
         >
           <Maximize2 className="h-3.5 w-3.5" />
@@ -917,9 +971,9 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Mute / Unmute Audio"
           aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
-          className="border border-[#4e4137] bg-[#191513]/88 p-1.5 text-[#cdd5dc] hover:border-[#c95a2e] cursor-pointer"
+          className="scarred-tile-iron p-1.5 text-[#e8ecef] cursor-pointer"
         >
-          {muted ? <VolumeX className="h-3.5 w-3.5 text-[#d97066]" /> : <Volume2 className="h-3.5 w-3.5" />}
+          {muted ? <VolumeX className="h-3.5 w-3.5 text-[#ee7c72]" /> : <Volume2 className="h-3.5 w-3.5" />}
         </button>
         <button
           type="button"
@@ -929,7 +983,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }}
           title="Pause & Settings [Esc]"
           aria-label="Pause Expedition"
-          className="border border-[#4e4137] bg-[#191513]/88 p-1.5 text-[#cdd5dc] hover:border-[#c95a2e] cursor-pointer"
+          className="scarred-tile-rust p-1.5 text-[#fff5e4] cursor-pointer"
         >
           <Pause className="h-3.5 w-3.5" />
         </button>
@@ -1000,116 +1054,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         </div>
       )}
 
-      {/* CENTER: Dynamic Crosshair (fades out on 1P aiming; stays visible & converges in 3P shoulder cam!) */}
-      <div
-        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-        style={
-          hud.cameraMode === 'third' && (hud.crosshairOffsetX || hud.crosshairOffsetY)
-            ? {
-                transform: `translate(calc(-50% + ${hud.crosshairOffsetX ?? 0}px), calc(-50% + ${hud.crosshairOffsetY ?? 0}px))`,
-              }
-            : undefined
-        }
-      >
-        {settings.showCrosshair !== false && hud.cameraMode !== 'free' && !(hud.isAiming && ((hud.scopeVisual && hud.scopeVisual !== 'none') || hud.scopeType !== 'iron')) && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
-          const style = settings.crosshairStyle ?? 'cross';
-          const color = hud.cameraMode === 'third' && hud.isAiming ? '#f5be4f' : (settings.crosshairColor ?? '#f5f0e0');
-          const size = Math.max(3, Math.min(16, settings.crosshairSize ?? 7));
-          const baseGap = Math.max(0, Math.min(14, settings.crosshairGap ?? 4));
-          const bloomAdd = settings.crosshairDynamic !== false ? Math.max(0, (hud.accuracyBloomPx - 8) * 0.65) : 0;
-          const gap = baseGap + bloomAdd;
-          const thick = Math.max(1, Math.min(4, settings.crosshairThickness ?? 1.5));
-          const opacity = Math.max(0.25, Math.min(1, settings.crosshairOpacity ?? 0.85));
-          const showDot = style === 'dot' || style === 'cross_dot' || settings.crosshairCenterDot !== false;
-          const outline = settings.crosshairOutline !== false;
-          const c = 48;
-          const drawLine = (x1: number, y1: number, x2: number, y2: number, key: string) => (
-            <g key={key}>
-              {outline && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000000" strokeWidth={thick + 1.8} strokeLinecap="square" opacity={0.72} />}
-              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={thick} strokeLinecap="square" />
-            </g>
-          );
-          return (
-            <div className="relative h-0 w-0" style={{ opacity }}>
-              <svg width="96" height="96" viewBox="0 0 96 96" className="absolute -left-[48px] -top-[48px]">
-                {(style === 'cross' || style === 'cross_dot') && (
-                  <>
-                    {drawLine(c, c - gap - size, c, c - gap, 't')}
-                    {drawLine(c, c + gap, c, c + gap + size, 'b')}
-                    {drawLine(c - gap - size, c, c - gap, c, 'l')}
-                    {drawLine(c + gap, c, c + gap + size, c, 'r')}
-                  </>
-                )}
-                {style === 't_shape' && (
-                  <>
-                    {drawLine(c, c + gap, c, c + gap + size, 'b')}
-                    {drawLine(c - gap - size, c, c - gap, c, 'l')}
-                    {drawLine(c + gap, c, c + gap + size, c, 'r')}
-                  </>
-                )}
-                {style === 'circle' && (
-                  <>
-                    {outline && <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke="#000000" strokeWidth={thick + 1.6} opacity={0.7} />}
-                    <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke={color} strokeWidth={thick} />
-                  </>
-                )}
-                {style === 'chevron' && (
-                  <>
-                    {outline && (
-                      <path
-                        d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
-                        fill="none"
-                        stroke="#000000"
-                        strokeWidth={thick + 1.8}
-                        opacity={0.72}
-                      />
-                    )}
-                    <path
-                      d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth={thick}
-                    />
-                  </>
-                )}
-                {showDot && (
-                  <>
-                    {outline && <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9) + 0.9} fill="#000000" opacity={0.72} />}
-                    <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9)} fill={color} />
-                  </>
-                )}
-                {hud.cameraMode === 'third' && (
-                  <rect x={c - 15} y={c - 15} width="30" height="30" fill="none" stroke="#f5f1e8" strokeWidth="1" opacity="0.28" />
-                )}
-              </svg>
-            </div>
-          );
-        })()}
-
-        {/* Hitmarker (color-coded: white hit, red kill, amber headshot, blue armor stop) */}
-        {settings.showHitMarker !== false && hud.hitMarkerTimer > 0.01 && (() => {
-          const hmColor =
-            hud.hitMarkerKind === 'kill'
-              ? '#eb4c3b'
-              : hud.hitMarkerKind === 'headshot'
-                ? '#f5be4f'
-                : hud.hitMarkerKind === 'armor'
-                  ? '#6bc4f5'
-                  : '#efe6d8';
-          return (
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 28 28"
-              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-            >
-              <line x1="5" y1="5" x2="10" y2="10" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
-              <line x1="23" y1="5" x2="18" y2="10" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
-              <line x1="5" y1="23" x2="10" y2="18" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
-              <line x1="23" y1="23" x2="18" y2="18" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
-            </svg>
-          );
-        })()}
+      {/* CENTER: Timed Search / Eat / Mining Bars & Crosshair-Only Interact Prompt */}
+      <div className="pointer-events-none fixed left-1/2 top-1/2 h-0 w-0">
 
         {/* Timed Container / Vehicle Search Bar — sleek, minimal hairline indicator */}
         {hud.searchLabel && (hud.searchProgress ?? 0) > 0.005 && (
@@ -1180,7 +1126,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 
         {/* STRICT CROSSHAIR-ONLY INTERACT PROMPT ([F] on KB/M, Xbox [X] on controller) */}
         {settings.showInteractPrompts !== false && hud.interactPrompt && (
-          <div className="absolute left-1/2 top-14 -translate-x-1/2 whitespace-nowrap border border-[#c95a2e]/80 bg-[#161311]/92 px-3 py-1 font-mono text-[11px] font-semibold tracking-wide text-[#f7eedc] shadow-lg">
+          <div className="scarred-hud-strip absolute left-1/2 top-14 -translate-x-1/2 whitespace-nowrap border-[#d9743c] px-3.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-[#fff3de] hud-text-shadow">
             {renderPromptWithGlyphs(hud.interactPrompt, hud.activeInputMode === 'controller')}
           </div>
         )}
@@ -1281,40 +1227,42 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         )}
 
         {settings.showVitals !== false && (
-        <div className="flex items-center gap-2.5 border border-[#4e4137]/85 bg-[#191513]/88 px-3 py-2">
-          {/* 9-Zone Anatomical Silhouette */}
-          <svg width="34" height="54" viewBox="0 0 34 54" className="shrink-0">
-            <circle cx="17" cy="7" r="5" fill={zoneColor(z.head.hp / 100, z.head.bleeding > 0)} />
-            <rect x="12" y="13" width="10" height="11" rx="1" fill={zoneColor(z.thorax.hp / 100, z.thorax.bleeding > 0)} />
-            <rect x="13" y="25" width="8" height="8" rx="1" fill={zoneColor(z.abdomen.hp / 100, z.abdomen.bleeding > 0)} />
-            <rect x="6" y="14" width="4.5" height="15" rx="1" fill={zoneColor(z.leftArm.hp / 100, z.leftArm.bleeding > 0)} />
-            <rect x="23.5" y="14" width="4.5" height="15" rx="1" fill={zoneColor(z.rightArm.hp / 100, z.rightArm.bleeding > 0)} />
-            <rect x="11.5" y="34" width="4.5" height="17" rx="1" fill={zoneColor(z.leftLeg.hp / 100, z.leftLeg.bleeding > 0)} />
-            <rect x="18" y="34" width="4.5" height="17" rx="1" fill={zoneColor(z.rightLeg.hp / 100, z.rightLeg.bleeding > 0)} />
-          </svg>
+        <div className="scarred-hud-plate flex items-center gap-2.5 px-3 py-2">
+          {/* 9-Zone Anatomical Silhouette inside dark recessed bezel */}
+          <div className="scarred-bar-track shrink-0 p-1">
+            <svg width="32" height="50" viewBox="0 0 34 54">
+              <circle cx="17" cy="7" r="5" fill={zoneColor(z.head.hp / 100, z.head.bleeding > 0)} />
+              <rect x="12" y="13" width="10" height="11" rx="1" fill={zoneColor(z.thorax.hp / 100, z.thorax.bleeding > 0)} />
+              <rect x="13" y="25" width="8" height="8" rx="1" fill={zoneColor(z.abdomen.hp / 100, z.abdomen.bleeding > 0)} />
+              <rect x="6" y="14" width="4.5" height="15" rx="1" fill={zoneColor(z.leftArm.hp / 100, z.leftArm.bleeding > 0)} />
+              <rect x="23.5" y="14" width="4.5" height="15" rx="1" fill={zoneColor(z.rightArm.hp / 100, z.rightArm.bleeding > 0)} />
+              <rect x="11.5" y="34" width="4.5" height="17" rx="1" fill={zoneColor(z.leftLeg.hp / 100, z.leftLeg.bleeding > 0)} />
+              <rect x="18" y="34" width="4.5" height="17" rx="1" fill={zoneColor(z.rightLeg.hp / 100, z.rightLeg.bleeding > 0)} />
+            </svg>
+          </div>
 
-          <div className="flex w-52 flex-col gap-1 font-mono">
+          <div className="flex w-52 flex-col gap-1 font-mono hud-text-shadow">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-bold tabular-nums text-[#efe6d8]">VITAL {vitalPct}%</span>
-              <span className="text-[10px] text-[#9d9286]">
+              <span className="font-bold tabular-nums text-[#f7efe2]">VITAL {vitalPct}%</span>
+              <span className="text-[10px] text-[#cbbca9]">
                 END Lv.{hud.skills.endurance.level} · {hud.stealthLabel}
               </span>
             </div>
 
-            {/* Health bar */}
-            <div className="h-2 w-full overflow-hidden bg-[#2d2520]">
+            {/* Health bar (textured pixel-art gauge) */}
+            <div className="scarred-bar-track h-2.5 w-full">
               <div
-                className={`h-full origin-left ${vitalPct < 35 ? 'bg-[#d95044]' : 'bg-[#6ba864]'}`}
+                className={`h-full origin-left ${vitalPct < 35 ? 'scarred-bar-fill-rad' : 'scarred-bar-fill-hp'}`}
                 style={{ transform: `scaleX(${Math.max(0, Math.min(1, vitalPct / 100))})` }}
               />
             </div>
 
-            {/* Stamina bar */}
+            {/* Stamina bar (textured pixel-art gauge) */}
             <div className="flex items-center gap-1.5">
-              <span className="w-7 text-[9px] text-[#95a2ac]">STM</span>
-              <div className="h-1.5 flex-1 overflow-hidden bg-[#2d2520]">
+              <span className="w-7 text-[9px] font-bold text-[#c7d0d6]">STM</span>
+              <div className="scarred-bar-track h-2 flex-1">
                 <div
-                  className="h-full origin-left bg-[#c95a2e]"
+                  className="scarred-bar-fill-rust h-full origin-left"
                   style={{ transform: `scaleX(${Math.max(0, Math.min(1, staminaPct / 100))})` }}
                 />
               </div>
@@ -1323,14 +1271,14 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             {/* Underwater Oxygen Bar */}
             {showOxygen && (
               <div className="flex items-center gap-1.5">
-                <Droplets className="h-3 w-3 text-[#5cb8e6]" />
-                <div className="h-1.5 flex-1 overflow-hidden bg-[#162733]">
+                <Droplets className="h-3 w-3 text-[#6cc8f5]" />
+                <div className="scarred-bar-track h-2 flex-1">
                   <div
-                    className={`h-full origin-left ${hud.oxygenPct < 25 ? 'bg-[#e3564b]' : 'bg-[#54b4e3]'}`}
+                    className={`h-full origin-left ${hud.oxygenPct < 25 ? 'scarred-bar-fill-rad' : 'scarred-bar-fill-h2o'}`}
                     style={{ transform: `scaleX(${Math.max(0, Math.min(1, hud.oxygenPct / 100))})` }}
                   />
                 </div>
-                <span className="text-[9px] text-[#8fd3f5]">{Math.round(hud.oxygenPct)}%</span>
+                <span className="text-[9px] font-bold text-[#a4dcf8]">{Math.round(hud.oxygenPct)}%</span>
               </div>
             )}
 
@@ -1415,31 +1363,36 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         }}
       >
         {/* Active Weapon / Tool / Block Detail */}
-        <div className="flex items-center gap-3 border border-[#4e4137]/85 bg-[#191513]/90 px-3.5 py-2 font-mono">
+        <div className="scarred-hud-plate flex items-center gap-3 px-3.5 py-2 font-mono hud-text-shadow">
           <div className="text-right">
-            <div className="flex items-center justify-end gap-2 text-xs font-bold uppercase tracking-wider text-[#f0e7d9]">
+            <div className="flex items-center justify-end gap-2 text-xs font-bold uppercase tracking-wider text-[#f8efe0]">
               {hud.cameraMode && hud.cameraMode !== 'first' && (
-                <span className="border border-[#5a6650] bg-[#192016] px-1.5 py-0.5 text-[9px] text-[#b9d99c]">
+                <span className="border border-[#6a7a5c] bg-[#192016] px-1.5 py-0.5 text-[9px] text-[#c4e6a4]">
                   {hud.cameraMode === 'free' ? 'FREECAM [F5]' : '3P CAM [F5]'}
                 </span>
               )}
+              {hud.nvgEquipped && (
+                <span className={`border px-1.5 py-0.5 text-[9px] ${hud.nvgOn ? 'border-[#5ef28f] bg-[#0e2a17] text-[#86ffae]' : 'border-[#4d5950] bg-[#141a16] text-[#a5b8aa]'}`}>
+                  NVG {hud.nvgOn ? 'ON' : 'OFF'} [N]
+                </span>
+              )}
               {activeSlot?.kind === 'weapon' && hud.fireMode && hud.weaponCode !== 'wpn_hunting_bow' && hud.weaponCode !== 'wpn_slingshot' && (
-                <span className="border border-[#695239] bg-[#241b12] px-1.5 py-0.5 text-[9px] text-[#f0bf6b]">
-                  {hud.fireMode.toUpperCase()}{hud.canSwitchFireMode ? ' [N]' : ''}
+                <span className="border border-[#8c6942] bg-[#261c12] px-1.5 py-0.5 text-[9px] text-[#f5c874]">
+                  {hud.fireMode.toUpperCase()}{hud.canSwitchFireMode ? ' [H]' : ''}
                 </span>
               )}
               {activeSlot?.kind === 'weapon' && hud.hasRangefinder && hud.rangefinderDistM !== null && (
-                <span className="border border-[#3d6473] bg-[#132229] px-1.5 py-0.5 text-[9px] text-[#8fd3f5]">
+                <span className="border border-[#4c7e91] bg-[#132229] px-1.5 py-0.5 text-[9px] text-[#98dbf8]">
                   {hud.rangefinderDistM?.toFixed(0)}m
                 </span>
               )}
               <span>{activeSlot?.label ?? hud.weaponName}</span>
             </div>
-            <div className="text-[10px] text-[#9d9286]">
+            <div className="text-[10px] text-[#c8b9a6]">
               {activeSlot?.kind === 'weapon'
                 ? hud.weaponCode === 'wpn_hunting_bow'
                   ? `DRAW [LMB] · ARROWS ${hud.ammoReserve} · [V] MODS`
-                  : `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve} · [R] · [V] MODS${hud.canSwitchFireMode ? ' · [N] MODE' : ''}`
+                  : `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve} · [R] · [V] MODS${hud.canSwitchFireMode ? ' · [H] MODE' : ''}`
                 : activeSlot?.kind === 'block'
                   ? `STOCK ×${activeSlot.count ?? 0} · [RMB] PLACE · [B] PALETTE`
                   : activeSlot?.kind === 'empty_hand'
@@ -1481,15 +1434,27 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           )}
         </div>
 
-        {/* Smooth Sliding Weapon/Tool/Block Wheel Strip */}
-        <div className="flex items-center gap-1 border border-[#473b32]/85 bg-[#13100e]/88 p-1">
+        {/* Smooth Sliding Weapon/Tool/Block Wheel Strip (with rusted pixel-art slots + isometric icons) */}
+        <div className="scarred-hud-plate flex items-center gap-1.5 p-1.5">
           {visibleHotbar.map((slot, i) => {
             const realIndex = startIdx + i;
             const isActive = realIndex === activeHotbarIndex;
-            const blockImg =
+            const blockTile =
               slot.kind === 'block' && typeof slot.wytexTileId === 'number'
                 ? tilePreviews[slot.wytexTileId]
                 : undefined;
+            const iconSrc =
+              slot.kind === 'block'
+                ? getIsometricModelIconUrl(`hud_blk_${slot.blockId ?? slot.id}`, 'block', { tileDataUrl: blockTile })
+                : getIsometricItemIconUrl(
+                    getItemIconUrl(slot),
+                    resolveIsoStyleForItem({
+                      category: slot.kind === 'weapon' ? 'weapon' : slot.kind === 'food' ? 'food_water' : undefined,
+                      weaponCode: slot.weaponCode,
+                      code: slot.id,
+                      name: slot.label,
+                    }),
+                  );
 
             const hasDur =
               typeof slot.durability === 'number' &&
@@ -1507,39 +1472,31 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                   onSelectHotbarIndex(realIndex);
                 }}
                 title={`${slot.label} (Mouse Wheel or ${realIndex + 1})`}
-                className={`relative flex h-12 w-12 flex-col items-center justify-center border transition-transform duration-150 cursor-pointer ${
+                className={`relative flex h-12 w-12 flex-col items-center justify-center transition-transform duration-150 cursor-pointer ${
                   isActive
-                    ? 'scale-105 border-[#e07d4c] bg-[#2c1c14] text-[#fff6e5]'
-                    : 'border-[#382e28] bg-[#1d1815] text-[#9aa5ae] opacity-80 hover:opacity-100'
+                    ? 'scarred-slot-active scale-105 text-[#fff6e5]'
+                    : 'scarred-slot text-[#c4bbb0] opacity-90 hover:opacity-100'
                 }`}
               >
-                <span className="absolute left-1 top-0.5 font-mono text-[8px] text-[#7a8690]">
+                <span className="absolute left-1 top-0.5 font-mono text-[8px] font-bold text-[#c7b9a6] hud-text-shadow">
                   {realIndex + 1}
                 </span>
-                {blockImg ? (
-                  <img
-                    src={blockImg}
-                    alt={slot.label}
-                    className="h-6 w-6 border border-[#3f352d] object-cover"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                ) : (
-                  <img
-                    src={getItemIconUrl(slot)}
-                    alt={slot.label}
-                    className="h-7 w-7 object-contain"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                )}
+                <img
+                  src={iconSrc}
+                  alt={slot.label}
+                  className="h-8 w-8 object-contain pointer-events-none"
+                  style={{ imageRendering: 'pixelated' }}
+                  draggable={false}
+                />
                 {typeof slot.count === 'number' && slot.kind === 'block' && (
-                  <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-bold text-[#e07d4c]">
+                  <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-bold text-[#f4a064] hud-text-shadow">
                     {slot.count}
                   </span>
                 )}
                 {hasDur && (
-                  <span className="absolute bottom-0.5 left-1 right-1 h-[2px] overflow-hidden bg-[#211c19]">
+                  <span className="scarred-bar-track absolute bottom-0.5 left-1 right-1 h-[3px]">
                     <span
-                      className={`block h-full origin-left ${durRatio < 0.25 ? 'bg-[#e05248]' : 'bg-[#73b06b]'}`}
+                      className={`block h-full origin-left ${durRatio < 0.25 ? 'scarred-bar-fill-rad' : 'scarred-bar-fill-hp'}`}
                       style={{ transform: `scaleX(${durRatio})` }}
                     />
                   </span>
@@ -1649,7 +1606,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               <button
                 type="button"
                 onClick={onOpenChat}
-                className="pointer-events-auto self-start border border-[#3f352d]/70 bg-[#161311]/60 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#8f9ca6] hover:border-[#6e7b86] hover:text-[#dce4ea] cursor-pointer"
+                className="scarred-tile-iron pointer-events-auto self-start px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#e4d8c8] hud-text-shadow cursor-pointer"
               >
                 [T] Chat
               </button>
@@ -1712,32 +1669,124 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           </span>
         </div>
       )}
-      {/* Multiplayer Pre-Parachute START Staging Overlay */}
-      {hud.mpStagingActive && (
-        <div
-          data-testid="mp-staging-overlay"
-          className="pointer-events-auto fixed inset-0 z-[45] flex flex-col items-center justify-center bg-black/28"
-        >
-          <div className="flex flex-col items-center gap-3 border border-[#6e5a49]/85 bg-[#161210]/90 px-8 py-6 text-center shadow-2xl">
-            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#c7b49e]">
-              Multiplayer Drop Ready
-            </div>
-            <div className="font-mono text-2xl font-black tracking-wider text-[#f3ece2]">
-              {hud.mpWorldName || 'SCARRED FRONTIER'}
-            </div>
-            <button
-              type="button"
-              data-testid="mp-start-drop-btn"
-              onClick={() => {
-                window.dispatchEvent(new CustomEvent('scarred:start-mp-drop'));
-              }}
-              className="pointer-events-auto mt-2 border border-[#d67e48] bg-[#b85327] px-10 py-2.5 font-mono text-sm font-black uppercase tracking-[0.2em] text-[#fff6ea] hover:bg-[#cf6231] cursor-pointer"
+      </div>
+
+      {/* UNSCALED EXACT-CENTER CROSSHAIR & HITMARKER (locked to viewport 50%, 50%) */}
+      <div
+        data-testid="hud-crosshair"
+        className="pointer-events-none fixed left-1/2 top-1/2 z-20 h-0 w-0"
+        style={
+          hud.cameraMode === 'third' && (hud.crosshairOffsetX || hud.crosshairOffsetY)
+            ? {
+                transform: `translate(${hud.crosshairOffsetX ?? 0}px, ${hud.crosshairOffsetY ?? 0}px)`,
+              }
+            : undefined
+        }
+      >
+        {settings.showCrosshair !== false && hud.cameraMode !== 'free' && !(hud.isAiming && ((hud.scopeVisual && hud.scopeVisual !== 'none') || hud.scopeType !== 'iron')) && (!hud.isAiming || hud.cameraMode === 'third') && (() => {
+          const style = settings.crosshairStyle ?? 'cross';
+          const color = hud.cameraMode === 'third' && hud.isAiming ? '#f5be4f' : (settings.crosshairColor ?? '#f5f0e0');
+          const size = Math.max(3, Math.min(16, settings.crosshairSize ?? 7));
+          const baseGap = Math.max(0, Math.min(14, settings.crosshairGap ?? 4));
+          const bloomAdd = settings.crosshairDynamic !== false ? Math.max(0, (hud.accuracyBloomPx - 8) * 0.65) : 0;
+          const gap = baseGap + bloomAdd;
+          const thick = Math.max(1, Math.min(4, settings.crosshairThickness ?? 1.5));
+          const opacity = Math.max(0.25, Math.min(1, settings.crosshairOpacity ?? 0.85));
+          const showDot = style === 'dot' || style === 'cross_dot' || settings.crosshairCenterDot !== false;
+          const outline = settings.crosshairOutline !== false;
+          const c = 48;
+          const drawLine = (x1: number, y1: number, x2: number, y2: number, key: string) => (
+            <g key={key}>
+              {outline && <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#000000" strokeWidth={thick + 1.8} strokeLinecap="square" opacity={0.72} />}
+              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth={thick} strokeLinecap="square" />
+            </g>
+          );
+          return (
+            <svg
+              width="96"
+              height="96"
+              viewBox="0 0 96 96"
+              className="pointer-events-none absolute"
+              style={{ left: -48, top: -48, opacity }}
             >
-              START
-            </button>
-          </div>
-        </div>
-      )}
+              {(style === 'cross' || style === 'cross_dot') && (
+                <>
+                  {drawLine(c, c - gap - size, c, c - gap, 't')}
+                  {drawLine(c, c + gap, c, c + gap + size, 'b')}
+                  {drawLine(c - gap - size, c, c - gap, c, 'l')}
+                  {drawLine(c + gap, c, c + gap + size, c, 'r')}
+                </>
+              )}
+              {style === 't_shape' && (
+                <>
+                  {drawLine(c, c + gap, c, c + gap + size, 'b')}
+                  {drawLine(c - gap - size, c, c - gap, c, 'l')}
+                  {drawLine(c + gap, c, c + gap + size, c, 'r')}
+                </>
+              )}
+              {style === 'circle' && (
+                <>
+                  {outline && <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke="#000000" strokeWidth={thick + 1.6} opacity={0.7} />}
+                  <circle cx={c} cy={c} r={gap + size * 0.7} fill="none" stroke={color} strokeWidth={thick} />
+                </>
+              )}
+              {style === 'chevron' && (
+                <>
+                  {outline && (
+                    <path
+                      d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
+                      fill="none"
+                      stroke="#000000"
+                      strokeWidth={thick + 1.8}
+                      opacity={0.72}
+                    />
+                  )}
+                  <path
+                    d={`M ${c - size} ${c + gap + size * 0.65} L ${c} ${c + gap * 0.35} L ${c + size} ${c + gap + size * 0.65}`}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth={thick}
+                  />
+                </>
+              )}
+              {showDot && (
+                <>
+                  {outline && <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9) + 0.9} fill="#000000" opacity={0.72} />}
+                  <circle cx={c} cy={c} r={Math.max(1.5, thick * 0.9)} fill={color} />
+                </>
+              )}
+              {hud.cameraMode === 'third' && (
+                <rect x={c - 15} y={c - 15} width="30" height="30" fill="none" stroke="#f5f1e8" strokeWidth="1" opacity="0.28" />
+              )}
+            </svg>
+          );
+        })()}
+
+        {/* Hitmarker (color-coded: white hit, red kill, amber headshot, blue armor stop) */}
+        {settings.showHitMarker !== false && hud.hitMarkerTimer > 0.01 && (() => {
+          const hmColor =
+            hud.hitMarkerKind === 'kill'
+              ? '#eb4c3b'
+              : hud.hitMarkerKind === 'headshot'
+                ? '#f5be4f'
+                : hud.hitMarkerKind === 'armor'
+                  ? '#6bc4f5'
+                  : '#efe6d8';
+          return (
+            <svg
+              width="28"
+              height="28"
+              viewBox="0 0 28 28"
+              className="pointer-events-none absolute"
+              style={{ left: -14, top: -14 }}
+            >
+              <line x1="5" y1="5" x2="10" y2="10" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
+              <line x1="23" y1="5" x2="18" y2="10" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
+              <line x1="5" y1="23" x2="10" y2="18" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
+              <line x1="23" y1="23" x2="18" y2="18" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
+            </svg>
+          );
+        })()}
       </div>
     </div>
   );

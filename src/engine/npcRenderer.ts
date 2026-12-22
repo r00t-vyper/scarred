@@ -11,6 +11,8 @@ import { FrontierNpc, FrontierQuest } from '../sim/npcs';
 import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { instantiateSharedHeldModel } from './sharedHeldModels';
+import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture, makeWornClothTexture, resolveNpcFactionOutfit } from './humanoidSpec';
+import { pickNpcAppearanceFromSeed } from '../sim/appearance';
 import {
   HumanoidRagdollState,
   RigHitResult,
@@ -296,9 +298,11 @@ export class NpcSceneRenderer {
     vestMat: THREE.MeshStandardMaterial;
     pantsMat: THREE.MeshStandardMaterial;
     headMat: THREE.MeshStandardMaterial;
+    skinMat: THREE.MeshStandardMaterial;
+    hairMat: THREE.MeshStandardMaterial;
     hatMat: THREE.MeshStandardMaterial | null;
   }>();
-  private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.26, 0.25));
+  private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(HUMANOID_SPEC.head.w, HUMANOID_SPEC.head.h, HUMANOID_SPEC.head.d));
   private readonly stumpAssets = createSharedGoreStumpAssets();
   private readonly skinTileTex = makeSolidSkinTileTex(0xd2a884);
   private readonly shadowGeo = new THREE.CircleGeometry(0.28, 14);
@@ -367,31 +371,49 @@ export class NpcSceneRenderer {
     const isBlacksmith = roleLower.includes('blacksmith') || roleLower.includes('smith');
     const isCook = roleLower.includes('cook');
     const isRadio = roleLower.includes('radio');
-    const hasBeard = !['carol', 'clara', 'mae', 'marge', 'tessa', 'vera'].some((fn) => npc.name.toLowerCase().includes(fn)) && (idSeed % 3 !== 0);
-    const hairPalette = [0x3d2a1d, 0x5c3e26, 0x26211e, 0x7b6a58, 0x6b3a24];
-    const hairHex = hairPalette[Math.abs(idSeed) % hairPalette.length];
+    const isFemale = ['carol', 'clara', 'mae', 'marge', 'tessa', 'vera', 'elena', 'maya', 'hana', 'amara', 'sarah', 'nora', 'ruth', 'jun'].some((fn) => npc.name.toLowerCase().includes(fn));
+    const npcApp = pickNpcAppearanceFromSeed(idSeed, isFemale);
+    const hairHex = npcApp.hairColorHex;
+    const hasBeard = !isFemale && Boolean(npcApp.preset.hasBeard);
 
-    const shirtStyle = isMedic || isCook ? 'clinic' : isSheriff || isRadio ? 'canvas' : 'flannel';
-    const vestStyle = isMedic || isCook ? 'clinic' : 'leather';
-    const vestHex = isSheriff ? 0x3b352c : isMedic ? 0xd9d6ce : isBlacksmith ? 0x2b201a : isCook ? 0xdfd8cb : isRadio ? 0x3a4954 : 0x5a432d;
-    const variantKey = `${shirtStyle}:${vestStyle}:${npc.shirtHex}:${vestHex}:${npc.pantsHex}:${hairHex}:${hasBeard ? 1 : 0}:${npc.hatHex ?? 'none'}`;
+    const factionPalette = resolveNpcFactionOutfit((npc as { factionId?: string }).factionId, npc.role, idSeed);
+    const useFactionColors = isSheriff || (npc as { factionId?: string }).factionId !== undefined || roleLower.includes('scrap') || roleLower.includes('milit') || roleLower.includes('rail') || roleLower.includes('marsh') || roleLower.includes('cinder');
+    const effectiveShirtHex = useFactionColors ? factionPalette.shirtHex : npc.shirtHex;
+    const effectivePantsHex = useFactionColors ? factionPalette.pantsHex : npc.pantsHex;
+    const effectiveVestHex = isMedic ? 0xd9d6ce : isCook ? 0xdfd8cb : useFactionColors ? factionPalette.vestHex : isBlacksmith ? 0x2b201a : isRadio ? 0x3a4954 : factionPalette.vestHex;
+    const effectiveHatHex = npc.hatHex ?? (useFactionColors ? factionPalette.hatHex : undefined);
+    const clothPat = isMedic || isCook ? 'canvas' : factionPalette.pattern;
+    const hasGoggles = factionPalette.id === 'scrappers' || isBlacksmith;
+    const hasHat = Boolean(npc.hatHex && effectiveHatHex);
+    const variantKey = `${factionPalette.id}:${effectiveShirtHex}:${effectiveVestHex}:${effectivePantsHex}:${npcApp.preset.id}:${npcApp.hairStyleId}:${hairHex}:${hasBeard ? 1 : 0}:${hasGoggles ? 1 : 0}:${hasHat ? effectiveHatHex : 'nohat'}`;
     let variant = this.variantCache.get(variantKey);
     if (!variant) {
-      const shirtTex = this.getClothTex(npc.shirtHex, idSeed + 11, shirtStyle);
-      const vestTex = this.getClothTex(vestHex, idSeed + 23, vestStyle);
-      const pantsTex = this.getClothTex(npc.pantsHex, idSeed + 37, 'denim');
-      const faceTex = makeFrontierFaceTex(idSeed + 79, hairHex, hasBeard);
+      const shirtTex = makeWornClothTexture(effectiveShirtHex, factionPalette.accentHex, idSeed + 11, clothPat);
+      const vestTex = makeWornClothTexture(effectiveVestHex, factionPalette.accentHex, idSeed + 23, isMedic || isCook ? 'canvas' : 'tactical');
+      const pantsTex = makeWornClothTexture(effectivePantsHex, 0x26282a, idSeed + 37, 'denim');
+      const skinTileTex = makeSolidSkinTileTex(npcApp.preset.skinHex);
+      const faceTex = makeDetailedFaceTexture(idSeed + 79, hairHex, {
+        preset: npcApp.preset,
+        hairStyleId: npcApp.hairStyleId,
+        hasBeard,
+        hasScar: false,
+        hasGoggles,
+        hideHairline: hasHat,
+      });
       const hairTex = makeHairBackTex(idSeed + 91, hairHex);
-      const headAtlas = packHeadAtlasTexture([hairTex, hairTex, hairTex, this.skinTileTex, faceTex, hairTex]);
-      const hatMat = npc.hatHex
-        ? new THREE.MeshStandardMaterial({ map: this.getClothTex(npc.hatHex, idSeed + 131, 'leather'), roughness: 0.84 })
+      const backSideTex = npcApp.hairStyleId === 'bald' && !hasHat ? skinTileTex : hairTex;
+      const headAtlas = packHeadAtlasTexture([backSideTex, backSideTex, backSideTex, skinTileTex, faceTex, backSideTex]);
+      const hatMat = hasHat && effectiveHatHex
+        ? new THREE.MeshStandardMaterial({ map: makeWornClothTexture(effectiveHatHex, factionPalette.accentHex, idSeed + 131, 'leather'), roughness: 0.84 })
         : null;
       variant = {
-        textures: [faceTex, hairTex, headAtlas],
+        textures: [skinTileTex, faceTex, hairTex, headAtlas],
         shirtMat: new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.88 }),
         vestMat: new THREE.MeshStandardMaterial({ map: vestTex, roughness: 0.82 }),
         pantsMat: new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.9 }),
         headMat: new THREE.MeshStandardMaterial({ map: headAtlas, roughness: 0.84 }),
+        skinMat: new THREE.MeshStandardMaterial({ color: npcApp.preset.skinHex, roughness: 0.84 }),
+        hairMat: new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.9 }),
         hatMat,
       };
       this.variantCache.set(variantKey, variant);
@@ -403,14 +425,14 @@ export class NpcSceneRenderer {
     const headMat = variant.headMat;
     const bootMat = this.bootMat;
     const beltMat = this.beltMat;
-    const skinMat = this.skinMat;
+    const skinMat = variant.skinMat;
     const badgeMat = isMedic ? this.badgeMedicMat : this.badgeSheriffMat;
     const gunMetalMat = this.gunMetalMat;
     const woodMat = this.woodMat;
 
     // Layered frontier torso: base flannel/shirt + jacket/vest lapels + leather belt + buckle/holster + badge!
-    const torso = makeWorldBox(0.42, 0.54, 0.24, shirtMat, true, geoCache);
-    torso.position.set(0, 1.07, 0);
+    const torso = makeWorldBox(HUMANOID_SPEC.torso.w, HUMANOID_SPEC.torso.h, HUMANOID_SPEC.torso.d, shirtMat, true, geoCache);
+    torso.position.set(0, HUMANOID_SPEC.torso.y, 0);
     bodyGroup.add(torso);
 
     const vestLeft = makeWorldBox(0.15, 0.48, 0.26, vestMat, false, geoCache);
@@ -466,7 +488,7 @@ export class NpcSceneRenderer {
     bodyGroup.add(neck);
 
     const headPivot = new THREE.Group();
-    headPivot.position.set(0, 1.38, 0);
+    headPivot.position.set(0, HUMANOID_SPEC.head.pivotY, 0);
     bodyGroup.add(headPivot);
 
     const head = new THREE.Mesh(this.headGeo, headMat);
@@ -484,43 +506,48 @@ export class NpcSceneRenderer {
       const band = makeWorldBox(0.27, 0.032, 0.27, beltMat, false, geoCache);
       band.position.set(0, 0.29, 0);
       headPivot.add(brim, crown, band);
+    } else if (npcApp.hairStyleId !== 'bald') {
+      const hairGrp = buildHairStyleGroup(npcApp.hairStyleId, variant.hairMat, (w, h, d, mat) =>
+        makeWorldBox(w, h, d, mat, false, geoCache),
+      );
+      headPivot.add(hairGrp);
     }
 
-    // Articulated arms with shoulder -> upper arm -> elbow joint -> forearm -> cuff & hand
+    // Articulated arms with true anatomical coordinates (facing +Z: +X = left, -X = right)
     const leftArm = new THREE.Group();
-    leftArm.position.set(-0.28, 1.28, 0);
-    const lUpperSleeve = makeWorldBox(0.135, 0.22, 0.135, shirtMat, false, geoCache);
-    lUpperSleeve.position.set(0, -0.09, 0);
-    const lElbowCap = makeWorldBox(0.132, 0.08, 0.132, shirtMat, false, geoCache);
-    lElbowCap.position.set(0, -0.20, 0);
+    leftArm.position.set(HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
+    const lUpperSleeve = makeWorldBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, shirtMat, false, geoCache);
+    lUpperSleeve.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
+    const lElbowCap = makeWorldBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, shirtMat, false, geoCache);
+    lElbowCap.position.set(0, HUMANOID_SPEC.elbow.y, 0);
     const leftElbow = new THREE.Group();
-    leftElbow.position.set(0, -0.20, 0);
-    const lForearm = makeWorldBox(0.124, 0.21, 0.124, shirtMat, false, geoCache);
-    lForearm.position.set(0, -0.095, 0);
-    const lHand = makeWorldBox(0.11, 0.12, 0.11, skinMat, false, geoCache);
-    lHand.position.set(0, -0.23, 0);
+    leftElbow.position.set(0, HUMANOID_SPEC.elbow.y, 0);
+    const lForearm = makeWorldBox(HUMANOID_SPEC.forearm.w, HUMANOID_SPEC.forearm.h, HUMANOID_SPEC.forearm.d, shirtMat, false, geoCache);
+    lForearm.position.set(0, HUMANOID_SPEC.forearm.centerOffsetY, 0);
+    const lHand = makeWorldBox(HUMANOID_SPEC.hand.w, HUMANOID_SPEC.hand.h, HUMANOID_SPEC.hand.d, skinMat, false, geoCache);
+    lHand.position.set(0, HUMANOID_SPEC.hand.offsetY, 0);
     leftElbow.add(lForearm, lHand);
     leftArm.add(lUpperSleeve, lElbowCap, leftElbow);
     bodyGroup.add(leftArm);
 
     const rightArm = new THREE.Group();
-    rightArm.position.set(0.28, 1.28, 0);
-    const rUpperSleeve = makeWorldBox(0.135, 0.22, 0.135, shirtMat, false, geoCache);
-    rUpperSleeve.position.set(0, -0.09, 0);
-    const rElbowCap = makeWorldBox(0.132, 0.08, 0.132, shirtMat, false, geoCache);
-    rElbowCap.position.set(0, -0.20, 0);
+    rightArm.position.set(-HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
+    const rUpperSleeve = makeWorldBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, shirtMat, false, geoCache);
+    rUpperSleeve.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
+    const rElbowCap = makeWorldBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, shirtMat, false, geoCache);
+    rElbowCap.position.set(0, HUMANOID_SPEC.elbow.y, 0);
     const rightElbow = new THREE.Group();
-    rightElbow.position.set(0, -0.20, 0);
-    const rForearm = makeWorldBox(0.124, 0.21, 0.124, shirtMat, false, geoCache);
-    rForearm.position.set(0, -0.095, 0);
-    const rHand = makeWorldBox(0.11, 0.12, 0.11, skinMat, false, geoCache);
-    rHand.position.set(0, -0.23, 0);
+    rightElbow.position.set(0, HUMANOID_SPEC.elbow.y, 0);
+    const rForearm = makeWorldBox(HUMANOID_SPEC.forearm.w, HUMANOID_SPEC.forearm.h, HUMANOID_SPEC.forearm.d, shirtMat, false, geoCache);
+    rForearm.position.set(0, HUMANOID_SPEC.forearm.centerOffsetY, 0);
+    const rHand = makeWorldBox(HUMANOID_SPEC.hand.w, HUMANOID_SPEC.hand.h, HUMANOID_SPEC.hand.d, skinMat, false, geoCache);
+    rHand.position.set(0, HUMANOID_SPEC.hand.offsetY, 0);
     rightElbow.add(rForearm, rHand);
     rightArm.add(rUpperSleeve, rElbowCap, rightElbow);
 
-    // Aligned Weapon Mount at right palm (rotated accurately downrange during aim!)
+    // Aligned Weapon Mount at anatomical right palm (rotated accurately downrange during aim!)
     const weaponMount = new THREE.Group();
-    weaponMount.position.set(-0.02, -0.22, 0.02);
+    weaponMount.position.set(0.02, -0.22, 0.02);
     weaponMount.userData.ignoreRaycast = true;
     rightElbow.add(weaponMount);
 
@@ -566,33 +593,33 @@ export class NpcSceneRenderer {
       kneeCap.position.set(0, -0.30, 0);
       const knee = new THREE.Group();
       knee.position.set(0, -0.30, 0);
-      const shin = makeWorldBox(0.156, 0.26, 0.156, pantsMat, false, geoCache);
-      shin.position.set(0, -0.13, 0);
-      const boot = makeWorldBox(0.175, 0.22, 0.21, bootMat, false, geoCache);
-      boot.position.set(0, -0.37, 0.02);
+      const shin = makeWorldBox(HUMANOID_SPEC.shin.w, HUMANOID_SPEC.shin.h, HUMANOID_SPEC.shin.d, pantsMat, false, geoCache);
+      shin.position.set(0, HUMANOID_SPEC.shin.centerOffsetY, 0);
+      const boot = makeWorldBox(HUMANOID_SPEC.boot.w, HUMANOID_SPEC.boot.h, HUMANOID_SPEC.boot.d, bootMat, false, geoCache);
+      boot.position.set(0, HUMANOID_SPEC.boot.offsetY, HUMANOID_SPEC.boot.offsetZ);
       knee.add(shin, boot);
       leg.add(thigh, kneeCap, knee);
       return { leg, knee };
     };
-    const leftLegParts = buildLeg(-0.11);
-    const rightLegParts = buildLeg(0.11);
+    const leftLegParts = buildLeg(0.11);
+    const rightLegParts = buildLeg(-0.11);
     const leftLeg = leftLegParts.leg;
     const leftKnee = leftLegParts.knee;
     const rightLeg = rightLegParts.leg;
     const rightKnee = rightLegParts.knee;
     bodyGroup.add(leftLeg, rightLeg);
 
-    // Bloody gore stump caps revealed when limbs or head are dismembered
+    // Bloody gore stump caps revealed when limbs or head are dismembered (matched to +X left / -X right)
     const neckStump = createGoreStumpCap(this.stumpAssets, true, 'up');
     neckStump.position.set(0, 1.38, 0);
-    const lArmStump = createGoreStumpCap(this.stumpAssets, false, 'left');
-    lArmStump.position.set(-0.24, 1.28, 0);
-    const rArmStump = createGoreStumpCap(this.stumpAssets, false, 'right');
-    rArmStump.position.set(0.24, 1.28, 0);
+    const lArmStump = createGoreStumpCap(this.stumpAssets, false, 'right');
+    lArmStump.position.set(0.24, 1.28, 0);
+    const rArmStump = createGoreStumpCap(this.stumpAssets, false, 'left');
+    rArmStump.position.set(-0.24, 1.28, 0);
     const lLegStump = createGoreStumpCap(this.stumpAssets, false, 'down');
-    lLegStump.position.set(-0.11, 0.78, 0);
+    lLegStump.position.set(0.11, 0.78, 0);
     const rLegStump = createGoreStumpCap(this.stumpAssets, false, 'down');
-    rLegStump.position.set(0.11, 0.78, 0);
+    rLegStump.position.set(-0.11, 0.78, 0);
     bodyGroup.add(neckStump, lArmStump, rArmStump, lLegStump, rLegStump);
 
     // Soft grounded contact shadow disc beneath feet with polygonOffset (zero Z-fighting!)
@@ -760,13 +787,13 @@ export class NpcSceneRenderer {
         node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85 * poseE, rg.yawOffset * poseE, rg.rz + rg.slopeRoll * 0.65 * poseE);
         node.bodyGroup.position.set(rg.x, rg.y, rg.z);
         node.headPivot.rotation.set(rg.headPitch * poseE, rg.headYaw * poseE, -rg.dirSign * 0.14 * poseE);
-        node.leftArm.rotation.set(-0.32 * rg.fallBack * poseE, 0, -rg.splayL * poseE);
+        node.leftArm.rotation.set(-0.32 * rg.fallBack * poseE, 0, rg.splayL * poseE);
         node.leftElbow.rotation.set(rg.elbowL * poseE, 0, 0);
-        node.rightArm.rotation.set(-0.46 * rg.fallBack * poseE, 0, rg.splayR * poseE);
+        node.rightArm.rotation.set(-0.46 * rg.fallBack * poseE, 0, -rg.splayR * poseE);
         node.rightElbow.rotation.set(rg.elbowR * poseE, 0, 0);
-        node.leftLeg.rotation.set(0.1 * poseE, 0, -0.14 * poseE);
+        node.leftLeg.rotation.set(0.1 * poseE, 0, 0.14 * poseE);
         node.leftKnee.rotation.set(rg.kneeL * poseE, 0, 0);
-        node.rightLeg.rotation.set(-0.1 * poseE, 0, 0.2 * poseE);
+        node.rightLeg.rotation.set(-0.1 * poseE, 0, -0.2 * poseE);
         node.rightKnee.rotation.set(rg.kneeR * poseE, 0, 0);
         if (node.shadow) {
           snapShadowPlaneToGround(
@@ -865,9 +892,9 @@ export class NpcSceneRenderer {
         node.leftKnee.rotation.set(0.24 + Math.max(0, -swL) * 0.42, 0, 0);
         node.rightLeg.rotation.set(swR * 0.52 + 0.16, 0, 0);
         node.rightKnee.rotation.set(0.24 + Math.max(0, -swR) * 0.42, 0, 0);
-        node.leftArm.rotation.set(-1.55 + swL * 0.78, -catchL * 0.2, 0.22 + catchL * 0.26);
+        node.leftArm.rotation.set(-1.55 + swL * 0.78, catchL * 0.2, -0.22 - catchL * 0.26);
         node.leftElbow.rotation.set(-0.32 - catchL * 0.48, 0, 0);
-        node.rightArm.rotation.set(-1.55 + swR * 0.78, catchR * 0.2, -0.22 - catchR * 0.26);
+        node.rightArm.rotation.set(-1.55 + swR * 0.78, -catchR * 0.2, 0.22 + catchR * 0.26);
         node.rightElbow.rotation.set(-0.32 - catchR * 0.48, 0, 0);
         node.weaponMount.rotation.set(1.05, 0, 0);
         node.muzzleFlash.sprite.visible = false;
@@ -893,7 +920,7 @@ export class NpcSceneRenderer {
         if (firingFlash && !node.lastMuzzleActive) {
           const sMult = wKey === 'shotgun' ? 1.38 : wKey === 'pistol' ? 0.78 : wKey === 'smg' ? 0.88 : 1.05;
           node.muzzleFlash.trigger(sMult, 0.068);
-        } else if (!firingFlash && node.lastMuzzleActive) {
+        } else if (!firingFlash) {
           node.muzzleFlash.sprite.visible = false;
         }
         node.lastMuzzleActive = firingFlash;
@@ -902,36 +929,36 @@ export class NpcSceneRenderer {
         if (npcBlockT > 0 && (isMeleeWpn || !ext.isAiming)) {
           // Defensive melee guard stance (weapon angled across chest / forearms raised)
           node.bodyGroup.rotation.x += 0.14;
-          node.rightArm.rotation.set(-1.38, -0.36, 0.34);
+          node.rightArm.rotation.set(-1.38, 0.36, -0.34);
           node.rightElbow.rotation.set(-1.12, 0, 0);
-          node.weaponMount.rotation.set(0.42, -0.22, -0.58);
-          node.leftArm.rotation.set(-1.42, 0.32, -0.22);
+          node.weaponMount.rotation.set(0.42, 0.22, 0.58);
+          node.leftArm.rotation.set(-1.42, -0.32, 0.22);
           node.leftElbow.rotation.set(-1.18, 0, 0);
         } else if (npcSwingT > 0 && isMeleeWpn) {
-          // Crisp 3-stage melee windup -> diagonal slash -> follow-through
+          // Crisp 3-stage melee windup -> diagonal slash -> follow-through (right-handed)
           const p = Math.max(0, Math.min(1, 1 - npcSwingT / 0.42));
           if (p < 0.32) {
             const w = p / 0.32;
-            node.rightArm.rotation.set(-0.9 - w * 1.45, -0.18 - w * 0.25, -0.18 * w);
+            node.rightArm.rotation.set(-0.9 - w * 1.45, 0.18 + w * 0.25, 0.18 * w);
             node.rightElbow.rotation.set(-0.45 - w * 0.35, 0, 0);
-            node.bodyGroup.rotation.y = -w * 0.22;
+            node.bodyGroup.rotation.y = w * 0.22;
           } else {
             const s = (p - 0.32) / 0.68;
-            node.rightArm.rotation.set(-2.35 + s * 2.55, -0.43 + s * 0.72, -0.18 + s * 0.34);
+            node.rightArm.rotation.set(-2.35 + s * 2.55, 0.43 - s * 0.72, 0.18 - s * 0.34);
             node.rightElbow.rotation.set(-0.8 + s * 0.62, 0, 0);
-            node.bodyGroup.rotation.y = -0.22 + s * 0.46;
+            node.bodyGroup.rotation.y = 0.22 - s * 0.46;
             node.bodyGroup.rotation.x += Math.sin(s * Math.PI) * 0.18;
           }
           node.weaponMount.rotation.set(0.55, 0, 0);
-          node.leftArm.rotation.set(-0.62, 0.18, 0.18);
+          node.leftArm.rotation.set(-0.62, -0.18, -0.18);
           node.leftElbow.rotation.set(-0.68, 0, 0);
         } else if (ext.isAiming && !isMeleeWpn) {
           const kick = firingFlash ? -0.22 : 0;
-          node.rightArm.rotation.set(-1.25 + kick, -0.04, 0);
+          node.rightArm.rotation.set(-1.25 + kick, 0.04, 0);
           node.rightElbow.rotation.set(-0.18 + kick * 0.45, 0, 0);
           node.weaponMount.rotation.set(1.43 - kick * 0.25, 0, 0);
           const isTwoHand = wKey !== 'pistol';
-          node.leftArm.rotation.set(isTwoHand ? -1.16 + kick * 0.65 : -0.42, isTwoHand ? -0.32 : 0, isTwoHand ? 0.3 : 0.12);
+          node.leftArm.rotation.set(isTwoHand ? -1.16 + kick * 0.65 : -0.42, isTwoHand ? 0.32 : 0, isTwoHand ? -0.3 : -0.12);
           node.leftElbow.rotation.set(isTwoHand ? -0.28 : -0.42, 0, 0);
           node.bodyGroup.rotation.x += firingFlash ? -0.06 : 0;
         } else if (ext.isAiming && isMeleeWpn) {
@@ -939,28 +966,28 @@ export class NpcSceneRenderer {
           node.rightArm.rotation.set(-1.25 + sw, 0, 0);
           node.rightElbow.rotation.set(-0.32, 0, 0);
           node.weaponMount.rotation.set(0.65, 0, 0);
-          node.leftArm.rotation.set(-0.48 + stride * 0.22, 0.12, 0.16);
+          node.leftArm.rotation.set(-0.48 + stride * 0.22, -0.12, -0.16);
           node.leftElbow.rotation.set(-0.62, 0, 0);
         } else if (isChatting) {
           const g = Math.sin(timeSec * 3.4 + npc.z * 2.1);
           const g2 = Math.cos(timeSec * 2.1 + npc.x * 1.9);
-          node.rightArm.rotation.set(-0.22 + g2 * 0.04, -0.1, -0.04);
+          node.rightArm.rotation.set(-0.22 + g2 * 0.04, 0.1, 0.04);
           node.rightElbow.rotation.set(-0.38, 0, 0);
-          node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, 0.14, 0);
-          node.leftArm.rotation.set(-0.48 + g * 0.22, -0.12 + g2 * 0.14, 0.18 + Math.max(0, g) * 0.14);
+          node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, -0.14, 0);
+          node.leftArm.rotation.set(-0.48 + g * 0.22, 0.12 - g2 * 0.14, -0.18 - Math.max(0, g) * 0.14);
           node.leftElbow.rotation.set(-0.78 + g * 0.24, 0, 0);
         } else if (npc.gunLowered) {
-          node.rightArm.rotation.set(0.06, -0.14, -0.06);
+          node.rightArm.rotation.set(0.06, 0.14, 0.06);
           node.rightElbow.rotation.set(-0.22, 0, 0);
-          node.weaponMount.rotation.set(isMeleeWpn ? 1.15 : 1.52, 0.18, 0.08);
-          node.leftArm.rotation.set(-0.08 + breathe * 0.025, 0, 0.10);
+          node.weaponMount.rotation.set(isMeleeWpn ? 1.15 : 1.52, -0.18, -0.08);
+          node.leftArm.rotation.set(-0.08 + breathe * 0.025, 0, -0.10);
           node.leftElbow.rotation.x = -0.22;
         } else {
-          node.rightArm.rotation.set(-0.24 + stride * (isSprintingNpc ? 0.28 : 0.14), -0.12, -0.04);
+          node.rightArm.rotation.set(-0.24 + stride * (isSprintingNpc ? 0.28 : 0.14), 0.12, 0.04);
           node.rightElbow.rotation.set(isSprintingNpc ? -0.68 : -0.36, 0, 0);
-          node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, 0.14, 0);
-          node.leftArm.rotation.set(-0.14 - stride * (isSprintingNpc ? 0.62 : 0.28), 0, 0.08);
-          node.leftArm.rotation.z = 0.08;
+          node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, -0.14, 0);
+          node.leftArm.rotation.set(-0.14 - stride * (isSprintingNpc ? 0.62 : 0.28), 0, -0.08);
+          node.leftArm.rotation.z = -0.08;
           node.leftElbow.rotation.x = (isSprintingNpc ? -0.66 : -0.26) - Math.max(0, -stride) * 0.34;
         }
       }

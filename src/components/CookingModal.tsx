@@ -8,6 +8,7 @@ import {
   FOOD_COOK_PROFILES,
 } from '../sim/cooking';
 import { getItemIconUrl } from '../sim/itemIcons';
+import { getIsometricItemIconUrl } from '../sim/isoIcons';
 import { HudSnapshot } from '../sim/uiTypes';
 
 interface CookingModalProps {
@@ -158,7 +159,7 @@ export const CookingModal: React.FC<CookingModalProps> = ({
             <div className="flex h-12 w-12 shrink-0 items-center justify-center border border-[#47382b] bg-[#1e1813]">
               {cookware ? (
                 <img
-                  src={getItemIconUrl({ cookwareId: cookware.id })}
+                  src={getIsometricItemIconUrl(getItemIconUrl({ cookwareId: cookware.id }), 'item')}
                   alt={cookware.name}
                   className="h-9 w-9 object-contain"
                   style={{ imageRendering: 'pixelated' }}

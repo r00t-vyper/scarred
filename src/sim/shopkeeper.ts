@@ -346,7 +346,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   {
     id: 'dale_pistol_9mm',
     npcId: 'npc_dale',
-    label: 'M9 9mm Service Pistol',
+    label: 'Marshal 9mm Service Pistol',
     summary: 'Reliable semi-auto sidearm. Steep price until trusted.',
     minRep: 25,
     baseCosts: [
@@ -362,7 +362,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   {
     id: 'dale_mp5',
     npcId: 'npc_dale',
-    label: 'MP5 9mm SMG',
+    label: 'Bunker 9mm SMG',
     summary: 'Pre-collapse tactical submachine gun. Trusted standing required.',
     minRep: 50,
     baseCosts: [
@@ -378,7 +378,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   {
     id: 'dale_akm',
     npcId: 'npc_dale',
-    label: 'AKM 7.62mm Rifle',
+    label: 'Redrock 7.62mm Rifle',
     summary: 'Heavy military rifle locked away for Honored defenders only.',
     minRep: 75,
     baseCosts: [

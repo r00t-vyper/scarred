@@ -28,6 +28,7 @@ import {
 } from '../sim/settingsPresets';
 import {
   AA_MODE_OPTIONS,
+  AO_MODE_OPTIONS,
   CLOUD_QUALITY_OPTIONS,
   DLSS_MFG_OPTIONS,
   FRAME_GEN_OPTIONS,
@@ -37,13 +38,16 @@ import {
   NVIDIA_REFLEX_OPTIONS,
   REFLECTION_QUALITY_OPTIONS,
   RESOLUTION_OPTIONS,
+  RTGI_QUALITY_OPTIONS,
   SHADOW_QUALITY_OPTIONS,
   TEXTURE_FILTERING_OPTIONS,
   UPSCALER_MODE_OPTIONS,
   UPSCALER_QUALITY_OPTIONS,
+  WEATHER_QUALITY_OPTIONS,
   resolveUpscalerScale,
 } from '../sim/settingsConfig';
 import {
+  AmbientOcclusionMode,
   AntiAliasingMode,
   COLOR_LUT_OPTIONS,
   CloudQualitySetting,
@@ -57,7 +61,9 @@ import {
   LeafQuality,
   NvidiaReflexMode,
   ReflectionQuality,
+  RtgiQuality,
   RuntimeGraphicsInfo,
+  WeatherQuality,
   ShadowQuality,
   TextureFilteringMode,
   UpscalerMode,
@@ -465,6 +471,78 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         {/* GRAPHICS TAB */}
         {activeTab === 'graphics' && (
           <>
+            {/* 1. Display Color (top priority for visibility & screen calibration) */}
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#e6d6be]">
+                  Display Calibration
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({ brightness: 1.0, contrast: 1.0, saturation: 1.0 })
+                  }
+                  className="rounded-[2px] border border-[#4a3e35] bg-[#1a1512] px-2 py-0.5 text-[9px] font-bold uppercase text-[#c7bbb0] hover:border-[#c95a2e] hover:text-[#f5ebdc] cursor-pointer"
+                >
+                  Reset
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <div className="mb-0.5 flex justify-between text-[10px]">
+                    <span className="text-[#a89d91]">Brightness</span>
+                    <span className="tabular-nums text-[#e08253]">
+                      {Math.round((settings.brightness ?? 1.0) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={1.5}
+                    step={0.02}
+                    value={settings.brightness ?? 1.0}
+                    onChange={(e) => onUpdateSettings({ brightness: Number(e.target.value) })}
+                    className="w-full accent-[#c95a2e]"
+                  />
+                </div>
+                <div>
+                  <div className="mb-0.5 flex justify-between text-[10px]">
+                    <span className="text-[#a89d91]">Contrast</span>
+                    <span className="tabular-nums text-[#e08253]">
+                      {Math.round((settings.contrast ?? 1.0) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={1.5}
+                    step={0.02}
+                    value={settings.contrast ?? 1.0}
+                    onChange={(e) => onUpdateSettings({ contrast: Number(e.target.value) })}
+                    className="w-full accent-[#c95a2e]"
+                  />
+                </div>
+                <div>
+                  <div className="mb-0.5 flex justify-between text-[10px]">
+                    <span className="text-[#a89d91]">Saturation</span>
+                    <span className="tabular-nums text-[#e08253]">
+                      {Math.round((settings.saturation ?? 1.0) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.8}
+                    step={0.02}
+                    value={settings.saturation ?? 1.0}
+                    onChange={(e) => onUpdateSettings({ saturation: Number(e.target.value) })}
+                    className="w-full accent-[#c95a2e]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Overall Quality Preset */}
             <div>
               <div className="mb-1 text-[11px] text-[#a89d91]">Graphics Preset</div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -483,7 +561,335 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </div>
 
-            {/* Upscaling & Frame Generation (AMD FSR 3 / NVIDIA DLSS 4) */}
+            {/* 3. Core View Distance & Sharpness */}
+            <div>
+              <div className="mb-1 flex justify-between text-[11px]">
+                <span className="text-[#a89d91]">Chunk Render Distance</span>
+                <span className="tabular-nums text-[#e08253]">
+                  {settings.renderDistanceChunks ?? 6} chunks ({(settings.renderDistanceChunks ?? 6) * 8}m)
+                </span>
+              </div>
+              <input
+                type="range"
+                min={4}
+                max={24}
+                step={1}
+                value={settings.renderDistanceChunks ?? 6}
+                onChange={(e) => onUpdateSettings({ renderDistanceChunks: Number(e.target.value) })}
+                className="w-full accent-[#c95a2e]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor={`${idPrefix}-aa-mode`} className="mb-1 block text-[11px] text-[#a89d91]">
+                  Anti-Aliasing
+                </label>
+                <select
+                  id={`${idPrefix}-aa-mode`}
+                  value={settings.antiAliasingMode}
+                  onChange={(e) =>
+                    onUpdateSettings({ antiAliasingMode: e.target.value as AntiAliasingMode })
+                  }
+                  className={selectCls}
+                >
+                  {AA_MODE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor={`${idPrefix}-tex-filter`} className="mb-1 block text-[11px] text-[#a89d91]">
+                  Texture Filtering
+                </label>
+                <select
+                  id={`${idPrefix}-tex-filter`}
+                  value={settings.textureFiltering}
+                  onChange={(e) =>
+                    onUpdateSettings({ textureFiltering: e.target.value as TextureFilteringMode })
+                  }
+                  className={selectCls}
+                >
+                  {TEXTURE_FILTERING_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* 4. Shadows */}
+            <div>
+              <div className="mb-1 text-[11px] text-[#a89d91]">Shadow Quality</div>
+              <div className="grid grid-cols-5 gap-1">
+                {SHADOW_QUALITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ shadowQuality: opt.id as ShadowQuality })}
+                    className={`rounded-[2px] border py-1.5 text-[9.5px] font-bold uppercase cursor-pointer ${
+                      settings.shadowQuality === opt.id ? btnActive : btnIdle
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2">
+                <div className="mb-1 flex justify-between text-[11px]">
+                  <span className="text-[#a89d91]">Shadow Distance (Trees &amp; Terrain)</span>
+                  <span className="tabular-nums text-[#e08253]">
+                    {settings.shadowDistance ?? 120}m
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={48}
+                  max={200}
+                  step={4}
+                  disabled={settings.shadowQuality === 'off'}
+                  value={settings.shadowDistance ?? 120}
+                  onChange={(e) => onUpdateSettings({ shadowDistance: Number(e.target.value) })}
+                  className="w-full accent-[#c95a2e] disabled:opacity-40"
+                />
+              </div>
+              <div className="mt-2 flex items-center justify-between rounded-[2px] border border-[#3a3029] bg-[#14110f] px-3 py-2">
+                <div>
+                  <div className="text-[11px] font-bold text-[#e6dac8]">First-Person Shadow (Real-Time)</div>
+                  <div className="text-[9.5px] text-[#8f8479]">Updates shadow map smoothly while moving or turning</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSettings({ firstPersonShadow: settings.firstPersonShadow === false })
+                  }
+                  className={`min-w-[60px] rounded-[2px] border px-2.5 py-1 text-[10px] font-bold uppercase cursor-pointer ${
+                    settings.firstPersonShadow !== false ? btnActive : btnIdle
+                  }`}
+                >
+                  {settings.firstPersonShadow !== false ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            {/* 5. World Detail: Foliage, Reflections & Clouds */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <div className="mb-1 text-[11px] text-[#a89d91]">Leaf Quality</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {LEAF_QUALITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      title={
+                        opt.id === 'low'
+                          ? 'Solid opaque leaf blocks (fastest)'
+                          : opt.id === 'medium'
+                            ? 'Transparent cutout holes in leaf blocks'
+                            : opt.id === 'high'
+                              ? 'Cutout holes + outer foliage tufts'
+                              : 'Cutout holes + full X-depth foliage + textured colored falling leaves'
+                      }
+                      onClick={() => onUpdateSettings({ leafQuality: opt.id as LeafQuality })}
+                      className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                        settings.leafQuality === opt.id ? btnActive : btnIdle
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 text-[11px] text-[#a89d91]">Reflection Quality</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {REFLECTION_QUALITY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({ reflectionQuality: opt.id as ReflectionQuality })
+                      }
+                      className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                        settings.reflectionQuality === opt.id ? btnActive : btnIdle
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px]">
+                <span className="flex items-center gap-1.5 text-[#a89d91]">
+                  <Cloud className="h-3.5 w-3.5 text-[#d15a2d]" />
+                  Cloud Quality
+                </span>
+                <span className="text-[9.5px] text-[#e08253]">
+                  {settings.cloudQuality === 'flat' ? '2D Plane Silhouettes' : settings.cloudQuality.toUpperCase()}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {CLOUD_QUALITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ cloudQuality: opt.id as CloudQualitySetting })
+                    }
+                    className={`rounded-[2px] border py-1.5 text-[9px] font-bold uppercase cursor-pointer ${
+                      settings.cloudQuality === opt.id ? btnActive : btnIdle
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 6. Lighting & Post-FX */}
+            <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f]/80 p-2.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#e6d6be]">
+                  Lighting &amp; Post-FX ({settings.graphicsBackend === 'vulkan' ? 'Vulkan' : settings.graphicsBackend === 'dx11' ? 'DX11' : 'DX11 / Vulkan'})
+                </span>
+                <span className="text-[9px] uppercase text-[#9a8e82]">
+                  {settings.graphicsBackend === 'opengl' ? 'GL' : 'Active'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="mb-1 text-[10.5px] text-[#a89d91]">RTGI (Global Illum.)</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {RTGI_QUALITY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.hint}
+                        onClick={() => onUpdateSettings({ rtgiQuality: opt.id as RtgiQuality })}
+                        className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                          (settings.rtgiQuality ?? 'medium') === opt.id ? btnActive : btnIdle
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1 text-[10.5px] text-[#a89d91]">Ambient Occlusion</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {AO_MODE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.hint}
+                        onClick={() => onUpdateSettings({ ambientOcclusionMode: opt.id as AmbientOcclusionMode })}
+                        className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                          (settings.ambientOcclusionMode ?? 'ssao') === opt.id ? btnActive : btnIdle
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 items-center">
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ bloomEnabled: settings.bloomEnabled === false })}
+                  className={`rounded-[2px] border px-2 py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                    settings.bloomEnabled !== false ? btnActive : btnIdle
+                  }`}
+                >
+                  Bloom: {settings.bloomEnabled !== false ? 'ON' : 'OFF'}
+                </button>
+                <div>
+                  <div className="mb-0.5 flex justify-between text-[10px]">
+                    <span className="text-[#a89d91]">Bloom Strength</span>
+                    <span className="tabular-nums text-[#e08253]">
+                      {Math.round((settings.bloomIntensity ?? 0.36) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    disabled={settings.bloomEnabled === false}
+                    value={settings.bloomIntensity ?? 0.36}
+                    onChange={(e) => onUpdateSettings({ bloomIntensity: Number(e.target.value) })}
+                    className="w-full accent-[#c95a2e] disabled:opacity-40"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 items-end">
+                <div>
+                  <div className="mb-1 text-[10.5px] text-[#a89d91]">Weather Quality</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {WEATHER_QUALITY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.hint}
+                        onClick={() => onUpdateSettings({ weatherQuality: opt.id as WeatherQuality })}
+                        className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
+                          (settings.weatherQuality ?? 'high') === opt.id ? btnActive : btnIdle
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ rainPuddlesEnabled: settings.rainPuddlesEnabled === false })}
+                  className={`rounded-[2px] border px-2 py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                    settings.rainPuddlesEnabled !== false ? btnActive : btnIdle
+                  }`}
+                >
+                  Rain Puddles: {settings.rainPuddlesEnabled !== false ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 items-center pt-0.5">
+                <button
+                  type="button"
+                  title="Screen-space reflections for wet ground, puddles, water, and glossy edges (hardware GPU only)"
+                  onClick={() => onUpdateSettings({ ssrEnabled: settings.ssrEnabled === false })}
+                  className={`rounded-[2px] border px-2 py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                    settings.ssrEnabled !== false ? btnActive : btnIdle
+                  }`}
+                >
+                  SSR Reflections: {settings.ssrEnabled !== false ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  title="Real-time screen-space ray-traced lighting from sun & active world lights when running on a graphics card"
+                  onClick={() => onUpdateSettings({ rayTracedLightingEnabled: settings.rayTracedLightingEnabled === false })}
+                  className={`rounded-[2px] border px-2 py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
+                    settings.rayTracedLightingEnabled !== false ? btnActive : btnIdle
+                  }`}
+                >
+                  Ray-Traced Lights: {settings.rayTracedLightingEnabled !== false ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            </div>
+
+            {/* 7. Upscaling & Frame Generation (AMD FSR 3 / NVIDIA DLSS 4) */}
             <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-2.5 space-y-2">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-[#c7bbb0]">Upscaling &amp; Frame Gen</span>
@@ -532,7 +938,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               {settings.upscalerMode !== 'off' && (
                 <div className="space-y-2 rounded-[2px] border border-[#2f2722] bg-[#100d0b] p-2">
-                  {/* Quality Preset Drop-Down Menu (FSR 3 & DLSS 4) */}
                   <div>
                     <label
                       htmlFor={`${idPrefix}-upscaler-quality`}
@@ -561,7 +966,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     </select>
                   </div>
 
-                  {/* Frame Generation (None / 2x / 3x) */}
                   {settings.upscalerMode === 'fsr' && (
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10px]">
@@ -642,7 +1046,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     </div>
                   )}
 
-                  {/* RCAS Sharpness */}
                   <div>
                     <div className="mb-1 flex justify-between text-[10px]">
                       <span className="text-[#a89d91]">RCAS Sharpness</span>
@@ -774,152 +1177,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               )}
             </div>
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5 text-[#a89d91]">
-                  <Cloud className="h-3.5 w-3.5 text-[#d15a2d]" />
-                  Cloud Quality
-                </span>
-                <span className="text-[9.5px] text-[#e08253]">
-                  {settings.cloudQuality === 'flat' ? '2D Plane Silhouettes' : settings.cloudQuality.toUpperCase()}
-                </span>
-              </div>
-              <div className="grid grid-cols-5 gap-1">
-                {CLOUD_QUALITY_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onUpdateSettings({ cloudQuality: opt.id as CloudQualitySetting })
-                    }
-                    className={`rounded-[2px] border py-1.5 text-[9px] font-bold uppercase cursor-pointer ${
-                      settings.cloudQuality === opt.id ? btnActive : btnIdle
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label htmlFor={`${idPrefix}-aa-mode`} className="mb-1 block text-[11px] text-[#a89d91]">
-                  Anti-Aliasing
-                </label>
-                <select
-                  id={`${idPrefix}-aa-mode`}
-                  value={settings.antiAliasingMode}
-                  onChange={(e) =>
-                    onUpdateSettings({ antiAliasingMode: e.target.value as AntiAliasingMode })
-                  }
-                  className={selectCls}
-                >
-                  {AA_MODE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor={`${idPrefix}-tex-filter`} className="mb-1 block text-[11px] text-[#a89d91]">
-                  Texture Filtering
-                </label>
-                <select
-                  id={`${idPrefix}-tex-filter`}
-                  value={settings.textureFiltering}
-                  onChange={(e) =>
-                    onUpdateSettings({ textureFiltering: e.target.value as TextureFilteringMode })
-                  }
-                  className={selectCls}
-                >
-                  {TEXTURE_FILTERING_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id} className="bg-[#14110f] text-[#f2e8d9]">
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1 text-[11px] text-[#a89d91]">Shadow Quality</div>
-              <div className="grid grid-cols-5 gap-1">
-                {SHADOW_QUALITY_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onUpdateSettings({ shadowQuality: opt.id as ShadowQuality })}
-                    className={`rounded-[2px] border py-1.5 text-[9.5px] font-bold uppercase cursor-pointer ${
-                      settings.shadowQuality === opt.id ? btnActive : btnIdle
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <div className="mb-1 text-[11px] text-[#a89d91]">Reflection Quality</div>
-                <div className="grid grid-cols-4 gap-1">
-                  {REFLECTION_QUALITY_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({ reflectionQuality: opt.id as ReflectionQuality })
-                      }
-                      className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
-                        settings.reflectionQuality === opt.id ? btnActive : btnIdle
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1 text-[11px] text-[#a89d91]">Leaf Quality</div>
-                <div className="grid grid-cols-4 gap-1">
-                  {LEAF_QUALITY_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onUpdateSettings({ leafQuality: opt.id as LeafQuality })}
-                      className={`rounded-[2px] border py-1 text-[8.5px] font-bold uppercase cursor-pointer ${
-                        settings.leafQuality === opt.id ? btnActive : btnIdle
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1 flex justify-between text-[11px]">
-                <span className="text-[#a89d91]">Chunk Render Distance</span>
-                <span className="tabular-nums text-[#e08253]">
-                  {settings.renderDistanceChunks ?? 6} chunks ({(settings.renderDistanceChunks ?? 6) * 8}m)
-                </span>
-              </div>
-              <input
-                type="range"
-                min={4}
-                max={16}
-                step={1}
-                value={settings.renderDistanceChunks ?? 6}
-                onChange={(e) => onUpdateSettings({ renderDistanceChunks: Number(e.target.value) })}
-                className="w-full accent-[#c95a2e]"
-              />
-            </div>
-
+            {/* 8. Stylized & Atmospheric Extras */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -933,10 +1191,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </button>
 
               <div>
-                <label
-                  htmlFor={`${idPrefix}-color-lut`}
-                  className="sr-only"
-                >
+                <label htmlFor={`${idPrefix}-color-lut`} className="sr-only">
                   Color Grading (LUT)
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -963,8 +1218,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
             <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f]/70 px-2.5 py-2 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-[#e6d6be]">Subtle Cel-Shading</div>
-                <div className="text-[9.5px] text-[#9a8e82]">Can compliment style, its a preference</div>
+                <div className="text-[11px] font-semibold text-[#e6d6be]">Cel-Shading (Subtle Toon)</div>
+                <div className="text-[9.5px] text-[#9a8e82]">Soft stepped lighting bands &amp; light ink outlines</div>
               </div>
               <button
                 type="button"

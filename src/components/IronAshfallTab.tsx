@@ -22,6 +22,7 @@ import {
   type FirearmInstanceState,
 } from '../sim/firearmsExpansion';
 import { getExpansionIconDataUrl, synthesizeBlockTexels } from '../engine/proceduralAssets';
+import { getIsometricItemIconUrl } from '../sim/isoIcons';
 
 type SubTab = 'biomes' | 'blocks' | 'items' | 'recipes' | 'weapons';
 
@@ -214,7 +215,10 @@ export const IronAshfallTab: React.FC<IronAshfallTabProps> = ({ onGrantExpansion
                   className="flex items-start gap-2.5 border border-[#382e28] bg-[#1d1815] p-2 text-[10px]"
                 >
                   <img
-                    src={getExpansionIconDataUrl(it.id)}
+                    src={getIsometricItemIconUrl(
+                      getExpansionIconDataUrl(it.id),
+                      it.category === 'firearm' ? 'weapon' : it.category === 'food_water' ? 'food' : it.category === 'armor_clothing' ? 'armor' : 'item',
+                    )}
                     alt={it.name}
                     className="h-8 w-8 shrink-0 border border-[#44382f] bg-[#13100e] p-0.5 [image-rendering:pixelated]"
                   />
@@ -400,7 +404,7 @@ export const IronAshfallTab: React.FC<IronAshfallTabProps> = ({ onGrantExpansion
                 }`}
               >
                 <img
-                  src={getExpansionIconDataUrl(fw.id)}
+                  src={getIsometricItemIconUrl(getExpansionIconDataUrl(fw.id), 'weapon')}
                   alt={fw.name}
                   className="h-6 w-6 [image-rendering:pixelated]"
                 />

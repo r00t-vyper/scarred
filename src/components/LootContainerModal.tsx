@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Package, ArrowRightLeft, Backpack, X, CheckCheck } from 'lucide-react';
 import { InventorySlotItem } from '../sim/inventory';
 import { getItemIconUrl } from '../sim/itemIcons';
+import { getIsometricItemIconUrl, getIsometricModelIconUrl } from '../sim/isoIcons';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { OpenLootTarget } from '../sim/uiTypes';
 import { BACKPACK_TIERS, BackpackTierId } from '../sim/progression';
@@ -172,14 +173,17 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
           <>
             {blockTile ? (
               <img
-                src={blockTile}
+                src={getIsometricModelIconUrl(`loot_blk_${item.blockId ?? item.code}`, 'block', { tileDataUrl: blockTile })}
                 alt={item.name}
-                className="h-9 w-9 border border-[#3f352d] object-cover"
+                className="h-9 w-9 object-contain"
                 style={{ imageRendering: 'pixelated' }}
               />
             ) : (
               <img
-                src={item.expansionItemId ? getExpansionIconDataUrl(item.expansionItemId) : getItemIconUrl(item)}
+                src={getIsometricItemIconUrl(
+                  item.expansionItemId ? getExpansionIconDataUrl(item.expansionItemId) : getItemIconUrl(item),
+                  item.category === 'weapon' ? 'weapon' : item.category === 'food' ? 'food' : item.category === 'equipable' ? 'armor' : 'item',
+                )}
                 alt={item.name}
                 className="h-9 w-9 object-contain"
                 style={{ imageRendering: 'pixelated' }}
@@ -231,16 +235,16 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-center justify-center bg-[#090706]/82 p-4">
-      <div className="flex max-h-[88vh] w-full max-w-5xl flex-col border border-[#4d4036] bg-[#1b1715] text-[#ebe2d3] shadow-2xl">
+      <div className="scarred-panel flex max-h-[88vh] w-full max-w-5xl flex-col text-[#ebe2d3]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#3f352d] bg-[#14110f] px-5 py-3">
+        <div className="flex items-center justify-between border-b border-[#594435] bg-[#14110f]/80 px-5 py-3">
           <div className="flex items-center gap-3">
-            <ArrowRightLeft className="h-4 w-4 text-[#c95a2e]" />
+            <ArrowRightLeft className="h-4 w-4 text-[#ee8d4e]" />
             <div>
-              <h2 className="font-display text-base font-bold uppercase tracking-[0.14em] text-[#ebe2d3]">
+              <h2 className="font-display text-base font-bold uppercase tracking-[0.14em] text-[#f5ece0] hud-text-shadow">
                 Field Looting — {openTarget.title}
               </h2>
-              <p className="font-mono text-[10px] text-[#9b8d7d]">
+              <p className="font-mono text-[10px] text-[#baa995]">
                 Drag & drop items between grids • Click container item to loot • Double-click pack item to use/equip
               </p>
             </div>
@@ -249,7 +253,7 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
             <button
               type="button"
               onClick={onTakeAll}
-              className="flex items-center gap-1.5 border border-[#5f7d57] bg-[#213322] px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#d8efd4] hover:bg-[#2a422b]"
+              className="scarred-btn-rust flex items-center gap-1.5 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider cursor-pointer"
             >
               <CheckCheck className="h-3.5 w-3.5" />
               Take All
@@ -257,28 +261,29 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex items-center gap-1 border border-[#4d4036] bg-[#211c19] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-[#d4cabd] hover:border-[#c95a2e] hover:text-white cursor-pointer"
+              className="scarred-btn-steel flex items-center gap-1 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
               Close [Esc]
             </button>
           </div>
         </div>
+        <div className="scarred-slash-bar w-full" />
 
         {/* Split Grids */}
-        <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
+        <div className="scarred-scroll grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
           {/* LEFT: Player Backpack */}
-          <div className="flex flex-col border border-[#3f352d] bg-[#13100e] p-3.5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#332a24] pb-2">
+          <div className="scarred-hud-plate flex flex-col p-3.5">
+            <div className="mb-3 flex items-center justify-between border-b border-[#4d3f34] pb-2">
               <div className="flex items-center gap-2">
-                <Backpack className="h-4 w-4 text-[#c95a2e]" />
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#e8dfd0]">
+                <Backpack className="h-4 w-4 text-[#ee8d4e]" />
+                <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#f3e9db] hud-text-shadow">
                   {packMeta.name}
                 </span>
               </div>
-              <span className="font-mono text-[10px] text-[#97a3ac]">
+              <span className="font-mono text-[10px] text-[#b4bdc4]">
                 {playerSlots.slice(0, playerCapacity).filter(Boolean).length} / {playerCapacity} SLOTS
-                <span className="ml-2 text-[#c7a162]">{carriedWeightKg.toFixed(1)} KG</span>
+                <span className="ml-2 text-[#e0b86e]">{carriedWeightKg.toFixed(1)} KG</span>
               </span>
             </div>
 
@@ -290,8 +295,8 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
           </div>
 
           {/* RIGHT: Open Container or Corpse */}
-          <div className="flex flex-col border border-[#3f352d] bg-[#13100e] p-3.5">
-            <div className="mb-3 flex items-center justify-between border-b border-[#332a24] pb-2">
+          <div className="scarred-hud-plate flex flex-col p-3.5">
+            <div className="mb-3 flex items-center justify-between border-b border-[#4d3f34] pb-2">
               <div className="flex items-center gap-2">
                 <Package className="h-4 w-4 text-[#8fb888]" />
                 <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#e8dfd0]">

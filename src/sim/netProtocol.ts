@@ -81,6 +81,7 @@ export const PLAYER_OUTFIT_COLORS: readonly PlayerOutfitPreset[] = [
 ];
 
 export const DEFAULT_OUTFIT_HEX = PLAYER_OUTFIT_COLORS[0].hex;
+export const MP_MAX_VOXEL_BATCH = 128;
 
 export interface NetVoxelDelta {
   vx: number;
@@ -107,6 +108,7 @@ export interface NetPlayerState {
   heldItem: string; // weaponCode, meleeId, block:<id>, or 'empty_hand'
   attachments?: NetWeaponAttachments;
   lightOn?: boolean;
+  nvgOn?: boolean;
   hp: number;
   alive: boolean;
   sleeping: boolean;
@@ -262,6 +264,7 @@ export type ClientNetMessage =
       heldItem: string;
       attachments?: NetWeaponAttachments;
       lightOn?: boolean;
+      nvgOn?: boolean;
       hp: number;
       alive: boolean;
       gear?: NetGearSignature;
@@ -288,6 +291,7 @@ export type ClientNetMessage =
     }
   | { type: 'ping'; clientTimeMs: number }
   | { type: 'voxel_edit'; vx: number; vy: number; vz: number; blockId: number }
+  | { type: 'voxel_batch'; deltas: NetVoxelDelta[] }
   | { type: 'block_facing'; vx: number; vy: number; vz: number; yaw: number }
   | { type: 'door_toggle'; vx: number; vy: number; vz: number; open: boolean }
   | { type: 'container_open'; containerId: string }
@@ -336,6 +340,8 @@ export type ClientNetMessage =
       hasCrate: boolean;
     }
   | { type: 'sleep_set'; sleeping: boolean }
+  | { type: 'set_respawn_bed'; bedId: string; label: string; x: number; y: number; z: number; yaw: number }
+  | { type: 'clear_respawn_bed' }
   | { type: 'respawn' }
   | { type: 'chat'; text: string }
   | {
@@ -396,6 +402,7 @@ export type ServerNetMessage =
   | { type: 'player_join'; player: NetPlayerState }
   | { type: 'player_leave'; playerId: string; name: string }
   | { type: 'voxel_delta'; delta: NetVoxelDelta; byPlayerId: string }
+  | { type: 'voxel_batch'; deltas: NetVoxelDelta[]; byPlayerId: string }
   | { type: 'block_facing'; facing: NetBlockFacing; byPlayerId: string }
   | { type: 'collapse'; event: NetCollapseEvent }
   | { type: 'door_toggle'; door: NetDoorState; byPlayerId: string }
@@ -439,7 +446,7 @@ export type ServerNetMessage =
     }
   | { type: 'player_damage'; targetId: string; attackerId: string; damage: number; hp: number; zone: string }
   | { type: 'sleep_state'; status: NetSleepStatus; wakeupHours?: number }
-  | { type: 'player_respawn'; playerId: string; x: number; y: number; z: number; yaw: number; hp: number }
+  | { type: 'player_respawn'; playerId: string; x: number; y: number; z: number; yaw: number; hp: number; parachute?: boolean; usedBed?: boolean }
   | { type: 'chat'; speaker: string; text: string; colorHex: number }
   | {
       type: 'admin_effect';
@@ -819,6 +826,7 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         heldItem: heldItem || 'empty_hand',
         attachments: sanitizeNetWeaponAttachments(obj.attachments, heldItem.startsWith('wpn_') ? heldItem : undefined),
         lightOn: Boolean(obj.lightOn),
+        nvgOn: Boolean(obj.nvgOn),
         hp: clampFinite(obj.hp, 0, 100, 100),
         alive: Boolean(obj.alive),
         gear: sanitizeNetGearSignature(obj.gear),
@@ -883,6 +891,30 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         vz: Math.floor(clampFinite(obj.vz, -100000, 100000, 0)),
         blockId: Math.floor(clampFinite(obj.blockId, 0, 511, 0)),
       };
+    }
+    case 'voxel_batch': {
+      if (!Array.isArray(obj.deltas) || obj.deltas.length === 0 || obj.deltas.length > MP_MAX_VOXEL_BATCH) {
+        return null;
+      }
+      const deltas: NetVoxelDelta[] = [];
+      for (let i = 0; i < obj.deltas.length; i++) {
+        const raw = obj.deltas[i];
+        if (!raw || typeof raw !== 'object') return null;
+        const r = raw as Record<string, unknown>;
+        if (
+          typeof r.vx !== 'number' || !Number.isFinite(r.vx) || !Number.isInteger(r.vx) ||
+          typeof r.vy !== 'number' || !Number.isFinite(r.vy) || !Number.isInteger(r.vy) ||
+          typeof r.vz !== 'number' || !Number.isFinite(r.vz) || !Number.isInteger(r.vz) ||
+          typeof r.blockId !== 'number' || !Number.isFinite(r.blockId) || !Number.isInteger(r.blockId)
+        ) {
+          return null;
+        }
+        if (r.vx < -100000 || r.vx > 100000 || r.vz < -100000 || r.vz > 100000) return null;
+        if (r.vy <= 1 || r.vy > 127) return null;
+        if (r.blockId < 0 || r.blockId > 511) return null;
+        deltas.push({ vx: r.vx, vy: r.vy, vz: r.vz, blockId: r.blockId });
+      }
+      return { type: 'voxel_batch', deltas };
     }
     case 'block_facing':
       return {
@@ -1081,6 +1113,22 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
     }
     case 'sleep_set':
       return { type: 'sleep_set', sleeping: Boolean(obj.sleeping) };
+    case 'set_respawn_bed': {
+      const bedId = typeof obj.bedId === 'string' && SAFE_ID_REGEX.test(obj.bedId) ? obj.bedId : '';
+      if (!bedId) return null;
+      const label = (sanitizeChatText(obj.label) || 'Bed').slice(0, 48);
+      return {
+        type: 'set_respawn_bed',
+        bedId,
+        label,
+        x: clampFinite(obj.x, -5000, 5000, 0),
+        y: clampFinite(obj.y, -20, 260, 10),
+        z: clampFinite(obj.z, -5000, 5000, 0),
+        yaw: clampFinite(obj.yaw, -Math.PI * 4, Math.PI * 4, 0),
+      };
+    }
+    case 'clear_respawn_bed':
+      return { type: 'clear_respawn_bed' };
     case 'respawn':
       return { type: 'respawn' };
     case 'chat': {
@@ -1124,6 +1172,7 @@ export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
     heldItem: p.heldItem,
     ...(p.attachments && hasOwnEntries(p.attachments as Record<string, unknown>) ? { attachments: p.attachments } : {}),
     ...(p.lightOn ? { lightOn: true } : {}),
+    ...(p.nvgOn ? { nvgOn: true } : {}),
     hp: Math.round(p.hp),
     alive: p.alive,
     sleeping: p.sleeping,

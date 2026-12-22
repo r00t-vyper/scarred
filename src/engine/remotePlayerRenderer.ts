@@ -332,6 +332,7 @@ export class RemotePlayerRenderer {
         node.lastHeldKey = heldKey;
         node.rig.setHeldItem(p.heldItem, p.attachments as Record<string, string> | undefined, hideHeld);
       }
+      node.rig.setNvgActive(Boolean(p.nvgOn));
 
       animParams.anim = p.anim;
       animParams.stance = p.stance;
@@ -412,6 +413,17 @@ export class RemotePlayerRenderer {
     const node = this.nodes.get(playerId);
     if (!node || !node.latest.alive) return;
     node.rig.triggerMuzzleFlash(scaleMult, recoilStrength);
+  }
+
+  hasNearbyPlayers(x: number, y: number, z: number, maxDist = 110): boolean {
+    const maxSq = maxDist * maxDist;
+    for (const node of this.nodes.values()) {
+      const dx = node.renderX - x;
+      const dy = node.renderY - y;
+      const dz = node.renderZ - z;
+      if (dx * dx + dy * dy + dz * dz <= maxSq) return true;
+    }
+    return false;
   }
 
   dispose(): void {

@@ -40,7 +40,11 @@ export interface CreativeAdminModalProps {
 }
 
 const WEATHER_OPTIONS: Array<{ id: WeatherPreset; label: string }> = [
+  { id: 'sunny', label: 'Sunny' },
   { id: 'clear', label: 'Clear Autumn' },
+  { id: 'cloudy', label: 'Cloudy' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'thunder', label: 'Thunderstorm' },
   { id: 'dawn', label: 'Dawn' },
   { id: 'noon', label: 'Noon' },
   { id: 'chinook', label: 'Chinook' },

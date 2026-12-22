@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { HandheldLightId } from '../sim/progression';
 import { AttachmentSlot, WeaponAttachmentLoadout } from '../sim/attachments';
-import { NetGearSignature } from '../sim/gearRegistry';
+import { getGearItem, NetGearSignature } from '../sim/gearRegistry';
 import { makeGearPatternTex, resolveEquippedClothingSpecs } from './playerRig';
 import { ATLAS_COLS, ATLAS_ROWS } from './voxelMesher';
 import {
@@ -25,6 +25,7 @@ import {
   WeaponMaterialBank,
 } from './weaponModels';
 import { buildConsumableModelBank, ConsumableModelBank } from './consumableModels';
+import { registerFirstPersonModelProvider } from './sharedHeldModels';
 import { ConsumableVisualKey, getConsumableAnimKind } from '../sim/consumablesMeta';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { makePixelatedRoughnessMapFromCanvas } from './pixelMaterials';
@@ -98,6 +99,11 @@ export type HotbarSlotMode =
   | 'copper_blade'
   | 'pipe_shotgun'
   | 'pipe_smg'
+  | 'pipe_pistol'
+  | 'pipe_revolver'
+  | 'pipe_rifle'
+  | 'pipe_auto_carbine'
+  | 'black_powder_musket'
   | 'vault_carbine'
   | 'vault_pdw'
   | 'axe'
@@ -362,6 +368,9 @@ const SHELL_PORT_BY_MODE: Partial<Record<HotbarSlotMode, ShellEjectSpec>> = {
   uzi_micro: { cal: 'pistol', port: [0.026, 0.030, -0.02], dir: [0.92, 0.65, 0.32], speed: 2.25 },
   mac10_9mm: { cal: 'pistol', port: [0.026, 0.032, -0.02], dir: [0.95, 0.68, 0.28], speed: 2.35 },
   pipe_smg: { cal: 'pistol', port: [0.026, 0.028, -0.02], dir: [0.98, 0.52, 0.36], speed: 2.2 },
+  pipe_pistol: { cal: 'pistol', port: [0.026, 0.032, -0.02], dir: [0.92, 0.5, 0.34], speed: 1.9 },
+  pipe_rifle: { cal: 'rifle', port: [0.028, 0.034, -0.02], dir: [0.95, 0.56, 0.32], speed: 2.4 },
+  pipe_auto_carbine: { cal: 'rifle', port: [0.028, 0.034, -0.02], dir: [1.0, 0.52, 0.36], speed: 2.4 },
   vault_carbine: { cal: 'rifle', port: [0.028, 0.034, -0.02], dir: [1.05, 0.46, 0.34], speed: 2.45 },
   vault_pdw: { cal: 'pistol', port: [0.026, 0.030, -0.02], dir: [1.02, 0.52, 0.34], speed: 2.35 },
   pistol_9mm: { cal: 'pistol', port: [0.022, 0.038, -0.03], dir: [0.88, 0.85, 0.36], speed: 2.15 },
@@ -411,7 +420,8 @@ export class ViewmodelRig {
   private activeOpticIsPip = false;
   private activeOpticIsCollimated = false;
   private activeCollimatedMat: THREE.ShaderMaterial | null = null;
-  private readonly collimatedMats: Partial<Record<'red_dot' | 'holo' | 'reflex_green' | 'rmr_green', THREE.ShaderMaterial>> = {};
+  private readonly collimatedMats: Partial<Record<'red_dot' | 'holo' | 'reflex_green' | 'rmr_green' | 'dot_amber' | 'holo_cyan' | 'reflex_tpost' | 'holo_delta' | 'scrap_red_dot', THREE.ShaderMaterial>> = {};
+  private viewportAspect = 16 / 9;
   private bowTopLimb?: THREE.Object3D;
   private bowBotLimb?: THREE.Object3D;
   private bowTopCam?: THREE.Object3D;
@@ -445,6 +455,9 @@ export class ViewmodelRig {
   private readonly sleeveMat: THREE.MeshStandardMaterial;
   private readonly cuffMat: THREE.MeshStandardMaterial;
   private readonly gloveMat: THREE.MeshStandardMaterial;
+  private readonly skinMat: THREE.MeshStandardMaterial;
+  private lastSkinHex = -1;
+  private dynamicSkinTex: THREE.CanvasTexture | null = null;
   private lastClothingKey = '';
   private dynamicClothingTexs: THREE.Texture[] = [];
 
@@ -549,6 +562,7 @@ export class ViewmodelRig {
     this.cuffMat = cuffMat;
     this.gloveMat = gloveMat;
     const skinMat = new THREE.MeshStandardMaterial({ map: skinTex, roughness: 0.78, metalness: 0.02 });
+    this.skinMat = skinMat;
     const redDotMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
     const greenDotMat = new THREE.MeshBasicMaterial({ color: 0x3dff7d });
     const orangeOilMat = new THREE.MeshStandardMaterial({ map: orangeOilPair.map, roughnessMap: orangeOilPair.roughnessMap, roughness: 1.0, metalness: 0.36 });
@@ -2172,6 +2186,11 @@ export class ViewmodelRig {
       copper_blade: copperBlade,
       pipe_shotgun: pipeShotgun,
       pipe_smg: pipeSmg,
+      pipe_pistol: newFirearms.models.pipe_pistol,
+      pipe_revolver: newFirearms.models.pipe_revolver,
+      pipe_rifle: newFirearms.models.pipe_rifle,
+      pipe_auto_carbine: newFirearms.models.pipe_auto_carbine,
+      black_powder_musket: newFirearms.models.black_powder_musket,
       vault_carbine: vaultCarbine,
       vault_pdw: vaultPdw,
       axe,
@@ -2299,6 +2318,11 @@ export class ViewmodelRig {
       copper_blade: oneHandToolPose,
       pipe_shotgun: { ...pistolPose, adsY: -0.054 },
       pipe_smg: { ...riflePose, leftPos: [-0.022, -0.078, -0.22], leftRot: [0.1, -0.52, 0.12], adsY: -0.052 },
+      pipe_pistol: newFirearms.poses.pipe_pistol as ArmGripPose,
+      pipe_revolver: newFirearms.poses.pipe_revolver as ArmGripPose,
+      pipe_rifle: newFirearms.poses.pipe_rifle as ArmGripPose,
+      pipe_auto_carbine: newFirearms.poses.pipe_auto_carbine as ArmGripPose,
+      black_powder_musket: newFirearms.poses.black_powder_musket as ArmGripPose,
       vault_carbine: { ...riflePose, leftPos: [-0.022, -0.052, -0.2], leftRot: [0.12, -0.6, 0.15], adsY: -0.062 },
       vault_pdw: { ...riflePose, leftPos: [-0.022, -0.058, -0.18], leftRot: [0.13, -0.58, 0.14], adsY: -0.056 },
       axe: twoHandToolPose,
@@ -2367,6 +2391,8 @@ export class ViewmodelRig {
         pose.adsY = computeAlignedAdsY(spec);
       }
     }
+    // Share exact high-detail 1P weapon, bow, crossbow, slingshot & melee models with 3P rigs & AI!
+    registerFirstPersonModelProvider((mode) => this.cloneModelForThirdPerson(mode as HotbarSlotMode));
 
     for (const grp of Object.values(this.models)) {
       grp.visible = false;
@@ -2399,23 +2425,55 @@ export class ViewmodelRig {
     this.rebuildAttachmentMeshes();
   }
 
-  private getOrCreateCollimatedMat(kind: 'red_dot' | 'holo' | 'reflex_green' | 'rmr_green'): THREE.ShaderMaterial {
+  setViewportAspect(aspect: number): void {
+    const clamped = Math.max(0.5, Math.min(4.0, Number.isFinite(aspect) ? aspect : 16 / 9));
+    this.viewportAspect = clamped;
+    for (const mat of Object.values(this.collimatedMats)) {
+      if (mat) mat.uniforms.uAspect.value = clamped;
+    }
+  }
+
+  private getOrCreateCollimatedMat(kind: 'red_dot' | 'holo' | 'reflex_green' | 'rmr_green' | 'dot_amber' | 'holo_cyan' | 'reflex_tpost' | 'holo_delta' | 'scrap_red_dot'): THREE.ShaderMaterial {
     const existing = this.collimatedMats[kind];
     if (existing) return existing;
-    const isGreen = kind === 'reflex_green' || kind === 'rmr_green';
-    const isHolo = kind === 'holo';
-    const isChevron = kind === 'reflex_green';
-    const aspect = kind === 'holo' ? 0.035 / 0.028 : kind === 'rmr_green' ? 0.022 / 0.02 : kind === 'reflex_green' ? 0.024 / 0.022 : 1.0;
-    const tint = isGreen ? new THREE.Vector3(0.08, 0.22, 0.16) : new THREE.Vector3(0.09, 0.16, 0.22);
-    const color = isGreen ? new THREE.Vector3(0.28, 1.0, 0.52) : new THREE.Vector3(1.0, 0.24, 0.18);
+    const isGreen = kind === 'reflex_green' || kind === 'rmr_green' || kind === 'reflex_tpost';
+    const isAmber = kind === 'dot_amber' || kind === 'holo_delta';
+    const isCyan = kind === 'holo_cyan';
+    const tint = isCyan
+      ? new THREE.Vector3(0.06, 0.19, 0.24)
+      : isGreen
+        ? new THREE.Vector3(0.08, 0.22, 0.16)
+        : isAmber
+          ? new THREE.Vector3(0.14, 0.17, 0.20)
+          : new THREE.Vector3(0.09, 0.16, 0.22);
+    const color = isCyan
+      ? new THREE.Vector3(0.27, 0.94, 1.0)
+      : isGreen
+        ? new THREE.Vector3(0.28, 1.0, 0.52)
+        : kind === 'dot_amber'
+          ? new THREE.Vector3(1.0, 0.72, 0.22)
+          : kind === 'holo_delta'
+            ? new THREE.Vector3(1.0, 0.84, 0.34)
+            : kind === 'scrap_red_dot'
+              ? new THREE.Vector3(1.0, 0.28, 0.14)
+              : new THREE.Vector3(1.0, 0.24, 0.18);
+    const uKind =
+      kind === 'holo' ? 1.0
+      : kind === 'reflex_green' ? 2.0
+      : kind === 'dot_amber' ? 3.0
+      : kind === 'holo_cyan' ? 4.0
+      : kind === 'reflex_tpost' ? 5.0
+      : kind === 'holo_delta' ? 6.0
+      : kind === 'scrap_red_dot' ? 7.0
+      : 0.0;
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uParallax: { value: new THREE.Vector2(0, 0) },
         uAds: { value: 0 },
-        uAspect: { value: aspect },
+        uAspect: { value: this.viewportAspect },
         uTint: { value: tint },
         uColor: { value: color },
-        uKind: { value: isHolo ? 1.0 : isChevron ? 2.0 : 0.0 },
+        uKind: { value: uKind },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -2444,7 +2502,7 @@ export class ViewmodelRig {
           // so the crosshair stays locked on the world target even as the optic housing shifts/bobs/sways!
           float retScale = mix(8.5, 11.2, uAds);
           vec2 r = (vNdc - uParallax) * retScale;
-          r.x *= 1.68;
+          r.x *= uAspect;
 
           float ret = 0.0;
           if (uKind < 0.5) {
@@ -2461,7 +2519,7 @@ export class ViewmodelRig {
             float hTick = (1.0 - smoothstep(0.016, 0.038, abs(r.y))) * step(0.32, abs(r.x)) * (1.0 - step(0.58, abs(r.x)));
             float vTick = (1.0 - smoothstep(0.016, 0.038, abs(r.x))) * step(0.32, abs(r.y)) * (1.0 - step(0.58, abs(r.y)));
             ret = max(max(dotCore, ring * 0.88), max(hTick, vTick) * 0.92);
-          } else {
+          } else if (uKind < 2.5) {
             // Crisp green triangular chevron apex
             vec2 c = r;
             c.y -= 0.02;
@@ -2470,6 +2528,44 @@ export class ViewmodelRig {
             float arms = (1.0 - smoothstep(0.02, 0.052, wing)) * step(-0.02, dy) * (1.0 - step(0.24, dy));
             float apex = 1.0 - smoothstep(0.024, 0.06, length(c));
             ret = max(arms * 0.95, apex);
+          } else if (uKind < 3.5) {
+            // Amber micro dot with fine horizontal stadia wings
+            float d = length(r);
+            float core = 1.0 - smoothstep(0.032, 0.072, d);
+            float hWing = (1.0 - smoothstep(0.014, 0.032, abs(r.y))) * step(0.16, abs(r.x)) * (1.0 - step(0.42, abs(r.x)));
+            ret = max(core, hWing * 0.78);
+          } else if (uKind < 4.5) {
+            // Cyan dual-ring diamond holo reticle
+            float d = length(r);
+            float dotCore = 1.0 - smoothstep(0.026, 0.058, d);
+            float innerRing = 1.0 - smoothstep(0.018, 0.044, abs(d - 0.28));
+            float diamond = abs(r.x) + abs(r.y);
+            float dLine = 1.0 - smoothstep(0.020, 0.048, abs(diamond - 0.50));
+            ret = max(max(dotCore, innerRing * 0.72), dLine * 0.85);
+          } else if (uKind < 5.5) {
+            // Green tactical T-post reflex reticle
+            float d = length(r);
+            float dotCore = 1.0 - smoothstep(0.028, 0.060, d);
+            float hBar = (1.0 - smoothstep(0.018, 0.042, abs(r.y))) * step(0.11, abs(r.x)) * (1.0 - step(0.44, abs(r.x)));
+            float vPost = (1.0 - smoothstep(0.020, 0.044, abs(r.x))) * step(0.09, -r.y) * (1.0 - step(0.46, -r.y));
+            ret = max(dotCore, max(hBar, vPost) * 0.90);
+          } else if (uKind < 6.5) {
+            // Coyote-tan delta-triangle holo
+            float topTip = 1.0 - smoothstep(0.026, 0.06, length(r - vec2(0.0, 0.14)));
+            float dy = 0.14 - r.y;
+            float side = abs(abs(r.x) - dy * 0.65);
+            float sides = (1.0 - smoothstep(0.020, 0.048, side)) * step(0.0, dy) * (1.0 - step(0.36, dy));
+            float base = (1.0 - smoothstep(0.020, 0.048, abs(dy - 0.36))) * (1.0 - step(0.24, abs(r.x)));
+            float tick = (1.0 - smoothstep(0.014, 0.032, abs(r.x))) * step(0.28, r.y) * (1.0 - step(0.46, r.y));
+            ret = max(max(topTip, max(sides, base) * 0.9), tick * 0.72);
+          } else {
+            // Scrap red dot: chunky emitter dot + faint crude wire crosshair
+            float d = length(r);
+            float core = 1.0 - smoothstep(0.046, 0.105, d);
+            float halo = (1.0 - smoothstep(0.06, 0.28, d)) * 0.30;
+            float crossH = (1.0 - smoothstep(0.014, 0.030, abs(r.y))) * step(0.11, abs(r.x)) * (1.0 - step(0.28, abs(r.x)));
+            float crossV = (1.0 - smoothstep(0.014, 0.030, abs(r.x))) * step(0.11, abs(r.y)) * (1.0 - step(0.28, abs(r.y)));
+            ret = max(max(core, halo), max(crossH, crossV) * 0.55);
           }
 
           // Clip reticle strictly inside collimator glass edge
@@ -2492,6 +2588,18 @@ export class ViewmodelRig {
     });
     this.collimatedMats[kind] = mat;
     return mat;
+  }
+
+  /** Returns a deep clone of the exact first-person 3D model for third-person rendering. */
+  cloneModelForThirdPerson(mode: HotbarSlotMode): THREE.Group | null {
+    const src = this.models[mode];
+    if (!src) return null;
+    const clone = src.clone(true);
+    clone.visible = true;
+    clone.position.set(0, 0, 0);
+    clone.rotation.set(0, 0, 0);
+    clone.scale.set(1, 1, 1);
+    return clone;
   }
 
   getAdsAlpha(): number {
@@ -2526,6 +2634,7 @@ export class ViewmodelRig {
       this.switchPhase = 'idle';
       this.switchTimer = 0;
       this.switchPendingMode = null;
+      this.pendingAttachments = null;
       this.activeAttachmentsKey = '';
       this.rebuildAttachmentMeshes();
       return;
@@ -2561,12 +2670,19 @@ export class ViewmodelRig {
     }
   }
 
+  private pendingAttachments: WeaponAttachmentLoadout | null = null;
+
   setAttachments(loadout?: WeaponAttachmentLoadout | null): void {
     const next = loadout ?? {};
+    if (this.switchPhase === 'drop' && this.switchPendingMode && this.switchPendingMode !== this.activeMode) {
+      this.pendingAttachments = { ...next };
+      return;
+    }
     const key = `${this.activeMode}|${next.optic ?? ''}|${next.muzzle ?? ''}|${next.underbarrel ?? ''}|${next.mag ?? ''}|${next.rail ?? ''}|${next.stock ?? ''}`;
     if (key === this.activeAttachmentsKey) return;
     this.activeAttachmentsKey = key;
     this.activeAttachments = { ...next };
+    this.pendingAttachments = null;
     this.rebuildAttachmentMeshes();
   }
 
@@ -2608,7 +2724,7 @@ export class ViewmodelRig {
             this.activeOpticLensOffsetZ = pos[2] + obj.position.z;
           } else if (obj instanceof THREE.Mesh && obj.userData?.isCollimatedGlass) {
             obj.renderOrder = 40;
-            const kind = obj.userData.reticleKind as 'red_dot' | 'holo' | 'reflex_green' | 'rmr_green';
+            const kind = obj.userData.reticleKind as 'red_dot' | 'holo' | 'reflex_green' | 'rmr_green' | 'dot_amber' | 'holo_cyan' | 'reflex_tpost' | 'holo_delta' | 'scrap_red_dot';
             if (this.opticRenderMode === 'pip' && kind) {
               const mat = this.getOrCreateCollimatedMat(kind);
               obj.material = mat;
@@ -2832,6 +2948,11 @@ export class ViewmodelRig {
       this.activeMode === 'crossbow_tac' ||
       this.activeMode === 'pipe_shotgun' ||
       this.activeMode === 'pipe_smg' ||
+      this.activeMode === 'pipe_pistol' ||
+      this.activeMode === 'pipe_revolver' ||
+      this.activeMode === 'pipe_rifle' ||
+      this.activeMode === 'pipe_auto_carbine' ||
+      this.activeMode === 'black_powder_musket' ||
       this.activeMode === 'vault_carbine' ||
       this.activeMode === 'vault_pdw';
 
@@ -2908,6 +3029,10 @@ export class ViewmodelRig {
           this.models[this.activeMode].visible = false;
           this.activeMode = this.switchPendingMode;
           this.models[this.activeMode].visible = true;
+          if (this.pendingAttachments) {
+            this.activeAttachments = { ...this.pendingAttachments };
+            this.pendingAttachments = null;
+          }
           this.activeAttachmentsKey = '';
           this.rebuildAttachmentMeshes();
         }
@@ -3385,11 +3510,10 @@ export class ViewmodelRig {
       ? -leanAmount * 0.16 + bobRoll * 1.45
       : isKayak
         ? -leanAmount * 0.12 + strokeSin * 0.52
-        : -leanAmount * 0.12 +
-          this.strafeRoll +
+        : -leanAmount * 0.12 * adsDamp +
+          this.strafeRoll * adsDamp +
           this.recoilState.roll * recoilRotLock -
-          this.swayX * 0.95 -
-          swayLeadX * 1.55 +
+          (this.swayX * 0.95 + swayLeadX * 1.55) * adsSwayRotLock +
           (bobRoll * 0.55 + lissRoll) * adsDamp * sprintBobDamp +
           spRollOsc +
           this.coverTuck * 0.18 +
@@ -3536,6 +3660,7 @@ export class ViewmodelRig {
     this.attachmentMountGroup.visible = isFirearm;
     if (this.activeCollimatedMat) {
       this.activeCollimatedMat.uniforms.uAds.value = this.adsAlpha;
+      this.activeCollimatedMat.uniforms.uAspect.value = this.viewportAspect;
       // Unified shoulder-weld mode: main camera carries true breathing sway, so the collimated
       // reticle locks onto NDC (0,0) while the sight shroud naturally lags/breathes around it!
       const resParallax = 1 - this.adsAlpha;
@@ -3592,7 +3717,7 @@ export class ViewmodelRig {
     const exBolt = this.extraBolts[this.activeMode];
     if (exBolt) {
       const rest = this.actionRestZ.get(exBolt) ?? exBolt.position.z;
-      const isBoltRifle = this.activeMode === 'm24_sniper' || this.activeMode === 'barrett_50';
+      const isBoltRifle = this.activeMode === 'm24_sniper' || this.activeMode === 'barrett_50' || this.activeMode === 'pipe_rifle';
       const travel = isBoltRifle ? 0.09 : 0.046;
       exBolt.position.z = rest + (isBoltRifle ? boltPull : cyc) * travel;
       if (isBoltRifle) {
@@ -3847,7 +3972,23 @@ export class ViewmodelRig {
     for (const t of oldTexs) t.dispose();
   }
 
+  setSkinHex(skinHex: number, shadowHex: number): void {
+    const clean = skinHex & 0xffffff;
+    if (clean === this.lastSkinHex) return;
+    this.lastSkinHex = clean;
+    const prev = this.dynamicSkinTex;
+    const nextTex = makePixelMatTex(clean, shadowHex & 0xffffff, 'skin');
+    this.dynamicSkinTex = nextTex;
+    this.skinMat.map = nextTex;
+    this.skinMat.needsUpdate = true;
+    if (prev) prev.dispose();
+  }
+
   dispose(): void {
+    if (this.dynamicSkinTex) {
+      this.dynamicSkinTex.dispose();
+      this.dynamicSkinTex = null;
+    }
     for (const t of this.dynamicClothingTexs) t.dispose();
     this.dynamicClothingTexs.length = 0;
     const mats = new Set<THREE.Material>();
@@ -3913,6 +4054,8 @@ export interface FirstPersonLegsParams {
 export class FirstPersonLegsRig {
   readonly group = new THREE.Group();
   private readonly pelvis = new THREE.Group();
+  private readonly torsoGroup = new THREE.Group();
+  private readonly gearOverlayGroup = new THREE.Group();
   private readonly leftHip = new THREE.Group();
   private readonly rightHip = new THREE.Group();
   private readonly leftKnee = new THREE.Group();
@@ -3922,10 +4065,14 @@ export class FirstPersonLegsRig {
   private readonly coatMat: THREE.MeshStandardMaterial;
   private readonly denimMat: THREE.MeshStandardMaterial;
   private readonly bootMat: THREE.MeshStandardMaterial;
+  private readonly collarMat: THREE.MeshStandardMaterial;
+  private readonly dynamicGearGeos: THREE.BufferGeometry[] = [];
+  private readonly dynamicGearMats: THREE.Material[] = [];
   private lastClothingKey = '';
   private dynamicClothingTexs: THREE.Texture[] = [];
 
   private smoothYaw = 0;
+  private hasInitYaw = false;
   private smoothFootY = 0;
   private hasInitFootY = false;
   private leftHipAngle = 0;
@@ -3974,9 +4121,11 @@ export class FirstPersonLegsRig {
     const buckleMat = makePixelCloth([166, 146, 98], 8, 715);
     const bootMat = makePixelCloth([58, 41, 28], 10, 713);
     const soleMat = makePixelCloth([28, 26, 24], 6, 714);
+    const collarMat = makePixelCloth([72, 54, 40], 8, 716);
     this.coatMat = coatMat;
     this.denimMat = denimMat;
     this.bootMat = bootMat;
+    this.collarMat = collarMat;
 
     const makeBox = (w: number, h: number, d: number, mat: THREE.Material) => {
       const geo = new THREE.BoxGeometry(w, h, d);
@@ -4003,29 +4152,49 @@ export class FirstPersonLegsRig {
       return mesh;
     };
 
-    // Connected torso/waist/pelvis core positioned naturally beneath & slightly behind eye pivot so
-    // looking straight down (pitch = -1.52) NEVER shows floating/detached legs OR clips into the viewmodel!
+    // First-person lower body + torso (shows equipped shirt/jacket, undersuit, armor vest, backpack straps, belt, pants, boots).
+    // Positioned slightly behind eye center so forward view stays 100% clear while looking down reveals chest & legs cleanly.
     // Exact vertical chain: pelvisY (0.90) -> hip (-0.03) -> thigh (-0.43) -> knee -> boot sole bottom (-0.44) => 0.00m flush!
-    this.pelvis.position.set(0, 0.90, -0.16);
+    this.pelvis.position.set(0, 0.90, -0.22);
 
-    // Tapered upper waist / coat body rising smoothly upward to chest height behind eye pivot (zero hollow gap!)
-    const upperWaist = makeBox(0.30, 0.28, 0.16, coatMat);
-    upperWaist.position.set(0, 0.30, -0.025);
-    this.pelvis.add(upperWaist);
+    this.torsoGroup.position.set(0, 0.02, 0);
+    const torsoCore = makeBox(0.35, 0.44, 0.195, coatMat);
+    torsoCore.position.set(0, 0.22, 0);
+    this.torsoGroup.add(torsoCore);
 
-    const lowerTorso = makeBox(0.32, 0.20, 0.19, coatMat);
-    lowerTorso.position.set(0, 0.11, -0.01);
-    this.pelvis.add(lowerTorso);
+    // Subtle upper-chest taper & side shoulder caps for a believable downward silhouette
+    const leftShoulder = makeBox(0.11, 0.16, 0.175, coatMat);
+    leftShoulder.position.set(-0.215, 0.34, 0.005);
+    leftShoulder.rotation.z = 0.14;
+    this.torsoGroup.add(leftShoulder);
 
-    const belt = makeBox(0.33, 0.068, 0.20, beltMat);
-    belt.position.set(0, 0.005, -0.008);
+    const rightShoulder = makeBox(0.11, 0.16, 0.175, coatMat);
+    rightShoulder.position.set(0.215, 0.34, 0.005);
+    rightShoulder.rotation.z = -0.14;
+    this.torsoGroup.add(rightShoulder);
+
+    // Base collar & placket strip reflecting shirt/undersuit trim
+    const collar = makeBox(0.20, 0.048, 0.18, collarMat);
+    collar.position.set(0, 0.445, 0.004);
+    this.torsoGroup.add(collar);
+
+    const chestPlacket = makeBox(0.052, 0.38, 0.014, collarMat);
+    chestPlacket.position.set(0, 0.22, 0.10);
+    this.torsoGroup.add(chestPlacket);
+
+    // Dynamic Layer 2 clothing overlays (armor vest/plate carrier, undersuit seam, backpack straps)
+    this.torsoGroup.add(this.gearOverlayGroup);
+    this.pelvis.add(this.torsoGroup);
+
+    const belt = makeBox(0.34, 0.064, 0.205, beltMat);
+    belt.position.set(0, 0.005, -0.002);
     this.pelvis.add(belt);
 
-    const buckle = makeBox(0.065, 0.056, 0.03, buckleMat);
-    buckle.position.set(0, 0.005, 0.094);
+    const buckle = makeBox(0.064, 0.052, 0.028, buckleMat);
+    buckle.position.set(0, 0.005, 0.098);
     this.pelvis.add(buckle);
 
-    const pelvisBlock = makeBox(0.31, 0.14, 0.185, denimMat);
+    const pelvisBlock = makeBox(0.32, 0.13, 0.185, denimMat);
     pelvisBlock.position.set(0, -0.055, 0);
     this.pelvis.add(pelvisBlock);
 
@@ -4060,8 +4229,8 @@ export class FirstPersonLegsRig {
       this.pelvis.add(hipGroup);
     };
 
-    buildLeg(this.leftHip, this.leftKnee, -0.084);
-    buildLeg(this.rightHip, this.rightKnee, 0.084);
+    buildLeg(this.leftHip, this.leftKnee, -0.088);
+    buildLeg(this.rightHip, this.rightKnee, 0.088);
     this.group.add(this.pelvis);
 
     // Subtle soft radial contact shadow beneath boots with polygonOffset (zero Z-fighting!)
@@ -4083,17 +4252,32 @@ export class FirstPersonLegsRig {
     scene.add(this.group);
   }
 
+  private clearDynamicGearOverlays(): void {
+    while (this.gearOverlayGroup.children.length > 0) {
+      this.gearOverlayGroup.remove(this.gearOverlayGroup.children[0]);
+    }
+    for (const g of this.dynamicGearGeos) g.dispose();
+    this.dynamicGearGeos.length = 0;
+    for (const m of this.dynamicGearMats) m.dispose();
+    this.dynamicGearMats.length = 0;
+  }
+
   update(p: FirstPersonLegsParams): void {
     const dt = Math.min(0.05, Math.max(0.001, p.dt));
     // Hide while prone, flying in Creative mode, or mounted on bicycle (bike view locks forward)
     this.group.visible = p.stance !== 'prone' && !p.creativeFlying && !p.mountedBicycle;
     if (!this.group.visible) return;
 
-    // Smooth yaw follow so turning feels grounded like HL2/DayZ body inertia
-    let yawDiff = p.yaw - this.smoothYaw;
-    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-    this.smoothYaw += yawDiff * (1 - Math.exp(-18 * dt));
+    // Smooth yaw follow so turning feels grounded like HL2/DayZ body inertia (snap on first frame)
+    if (!this.hasInitYaw) {
+      this.smoothYaw = p.yaw;
+      this.hasInitYaw = true;
+    } else {
+      let yawDiff = p.yaw - this.smoothYaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      this.smoothYaw += yawDiff * (1 - Math.exp(-18 * dt));
+    }
 
     // Anchor boots directly to real ground/slab surface when grounded (eliminates ALL floating!)
     const desiredFootY = p.grounded && p.footGroundY != null ? Math.min(p.y + 0.04, Math.max(p.y - 0.35, p.footGroundY)) : p.y;
@@ -4119,13 +4303,16 @@ export class FirstPersonLegsRig {
     let tLKnee = 0;
     let tRKnee = 0;
     let pelvisY = 0.90 - this.crouchBlend * 0.24;
-    let pelvisZ = -0.16 - this.crouchBlend * 0.06;
+    let pelvisZ = -0.22 - this.crouchBlend * 0.08;
+    let torsoPitch = 0.03 + this.crouchBlend * 0.14;
+    let torsoRoll = 0;
 
     if (p.onLadder) {
       // Alternating rung-stepping climb animation
       const lStep = Math.sin(p.ladderPhase);
       const rStep = -lStep;
-      pelvisZ = -0.15;
+      pelvisZ = -0.21;
+      torsoPitch = 0.08;
       tLHip = -0.35 - Math.max(0, lStep) * 0.55;
       tRHip = -0.35 - Math.max(0, rStep) * 0.55;
       tLKnee = 0.38 + Math.max(0, lStep) * 0.65;
@@ -4133,6 +4320,7 @@ export class FirstPersonLegsRig {
     } else if (p.isSwimming) {
       // Flutter kick while swimming
       const kick = Math.sin(p.swimPhase * 2.2) * 0.45;
+      torsoPitch = 0.18;
       tLHip = 0.35 + kick;
       tRHip = 0.35 - kick;
       tLKnee = 0.22 + Math.max(0, -kick) * 0.4;
@@ -4150,8 +4338,10 @@ export class FirstPersonLegsRig {
       const pushOffR = Math.max(0, Math.sin(p.gaitPhase - 0.35)) * 0.38;
       const kneePeak = p.isSprinting ? 1.18 : 0.72;
 
-      // Subtle vertical gait bob synced to stride
+      // Subtle vertical gait bob synced to stride + subtle counter-sway on torso
       pelvisY += Math.abs(Math.sin(p.gaitPhase)) * (p.isSprinting ? 0.032 : 0.016) * moveAmt * (1 - this.airBlend);
+      torsoPitch += (p.isSprinting ? 0.09 : 0.03) * moveAmt;
+      torsoRoll = Math.sin(p.gaitPhase) * (p.isSprinting ? 0.035 : 0.018) * moveAmt;
 
       // Ground gait angles (negative hip X swings thigh forward +Z; positive knee X bends calf back)
       tLHip = -swing - (p.isSprinting ? 0.08 * moveAmt : 0) - this.crouchBlend * 0.56;
@@ -4181,6 +4371,9 @@ export class FirstPersonLegsRig {
     this.rightKneeAngle += (tRKnee - this.rightKneeAngle) * blend;
 
     this.pelvis.position.set(0, pelvisY, pelvisZ);
+    // Keep torso slightly shorter when crouching so top of chest never clips eye near plane
+    this.torsoGroup.scale.set(1, 1 - this.crouchBlend * 0.14, 1);
+    this.torsoGroup.rotation.set(torsoPitch, 0, torsoRoll);
     this.leftHip.rotation.x = this.leftHipAngle;
     this.rightHip.rotation.x = this.rightHipAngle;
     this.leftKnee.rotation.x = this.leftKneeAngle;
@@ -4188,7 +4381,15 @@ export class FirstPersonLegsRig {
   }
 
   setClothingAppearance(gear: NetGearSignature | null | undefined, outfitHex: number): void {
-    const key = JSON.stringify([outfitHex, gear?.jacket ?? null, gear?.undersuit ?? null, gear?.pants ?? null, gear?.boots ?? null]);
+    const key = JSON.stringify([
+      outfitHex,
+      gear?.jacket ?? null,
+      gear?.undersuit ?? null,
+      gear?.vest ?? null,
+      gear?.backpack ?? null,
+      gear?.pants ?? null,
+      gear?.boots ?? null,
+    ]);
     if (key === this.lastClothingKey) return;
     this.lastClothingKey = key;
 
@@ -4197,7 +4398,7 @@ export class FirstPersonLegsRig {
     const nextCoatTex = makeGearPatternTex(specs.jacket, 511, false);
     const nextPantsTex = makeGearPatternTex(specs.pants, 613, false);
     const nextBootTex = makeGearPatternTex(specs.boots, 719, false);
-    this.dynamicClothingTexs = [nextCoatTex, nextPantsTex, nextBootTex];
+    const nextTexs: THREE.Texture[] = [nextCoatTex, nextPantsTex, nextBootTex];
 
     this.coatMat.map = nextCoatTex;
     this.coatMat.needsUpdate = true;
@@ -4205,11 +4406,99 @@ export class FirstPersonLegsRig {
     this.denimMat.needsUpdate = true;
     this.bootMat.map = nextBootTex;
     this.bootMat.needsUpdate = true;
+    this.collarMat.color.set(specs.cuffHex);
+    this.collarMat.needsUpdate = true;
 
+    this.clearDynamicGearOverlays();
+
+    const addOverlayBox = (
+      w: number,
+      h: number,
+      d: number,
+      x: number,
+      y: number,
+      z: number,
+      mat: THREE.Material,
+    ) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      const scales: Array<[number, number]> = [
+        [d / 0.5, h / 0.5],
+        [d / 0.5, h / 0.5],
+        [w / 0.5, d / 0.5],
+        [w / 0.5, d / 0.5],
+        [w / 0.5, h / 0.5],
+        [w / 0.5, h / 0.5],
+      ];
+      for (let f = 0; f < 6; f++) {
+        const [su, sv] = scales[f];
+        for (let k = 0; k < 4; k++) {
+          const idx = f * 4 + k;
+          uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+        }
+      }
+      uv.needsUpdate = true;
+      this.dynamicGearGeos.push(geo);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      this.gearOverlayGroup.add(mesh);
+    };
+
+    // Equipped undersuit peek (collar ring & chest seam)
+    const undersuitDef = getGearItem(gear?.undersuit);
+    if (undersuitDef) {
+      const uTex = makeGearPatternTex(undersuitDef.texture, 355, false);
+      nextTexs.push(uTex);
+      const uMat = new THREE.MeshStandardMaterial({ map: uTex, roughness: 0.88, metalness: 0.04 });
+      this.dynamicGearMats.push(uMat);
+      addOverlayBox(0.22, 0.055, 0.19, 0, 0.448, 0.004, uMat);
+      addOverlayBox(0.088, 0.24, 0.018, 0, 0.30, 0.104, uMat);
+    }
+
+    // Equipped outer armor vest / plate carrier / chest rig
+    const vestDef = getGearItem(gear?.vest);
+    if (vestDef) {
+      const vTex = makeGearPatternTex(vestDef.texture, 404, true);
+      nextTexs.push(vTex);
+      const vMat = new THREE.MeshStandardMaterial({
+        map: vTex,
+        roughness: 0.72,
+        metalness: 0.18,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+      });
+      this.dynamicGearMats.push(vMat);
+      const off = Math.max(0.02, Math.min(0.06, vestDef.offset));
+      addOverlayBox(0.36 + off, 0.34 + off * 0.4, 0.205 + off, 0, 0.22, 0, vMat);
+      // Front ballistic plate & lower pouches
+      addOverlayBox(0.28, 0.14, 0.042, 0, 0.23, 0.108 + off * 0.55, vMat);
+      // Shoulder carrier straps
+      addOverlayBox(0.068, 0.09, 0.21 + off * 0.8, -0.12, 0.415, 0, vMat);
+      addOverlayBox(0.068, 0.09, 0.21 + off * 0.8, 0.12, 0.415, 0, vMat);
+    }
+
+    // Equipped backpack shoulder harness straps across front chest
+    const packDef = getGearItem(gear?.backpack);
+    if (packDef) {
+      const pTex = makeGearPatternTex(packDef.texture, 707, false);
+      nextTexs.push(pTex);
+      const pMat = new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.88, metalness: 0.04 });
+      this.dynamicGearMats.push(pMat);
+      const strapZ = vestDef ? 0.128 : 0.104;
+      addOverlayBox(0.042, 0.40, 0.018, -0.118, 0.24, strapZ, pMat);
+      addOverlayBox(0.042, 0.40, 0.018, 0.118, 0.24, strapZ, pMat);
+      // Cross-chest sternum strap
+      addOverlayBox(0.26, 0.026, 0.018, 0, 0.29, strapZ + 0.008, pMat);
+    }
+
+    this.dynamicClothingTexs = nextTexs;
     for (const t of oldTexs) t.dispose();
   }
 
   dispose(): void {
+    this.clearDynamicGearOverlays();
     for (const t of this.dynamicClothingTexs) t.dispose();
     this.dynamicClothingTexs.length = 0;
     this.group.traverse((obj) => {

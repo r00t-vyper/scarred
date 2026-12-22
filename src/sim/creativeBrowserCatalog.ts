@@ -145,28 +145,41 @@ const WORLD_MODELS_LIST: Array<{
   summary: string;
   iconKey: ItemIconKey;
 }> = [
-  // Vehicles & Wrecks
+  // Rideable Vehicles & Wrecks
   { group: 'vehicle', kind: 'bicycle', name: 'Mountain Bicycle', summary: 'Rideable 3D pedal bicycle with steering, lean physics, spoke rotation & bell.', iconKey: 'mat_iron' },
+  { group: 'vehicle', kind: 'moped', name: 'Frontier Moped Scooter', summary: 'Rideable 2-seat motorized moped with rear cargo crate support & headlight.', iconKey: 'mat_iron' },
+  { group: 'vehicle', kind: 'kayak', name: 'Tandem River Kayak', summary: 'Rideable 2-person river kayak with buoyancy physics & paddle propulsion.', iconKey: 'mat_lumber' },
   { group: 'vehicle', kind: 'broken_pickup', name: 'Abandoned Pickup Truck', summary: 'Full-scale 3D weathered pickup wreck with cargo bed, cab glass & headlights.', iconKey: 'mat_iron' },
   { group: 'vehicle', kind: 'broken_sedan', name: 'Abandoned Sedan', summary: 'Full-scale 3D sedan wreck with bumper, trunk & interior greenhouse.', iconKey: 'mat_iron' },
   { group: 'vehicle', kind: 'broken_ambulance', name: 'Emergency Ambulance Wreck', summary: '3D medical ambulance with red cross livery, rear double doors & roof lightbar.', iconKey: 'med_bandage' },
-  { group: 'prop', kind: 'crashed_plane', name: 'Crashed Bush Plane', summary: 'Large 3D bush plane wreck with cockpit yoke, bent propeller, wings & rising smoke.', iconKey: 'mat_brass' },
+  { group: 'prop', kind: 'crashed_plane', name: 'Crashed Bush Plane', summary: 'Large 3D bush plane wreck with transparent cockpit canopy, pilot seat, yoke & bent prop.', iconKey: 'mat_brass' },
+  // Structure Doors (1×1×4) & Trapdoors (2×2)
+  { group: 'workbench', kind: 'pine_door_1x4', name: 'Pine Structure Door (1×1×4)', summary: 'Full-height 1×1×4 hinged pine doorway found in cabins and town buildings. Press [F] to open/close.', iconKey: 'mat_lumber' },
+  { group: 'workbench', kind: 'iron_door_1x4', name: 'Iron Bunker Door (1×1×4)', summary: 'Full-height 1×1×4 reinforced steel door that blocks all zombies. Press [F] to open/close.', iconKey: 'mat_iron' },
+  { group: 'workbench', kind: 'vault_blast_door_1x4', name: 'Vault Blast Door (1×1×4)', summary: 'Heavy subterranean 1×1×4 bulkhead blast door from bunkers. Press [F] to open/close.', iconKey: 'mat_iron' },
+  { group: 'workbench', kind: 'wood_trapdoor_2x2', name: 'Wood Hatch Trapdoor (2×2)', summary: 'Full 2×2 hinged timber floor hatch found in watchtowers & attics. Press [F] to open/close.', iconKey: 'mat_lumber' },
+  { group: 'workbench', kind: 'vault_trapdoor_2x2', name: 'Steel Vault Trapdoor (2×2)', summary: 'Full 2×2 reinforced bunker hatch found in sheds & subterranean entries. Press [F] to open/close.', iconKey: 'mat_iron' },
   // Camp & World Props
   { group: 'prop', kind: 'canvas_tent', name: 'A-Frame Canvas Tent', summary: 'Walk-in 3D survival canvas tent with ridge beam & open entrance flaps.', iconKey: 'eq_bedroll' },
   { group: 'prop', kind: 'street_lamp', name: 'Cast-Iron Street Lamp', summary: 'Frontier streetlamp that glows warm amber at night in settled towns.', iconKey: 'eq_light_torch' },
   { group: 'prop', kind: 'street_sign', name: 'Highway Road Sign', summary: 'Bent weathered highway sign post for marking camps and roads.', iconKey: 'mat_brass' },
   { group: 'prop', kind: 'skeleton', name: 'Survivor Skeleton', summary: 'Anatomically joined 3D ground skeleton with pilot jacket scraps & goggles.', iconKey: 'mat_bone' },
-  // Workbenches
+  // Workbenches & Built-in Furniture
   { group: 'workbench', kind: 'carpentry', name: 'Carpentry Bench', summary: '3D woodworking station unlocking lumber, doors, stairs & structural recipes.', iconKey: 'mat_lumber' },
   { group: 'workbench', kind: 'smithing', name: 'Smithing Forge', summary: '3D anvil & hearth forge unlocking ingots, steel tools & plate armor.', iconKey: 'mat_iron' },
   { group: 'workbench', kind: 'reloading', name: 'Reloading Bench', summary: '3D brass press & die station unlocking ammunition casting & reloading.', iconKey: 'ammo_rifle3006' },
   { group: 'workbench', kind: 'cooking', name: 'Cooking & Herbal Bench', summary: '3D butcher-block stove & drying rack unlocking stews, teas & poultices.', iconKey: 'cw_cooking_pot' },
+  { group: 'workbench', kind: 'bookshelf', name: 'Bookshelf Cabinet', summary: 'Voxel timber library shelf unit for cabin & town interiors.', iconKey: 'mat_lumber' },
+  { group: 'workbench', kind: 'store_counter', name: 'Shop Display Counter', summary: 'Frontier mercantile wood counter for stores & trading posts.', iconKey: 'mat_lumber' },
   // Furniture & Loot Containers
   { group: 'furniture', kind: 'bedroll', name: 'Frontier Bedroll', summary: 'Sleepable canvas bedroll to advance night & recover warmth.', iconKey: 'eq_bedroll' },
   { group: 'furniture', kind: 'bed', name: 'Timber Bed Frame', summary: 'Full-size frontier bed with mattress & pillow.', iconKey: 'eq_bedroll' },
   { group: 'furniture', kind: 'couch', name: 'Upholstered Couch', summary: 'Sit-able frontier sofa with backrest, armrests & throw cushion.', iconKey: 'mat_cloth' },
   { group: 'furniture', kind: 'coffee_table', name: 'Coffee Table', summary: 'Low timber living-room table with four legs.', iconKey: 'mat_lumber' },
+  { group: 'furniture', kind: 'table', name: 'Utility Table', summary: 'Sturdy timber frontier table.', iconKey: 'mat_lumber' },
   { group: 'furniture', kind: 'crate', name: 'Supply Crate', summary: 'Searchable wooden storage crate for frontier loot.', iconKey: 'generic_crate' },
+  { group: 'furniture', kind: 'duffle_bag', name: 'Canvas Duffle Bag', summary: 'Searchable heavy-duty canvas duffle bag.', iconKey: 'eq_pack_day' },
+  { group: 'furniture', kind: 'backpack_loot', name: 'Survivor Pack Drop', summary: 'Searchable weathered trail backpack container.', iconKey: 'eq_pack_tactical' },
   { group: 'furniture', kind: 'luggage', name: 'Crash Luggage Case', summary: 'Searchable strapped leather suitcase from the plane wreck.', iconKey: 'eq_pack_day' },
   { group: 'furniture', kind: 'ambulance_med', name: 'Ambulance Med Cabinet', summary: 'Searchable crimson-cross medical trauma cabinet.', iconKey: 'med_bandage' },
   { group: 'furniture', kind: 'grocery_shelf', name: 'Grocery Shelf', summary: 'Searchable stocked store shelf for food & rations.', iconKey: 'food_ration' },
@@ -174,8 +187,9 @@ const WORLD_MODELS_LIST: Array<{
   { group: 'furniture', kind: 'dresser', name: 'Wooden Dresser', summary: 'Three-drawer cabin dresser holding clothes & tools.', iconKey: 'mat_lumber' },
   { group: 'furniture', kind: 'footlocker', name: 'Military Footlocker', summary: 'Olive-drab steel footlocker stocking tactical gear.', iconKey: 'eq_armor_kevlar' },
   { group: 'furniture', kind: 'vault_locker', name: 'Vault Security Locker', summary: 'Heavy steel locker found inside bunker installations.', iconKey: 'eq_armor_plate' },
+  { group: 'furniture', kind: 'airdrop_pallet', name: 'Airdrop Supply Pallet', summary: 'Parachute-dropped military supply crate with balanced loot.', iconKey: 'generic_crate' },
+  { group: 'furniture', kind: 'distress_cache', name: 'Distress Beacon Cache', summary: 'Emergency orange supply case linked to distress beacons.', iconKey: 'quest_case' },
   { group: 'furniture', kind: 'rad_barrel', name: 'Radiation Hazard Barrel', summary: 'Sealed radioactive steel waste drum.', iconKey: 'mat_uranium' },
-  { group: 'furniture', kind: 'table', name: 'Utility Table', summary: 'Sturdy timber frontier table.', iconKey: 'mat_lumber' },
 ];
 
 const BASE_AMMO_ENTRIES: Array<{

@@ -37,6 +37,7 @@ import { LodStructureHint } from '../sim/worldGen';
 import { TextureFilteringMode } from '../sim/uiTypes';
 import { resolveTextureFilterSpec } from '../sim/settingsConfig';
 import { blockIdToWorkbenchKind } from './workbenchRenderer';
+import { registerTilePreviewCanvas } from '../sim/isoIcons';
 
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 16; // 8 * 16 = 128 tile slots (exact 128x256 power-of-2 WebGL mipmap atlas)
@@ -63,17 +64,15 @@ export interface WytexGpuResources {
 
 const iconCache = new Map<string, string>();
 
-/**
- * Renders a crisp 16×16 .wytex tile (with true alpha transparency) to an upscaled pixel-art PNG data URL
- * for the Minecraft-style Visual Icon Block Picker and hotbar thumbnails.
- */
-export function renderWytexTileDataUrl(
+const tileCanvasCache = new Map<string, HTMLCanvasElement>();
+
+export function renderWytexTileCanvas(
   archive: DecodedWytexArchive,
   tileId: number,
   displaySize = 48,
-): string {
+): HTMLCanvasElement | null {
   const key = `${tileId}_${displaySize}`;
-  const cached = iconCache.get(key);
+  const cached = tileCanvasCache.get(key);
   if (cached) return cached;
 
   const res = WYTEX_TILE_RES;
@@ -81,7 +80,7 @@ export function renderWytexTileDataUrl(
   srcCanvas.width = res;
   srcCanvas.height = res;
   const sctx = srcCanvas.getContext('2d');
-  if (!sctx) return '';
+  if (!sctx) return null;
 
   const img = sctx.createImageData(res, res);
   const clampedTile = Math.max(0, Math.min(archive.header.tileCount - 1, tileId));
@@ -107,10 +106,34 @@ export function renderWytexTileDataUrl(
   outCanvas.width = displaySize;
   outCanvas.height = displaySize;
   const octx = outCanvas.getContext('2d');
-  if (!octx) return '';
+  if (!octx) return null;
   octx.imageSmoothingEnabled = false;
   octx.drawImage(srcCanvas, 0, 0, displaySize, displaySize);
+  if (tileCanvasCache.size >= 256) {
+    const oldest = tileCanvasCache.keys().next().value;
+    if (oldest !== undefined) tileCanvasCache.delete(oldest);
+  }
+  tileCanvasCache.set(key, outCanvas);
+  return outCanvas;
+}
+
+/**
+ * Renders a crisp 16×16 .wytex tile (with true alpha transparency) to an upscaled pixel-art PNG data URL
+ * for the Minecraft-style Visual Icon Block Picker and hotbar thumbnails.
+ */
+export function renderWytexTileDataUrl(
+  archive: DecodedWytexArchive,
+  tileId: number,
+  displaySize = 48,
+): string {
+  const key = `${tileId}_${displaySize}`;
+  const cached = iconCache.get(key);
+  if (cached) return cached;
+
+  const outCanvas = renderWytexTileCanvas(archive, tileId, displaySize);
+  if (!outCanvas) return '';
   const url = outCanvas.toDataURL('image/png');
+  registerTilePreviewCanvas(url, outCanvas);
   if (iconCache.size >= 256) {
     const oldest = iconCache.keys().next().value;
     if (oldest !== undefined) iconCache.delete(oldest);
@@ -1366,6 +1389,7 @@ export function buildSubchunkGeometry(
   archive: DecodedWytexArchive,
   globalWetness: number,
   globalSnowDust: number,
+  leafQuality: 'low' | 'medium' | 'high' | 'ultra' = 'high',
 ): SubchunkGeometries {
   if (sc.isHomogeneous() && sc.uniformBlockId === BLOCK_IDS.AIR) {
     return { solidGeo: null, cutoutGeo: null, glassGeo: null, waterGeo: null };
@@ -2340,10 +2364,10 @@ export function buildSubchunkGeometry(
           continue;
         }
 
-        // 4. Fancy See-Through Tree Leaves, Translucent Glass, or Standard Solid Block
+        // 4. Fancy See-Through Tree Leaves (solid opaque on Low, cutout holes on Medium/High/Ultra), Translucent Glass, or Standard Solid Block
         const isLeaf = Boolean(trait.isTreeLeaf);
         const isGlass = Boolean(trait.isGlass);
-        const target = isLeaf ? cutout : isGlass ? glass : solid;
+        const target = isLeaf ? (leafQuality === 'low' ? solid : cutout) : isGlass ? glass : solid;
 
         const env = unpackEnvField(sc.getEnvPacked(lx, ly, lz));
         const integrity = sc.getIntegrity(lx, ly, lz);
@@ -2461,20 +2485,27 @@ export function buildSubchunkGeometry(
           if (target === solid && solidBlendTile < 0) padBlendDefaults(solid);
         }
 
-        // 5. Crisp Blocky Outer Foliage Tufts only on outer canopy voxels (clean silhouette, zero inner clutter!)
-        if (isLeaf) {
+        // 5. Crossed X-shape foliage depth (skipped on Low/Medium, sparse outer tufts on High, full exposed canopy X-depth on Ultra)
+        if (isLeaf && (leafQuality === 'high' || leafQuality === 'ultra')) {
           const exposedAir =
             getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy + 1, vz) === BLOCK_IDS.AIR ||
             getPaddedBlock(world, baseVx, baseVy, baseVz, vx + 1, vy, vz) === BLOCK_IDS.AIR ||
             getPaddedBlock(world, baseVx, baseVy, baseVz, vx - 1, vy, vz) === BLOCK_IDS.AIR ||
             getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy, vz + 1) === BLOCK_IDS.AIR ||
             getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy, vz - 1) === BLOCK_IDS.AIR;
-          if (exposedAir && ((vx * 7 + vy * 13 + vz * 19) & 3) === 0) {
+          const placeTuft =
+            leafQuality === 'ultra'
+              ? exposedAir
+              : exposedAir && ((vx * 7 + vy * 13 + vz * 19) & 3) === 0;
+          if (placeTuft) {
             const wx = vx * VOXEL_SIZE;
             const wy = vy * VOXEL_SIZE;
             const wz = vz * VOXEL_SIZE;
-            const overhang = 0.075;
-            const shadeF = 0.90 + (((vx * 13 + vy * 7 + vz * 23) & 7) / 7) * 0.1;
+            const overhang = leafQuality === 'ultra' ? 0.085 : 0.075;
+            const shadeF = 0.88 + (((vx * 13 + vy * 7 + vz * 23) & 7) / 7) * 0.12;
+            const tR = trait.tintHex !== undefined ? ((trait.tintHex >> 16) & 255) / 255 : 1;
+            const tG = trait.tintHex !== undefined ? ((trait.tintHex >> 8) & 255) / 255 : 1;
+            const tB = trait.tintHex !== undefined ? (trait.tintHex & 255) / 255 : 1;
             const leafQuads: Array<[number, number, number, number]> = [
               [wx - overhang, wz - overhang, wx + VOXEL_SIZE + overhang, wz + VOXEL_SIZE + overhang],
               [wx + VOXEL_SIZE + overhang, wz - overhang, wx - overhang, wz + VOXEL_SIZE + overhang],
@@ -2488,7 +2519,7 @@ export function buildSubchunkGeometry(
               );
               for (let k = 0; k < 4; k++) {
                 cutout.normals.push(0, 1, 0);
-                cutout.colors.push(shadeF, shadeF, shadeF);
+                cutout.colors.push(shadeF * tR, shadeF * tG, shadeF * tB);
               }
               cutout.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
               cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);

@@ -4,6 +4,7 @@
  */
 
 import {
+  AmbientOcclusionMode,
   AntiAliasingMode,
   CloudQualitySetting,
   DEFAULT_GAME_SETTINGS,
@@ -17,10 +18,12 @@ import {
   LeafQuality,
   NvidiaReflexMode,
   ReflectionQuality,
+  RtgiQuality,
   ShadowQuality,
   TextureFilteringMode,
   UpscalerMode,
   UpscalerQuality,
+  WeatherQuality,
 } from './uiTypes';
 
 export interface LabeledOption<T extends string | number> {
@@ -65,8 +68,30 @@ export const GRAPHICS_BACKEND_OPTIONS: LabeledOption<GraphicsBackendApi>[] = [
 export const AA_MODE_OPTIONS: LabeledOption<AntiAliasingMode>[] = [
   { id: 'off', label: 'Off', hint: 'Fastest, crisp raw pixels' },
   { id: 'fxaa', label: 'FXAA', hint: 'Fast post-process edge smooth' },
+  { id: 'smaa', label: 'SMAA', hint: 'Morphological edge AA (sharp)' },
+  { id: 'smaa2x', label: 'SMAA 2×', hint: 'Dual-pass SMAA + oversampling' },
   { id: 'msaa', label: 'MSAA (Hardware)', hint: 'Hardware multisample (Restart)' },
   { id: 'supersample', label: 'SSAA 1.25×', hint: 'Crisp oversampled render' },
+];
+
+export const RTGI_QUALITY_OPTIONS: LabeledOption<RtgiQuality>[] = [
+  { id: 'off', label: 'Off', hint: 'Standard direct lighting' },
+  { id: 'low', label: 'Low', hint: 'Light indirect bounce (DX11/VK)' },
+  { id: 'medium', label: 'Med', hint: 'Balanced GI bleed (DX11/VK)' },
+  { id: 'high', label: 'High', hint: 'Rich multi-ring GI (DX11/VK)' },
+];
+
+export const AO_MODE_OPTIONS: LabeledOption<AmbientOcclusionMode>[] = [
+  { id: 'off', label: 'Off', hint: 'Vertex voxel AO only' },
+  { id: 'ssao', label: 'SSAO', hint: 'Screen-space crevices (DX11/VK)' },
+  { id: 'gtao', label: 'GTAO', hint: 'Ground-truth high-contrast AO (DX11/VK)' },
+];
+
+export const WEATHER_QUALITY_OPTIONS: LabeledOption<WeatherQuality>[] = [
+  { id: 'low', label: 'Low', hint: 'Light rain/snow, minimal puddles' },
+  { id: 'medium', label: 'Med', hint: 'Balanced puddles & ripples' },
+  { id: 'high', label: 'High', hint: 'Dynamic puddles & reflections' },
+  { id: 'ultra', label: 'Ultra', hint: 'Dense pixelated rain puddles & storms' },
 ];
 
 export const TEXTURE_FILTERING_OPTIONS: LabeledOption<TextureFilteringMode>[] = [
@@ -271,6 +296,11 @@ export interface GraphicsPresetBundle {
   leafQuality: LeafQuality;
   maxWorldLights: number;
   normalDofEnabled: boolean;
+  bloomEnabled: boolean;
+  rtgiQuality: RtgiQuality;
+  ambientOcclusionMode: AmbientOcclusionMode;
+  weatherQuality: WeatherQuality;
+  rainPuddlesEnabled: boolean;
 }
 
 export function resolvePresetBundle(preset: GraphicsPreset): GraphicsPresetBundle {
@@ -288,6 +318,11 @@ export function resolvePresetBundle(preset: GraphicsPreset): GraphicsPresetBundl
         leafQuality: 'low',
         maxWorldLights: 2,
         normalDofEnabled: false,
+        bloomEnabled: false,
+        rtgiQuality: 'off',
+        ambientOcclusionMode: 'off',
+        weatherQuality: 'low',
+        rainPuddlesEnabled: false,
       };
     case 'medium':
       return {
@@ -302,6 +337,11 @@ export function resolvePresetBundle(preset: GraphicsPreset): GraphicsPresetBundl
         leafQuality: 'medium',
         maxWorldLights: 3,
         normalDofEnabled: true,
+        bloomEnabled: true,
+        rtgiQuality: 'low',
+        ambientOcclusionMode: 'ssao',
+        weatherQuality: 'medium',
+        rainPuddlesEnabled: true,
       };
     case 'ultra':
       return {
@@ -316,6 +356,11 @@ export function resolvePresetBundle(preset: GraphicsPreset): GraphicsPresetBundl
         leafQuality: 'ultra',
         maxWorldLights: 4,
         normalDofEnabled: true,
+        bloomEnabled: true,
+        rtgiQuality: 'high',
+        ambientOcclusionMode: 'gtao',
+        weatherQuality: 'ultra',
+        rainPuddlesEnabled: true,
       };
     case 'high':
     default:
@@ -331,8 +376,117 @@ export function resolvePresetBundle(preset: GraphicsPreset): GraphicsPresetBundl
         leafQuality: 'high',
         maxWorldLights: 4,
         normalDofEnabled: true,
+        bloomEnabled: true,
+        rtgiQuality: 'medium',
+        ambientOcclusionMode: 'ssao',
+        weatherQuality: 'high',
+        rainPuddlesEnabled: true,
       };
   }
+}
+
+export interface WeatherQualityConfig {
+  maxPuddles: number;
+  rippleTexSize: number;
+  updateIntervalSec: number;
+  reflectionStrength: number;
+  lightningEnabled: boolean;
+}
+
+export function resolveWeatherQualityConfig(quality: WeatherQuality | undefined): WeatherQualityConfig {
+  switch (quality) {
+    case 'low':
+      return { maxPuddles: 14, rippleTexSize: 16, updateIntervalSec: 0.14, reflectionStrength: 0.35, lightningEnabled: true };
+    case 'medium':
+      return { maxPuddles: 32, rippleTexSize: 24, updateIntervalSec: 0.08, reflectionStrength: 0.58, lightningEnabled: true };
+    case 'ultra':
+      return { maxPuddles: 96, rippleTexSize: 32, updateIntervalSec: 0.033, reflectionStrength: 0.92, lightningEnabled: true };
+    case 'high':
+    default:
+      return { maxPuddles: 60, rippleTexSize: 24, updateIntervalSec: 0.055, reflectionStrength: 0.78, lightningEnabled: true };
+  }
+}
+
+export interface PostProcessConfig {
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  bloomRadius: number;
+  bloomThreshold: number;
+  rtgiStrength: number;
+  rtgiRadiusPx: number;
+  rayTracedLightingEnabled: boolean;
+  ssrEnabled: boolean;
+  aoEnabled: boolean;
+  aoKernelRadius: number;
+  aoMinDistance: number;
+  aoMaxDistance: number;
+  backendProfile: 'dx11' | 'vulkan' | 'standard';
+}
+
+export function resolvePostProcessConfig(
+  settings: Pick<
+    GameSettings,
+    | 'bloomEnabled'
+    | 'bloomIntensity'
+    | 'rtgiQuality'
+    | 'rayTracedLightingEnabled'
+    | 'ssrEnabled'
+    | 'ambientOcclusionMode'
+    | 'graphicsBackend'
+  >,
+  isSoftwareGl: boolean,
+): PostProcessConfig {
+  const backendProfile: 'dx11' | 'vulkan' | 'standard' =
+    settings.graphicsBackend === 'vulkan'
+      ? 'vulkan'
+      : settings.graphicsBackend === 'dx11'
+        ? 'dx11'
+        : 'standard';
+  if (isSoftwareGl) {
+    return {
+      bloomEnabled: false,
+      bloomStrength: 0,
+      bloomRadius: 0.35,
+      bloomThreshold: 0.9,
+      rtgiStrength: 0,
+      rtgiRadiusPx: 0,
+      rayTracedLightingEnabled: false,
+      ssrEnabled: false,
+      aoEnabled: false,
+      aoKernelRadius: 0,
+      aoMinDistance: 0.004,
+      aoMaxDistance: 0.09,
+      backendProfile,
+    };
+  }
+  const bInt = Math.max(0, Math.min(1, Number.isFinite(Number(settings.bloomIntensity)) ? Number(settings.bloomIntensity) : 0.36));
+  const bloomEnabled = settings.bloomEnabled !== false && bInt > 0.01;
+  const rtgiQ = settings.rtgiQuality ?? 'medium';
+  const rayTracedLightingEnabled = settings.rayTracedLightingEnabled !== false;
+  const rtgiStrength =
+    rtgiQ === 'high' ? 0.48 : rtgiQ === 'medium' ? 0.32 : rtgiQ === 'low' ? 0.18 : (rayTracedLightingEnabled ? 0.22 : 0);
+  const rtgiRadiusPx =
+    rtgiQ === 'high' ? 14.0 : rtgiQ === 'medium' ? 9.5 : rtgiQ === 'low' ? 5.5 : (rayTracedLightingEnabled ? 8.0 : 0);
+  const ssrEnabled = settings.ssrEnabled !== false;
+  const aoMode = settings.ambientOcclusionMode ?? 'ssao';
+  const aoEnabled = aoMode === 'ssao' || aoMode === 'gtao';
+  // Fine-tune depth bias subtly between DX11 and Vulkan depth precision profiles
+  const biasScale = backendProfile === 'vulkan' ? 0.92 : backendProfile === 'dx11' ? 1.0 : 1.05;
+  return {
+    bloomEnabled,
+    bloomStrength: bInt * 0.68,
+    bloomRadius: backendProfile === 'vulkan' ? 0.56 : 0.52,
+    bloomThreshold: 0.84,
+    rtgiStrength,
+    rtgiRadiusPx,
+    rayTracedLightingEnabled,
+    ssrEnabled,
+    aoEnabled,
+    aoKernelRadius: aoMode === 'gtao' ? 9.5 : 6.0,
+    aoMinDistance: 0.0038 * biasScale,
+    aoMaxDistance: aoMode === 'gtao' ? 0.145 * biasScale : 0.095 * biasScale,
+    backendProfile,
+  };
 }
 
 export interface ShadowConfig {
@@ -344,20 +498,40 @@ export interface ShadowConfig {
   cutoutDistSq: number;
 }
 
-export function resolveShadowConfig(quality: ShadowQuality): ShadowConfig {
+export function resolveShadowConfig(quality: ShadowQuality, shadowDistanceOverride?: number): ShadowConfig {
+  const customDist =
+    typeof shadowDistanceOverride === 'number' && Number.isFinite(shadowDistanceOverride)
+      ? Math.max(48, Math.min(200, Math.round(shadowDistanceOverride)))
+      : null;
+  let base: ShadowConfig;
   switch (quality) {
     case 'off':
       return { enabled: false, mapSize: 512, span: 64, type: 'basic', solidDistSq: 0, cutoutDistSq: 0 };
     case 'low':
-      return { enabled: true, mapSize: 512, span: 68, type: 'basic', solidDistSq: 36 * 36, cutoutDistSq: 0 };
+      base = { enabled: true, mapSize: 512, span: 76, type: 'basic', solidDistSq: 44 * 44, cutoutDistSq: 28 * 28 };
+      break;
     case 'medium':
-      return { enabled: true, mapSize: 1024, span: 84, type: 'pcf', solidDistSq: 48 * 48, cutoutDistSq: 18 * 18 };
+      base = { enabled: true, mapSize: 1024, span: 96, type: 'pcf', solidDistSq: 56 * 56, cutoutDistSq: 44 * 44 };
+      break;
     case 'ultra':
-      return { enabled: true, mapSize: 2048, span: 120, type: 'pcf_soft', solidDistSq: 72 * 72, cutoutDistSq: 34 * 34 };
+      base = { enabled: true, mapSize: 4096, span: 152, type: 'pcf_soft', solidDistSq: 92 * 92, cutoutDistSq: 84 * 84 };
+      break;
     case 'high':
     default:
-      return { enabled: true, mapSize: 2048, span: 98, type: 'pcf', solidDistSq: 58 * 58, cutoutDistSq: 16 * 16 };
+      base = { enabled: true, mapSize: 2048, span: 120, type: 'pcf', solidDistSq: 72 * 72, cutoutDistSq: 64 * 64 };
+      break;
   }
+  if (customDist !== null) {
+    const solidDist = Math.max(36, Math.round(customDist * 0.65));
+    const cutoutDist = Math.max(28, Math.round(customDist * 0.58));
+    return {
+      ...base,
+      span: customDist,
+      solidDistSq: solidDist * solidDist,
+      cutoutDistSq: cutoutDist * cutoutDist,
+    };
+  }
+  return base;
 }
 
 export interface ReflectionConfig {
@@ -392,14 +566,14 @@ export interface LeafConfig {
 export function resolveLeafConfig(quality: LeafQuality): LeafConfig {
   switch (quality) {
     case 'low':
-      return { spawnInterval: 0, maxActiveLeaves: 0, cutoutAlphaTest: 0.58, cutoutShadowDistCapSq: 0 };
+      return { spawnInterval: 0, maxActiveLeaves: 0, cutoutAlphaTest: 0.58, cutoutShadowDistCapSq: 32 * 32 };
     case 'medium':
-      return { spawnInterval: 0.55, maxActiveLeaves: 14, cutoutAlphaTest: 0.52, cutoutShadowDistCapSq: 14 * 14 };
+      return { spawnInterval: 0.55, maxActiveLeaves: 14, cutoutAlphaTest: 0.52, cutoutShadowDistCapSq: 58 * 58 };
     case 'ultra':
-      return { spawnInterval: 0.2, maxActiveLeaves: 48, cutoutAlphaTest: 0.44, cutoutShadowDistCapSq: 32 * 32 };
+      return { spawnInterval: 0.2, maxActiveLeaves: 48, cutoutAlphaTest: 0.44, cutoutShadowDistCapSq: 124 * 124 };
     case 'high':
     default:
-      return { spawnInterval: 0.36, maxActiveLeaves: 28, cutoutAlphaTest: 0.5, cutoutShadowDistCapSq: 22 * 22 };
+      return { spawnInterval: 0.36, maxActiveLeaves: 28, cutoutAlphaTest: 0.5, cutoutShadowDistCapSq: 92 * 92 };
   }
 }
 
@@ -519,7 +693,12 @@ export function resolveEffectivePixelRatio(
     baseRatio = Math.max(0.5, Math.min(2.25, Math.max(scaleX, scaleY)));
   }
 
-  const aaBoost = !isSoftwareGl && antiAliasingMode === 'supersample' ? 1.25 : 1.0;
+  const aaBoost =
+    !isSoftwareGl && antiAliasingMode === 'supersample'
+      ? 1.25
+      : !isSoftwareGl && antiAliasingMode === 'smaa2x'
+        ? 1.35
+        : 1.0;
   const maxRatio = isSoftwareGl ? 1.25 : 2.25;
   return Math.max(0.5, Math.min(maxRatio, baseRatio * safeScale * aaBoost));
 }
@@ -634,6 +813,22 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
   if (!LEAF_QUALITY_OPTIONS.some((o) => o.id === merged.leafQuality)) {
     merged.leafQuality = 'high';
   }
+  if (!RTGI_QUALITY_OPTIONS.some((o) => o.id === merged.rtgiQuality)) {
+    merged.rtgiQuality = bundle.rtgiQuality;
+  }
+  if (!AO_MODE_OPTIONS.some((o) => o.id === merged.ambientOcclusionMode)) {
+    merged.ambientOcclusionMode = bundle.ambientOcclusionMode;
+  }
+  if (!WEATHER_QUALITY_OPTIONS.some((o) => o.id === merged.weatherQuality)) {
+    merged.weatherQuality = bundle.weatherQuality;
+  }
+  merged.bloomEnabled = typeof raw.bloomEnabled === 'boolean' ? raw.bloomEnabled : bundle.bloomEnabled;
+  merged.bloomIntensity = Math.max(
+    0,
+    Math.min(1, Number.isFinite(Number(merged.bloomIntensity)) ? Number(merged.bloomIntensity) : 0.36),
+  );
+  merged.rainPuddlesEnabled =
+    typeof raw.rainPuddlesEnabled === 'boolean' ? raw.rainPuddlesEnabled : bundle.rainPuddlesEnabled;
   if (!UPSCALER_MODE_OPTIONS.some((o) => o.id === merged.upscalerMode)) {
     merged.upscalerMode = 'off';
   }
@@ -656,7 +851,11 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
 
   // Clamp continuous sliders safely
   merged.resolutionScale = Math.max(0.5, Math.min(1.5, Number(merged.resolutionScale) || 1.0));
-  merged.renderDistanceChunks = Math.max(4, Math.min(16, Math.round(Number(merged.renderDistanceChunks) || 6)));
+  merged.renderDistanceChunks = Math.max(4, Math.min(24, Math.round(Number(merged.renderDistanceChunks) || 6)));
+  merged.shadowDistance = Math.max(48, Math.min(200, Math.round(Number(merged.shadowDistance) || 120)));
+  merged.ssrEnabled = typeof raw.ssrEnabled === 'boolean' ? raw.ssrEnabled : true;
+  merged.rayTracedLightingEnabled =
+    typeof raw.rayTracedLightingEnabled === 'boolean' ? raw.rayTracedLightingEnabled : true;
   merged.fov = Math.max(65, Math.min(105, Math.round(Number(merged.fov) || 76)));
   merged.mouseSensitivity = Math.max(0.35, Math.min(2.4, Number(merged.mouseSensitivity) || 1.0));
   merged.masterVolume = Math.max(0, Math.min(1, Number.isFinite(Number(merged.masterVolume)) ? Number(merged.masterVolume) : 0.88));

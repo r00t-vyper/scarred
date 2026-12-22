@@ -27,6 +27,12 @@ import {
   serializeNetGearSignature,
 } from '../sim/gearRegistry';
 import { getItemIconUrl } from '../sim/itemIcons';
+import {
+  getIsometricItemIconUrl,
+  getIsometricModelIconUrl,
+  resolveIsoStyleForItem,
+  subscribeIsoIconReady,
+} from '../sim/isoIcons';
 import { resolveItemGearId } from '../sim/inventory';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { PLAYER_OUTFIT_COLORS } from '../sim/netProtocol';
@@ -107,7 +113,10 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [dragOverInvIdx, setDragOverInvIdx] = useState<number | null>(null);
   const [dragOverGearSlot, setDragOverGearSlot] = useState<EquipmentPaneSlot | null>(null);
+  const [, setIsoTick] = useState(0);
   const lastEquipActionAtRef = useRef<number>(0);
+
+  useEffect(() => subscribeIsoIconReady(() => setIsoTick((t) => t + 1)), []);
 
   useEffect(() => {
     const next = initialTab ?? hud.preferredDrawerTab;
@@ -135,6 +144,10 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     if (activeSlot.kind === 'melee' && activeSlot.meleeId) return activeSlot.meleeId;
     return 'empty_hand';
   }, [activeSlot]);
+  const activeAttachments = useMemo(() => {
+    if (activeSlot?.kind !== 'weapon' || !activeSlot.weaponCode) return undefined;
+    return hud.activeAttachments;
+  }, [activeSlot, hud.activeAttachments]);
 
   // Mount self-contained 3D PlayerRig preview when Equipment tab is active
   const previewRendererRef = useRef<{ renderer: THREE.WebGLRenderer; isSoftwareGl: boolean } | null>(null);
@@ -222,7 +235,8 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
       showShadow: false,
     });
     rig.setTeamColor(getTeamColorHex(hud.playerTeam));
-    rig.setHeldItem(heldItemKey);
+    rig.setNvgActive(Boolean(hud.nvgOn));
+    rig.setHeldItem(heldItemKey, activeAttachments);
     scene.add(rig.root);
     rigRef.current = rig;
 
@@ -305,8 +319,9 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     if (!rig) return;
     rig.applyGear(gearSig, hud.playerOutfitHex);
     rig.setTeamColor(getTeamColorHex(hud.playerTeam));
-    rig.setHeldItem(heldItemKey);
-  }, [gearSig, hud.playerOutfitHex, hud.playerTeam, heldItemKey]);
+    rig.setNvgActive(Boolean(hud.nvgOn));
+    rig.setHeldItem(heldItemKey, activeAttachments);
+  }, [gearSig, hud.playerOutfitHex, hud.playerTeam, hud.nvgOn, heldItemKey, activeAttachments]);
 
   const selectedItem =
     selectedSlotIdx !== null ? hud.inventorySlots[selectedSlotIdx] ?? null : null;
@@ -385,9 +400,12 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
         <div className="mt-0.5 flex items-center gap-1.5">
           {def && (
             <img
-              src={getItemIconUrl({ gearId: def.id, code: def.id, category: 'equipable' })}
+              src={getIsometricItemIconUrl(
+                getItemIconUrl({ gearId: def.id, code: def.id, category: 'equipable' }),
+                'armor',
+              )}
               alt={def.name}
-              className="h-5 w-5 shrink-0 border border-[#40362e] bg-[#13100e] object-contain"
+              className="h-6 w-6 shrink-0 border border-[#40362e] bg-[#13100e] object-contain"
               style={{ imageRendering: 'pixelated' }}
             />
           )}
@@ -761,16 +779,21 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                           <>
                             {blockTile ? (
                               <img
-                                src={blockTile}
+                                src={getIsometricModelIconUrl(`inv_blk_${slot.blockId ?? slot.wytexTileId}`, 'block', {
+                                  tileDataUrl: blockTile,
+                                })}
                                 alt={slot.name}
-                                className="h-8 w-8 border border-[#3f352d] object-cover"
+                                className="h-9 w-9 object-contain"
                                 style={{ imageRendering: 'pixelated' }}
                               />
                             ) : (
                               <img
-                                src={slot.expansionItemId ? getExpansionIconDataUrl(slot.expansionItemId) : getItemIconUrl(slot)}
+                                src={getIsometricItemIconUrl(
+                                  slot.expansionItemId ? getExpansionIconDataUrl(slot.expansionItemId) : getItemIconUrl(slot),
+                                  resolveIsoStyleForItem(slot),
+                                )}
                                 alt={slot.name}
-                                className="h-8 w-8 object-contain"
+                                className="h-9 w-9 object-contain"
                                 style={{ imageRendering: 'pixelated' }}
                               />
                             )}

@@ -1415,6 +1415,13 @@ export const GEAR_REGISTRY: Record<string, GearItemDef> = {
     tintColor: '#1d2226', armor: 0.12, radProtection: 0.88, cloBonus: 0.3, durability: 220, maxDurability: 220, weight: 0.95, storageBonus: 0,
     modifiers: { infectionResist: 0.85, bleedResist: 0.06 }, requiresFilter: true, summary: 'Sealed subterranean CBRN gas mask with dual scrubbers (-88% rad).',
   },
+  nvg_goggles: {
+    id: 'nvg_goggles', name: 'PVS-31 Night Vision Goggles', shortTag: 'NVG', slot: 'face', layer: 2, offset: 0.036,
+    affectedParts: ['head'],
+    texture: { pattern: 'helmet_shell', baseHex: '#1f2622', accentHex: '#3f4a43', detailHex: '#46ff87' },
+    tintColor: '#23382a', armor: 0.05, radProtection: 0.0, cloBonus: 0.12, durability: 180, maxDurability: 180, weight: 0.55, storageBonus: 0,
+    modifiers: { stealthMult: 0.94 }, summary: 'Dual-tube Gen-3 phosphor NVGs. Press [N] or hold [Y] to toggle.',
+  },
   hiking_boots: {
     id: 'hiking_boots', name: 'Hiking Boots', shortTag: 'HKB', slot: 'boots', layer: 1, offset: 0.008,
     affectedParts: ['legL', 'legR'],

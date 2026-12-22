@@ -42,6 +42,7 @@ const PIP_FRAG = /* glsl */ `
   uniform vec2 uEyeBox;
   uniform vec2 uParallax;
   uniform float uShadowRadius;
+  uniform float uAmbientLux;
   varying vec2 vUv;
   varying vec2 vNdc;
 
@@ -92,21 +93,27 @@ const PIP_FRAG = /* glsl */ `
 
     // Optic optical-mode grading (kept strictly INSIDE the lens so periphery stays crisp & natural!)
     if (uOpticMode == 1) {
+      // Real Gen-3 Night Vision phosphor response: crisp green amplification at night,
+      // bright overexposed washout in daylight (uAmbientLux -> 1.0) like real NV scopes!
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      float boosted = pow(max(0.0, lum * 1.45 + 0.05), 0.78);
+      float nightGain = mix(2.35, 1.85, clamp(uAmbientLux, 0.0, 1.0));
+      float dayBloom = smoothstep(0.32, 0.92, uAmbientLux) * 0.62;
+      float boosted = pow(max(0.0, lum * nightGain + 0.06 + dayBloom * 0.45), 0.72);
       vec2 gp = floor(vUv * 96.0) + floor(uTime * 18.0);
-      float grain = (hash12(gp) - 0.5) * 0.095;
-      float scan = 0.94 + 0.06 * sin(vUv.y * 190.0);
-      col = vec3(boosted * 0.18, boosted * 1.08 + grain, boosted * 0.28) * scan;
+      float grain = (hash12(gp) - 0.5) * mix(0.11, 0.035, clamp(uAmbientLux, 0.0, 1.0));
+      float scan = 0.95 + 0.05 * sin(vUv.y * 190.0);
+      vec3 nvBase = vec3(boosted * 0.20, boosted * 1.12 + grain, boosted * 0.30) * scan;
+      // Auto-gating high-lux daylight white-green bloom
+      col = mix(nvBase, vec3(0.76, 0.99, 0.80), dayBloom * smoothstep(0.22, 0.95, lum + 0.35));
     } else if (uOpticMode == 2) {
       float lum = dot(col, vec3(0.299, 0.587, 0.114));
-      float hot = smoothstep(0.14, 0.86, lum * 1.18);
+      float hot = smoothstep(0.16, 0.90, lum * 1.12);
       vec2 gp = floor(vUv * 84.0) + floor(uTime * 15.0);
-      float grain = (hash12(gp) - 0.5) * 0.05;
-      vec3 cold = vec3(0.06, 0.07, 0.11);
-      vec3 mid = vec3(0.36, 0.38, 0.44);
-      vec3 warm = vec3(0.98, 0.95, 0.84);
-      col = hot < 0.55 ? mix(cold, mid, hot / 0.55) : mix(mid, warm, (hot - 0.55) / 0.45);
+      float grain = (hash12(gp) - 0.5) * 0.045;
+      vec3 cold = vec3(0.05, 0.07, 0.12);
+      vec3 mid = vec3(0.30, 0.34, 0.42);
+      vec3 warm = vec3(0.98, 0.95, 0.86);
+      col = hot < 0.58 ? mix(cold, mid, hot / 0.58) : mix(mid, warm, (hot - 0.58) / 0.42);
       col += grain;
     } else {
       col = pow(max(vec3(0.0), col), vec3(0.96)) * vec3(0.98, 1.01, 1.03);
@@ -207,6 +214,8 @@ export interface PipScopeRenderParams {
   recoilPitch: number;
   recoilRoll: number;
   timeSec: number;
+  /** Scene daylight level 0 (night) .. 1 (bright noon) for realistic NV tube exposure. */
+  ambientLux?: number;
   /** Objects to hide during inner lens pass (e.g. local player rig). */
   hideObjects?: THREE.Object3D[];
 }
@@ -244,6 +253,7 @@ export class PipScopeRenderer {
         uEyeBox: { value: new THREE.Vector2(0, 0) },
         uParallax: { value: new THREE.Vector2(0, 0) },
         uShadowRadius: { value: 0.92 },
+        uAmbientLux: { value: 0.5 },
       },
       vertexShader: PIP_VERT,
       fragmentShader: PIP_FRAG,
@@ -299,6 +309,7 @@ export class PipScopeRenderer {
     // Reticle stays locked to the true optical axis matching mainCamera's unified shoulder sway
     (u.uParallax.value as THREE.Vector2).set(params.swayYawRad * -0.35, params.swayPitchRad * 0.35);
     u.uShadowRadius.value = eyeBox.shadowRadius;
+    u.uAmbientLux.value = typeof params.ambientLux === 'number' ? Math.max(0, Math.min(1, params.ambientLux)) : 0.5;
 
     // Sync PiP camera with player eye + true zoom FOV + any residual non-camera sway offset
     this.pipCam.fov = spec.pipFovDeg;

@@ -94,6 +94,7 @@ export type ItemIconKey =
   | 'eq_head_helmet'
   | 'eq_face_bandana'
   | 'eq_face_respirator'
+  | 'eq_face_nvg'
   | 'eq_pants_jeans'
   | 'eq_pants_cargo'
   | 'eq_boots_trail'
@@ -1041,6 +1042,24 @@ function drawSpritePixels(key: ItemIconKey): PixelGrid {
       break;
     }
 
+    case 'eq_face_nvg': {
+      // Tactical strap + bridge mount + dual cylindrical PVS-31 phosphor tubes
+      g.rect(4, 11, 24, 4, '#262b26');
+      g.rect(12, 8, 8, 5, '#4b5257');
+      g.rect(11, 13, 10, 4, '#1d2224');
+      // Left tube & glowing emerald objective lens
+      g.rect(6, 13, 8, 9, '#1b2022');
+      g.rect(7, 14, 6, 7, '#0f2d1b');
+      g.rect(8, 15, 4, 5, '#35ff7a');
+      g.rect(9, 15, 2, 2, '#baffd1');
+      // Right tube & glowing emerald objective lens
+      g.rect(18, 13, 8, 9, '#1b2022');
+      g.rect(19, 14, 6, 7, '#0f2d1b');
+      g.rect(20, 15, 4, 5, '#35ff7a');
+      g.rect(21, 15, 2, 2, '#baffd1');
+      break;
+    }
+
     case 'eq_pants_jeans':
     case 'eq_pants_cargo': {
       const col = key === 'eq_pants_jeans' ? '#3d5878' : '#58614c';
@@ -1644,6 +1663,10 @@ function resolveWeaponIconKey(wc: string): ItemIconKey {
   if (lower.includes('riot') || lower.includes('trench')) return 'wpn_trench_1897';
   if (lower.includes('12ga') || lower.includes('20ga') || lower.includes('870') || lower.includes('saiga') || lower.includes('benelli') || lower.includes('ksg')) return 'wpn_12ga_pump';
   if (lower.includes('lever') || lower.includes('1873') || lower.includes('45_70')) return 'wpn_3030_lever';
+  if (lower.includes('pipe_shotgun')) return 'wpn_12ga_pump';
+  if (lower.includes('pipe_smg')) return 'wpn_mp5_smg';
+  if (lower.includes('pipe_auto')) return 'wpn_ar15_556';
+  if (lower.includes('pipe_rifle') || lower.includes('musket')) return 'wpn_ranch_3006_bolt';
   if (lower.includes('revolver') || lower.includes('wheelgun') || lower.includes('trailhawk') || lower.includes('617')) return 'wpn_357_revolver';
   if (lower.includes('p90') || lower.includes('vector') || lower.includes('ump') || lower.includes('mp5') || lower.includes('uzi') || lower.includes('mac10')) return 'wpn_mp5_smg';
   if (lower.includes('p17') || lower.includes('p22') || lower.includes('sidearm') || lower.includes('pistol') || lower.includes('glock') || lower.includes('p226') || lower.includes('m17') || lower.includes('1911') || lower.includes('deagle') || lower.includes('9mm')) return 'wpn_9mm_pistol';
@@ -1702,6 +1725,7 @@ export function resolveItemIconKey(target: ItemIconTarget | string): ItemIconKey
       ballistic_helmet: 'eq_head_helmet',
       bandana_mask: 'eq_face_bandana',
       respirator_mask: 'eq_face_respirator',
+      nvg_goggles: 'eq_face_nvg',
       worn_jeans: 'eq_pants_jeans',
       cargo_pants: 'eq_pants_cargo',
       trail_boots: 'eq_boots_trail',
@@ -1932,6 +1956,7 @@ export function resolveItemIconKey(target: ItemIconTarget | string): ItemIconKey
   if (hasAny('helmet', 'kevlar_helm')) return 'eq_head_helmet';
   if (hasAny('hardhat', 'hard_hat')) return 'eq_head_hardhat';
   if (hasAny('hat', 'cap', 'beanie', 'hood', 'bandana')) return 'eq_head_beanie';
+  if (hasAny('nvg', 'night_vision', 'nightvision')) return 'eq_face_nvg';
   if (hasAny('mask', 'respirator', 'goggle', 'glasses')) return 'eq_face_respirator';
   if (hasAny('hazmat', 'nbc')) return 'eq_armor_hazmat';
   if (hasAny('plate', 'carrier', 'ballistic')) return 'eq_armor_plate';
@@ -2698,8 +2723,31 @@ function applyVariantOverlay(grid: PixelGrid, key: ItemIconKey, variantId: strin
   }
 }
 
+export const ATTACHMENT_CATEGORY_ICON_URLS: Record<
+  'optic' | 'muzzle' | 'underbarrel' | 'rail' | 'mag' | 'stock',
+  string
+> = {
+  optic: '/assets/ui/att-optic.png',
+  muzzle: '/assets/ui/att-muzzle.png',
+  underbarrel: '/assets/ui/att-underbarrel.png',
+  rail: '/assets/ui/att-rail.png',
+  mag: '/assets/ui/att-mag.png',
+  stock: '/assets/ui/att-stock.png',
+};
+
+const ATTACHMENT_KEY_TO_PNG: Record<string, string> = {
+  att_optic: ATTACHMENT_CATEGORY_ICON_URLS.optic,
+  att_muzzle: ATTACHMENT_CATEGORY_ICON_URLS.muzzle,
+  att_underbarrel: ATTACHMENT_CATEGORY_ICON_URLS.underbarrel,
+  att_rail: ATTACHMENT_CATEGORY_ICON_URLS.rail,
+  att_mag: ATTACHMENT_CATEGORY_ICON_URLS.mag,
+  att_stock: ATTACHMENT_CATEGORY_ICON_URLS.stock,
+};
+
 export function getItemIconUrl(target: ItemIconTarget | string, variantHint?: string): string {
   const key = resolveItemIconKey(target);
+  const attPng = ATTACHMENT_KEY_TO_PNG[key];
+  if (attPng) return attPng;
   const rawVariant =
     variantHint ??
     (typeof target === 'string'

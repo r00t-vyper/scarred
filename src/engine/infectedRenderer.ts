@@ -140,6 +140,9 @@ interface InfectedVisualNode {
   shadowDisc: THREE.Mesh;
   limpSide: number;
   lastEmissiveState: number;
+  attackVariant: number;
+  attackTimer: number;
+  prevAttacking: boolean;
   ragdoll?: HumanoidRagdollState;
   lastSyncTime: number;
 }
@@ -975,6 +978,9 @@ export class InfectedSceneRenderer {
       shadowDisc,
       limpSide: (inf.id & 1) === 0 ? 1 : -1,
       lastEmissiveState: 0,
+      attackVariant: Math.abs(inf.id) % 4,
+      attackTimer: 0,
+      prevAttacking: false,
       lastSyncTime: 0,
     };
   }
@@ -1289,67 +1295,99 @@ export class InfectedSceneRenderer {
       const s = Math.sin(p);
       const c = Math.cos(p);
 
+      const isAttackingNow = windup || (isCrawler && inf.crawlerAnimState === 'crawl_attack_ankle');
+      if (isAttackingNow && !node.prevAttacking) {
+        node.attackVariant = (node.attackVariant + 1 + (Math.floor(inf.id * 7 + p * 3) & 1)) % (isCrawler ? 3 : 4);
+        node.attackTimer = 0;
+      }
+      if (isAttackingNow) {
+        node.attackTimer += dt;
+      } else {
+        node.attackTimer = 0;
+      }
+      node.prevAttacking = isAttackingNow;
+
       if (isCrawler) {
-        // Stepped 8 fps crawler animations on the EXACT SAME zombie rig (zero smooth interpolation!)
+        // Stepped 8 fps crawler animations with 3 dramatic ankle-attack variations
         const horizSpeedC = Math.sqrt(inf.vx * inf.vx + inf.vz * inf.vz);
-        const stepTick = Math.floor(p * 1.28); // quantized stepped ticks (~8fps feel)
-        const sStep = Math.sin(stepTick * 1.57); // discrete 4-frame pull cycle (-1, 0, 1, 0)
+        const stepTick = Math.floor(p * 1.28);
+        const sStep = Math.sin(stepTick * 1.57);
         const clampedSlope = Math.max(-0.32, Math.min(0.32, inf.groundPitch || 0));
         const inHit = (inf.crawlerHitTimer ?? 0) > 0;
         const inAnkleAttack = inf.state === 'windup' || inf.crawlerAnimState === 'crawl_attack_ankle';
         const isMoving = horizSpeedC > 0.14;
 
-        // Clean ground-snapped prone pivot — no floating, no sinking into terrain
         node.bodyGroup.rotation.x = Math.PI / 2 - 0.10 + clampedSlope;
         node.bodyGroup.position.set(0, 0.28, -0.58);
         node.pelvis.position.y = 0.72;
 
         if (inHit) {
-          // crawl_hit: snappy recoil arch quantized to 8fps
           const hf = Math.floor(((inf.crawlerHitTimer ?? 0) * 8)) % 2;
           node.pelvis.rotation.set(0, 0, hf === 0 ? 0.18 : -0.14);
           node.torsoPivot.rotation.set(-0.36, hf === 0 ? 0.12 : -0.12, 0);
-          node.leftShoulder.rotation.x = -1.95;
-          node.rightShoulder.rotation.x = -1.85;
+          node.leftShoulder.rotation.set(-1.95, 0, 0);
+          node.rightShoulder.rotation.set(-1.85, 0, 0);
           node.leftElbow.rotation.x = -0.62;
           node.rightElbow.rotation.x = -0.58;
           node.neckPivot.rotation.set(-1.12, hf === 0 ? -0.22 : 0.22, 0);
           inf.crawlerAnimState = 'crawl_hit';
         } else if (inAnkleAttack) {
-          // crawl_attack_ankle: clear stepped windup -> low ankle lunge -> recovery
-          const atkFrame = windup ? 0 : (Math.floor(p * 8) % 3);
-          const lungeFwd = atkFrame === 1 ? -0.18 : atkFrame === 2 ? -0.06 : 0.08;
-          node.bodyGroup.position.z = -0.58 + lungeFwd;
-          node.pelvis.rotation.set(0, 0, 0);
-          node.torsoPivot.rotation.set(atkFrame === 1 ? -0.32 : -0.16, 0, 0);
-          node.leftShoulder.rotation.x = atkFrame === 0 ? -2.65 : atkFrame === 1 ? -1.45 : -2.15;
-          node.rightShoulder.rotation.x = atkFrame === 0 ? -2.65 : atkFrame === 1 ? -1.35 : -2.15;
-          node.leftElbow.rotation.x = atkFrame === 1 ? -0.15 : -0.55;
-          node.rightElbow.rotation.x = atkFrame === 1 ? -0.15 : -0.55;
-          node.neckPivot.rotation.set(atkFrame === 1 ? -0.68 : -0.96, 0, 0);
+          const cVar = node.attackVariant % 3;
+          const phase = Math.min(1, (node.attackTimer % 0.62) / 0.62);
+          const coil = phase < 0.36 ? Math.sin((phase / 0.36) * Math.PI * 0.5) : Math.max(0, 1 - (phase - 0.36) / 0.2);
+          const strike = phase >= 0.32 && phase <= 0.76 ? Math.sin(((phase - 0.32) / 0.44) * Math.PI) : 0;
+          if (cVar === 0) {
+            // Double-claw overhead ankle rake lunge
+            node.bodyGroup.position.z = -0.58 + coil * 0.10 - strike * 0.26;
+            node.bodyGroup.position.y = 0.28 + coil * 0.08 - strike * 0.02;
+            node.pelvis.rotation.set(0, 0, 0);
+            node.torsoPivot.rotation.set(-0.46 * coil + 0.18 * strike, 0, 0);
+            node.leftShoulder.rotation.set(-2.95 * coil - 1.18 * strike - 1.2 * (1 - coil - strike), 0, -0.35 * coil + 0.22 * strike);
+            node.rightShoulder.rotation.set(-2.95 * coil - 1.18 * strike - 1.2 * (1 - coil - strike), 0, 0.35 * coil - 0.22 * strike);
+            node.leftElbow.rotation.x = -0.82 * coil - 0.12 * strike;
+            node.rightElbow.rotation.x = -0.82 * coil - 0.12 * strike;
+            node.neckPivot.rotation.set(-1.18 * coil - 0.58 * strike, 0, 0);
+          } else if (cVar === 1) {
+            // One-hand braced wide sweeping ankle claw swipe
+            node.bodyGroup.position.z = -0.58 + coil * 0.06 - strike * 0.22;
+            node.pelvis.rotation.set(0, -0.22 * coil + 0.32 * strike, 0.12 * strike);
+            node.torsoPivot.rotation.set(-0.26 - 0.12 * strike, -0.36 * coil + 0.52 * strike, -0.08 * coil + 0.12 * strike);
+            node.leftShoulder.rotation.set(-2.15, 0, -0.18);
+            node.leftElbow.rotation.x = -0.52;
+            node.rightShoulder.rotation.set(-2.55 * coil - 1.25 * strike - 0.5, -0.65 * coil + 0.72 * strike, 0.65 * coil - 0.25 * strike);
+            node.rightElbow.rotation.x = -0.78 * coil - 0.18 * strike;
+            node.neckPivot.rotation.set(-0.88 - 0.15 * strike, -0.28 * coil + 0.38 * strike, 0.14 * strike);
+          } else {
+            // Snap-bite ankle lunge (head darts forward, both arms pull prey in)
+            node.bodyGroup.position.z = -0.58 + coil * 0.12 - strike * 0.32;
+            node.pelvis.rotation.set(0, 0, Math.sin(phase * 18) * 0.08 * strike);
+            node.torsoPivot.rotation.set(-0.42 * coil + 0.14 * strike, 0, 0);
+            node.leftShoulder.rotation.set(-2.55 + strike * 1.15, 0, -0.52 * coil + 0.26 * strike);
+            node.rightShoulder.rotation.set(-2.55 + strike * 1.15, 0, 0.52 * coil - 0.26 * strike);
+            node.leftElbow.rotation.x = -0.45 - 0.65 * strike;
+            node.rightElbow.rotation.x = -0.45 - 0.65 * strike;
+            node.neckPivot.rotation.set(-1.35 * coil - 0.42 * strike, Math.sin(phase * 22) * 0.16 * strike, 0);
+          }
         } else if (isMoving) {
-          // crawl_move: stepped hand-over-hand drag (8fps)
           node.pelvis.rotation.set(0, 0, sStep * 0.14);
           node.torsoPivot.rotation.set(-0.22, 0, -sStep * 0.09);
-          node.leftShoulder.rotation.x = -2.35 + sStep * 0.48;
-          node.rightShoulder.rotation.x = -2.35 - sStep * 0.48;
+          node.leftShoulder.rotation.set(-2.35 + sStep * 0.48, 0, 0);
+          node.rightShoulder.rotation.set(-2.35 - sStep * 0.48, 0, 0);
           node.leftElbow.rotation.x = sStep > 0 ? -0.60 : -0.28;
           node.rightElbow.rotation.x = sStep < 0 ? -0.60 : -0.28;
           node.neckPivot.rotation.set(-0.92, sStep * 0.16, 0);
           inf.crawlerAnimState = 'crawl_move';
         } else {
-          // crawl_idle: slow 2-frame stepped breathing twitch
           const idleF = Math.floor(p * 2) % 2;
           node.pelvis.rotation.set(0, 0, idleF === 0 ? 0.02 : -0.02);
           node.torsoPivot.rotation.set(idleF === 0 ? -0.20 : -0.24, 0, 0);
-          node.leftShoulder.rotation.x = -2.28;
-          node.rightShoulder.rotation.x = -2.28;
+          node.leftShoulder.rotation.set(-2.28, 0, 0);
+          node.rightShoulder.rotation.set(-2.28, 0, 0);
           node.leftElbow.rotation.x = -0.34;
           node.rightElbow.rotation.x = -0.34;
           node.neckPivot.rotation.set(-0.90, idleF === 0 ? -0.06 : 0.06, 0);
           inf.crawlerAnimState = 'crawl_idle';
         }
-        // Remaining intact leg(s) trail cleanly above ground
         node.leftHip.rotation.x = 0.06 + (isMoving ? sStep * 0.08 : 0);
         node.rightHip.rotation.x = 0.06 - (isMoving ? sStep * 0.08 : 0);
         node.leftKnee.rotation.x = 0.18;
@@ -1358,7 +1396,6 @@ export class InfectedSceneRenderer {
       }
 
       if (inf.isSwimming) {
-        // Minecraft-like buoyant zombie swimming with reaching dog-paddle strokes!
         const bob = Math.sin(p * 0.85) * 0.05;
         node.shadowDisc.visible = false;
         node.bodyGroup.rotation.x = 0.62 + Math.sin(p * 0.5) * 0.05;
@@ -1390,8 +1427,8 @@ export class InfectedSceneRenderer {
         node.rightHip.rotation.x = -0.58;
         node.leftKnee.rotation.x = 0.98;
         node.rightKnee.rotation.x = 0.94;
-        node.leftShoulder.rotation.x = -0.96 + chew * 0.16;
-        node.rightShoulder.rotation.x = -0.92 - chew * 0.16;
+        node.leftShoulder.rotation.set(-0.96 + chew * 0.16, 0, 0);
+        node.rightShoulder.rotation.set(-0.92 - chew * 0.16, 0, 0);
         node.leftElbow.rotation.x = -0.78;
         node.rightElbow.rotation.x = -0.80;
         continue;
@@ -1400,18 +1437,20 @@ export class InfectedSceneRenderer {
       const isChasing = inf.state === 'chase';
       const amp = Math.min(1.0, horizVel / 1.8);
 
-      // Grounded heavy shamble (feet stay planted on terrain without sinking!)
       node.pelvis.position.y = 0.74 - (isChasing ? 0.018 : 0.005) + Math.abs(s) * 0.016 * amp;
-      node.pelvis.rotation.z = s * 0.065 * amp + node.limpSide * 0.04;
-      node.pelvis.rotation.y = c * 0.08 * amp;
+      node.pelvis.rotation.set(0, c * 0.08 * amp, s * 0.065 * amp + node.limpSide * 0.04);
 
-      // Hunched spine & twitchy neck sway
-      node.torsoPivot.rotation.x = (windup ? 0.42 : isChasing ? 0.28 : 0.14) + Math.sin(p * 0.5) * 0.03;
-      node.torsoPivot.rotation.z = -s * 0.055 * amp + node.limpSide * 0.05;
-      node.neckPivot.rotation.x = isChasing ? -0.18 : 0.08 + Math.sin(p * 0.35) * 0.06;
-      node.neckPivot.rotation.z = node.limpSide * 0.15 + Math.cos(p * 0.45) * 0.07;
+      node.torsoPivot.rotation.set(
+        (windup ? 0.42 : isChasing ? 0.28 : 0.14) + Math.sin(p * 0.5) * 0.03,
+        0,
+        -s * 0.055 * amp + node.limpSide * 0.05,
+      );
+      node.neckPivot.rotation.set(
+        isChasing ? -0.18 : 0.08 + Math.sin(p * 0.35) * 0.06,
+        0,
+        node.limpSide * 0.15 + Math.cos(p * 0.45) * 0.07,
+      );
 
-      // Articulated Hip + Knee bending (trailing leg drags slightly for eerie realism!)
       const lStride = s * 0.58 * amp;
       const rStride = -s * 0.50 * amp;
       node.leftHip.rotation.x = lStride;
@@ -1419,20 +1458,74 @@ export class InfectedSceneRenderer {
       node.leftKnee.rotation.x = Math.max(0.06, -c * 0.62 * amp + 0.14);
       node.rightKnee.rotation.x = Math.max(0.06, c * 0.58 * amp + 0.12);
 
-      // Articulated Shoulder + Elbow bending
+      // 4 distinct visceral zombie attack variations!
       if (windup) {
-        node.leftShoulder.rotation.x = -2.15;
-        node.rightShoulder.rotation.x = -2.05;
-        node.leftElbow.rotation.x = -0.65;
-        node.rightElbow.rotation.x = -0.72;
+        const zVar = node.attackVariant % 4;
+        const phase = Math.min(1, (node.attackTimer % 0.68) / 0.68);
+        const coil = phase < 0.42 ? Math.sin((phase / 0.42) * Math.PI * 0.5) : Math.max(0, 1 - (phase - 0.42) / 0.18);
+        const strike = phase >= 0.36 && phase <= 0.80 ? Math.sin(((phase - 0.36) / 0.44) * Math.PI) : 0;
+
+        if (zVar === 0) {
+          // 0: Brutal Overhead Two-Handed Slam
+          node.bodyGroup.position.z = coil * 0.08 - strike * 0.18;
+          node.pelvis.position.y = 0.74 + coil * 0.03 - strike * 0.08;
+          node.torsoPivot.rotation.set(-0.28 * coil + 0.78 * strike, 0, node.limpSide * 0.05);
+          node.neckPivot.rotation.set(-0.32 * coil + 0.42 * strike, 0, node.limpSide * 0.12);
+          node.leftShoulder.rotation.set(-2.95 * coil - 0.85 * strike, 0, -0.22 * coil + 0.12 * strike);
+          node.rightShoulder.rotation.set(-2.88 * coil - 0.80 * strike, 0, 0.22 * coil - 0.12 * strike);
+          node.leftElbow.rotation.x = -0.58 * coil - 0.22 * strike;
+          node.rightElbow.rotation.x = -0.62 * coil - 0.25 * strike;
+          node.leftHip.rotation.x = -0.18 * strike;
+          node.rightHip.rotation.x = 0.24 * strike;
+          node.leftKnee.rotation.x = 0.32 * strike + 0.08;
+          node.rightKnee.rotation.x = 0.22 * strike + 0.08;
+        } else if (zVar === 1) {
+          // 1: Wide Right Cleave Swipe with torso coil & whip
+          node.bodyGroup.position.z = coil * 0.05 - strike * 0.16;
+          node.pelvis.rotation.y = -0.26 * coil + 0.34 * strike;
+          node.torsoPivot.rotation.set(0.18 + 0.34 * strike, -0.46 * coil + 0.62 * strike, -0.14 * coil + 0.18 * strike);
+          node.neckPivot.rotation.set(-0.10 + 0.18 * strike, -0.32 * coil + 0.42 * strike, 0.16 * strike);
+          node.rightShoulder.rotation.set(-1.75 * coil - 1.38 * strike, -0.78 * coil + 0.82 * strike, 0.92 * coil - 0.26 * strike);
+          node.rightElbow.rotation.x = -0.82 * coil - 0.18 * strike;
+          node.leftShoulder.rotation.set(-0.95 + 0.45 * strike, 0, -0.36);
+          node.leftElbow.rotation.x = -0.92;
+          node.leftHip.rotation.x = -0.24 * strike;
+          node.rightHip.rotation.x = 0.28 * strike;
+        } else if (zVar === 2) {
+          // 2: Wide Left Backhand Hook & staggered lunge
+          node.bodyGroup.position.z = coil * 0.05 - strike * 0.18;
+          node.pelvis.rotation.y = 0.28 * coil - 0.36 * strike;
+          node.torsoPivot.rotation.set(0.16 + 0.36 * strike, 0.48 * coil - 0.66 * strike, 0.14 * coil - 0.18 * strike);
+          node.neckPivot.rotation.set(-0.12 + 0.22 * strike, 0.32 * coil - 0.45 * strike, -0.18 * strike);
+          node.leftShoulder.rotation.set(-1.82 * coil - 1.32 * strike, 0.78 * coil - 0.82 * strike, -0.92 * coil + 0.28 * strike);
+          node.leftElbow.rotation.x = -0.84 * coil - 0.16 * strike;
+          node.rightShoulder.rotation.set(-0.88 + 0.42 * strike, 0, 0.38);
+          node.rightElbow.rotation.x = -0.94;
+          node.leftHip.rotation.x = 0.30 * strike;
+          node.rightHip.rotation.x = -0.22 * strike;
+        } else {
+          // 3: Ravenous Double-Arm Grab & Head-First Bite Lunge
+          node.bodyGroup.position.z = coil * 0.12 - strike * 0.28;
+          node.pelvis.position.y = 0.74 - 0.06 * coil - 0.04 * strike;
+          node.torsoPivot.rotation.set(-0.24 * coil + 0.68 * strike, 0, Math.sin(phase * 16) * 0.08 * strike);
+          node.neckPivot.rotation.set(-0.42 * coil + 0.56 * strike, Math.sin(phase * 22) * 0.14 * strike, 0);
+          node.leftShoulder.rotation.set(-1.95 * coil - 1.35 * strike, 0, -0.68 * coil + 0.30 * strike);
+          node.rightShoulder.rotation.set(-1.95 * coil - 1.35 * strike, 0, 0.68 * coil - 0.30 * strike);
+          node.leftElbow.rotation.x = -0.42 * coil - 0.96 * strike;
+          node.rightElbow.rotation.x = -0.42 * coil - 0.96 * strike;
+          node.leftHip.rotation.x = 0.34 * strike;
+          node.rightHip.rotation.x = -0.26 * strike;
+          node.leftKnee.rotation.x = 0.42 * strike + 0.12;
+          node.rightKnee.rotation.x = 0.28 * strike + 0.12;
+        }
       } else if (isChasing) {
-        node.leftShoulder.rotation.x = -1.15 + s * 0.35;
-        node.rightShoulder.rotation.x = -1.05 - s * 0.35;
+        node.leftShoulder.rotation.set(-1.15 + s * 0.35, 0, 0);
+        node.rightShoulder.rotation.set(-1.05 - s * 0.35, 0, 0);
         node.leftElbow.rotation.x = -0.58 - Math.abs(c) * 0.28;
         node.rightElbow.rotation.x = -0.64 - Math.abs(s) * 0.25;
       } else {
-        node.leftShoulder.rotation.x = -0.22 - s * 0.28 * amp;
-        node.rightShoulder.rotation.x = -0.18 + s * 0.28 * amp;
+        node.leftShoulder.rotation.set(-0.22 - s * 0.28 * amp, 0, 0);
+        node.rightShoulder.rotation.set(-0.18 + s * 0.28 * amp, 0, 0);
         node.leftElbow.rotation.x = -0.45 - Math.abs(s) * 0.18 * amp;
         node.rightElbow.rotation.x = -0.38 - Math.abs(c) * 0.18 * amp;
       }

@@ -27,6 +27,7 @@ import {
   SkillId,
 } from '../sim/progression';
 import { getItemIconUrl } from '../sim/itemIcons';
+import { getIsometricItemIconUrl, getIsometricModelIconUrl } from '../sim/isoIcons';
 import { HudSnapshot } from '../sim/uiTypes';
 import { DecodedWytexArchive } from '../sim/wytex';
 
@@ -238,14 +239,17 @@ export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
                         <>
                           {blockTile ? (
                             <img
-                              src={blockTile}
+                              src={getIsometricModelIconUrl(`fk_blk_${slot.blockId ?? slot.code}`, 'block', { tileDataUrl: blockTile })}
                               alt={slot.name}
-                              className="h-8 w-8 border border-[#2c343b] object-cover"
+                              className="h-8 w-8 object-contain"
                               style={{ imageRendering: 'pixelated' }}
                             />
                           ) : (
                             <img
-                              src={getItemIconUrl(slot)}
+                              src={getIsometricItemIconUrl(
+                                getItemIconUrl(slot),
+                                slot.category === 'weapon' ? 'weapon' : slot.category === 'food' ? 'food' : slot.category === 'equipable' ? 'armor' : 'item',
+                              )}
                               alt={slot.name}
                               className="h-8 w-8 object-contain"
                               style={{ imageRendering: 'pixelated' }}

@@ -17,6 +17,7 @@ export type KeybindActionId =
   | 'interact'
   | 'reload'
   | 'switchFireMode'
+  | 'toggleNvg'
   | 'toggleThirdPerson'
   | 'toggleFreeCam'
   | 'toggleLight'
@@ -76,7 +77,8 @@ export const KEYBIND_META: KeybindMeta[] = [
   // Combat & Field Tools
   { id: 'interact', label: 'Interact / Loot', category: 'combat', description: 'Open doors, search crates, talk, mount.' },
   { id: 'reload', label: 'Reload Firearm', category: 'combat', description: 'Reload equipped weapon magazine.' },
-  { id: 'switchFireMode', label: 'Switch Fire Mode', category: 'combat', description: 'Toggle Semi / Burst / Full-Auto on select-fire weapons.' },
+  { id: 'switchFireMode', label: 'Switch Fire Mode', category: 'combat', description: 'Toggle Semi / Burst / Full-Auto (or [N] when no NVGs equipped).' },
+  { id: 'toggleNvg', label: 'Toggle Night Vision', category: 'combat', description: 'Flip equipped PVS-31 Night Vision Goggles down/up.' },
   { id: 'toggleThirdPerson', label: '3rd-Person Camera', category: 'combat', description: 'Switch between First-Person and Over-the-Shoulder 3rd-Person.' },
   { id: 'toggleFreeCam', label: 'Free Orbit Cam', category: 'combat', description: 'Orbit freely around your character to inspect animations.' },
   { id: 'toggleLight', label: 'Toggle Light', category: 'combat', description: 'Switch headlamp, flashlight, or weapon light.' },
@@ -120,7 +122,8 @@ export const DEFAULT_KEYBINDINGS: KeybindMap = {
   leanRight: 'KeyE',
   interact: 'KeyF',
   reload: 'KeyR',
-  switchFireMode: 'KeyN',
+  switchFireMode: 'KeyH',
+  toggleNvg: 'KeyN',
   toggleThirdPerson: 'F5',
   toggleFreeCam: 'F6',
   toggleLight: 'KeyL',
@@ -239,7 +242,7 @@ export const XINPUT_BINDING_MAP: XInputBindingEntry[] = [
   { control: 'A Button', gameplay: 'Jump / Mantle / Dismount', menu: 'Confirm / Select', group: 'face' },
   { control: 'B Button', gameplay: 'Crouch (Toggle) / Cancel Search', menu: 'Back / Close Panel', group: 'face' },
   { control: 'X Button', gameplay: 'Interact / Loot / Reload', menu: 'Quick Action', group: 'face' },
-  { control: 'Y Button', gameplay: 'Survival Kit & Loadout', menu: 'Toggle Inventory', group: 'face' },
+  { control: 'Y Button', gameplay: 'Tap: Survival Kit · Hold: Toggle NVG', menu: 'Toggle Inventory', group: 'face' },
   { control: 'D-Pad Up', gameplay: 'Toggle Headlamp / Light', menu: 'Move Up', group: 'dpad' },
   { control: 'D-Pad Down', gameplay: 'Spot Landmark / Build Pattern', menu: 'Move Down', group: 'dpad' },
   { control: 'D-Pad Left', gameplay: 'Workbench & Crafting', menu: 'Move Left', group: 'dpad' },

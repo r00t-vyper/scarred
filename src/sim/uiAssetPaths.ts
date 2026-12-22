@@ -1,0 +1,37 @@
+/**
+ * Manifest of separate pixel-art rusted metal HUD & UI image assets
+ * stored under `/public/assets/ui/`.
+ */
+export const UI_ASSETS = {
+  texRust: '/assets/ui/tex-rust.png',
+  texSteel: '/assets/ui/tex-steel.png',
+  texIron: '/assets/ui/tex-iron.png',
+  stripIron: '/assets/ui/hud-strip-iron.png',
+  stripRust: '/assets/ui/hud-strip-rust.png',
+  plateSteel: '/assets/ui/hud-plate-steel.png',
+  compassFrame: '/assets/ui/hud-compass-frame.png',
+  neBadge: '/assets/ui/hud-ne-badge.png',
+  tileIron: '/assets/ui/hud-tile-iron.png',
+  tileSteel: '/assets/ui/hud-tile-steel.png',
+  tileRust: '/assets/ui/hud-tile-rust.png',
+  slotDark: '/assets/ui/hud-slot-dark.png',
+  slotActive: '/assets/ui/hud-slot-active.png',
+  barTrack: '/assets/ui/hud-bar-track.png',
+  barFillRust: '/assets/ui/hud-bar-fill-rust.png',
+  barFillHp: '/assets/ui/hud-bar-fill-hp.png',
+  barFillStm: '/assets/ui/hud-bar-fill-stm.png',
+  barFillH2o: '/assets/ui/hud-bar-fill-h2o.png',
+  barFillKcal: '/assets/ui/hud-bar-fill-kcal.png',
+  barFillRad: '/assets/ui/hud-bar-fill-rad.png',
+  btnRust: '/assets/ui/btn-rust.png',
+  btnRustHover: '/assets/ui/btn-rust-hover.png',
+  btnSteel: '/assets/ui/btn-steel.png',
+  btnIron: '/assets/ui/btn-iron.png',
+  tabActive: '/assets/ui/tab-active.png',
+  tabIdle: '/assets/ui/tab-idle.png',
+  cornerRust: '/assets/ui/panel-corner-rust.png',
+  cornerSteel: '/assets/ui/panel-corner-steel.png',
+  dollHealthy: '/assets/ui/hud-doll-healthy.png',
+  dollWarn: '/assets/ui/hud-doll-warn.png',
+  dollCrit: '/assets/ui/hud-doll-crit.png',
+} as const;
