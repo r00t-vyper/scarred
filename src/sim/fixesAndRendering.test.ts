@@ -73,11 +73,11 @@ describe('fixesAndRendering', () => {
     assert.equal(isRainWeatherActive('cloudy', 0), false);
 
     let wet = 0;
-    for (let i = 0; i < 60; i++) wet = stepPuddleWetness(wet, 'thunder', 1.0, 0.1, true);
+    for (let i = 0; i < 160; i++) wet = stepPuddleWetness(wet, 'thunder', 1.0, 0.1, true);
     assert.ok(wet > 0.9, `Expected puddles to fill during thunder, got ${wet}`);
     assert.ok(computePuddleMaskAlpha(wet, 12, 8) > 0);
 
-    for (let i = 0; i < 200; i++) wet = stepPuddleWetness(wet, 'sunny', 0, 0.1, true);
+    for (let i = 0; i < 900; i++) wet = stepPuddleWetness(wet, 'sunny', 0, 0.1, true);
     assert.equal(wet, 0);
 
     const disabledWet = stepPuddleWetness(0.8, 'thunder', 1.0, 0.25, false);

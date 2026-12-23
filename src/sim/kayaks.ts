@@ -59,8 +59,65 @@ export function createKayak(x: number, y: number, z: number, yaw = 0): KayakEnti
 }
 
 /**
- * Finds realistic shoreline spots along rivers/lakes where kayaks rest half-beached
- * right next to open navigable water. Spaced far apart for rewarding exploration.
+ * Checks whether a water coordinate sits inside a broad, navigable river or lake
+ * rather than a narrow creek, puddle, or ravine trench.
+ */
+export function isNavigableOpenWaterForKayak(
+  world: HalfVoxelWorld,
+  x: number,
+  wsY: number,
+  z: number,
+): boolean {
+  const bedY = world.getGroundHeightAt(x, z);
+  const depth = wsY - bedY;
+  if (depth < 0.42 || depth > 4.5) return false;
+
+  // Reject tight walls/banks right around the ~3.6m tandem kayak hull
+  if (world.collidesBox(x, wsY + 0.35, z, 0.95, 1.1)) return false;
+
+  // Require a broad span of open water (>= 7.5m wide across at least one cardinal/diagonal axis
+  // AND generous water coverage within a 3.5m radius so narrow creeks are strictly excluded).
+  let waterHits3 = 0;
+  let waterHits5 = 0;
+  const sampleRadius = 3.5;
+  const sampleOuter = 5.5;
+  const dirs: ReadonlyArray<readonly [number, number]> = [
+    [1, 0], [-1, 0], [0, 1], [0, -1],
+    [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707],
+  ];
+  const waterAxis = [false, false, false, false];
+  for (let d = 0; d < 8; d++) {
+    const [dx, dz] = dirs[d];
+    const px = x + dx * sampleRadius;
+    const pz = z + dz * sampleRadius;
+    world.ensureColumn(Math.floor(px / 8), Math.floor(pz / 8));
+    const nWs = world.getWaterSurfaceY(px, wsY, pz, 1.6);
+    if (nWs > 0 && Math.abs(nWs - wsY) < 0.85) {
+      const nDepth = nWs - world.getGroundHeightAt(px, pz);
+      if (nDepth >= 0.25) {
+        waterHits3++;
+        if (d < 4) waterAxis[d] = true;
+      }
+    }
+    const ox = x + dx * sampleOuter;
+    const oz = z + dz * sampleOuter;
+    world.ensureColumn(Math.floor(ox / 8), Math.floor(oz / 8));
+    const oWs = world.getWaterSurfaceY(ox, wsY, oz, 1.6);
+    if (oWs > 0 && Math.abs(oWs - wsY) < 0.85) {
+      const oDepth = oWs - world.getGroundHeightAt(ox, oz);
+      if (oDepth >= 0.25) waterHits5++;
+    }
+  }
+
+  // Must have at least 5/8 open water neighbors at 3.5m AND 3/8 at 5.5m (broad river or lake)
+  // AND at least one full 7m+ opposing water axis.
+  const hasWideSpan = (waterAxis[0] && waterAxis[1]) || (waterAxis[2] && waterAxis[3]);
+  return waterHits3 >= 5 && waterHits5 >= 3 && hasWideSpan;
+}
+
+/**
+ * Finds realistic shoreline spots along wide rivers/lakes where kayaks rest
+ * next to open navigable water. Never spawns in narrow creeks or small puddles.
  */
 export function spawnWorldKayaks(
   world: HalfVoxelWorld,
@@ -71,26 +128,37 @@ export function spawnWorldKayaks(
   const kayaks: KayakEntity[] = [];
   const waterY = (WATER_LEVEL_VY + 0.88) * VOXEL_SIZE;
 
-  for (let ring = 28; ring <= 176 && kayaks.length < maxKayaks; ring += 12) {
-    const steps = 24;
+  for (let ring = 28; ring <= 196 && kayaks.length < maxKayaks; ring += 12) {
+    const steps = 28;
     for (let i = 0; i < steps && kayaks.length < maxKayaks; i++) {
       const ang = (i / steps) * Math.PI * 2 + ring * 0.13;
       const x = centerX + Math.cos(ang) * ring;
       const z = centerZ + Math.sin(ang) * ring;
       // Ensure wide minimum spacing between kayaks
-      if (kayaks.some((k) => Math.hypot(k.x - x, k.z - z) < 88)) continue;
+      let tooClose = false;
+      for (let ki = 0; ki < kayaks.length; ki++) {
+        const dx = kayaks[ki].x - x;
+        const dz = kayaks[ki].z - z;
+        if (dx * dx + dz * dz < 7744) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
 
       world.ensureColumn(Math.floor(x / 8), Math.floor(z / 8));
       const wsY = world.getWaterSurfaceY(x, waterY, z, 2.2);
       if (wsY < 0) continue; // must be in water
-      const bedY = world.getGroundHeightAt(x, z);
-      const depth = wsY - bedY;
-      if (depth < 0.2 || depth > 2.2) continue;
+      if (!isNavigableOpenWaterForKayak(world, x, wsY, z)) continue;
 
-      // Require adjacent dry riverbank within 3.5m so it reads as pulled up alongside shore
+      // Require adjacent dry riverbank within 4.5..7.5m so it sits near a wide river/lakeshore
       let nearShore = false;
       let shoreYaw = ang;
-      for (const [ox, oz] of [[3.0, 0], [-3.0, 0], [0, 3.0], [0, -3.0], [2.4, 2.4], [-2.4, -2.4]]) {
+      for (const [ox, oz] of [
+        [5.0, 0], [-5.0, 0], [0, 5.0], [0, -5.0],
+        [4.5, 4.5], [-4.5, 4.5], [4.5, -4.5], [-4.5, -4.5],
+        [7.0, 0], [-7.0, 0], [0, 7.0], [0, -7.0],
+      ]) {
         world.ensureColumn(Math.floor((x + ox) / 8), Math.floor((z + oz) / 8));
         const nWs = world.getWaterSurfaceY(x + ox, wsY, z + oz, 1.8);
         if (nWs < 0) {

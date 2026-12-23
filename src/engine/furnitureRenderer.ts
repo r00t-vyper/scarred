@@ -219,9 +219,9 @@ export class FurnitureRenderer {
       }),
       beaconGlow: new THREE.MeshStandardMaterial({
         color: 0xff9238,
-        emissive: new THREE.Color(0xff5218),
-        emissiveIntensity: 1.6,
-        roughness: 0.22,
+        emissive: new THREE.Color(0xd94614),
+        emissiveIntensity: 0.65,
+        roughness: 0.28,
         metalness: 0.1,
       }),
     };

@@ -177,6 +177,7 @@ export class TumbleweedRenderer {
   private readonly dummy = new THREE.Object3D();
   private spawnTimer = 2.4;
   private windAngle = 0.55;
+  private elapsed = 0;
 
   constructor(scene: THREE.Scene) {
     this.geo = buildLayeredCubeTumbleweedGeo();
@@ -213,7 +214,8 @@ export class TumbleweedRenderer {
 
   update(world: HalfVoxelWorld, playerX: number, playerZ: number, dt: number, windStrength = 1.0): void {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
-    this.windAngle += Math.sin(performance.now() * 0.00017) * stepDt * 0.08;
+    this.elapsed += stepDt;
+    this.windAngle += Math.sin(this.elapsed * 0.17) * stepDt * 0.08;
     const windDirX = Math.cos(this.windAngle);
     const windDirZ = Math.sin(this.windAngle);
     const targetSpeed = 1.45 + windStrength * 1.25;

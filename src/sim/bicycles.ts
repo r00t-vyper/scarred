@@ -33,6 +33,8 @@ export interface BicycleEntity {
   mounted: boolean;
   passengerMounted?: boolean;
   steerInput?: number;
+  slipTimer?: number;
+  slipDir?: number;
   health: number;
   /** Optional cargo storage crate strapped onto the moped's 2nd seat. */
   hasCrate?: boolean;
@@ -179,6 +181,7 @@ export interface BicycleStepResult {
   tickSpoke: boolean;
   staminaDrain: number;
   inDeepWater: boolean;
+  hydroplaning?: boolean;
 }
 
 const MAX_BIKE_SPEED = 5.8; // ~21 km/h realistic mountain bike speed on rugged frontier terrain
@@ -196,6 +199,8 @@ export function stepBicycle(
   dt: number,
   sprint = false,
   enduranceLevel = 0,
+  wetness = 0,
+  onPuddle = false,
 ): BicycleStepResult {
   let tireTrack = false;
   let tickSpoke = false;
@@ -258,8 +263,37 @@ export function stepBicycle(
       }
     }
 
-    // Smooth dynamic leaning proportional to steering magnitude & speed
-    const targetRoll = computeTwoWheelLeanRoll(steerInput, bike.speed, isMoped, bike.pedalPhase);
+    // Wet weather & puddle hydroplaning / fishtail slip (stronger on faster mopeds)
+    const wetClamped = Math.max(0, Math.min(1, Number.isFinite(wetness) ? wetness : 0));
+    let hydroplaning = false;
+    if ((bike.slipTimer ?? 0) > 0) {
+      bike.slipTimer = Math.max(0, (bike.slipTimer ?? 0) - dt);
+      hydroplaning = true;
+    } else if (
+      Math.abs(bike.speed) > (isMoped ? 3.2 : 2.8) &&
+      (onPuddle || (wetClamped > 0.35 && Math.abs(steerInput) > 0.1))
+    ) {
+      const chancePerSec = onPuddle
+        ? isMoped ? 2.4 : 1.5
+        : wetClamped * (isMoped ? 0.42 : 0.24);
+      if (Math.random() < chancePerSec * dt) {
+        bike.slipTimer = (onPuddle ? 0.36 : 0.26) + Math.random() * 0.28;
+        bike.slipDir = steerInput !== 0 ? Math.sign(steerInput) : (Math.random() < 0.5 ? -1 : 1);
+        hydroplaning = true;
+      }
+    }
+    const slipActive = (bike.slipTimer ?? 0) > 0;
+    const slipDir = bike.slipDir ?? 1;
+    if (slipActive) {
+      // Subtle rear-tire fishtail kick & speed scrub
+      const kickStrength = (onPuddle ? 0.92 : 0.58) * (isMoped ? 1.15 : 0.85);
+      bike.yaw += slipDir * kickStrength * dt;
+      bike.speed *= 1 - Math.min(0.45, dt * (onPuddle ? 1.15 : 0.55));
+    }
+
+    // Smooth dynamic leaning proportional to steering magnitude, speed & slip kick
+    const baseTargetRoll = computeTwoWheelLeanRoll(steerInput, bike.speed, isMoped, bike.pedalPhase);
+    const targetRoll = slipActive ? baseTargetRoll - slipDir * 0.085 : baseTargetRoll;
     const leanResp = isMoped ? 7.2 : 6.4;
     bike.leanRoll += (targetRoll - bike.leanRoll) * Math.min(1, dt * leanResp);
 
@@ -274,9 +308,19 @@ export function stepBicycle(
       }
     }
 
-    // World movement with smooth 1-block (0.5m) step-up & 0.25m slab traversal
-    const moveX = Math.sin(bike.yaw) * bike.speed;
-    const moveZ = Math.cos(bike.yaw) * bike.speed;
+    // Blend lateral grip when wet or hitting puddles so tires visibly drift sideways
+    const desiredVx = Math.sin(bike.yaw) * bike.speed;
+    const desiredVz = Math.cos(bike.yaw) * bike.speed;
+    const gripRate = slipActive
+      ? 2.4
+      : onPuddle
+        ? 3.8
+        : wetClamped > 0.25
+          ? 7.5 - wetClamped * 3.2
+          : 18.0;
+    const blend = Math.min(1, dt * gripRate);
+    const moveX = bike.vx + (desiredVx - bike.vx) * blend;
+    const moveZ = bike.vz + (desiredVz - bike.vz) * blend;
     const dx = moveX * dt;
     const dz = moveZ * dt;
 
@@ -378,13 +422,15 @@ export function stepBicycle(
     player.yaw = bike.yaw;
     player.grounded = true;
     player.vy = 0;
+    return { tireTrack, tickSpoke, staminaDrain, inDeepWater, hydroplaning };
   } else {
     // Unmounted resting bicycle gravity settle (chunk already ensured above if changed)
     const floorY = world.getSupportFloorY(bike.x, bike.y, bike.z, 0.24, 0.56);
     bike.y += (floorY - bike.y) * Math.min(1, dt * 10);
     bike.speed = 0;
+    bike.slipTimer = 0;
     bike.leanRoll = 0.14; // Kickstand resting tilt
   }
 
-  return { tireTrack, tickSpoke, staminaDrain, inDeepWater };
+  return { tireTrack, tickSpoke, staminaDrain, inDeepWater, hydroplaning: false };
 }

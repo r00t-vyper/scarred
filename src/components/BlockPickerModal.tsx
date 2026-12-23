@@ -207,13 +207,17 @@ function resolveTabIcon(
     return getIsometricItemIconUrl(getItemIconUrl(tab.iconKey), 'item');
   }
   const tabStyle =
-    tab.id === 'weapons_ammo' || tab.id === 'tools'
+    tab.id === 'firearms' ||
+    tab.id === 'ammunition' ||
+    tab.id === 'melee_tools' ||
+    tab.id === 'cat_weapons_ammo' ||
+    tab.id === 'cat_tools'
       ? 'weapon'
-      : tab.id === 'food_drink'
+      : tab.id === 'food_drink' || tab.id === 'cat_food'
         ? 'food'
-        : tab.id === 'gear_clothing'
+        : tab.id === 'armor_gear' || tab.id === 'cat_clothing'
           ? 'armor'
-          : tab.id === 'attachments'
+          : tab.id === 'weapon_mods'
             ? 'mod'
             : 'item';
   return getIsometricItemIconUrl(getItemIconUrl(tab.iconKey), tabStyle);

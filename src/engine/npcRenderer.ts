@@ -13,7 +13,7 @@ import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { instantiateSharedHeldModel } from './sharedHeldModels';
 import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture, makeWornClothTexture, resolveNpcFactionOutfit } from './humanoidSpec';
 import { computeDirectionalGait } from './directionalGait';
-import { pickNpcAppearanceFromSeed } from '../sim/appearance';
+import { computeNpcHeightScale, type FacePreset, type HairStyleId, pickNpcAppearanceFromSeed } from '../sim/appearance';
 import {
   HumanoidRagdollState,
   RigHitResult,
@@ -61,6 +61,7 @@ interface NpcVisualNode {
   prevZ?: number;
   velX?: number;
   velZ?: number;
+  heightScale: number;
 }
 
 const WEAPON_GROUP_KEYS: ReadonlyArray<keyof NpcVisualNode['weaponGroups']> = [
@@ -138,57 +139,25 @@ function makeSolidSkinTileTex(hex: number): THREE.CanvasTexture {
   return tex;
 }
 
-function makeFrontierFaceTex(seed: number, hairHex: number, hasBeard: boolean): THREE.CanvasTexture {
+function makeTexturedSkinTileTex(preset: FacePreset, seed: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 16;
   c.height = 16;
   const ctx = c.getContext('2d')!;
   const rnd = createSeededRng(seed);
-  const hr = (hairHex >> 16) & 255;
-  const hg = (hairHex >> 8) & 255;
-  const hb = hairHex & 255;
-
+  const sr = (preset.skinHex >> 16) & 255;
+  const sg = (preset.skinHex >> 8) & 255;
+  const sb = preset.skinHex & 255;
+  const shr = (preset.skinShadowHex >> 16) & 255;
+  const shg = (preset.skinShadowHex >> 8) & 255;
+  const shb = preset.skinShadowHex & 255;
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      const grain = Math.round((rnd() - 0.5) * 18);
-      const edgeShade = x === 0 || x === 15 || y === 15 ? -16 : y === 14 ? -8 : 0;
-      let r = 216 + grain + edgeShade;
-      let g = 172 + grain + edgeShade;
-      let b = 136 + grain + edgeShade;
-
-      // Hairline & sideburns
-      if (y <= 2 || (y === 3 && (x <= 2 || x >= 13)) || (y <= 6 && (x === 0 || x === 15))) {
-        r = hr + grain;
-        g = hg + grain;
-        b = hb + grain;
-      } else if (y === 5 && ((x >= 3 && x <= 5) || (x >= 10 && x <= 12))) {
-        // Eyebrows
-        r = Math.max(0, hr - 15);
-        g = Math.max(0, hg - 15);
-        b = Math.max(0, hb - 15);
-      } else if (y === 7 && (x === 4 || x === 11)) {
-        // Crisp dark irises
-        r = 34; g = 42; b = 48;
-      } else if (y === 7 && (x === 5 || x === 10)) {
-        // Eye whites
-        r = 228; g = 226; b = 220;
-      } else if ((y === 8 || y === 9) && (x === 7 || x === 8)) {
-        // Nose bridge shading
-        r -= 16; g -= 16; b -= 14;
-      } else if (y === 11 && x >= 6 && x <= 9) {
-        // Weathered mouth
-        r = 148; g = 92; b = 82;
-      } else if (hasBeard && y >= 11 && x >= 2 && x <= 13 && !(y === 11 && x >= 6 && x <= 9)) {
-        // Frontier mustache & rugged stubble/beard
-        const beardMix = y >= 13 || y === 10 ? 0.72 : 0.45;
-        r = Math.round(r * (1 - beardMix) + hr * beardMix);
-        g = Math.round(g * (1 - beardMix) + hg * beardMix);
-        b = Math.round(b * (1 - beardMix) + hb * beardMix);
-      } else if (y === 9 && (x === 3 || x === 12)) {
-        // Subtle outdoor windburn cheek blush
-        r += 10; g -= 4; b -= 6;
-      }
-
+      const n = Math.round((rnd() - 0.5) * 7);
+      const edge = x === 0 || x === 15 || y === 15 ? 0.14 : 0;
+      const r = Math.round(sr * (1 - edge) + shr * edge + n);
+      const g = Math.round(sg * (1 - edge) + shg * edge + n);
+      const b = Math.round(sb * (1 - edge) + shb * edge + n);
       ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
       ctx.fillRect(x, y, 1, 1);
     }
@@ -201,7 +170,13 @@ function makeFrontierFaceTex(seed: number, hairHex: number, hasBeard: boolean): 
   return tex;
 }
 
-function makeHairBackTex(seed: number, hairHex: number): THREE.CanvasTexture {
+function makeHairBackTex(
+  seed: number,
+  hairHex: number,
+  preset: FacePreset,
+  hairStyleId: HairStyleId,
+  hasHat: boolean,
+): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 16;
   c.height = 16;
@@ -210,14 +185,117 @@ function makeHairBackTex(seed: number, hairHex: number): THREE.CanvasTexture {
   const hr = (hairHex >> 16) & 255;
   const hg = (hairHex >> 8) & 255;
   const hb = hairHex & 255;
+  const sr = (preset.skinHex >> 16) & 255;
+  const sg = (preset.skinHex >> 8) & 255;
+  const sb = preset.skinHex & 255;
+  const shr = (preset.skinShadowHex >> 16) & 255;
+  const shg = (preset.skinShadowHex >> 8) & 255;
+  const shb = preset.skinShadowHex & 255;
+
+  const isLong = hairStyleId === 'shaggy' || hairStyleId === 'wild_long' || hairStyleId === 'bob_cut';
+  const napeStartY = hairStyleId === 'bald' && !hasHat ? 0 : isLong ? 15 : hairStyleId === 'buzz' ? 10 : 12;
+
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      const grain = Math.round((rnd() - 0.5) * 20) + (x % 3 === 0 ? -8 : 4);
-      const isNeck = y >= 13;
-      const r = isNeck ? 196 + grain : hr + grain;
-      const g = isNeck ? 154 + grain : hg + grain;
-      const b = isNeck ? 122 + grain : hb + grain;
+      const grain = Math.round((rnd() - 0.5) * 14);
+      const taperedHair =
+        hairStyleId === 'bald' && !hasHat
+          ? false
+          : y < napeStartY || (y === napeStartY && x >= 2 && x <= 13 && !isLong);
+      let r: number;
+      let g: number;
+      let b: number;
+      if (taperedHair) {
+        const strand = x % 3 === 0 ? -7 : x % 4 === 1 ? 5 : 0;
+        const buzzMix = hairStyleId === 'buzz' && !hasHat ? 0.55 : 1.0;
+        r = Math.round((hr + strand) * buzzMix + sr * (1 - buzzMix) + grain * 0.7);
+        g = Math.round((hg + strand) * buzzMix + sg * (1 - buzzMix) + grain * 0.7);
+        b = Math.round((hb + strand) * buzzMix + sb * (1 - buzzMix) + grain * 0.7);
+      } else {
+        // Exact matching nape/neck skin color with subtle jawline underside shadow
+        const jawShade = y >= 14 ? 0.24 : y === napeStartY ? 0.16 : 0;
+        r = Math.round(sr * (1 - jawShade) + shr * jawShade + grain * 0.5);
+        g = Math.round(sg * (1 - jawShade) + shg * jawShade + grain * 0.5);
+        b = Math.round(sb * (1 - jawShade) + shb * jawShade + grain * 0.5);
+      }
       ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+function makeHairSideTex(
+  seed: number,
+  hairHex: number,
+  preset: FacePreset,
+  hairStyleId: HairStyleId,
+  hasHat: boolean,
+  isLeftSide: boolean,
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d')!;
+  const rnd = createSeededRng(seed);
+  const hr = (hairHex >> 16) & 255;
+  const hg = (hairHex >> 8) & 255;
+  const hb = hairHex & 255;
+  const sr = (preset.skinHex >> 16) & 255;
+  const sg = (preset.skinHex >> 8) & 255;
+  const sb = preset.skinHex & 255;
+  const shr = (preset.skinShadowHex >> 16) & 255;
+  const shg = (preset.skinShadowHex >> 8) & 255;
+  const shb = preset.skinShadowHex & 255;
+
+  const isLong = hairStyleId === 'shaggy' || hairStyleId === 'wild_long' || hairStyleId === 'bob_cut';
+  const showHair = hairStyleId !== 'bald' || hasHat;
+
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      // Orient `fx`: 0 = back of head, 15 = front edge next to face
+      const fx = isLeftSide ? 15 - x : x;
+      const grain = Math.round((rnd() - 0.5) * 9);
+      let isHair = false;
+      if (showHair) {
+        if (isLong) {
+          isHair = y <= 13 && (fx <= 11 || y <= 3 || fx >= 14);
+        } else if (hairStyleId === 'buzz' && !hasHat) {
+          isHair = y <= 5 || (fx <= 4 && y <= 10);
+        } else {
+          // Realistic short/medium side cut: hair over crown & back, sideburn, skin temple/cheek/jaw!
+          const isCrown = y <= 2;
+          const isBackHalf = fx <= 4 && y <= 11;
+          const isTemple = fx <= 7 && y <= 5;
+          const isSideburn = fx >= 10 && fx <= 11 && y >= 3 && y <= 7;
+          const isHighHatBand = hasHat && y <= 3;
+          isHair = isCrown || isBackHalf || isTemple || isSideburn || isHighHatBand;
+        }
+      }
+
+      if (isHair) {
+        const strand = y % 3 === 0 ? -6 : x % 2 === 0 ? 4 : 0;
+        const buzzMix = hairStyleId === 'buzz' && !hasHat ? 0.55 : 1.0;
+        const r = Math.round((hr + strand) * buzzMix + sr * (1 - buzzMix) + grain);
+        const g = Math.round((hg + strand) * buzzMix + sg * (1 - buzzMix) + grain);
+        const b = Math.round((hb + strand) * buzzMix + sb * (1 - buzzMix) + grain);
+        ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+      } else {
+        // Subtle matching-tone ear detail centered around fx=7..9, y=7..10
+        const isEarRim = !isLong && fx >= 6 && fx <= 9 && y >= 7 && y <= 10;
+        const isEarInner = !isLong && fx === 7 && (y === 8 || y === 9);
+        const isJawShade = y >= 14;
+        const shade = isEarInner ? 0.42 : isJawShade ? 0.26 : isEarRim ? 0.14 : 0;
+        const r = Math.round(sr * (1 - shade) + shr * shade + grain * 0.5);
+        const g = Math.round(sg * (1 - shade) + shg * shade + grain * 0.5);
+        const b = Math.round(sb * (1 - shade) + shb * shade + grain * 0.5);
+        ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, r))},${Math.max(0, Math.min(255, g))},${Math.max(0, Math.min(255, b))})`;
+      }
       ctx.fillRect(x, y, 1, 1);
     }
   }
@@ -381,6 +459,10 @@ export class NpcSceneRenderer {
     const hairHex = npcApp.hairColorHex;
     const hasBeard = !isFemale && Boolean(npcApp.preset.hasBeard);
 
+    const heightScale = computeNpcHeightScale(idSeed, isFemale);
+    const widthScale = Number((0.96 + (heightScale - 0.90) * 0.28).toFixed(3));
+    bodyGroup.scale.set(widthScale, heightScale, widthScale);
+
     const factionPalette = resolveNpcFactionOutfit((npc as { factionId?: string }).factionId, npc.role, idSeed);
     const useFactionColors = isSheriff || (npc as { factionId?: string }).factionId !== undefined || roleLower.includes('scrap') || roleLower.includes('milit') || roleLower.includes('rail') || roleLower.includes('marsh') || roleLower.includes('cinder');
     const effectiveShirtHex = useFactionColors ? factionPalette.shirtHex : npc.shirtHex;
@@ -390,13 +472,19 @@ export class NpcSceneRenderer {
     const clothPat = isMedic || isCook ? 'canvas' : factionPalette.pattern;
     const hasGoggles = factionPalette.id === 'scrappers' || isBlacksmith;
     const hasHat = Boolean(npc.hatHex && effectiveHatHex);
-    const variantKey = `${factionPalette.id}:${effectiveShirtHex}:${effectiveVestHex}:${effectivePantsHex}:${npcApp.preset.id}:${npcApp.hairStyleId}:${hairHex}:${hasBeard ? 1 : 0}:${hasGoggles ? 1 : 0}:${hasHat ? effectiveHatHex : 'nohat'}`;
+    const hatStyle: 'cap' | 'beanie' | 'ranger' =
+      isSheriff
+        ? 'ranger'
+        : Math.abs(idSeed) % 2 === 0
+          ? 'cap'
+          : 'beanie';
+    const variantKey = `${factionPalette.id}:${effectiveShirtHex}:${effectiveVestHex}:${effectivePantsHex}:${npcApp.preset.id}:${npcApp.hairStyleId}:${hairHex}:${hasBeard ? 1 : 0}:${hasGoggles ? 1 : 0}:${hasHat ? `${hatStyle}:${effectiveHatHex}` : 'nohat'}`;
     let variant = this.variantCache.get(variantKey);
     if (!variant) {
       const shirtTex = makeWornClothTexture(effectiveShirtHex, factionPalette.accentHex, idSeed + 11, clothPat);
       const vestTex = makeWornClothTexture(effectiveVestHex, factionPalette.accentHex, idSeed + 23, isMedic || isCook ? 'canvas' : 'tactical');
       const pantsTex = makeWornClothTexture(effectivePantsHex, 0x26282a, idSeed + 37, 'denim');
-      const skinTileTex = makeSolidSkinTileTex(npcApp.preset.skinHex);
+      const skinTileTex = makeTexturedSkinTileTex(npcApp.preset, idSeed + 59);
       const faceTex = makeDetailedFaceTexture(idSeed + 79, hairHex, {
         preset: npcApp.preset,
         hairStyleId: npcApp.hairStyleId,
@@ -405,20 +493,31 @@ export class NpcSceneRenderer {
         hasGoggles,
         hideHairline: hasHat,
       });
-      const hairTex = makeHairBackTex(idSeed + 91, hairHex);
-      const backSideTex = npcApp.hairStyleId === 'bald' && !hasHat ? skinTileTex : hairTex;
-      const headAtlas = packHeadAtlasTexture([backSideTex, backSideTex, backSideTex, skinTileTex, faceTex, backSideTex]);
+      const hairBackTex = makeHairBackTex(idSeed + 91, hairHex, npcApp.preset, npcApp.hairStyleId, hasHat);
+      const hairSideRTex = makeHairSideTex(idSeed + 97, hairHex, npcApp.preset, npcApp.hairStyleId, hasHat, false);
+      const hairSideLTex = makeHairSideTex(idSeed + 101, hairHex, npcApp.preset, npcApp.hairStyleId, hasHat, true);
+      const topTex = npcApp.hairStyleId === 'bald' && !hasHat ? skinTileTex : hairBackTex;
+      const headAtlas = packHeadAtlasTexture([hairSideRTex, hairSideLTex, topTex, skinTileTex, faceTex, hairBackTex]);
       const hatMat = hasHat && effectiveHatHex
-        ? new THREE.MeshStandardMaterial({ map: makeWornClothTexture(effectiveHatHex, factionPalette.accentHex, idSeed + 131, 'leather'), roughness: 0.84 })
+        ? new THREE.MeshStandardMaterial({
+            map: makeWornClothTexture(
+              effectiveHatHex,
+              factionPalette.accentHex,
+              idSeed + 131,
+              hatStyle === 'beanie' ? 'canvas' : hatStyle === 'ranger' ? 'leather' : 'denim',
+            ),
+            roughness: hatStyle === 'beanie' ? 0.94 : 0.84,
+          })
         : null;
       variant = {
-        textures: [skinTileTex, faceTex, hairTex, headAtlas],
+        textures: [skinTileTex, faceTex, hairBackTex, hairSideRTex, hairSideLTex, headAtlas],
         shirtMat: new THREE.MeshStandardMaterial({ map: shirtTex, roughness: 0.88 }),
         vestMat: new THREE.MeshStandardMaterial({ map: vestTex, roughness: 0.82 }),
         pantsMat: new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.9 }),
         headMat: new THREE.MeshStandardMaterial({ map: headAtlas, roughness: 0.84 }),
-        skinMat: new THREE.MeshStandardMaterial({ color: npcApp.preset.skinHex, roughness: 0.84 }),
-        hairMat: new THREE.MeshStandardMaterial({ map: hairTex, roughness: 0.9 }),
+        // Use the exact same textured skin tile map so neck, hands & bare head match face skin seamlessly!
+        skinMat: new THREE.MeshStandardMaterial({ map: skinTileTex, color: 0xffffff, roughness: 0.84 }),
+        hairMat: new THREE.MeshStandardMaterial({ map: hairBackTex, roughness: 0.9 }),
         hatMat,
       };
       this.variantCache.set(variantKey, variant);
@@ -504,13 +603,47 @@ export class NpcSceneRenderer {
 
     if (npc.hatHex && variant.hatMat) {
       const hatMat = variant.hatMat;
-      const brim = makeWorldBox(0.44, 0.036, 0.44, hatMat, false, geoCache);
-      brim.position.set(0, 0.26, 0);
-      const crown = makeWorldBox(0.26, 0.13, 0.26, hatMat, false, geoCache);
-      crown.position.set(0, 0.34, 0);
-      const band = makeWorldBox(0.27, 0.032, 0.27, beltMat, false, geoCache);
-      band.position.set(0, 0.29, 0);
-      headPivot.add(brim, crown, band);
+      if (hatStyle === 'cap') {
+        // Realistic low-profile field/trucker cap with forward visor
+        const crown = makeWorldBox(0.264, 0.088, 0.268, hatMat, true, geoCache);
+        crown.position.set(0, 0.262, -0.002);
+        const topPanel = makeWorldBox(0.236, 0.026, 0.242, hatMat, false, geoCache);
+        topPanel.position.set(0, 0.312, -0.004);
+        const visor = makeWorldBox(0.228, 0.020, 0.145, hatMat, false, geoCache);
+        visor.position.set(0, 0.224, 0.168);
+        visor.rotation.x = 0.12;
+        const band = makeWorldBox(0.268, 0.018, 0.272, beltMat, false, geoCache);
+        band.position.set(0, 0.226, -0.002);
+        const button = makeWorldBox(0.032, 0.016, 0.032, beltMat, false, geoCache);
+        button.position.set(0, 0.328, -0.004);
+        headPivot.add(crown, topPanel, visor, band, button);
+      } else if (hatStyle === 'beanie') {
+        // Snug cuffed frontier knit watch cap
+        const cuff = makeWorldBox(0.274, 0.056, 0.274, hatMat, false, geoCache);
+        cuff.position.set(0, 0.238, 0);
+        const dome = makeWorldBox(0.258, 0.068, 0.258, hatMat, true, geoCache);
+        dome.position.set(0, 0.292, -0.004);
+        const peak = makeWorldBox(0.214, 0.028, 0.214, hatMat, false, geoCache);
+        peak.position.set(0, 0.334, -0.008);
+        headPivot.add(cuff, dome, peak);
+      } else {
+        // Modest low-profile sheriff/ranger hat (no giant flat square plank!)
+        const brimMain = makeWorldBox(0.352, 0.022, 0.360, hatMat, true, geoCache);
+        brimMain.position.set(0, 0.234, 0.006);
+        const brimSideL = makeWorldBox(0.034, 0.022, 0.260, hatMat, false, geoCache);
+        brimSideL.position.set(-0.172, 0.244, 0.004);
+        brimSideL.rotation.z = 0.26;
+        const brimSideR = makeWorldBox(0.034, 0.022, 0.260, hatMat, false, geoCache);
+        brimSideR.position.set(0.172, 0.244, 0.004);
+        brimSideR.rotation.z = -0.26;
+        const crown = makeWorldBox(0.244, 0.092, 0.252, hatMat, true, geoCache);
+        crown.position.set(0, 0.286, -0.002);
+        const crownTop = makeWorldBox(0.198, 0.024, 0.218, hatMat, false, geoCache);
+        crownTop.position.set(0, 0.338, -0.004);
+        const band = makeWorldBox(0.254, 0.024, 0.262, beltMat, false, geoCache);
+        band.position.set(0, 0.254, -0.002);
+        headPivot.add(brimMain, brimSideL, brimSideR, crown, crownTop, band);
+      }
     } else if (npcApp.hairStyleId !== 'bald') {
       const hairGrp = buildHairStyleGroup(npcApp.hairStyleId, variant.hairMat, (w, h, d, mat) =>
         makeWorldBox(w, h, d, mat, false, geoCache),
@@ -636,7 +769,7 @@ export class NpcSceneRenderer {
     root.add(shadow);
 
     const questPip = makeWorldBox(0.1, 0.22, 0.1, this.pipMat, false, geoCache);
-    questPip.position.set(0, 2.06, 0);
+    questPip.position.set(0, 2.04 * heightScale, 0);
     questPip.visible = false;
     questPip.userData.ignoreRaycast = true;
     root.add(questPip);
@@ -671,6 +804,7 @@ export class NpcSceneRenderer {
       lastWeaponKey: '',
       ownedTextures,
       ownedMaterials,
+      heightScale,
     };
   }
 
@@ -1038,7 +1172,7 @@ export class NpcSceneRenderer {
       }
       node.questPip.visible = hasPending;
       if (hasPending) {
-        node.questPip.position.y = 2.06 + Math.sin(timeSec * 3.0) * 0.06;
+        node.questPip.position.y = 2.04 * node.heightScale + Math.sin(timeSec * 3.0) * 0.06;
         node.questPip.rotation.y = timeSec * 1.4;
       }
     }

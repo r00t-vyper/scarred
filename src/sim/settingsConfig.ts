@@ -474,9 +474,9 @@ export function resolvePostProcessConfig(
   const biasScale = backendProfile === 'vulkan' ? 0.92 : backendProfile === 'dx11' ? 1.0 : 1.05;
   return {
     bloomEnabled,
-    bloomStrength: bInt * 0.68,
-    bloomRadius: backendProfile === 'vulkan' ? 0.56 : 0.52,
-    bloomThreshold: 0.84,
+    bloomStrength: bInt * 0.24,
+    bloomRadius: backendProfile === 'vulkan' ? 0.34 : 0.30,
+    bloomThreshold: 1.08,
     rtgiStrength,
     rtgiRadiusPx,
     rayTracedLightingEnabled,

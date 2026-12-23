@@ -539,30 +539,37 @@ export function drawFacePixelsToCanvas(
   const hairDarkStr = rgbStr(hr - 24, hg - 24, hb - 24);
   const hairHiStr = rgbStr(hr + 22, hg + 20, hb + 16);
 
-  // Base skin canvas with micro-grain, soft forehead/cheekbone highlights & jaw shadow
+  // Base skin canvas with micro-grain, soft forehead/cheekbone highlights & cohesive jaw/side shading
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      const n = Math.round((rnd() - 0.5) * 9);
-      const isJaw = y >= 14 || (y === 13 && (x <= 1 || x >= 14));
+      const n = Math.round((rnd() - 0.5) * 7);
+      const isJaw = y >= 15 || (y === 14 && (x <= 1 || x >= 14));
       const isSideShade = x === 0 || x === 15;
-      const isBrowShadow = y === 4;
-      const isCheekHi = y >= 8 && y <= 9 && ((x >= 2 && x <= 4) || (x >= 11 && x <= 13));
+      const isBrowShadow = y === 4 && x >= 2 && x <= 13;
+      const isUnderEye = y === 8 && ((x >= 3 && x <= 5) || (x >= 10 && x <= 12));
+      const isForeheadHi = y === 3 && x >= 5 && x <= 10;
+      const isCheekHi = y >= 8 && y <= 9 && ((x >= 2 && x <= 3) || (x >= 12 && x <= 13));
       const isNoseHi = y >= 7 && y <= 9 && x === 7;
       let r = sr + n;
       let g = sg + n;
       let b = sb + n;
-      if (isJaw || isSideShade) {
-        r = shr + n;
-        g = shg + n;
-        b = shb + n;
-      } else if (isBrowShadow) {
-        r -= 8;
-        g -= 8;
-        b -= 8;
-      } else if (isCheekHi || isNoseHi) {
-        r = (r + hlr) * 0.5;
-        g = (g + hlg) * 0.5;
-        b = (b + hlb) * 0.5;
+      if (isJaw) {
+        r = r * 0.48 + shr * 0.52;
+        g = g * 0.48 + shg * 0.52;
+        b = b * 0.48 + shb * 0.52;
+      } else if (isSideShade) {
+        // Gentle edge blend so front face transitions seamlessly into side-head skin
+        r = r * 0.72 + shr * 0.28;
+        g = g * 0.72 + shg * 0.28;
+        b = b * 0.72 + shb * 0.28;
+      } else if (isBrowShadow || isUnderEye) {
+        r = r * 0.78 + shr * 0.22;
+        g = g * 0.78 + shg * 0.22;
+        b = b * 0.78 + shb * 0.22;
+      } else if (isCheekHi || isNoseHi || isForeheadHi) {
+        r = (r * 0.6 + hlr * 0.4);
+        g = (g * 0.6 + hlg * 0.4);
+        b = (b * 0.6 + hlb * 0.4);
       }
       ctx.fillStyle = rgbStr(r, g, b);
       ctx.fillRect(x, y, 1, 1);
@@ -709,8 +716,9 @@ export function drawFacePixelsToCanvas(
     ctx.fillRect(11, 10, 1, 1);
   }
 
-  // Eyebrows
-  ctx.fillStyle = hairDarkStr;
+  // Eyebrows (softly blended with natural brow ridge tone)
+  const browStr = rgbStr(hr * 0.72 + shr * 0.28, hg * 0.72 + shg * 0.28, hb * 0.72 + shb * 0.28);
+  ctx.fillStyle = browStr;
   if (preset.thickBrows) {
     ctx.fillRect(3, 5, 4, 1);
     ctx.fillRect(9, 5, 4, 1);
@@ -719,34 +727,33 @@ export function drawFacePixelsToCanvas(
     ctx.fillRect(10, 5, 3, 1);
   }
 
-  // Eyes (crisp sclera, colored iris, tiny highlight glint)
-  ctx.fillStyle = '#ece6db';
-  ctx.fillRect(3, 6, 3, 2);
-  ctx.fillRect(10, 6, 3, 2);
-  ctx.fillStyle = rgbStr(er, eg, eb);
-  ctx.fillRect(4, 6, 2, 2);
-  ctx.fillRect(10, 6, 2, 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(4, 6, 1, 1);
-  ctx.fillRect(10, 6, 1, 1);
-
+  // Grounded, realistic voxel eyes (natural socket line, muted sclera, focused iris, subtle catchlight)
+  const lidShade = rgbStr(shr * 0.72 + hr * 0.28, shg * 0.72 + hg * 0.28, shb * 0.72 + hb * 0.28);
+  ctx.fillStyle = lidShade;
+  ctx.fillRect(3, 6, 3, 1);
+  ctx.fillRect(10, 6, 3, 1);
+  ctx.fillStyle = '#d9d2c5';
+  ctx.fillRect(3, 7, 3, 1);
+  ctx.fillRect(10, 7, 3, 1);
+  ctx.fillStyle = rgbStr(er * 0.85, eg * 0.85, eb * 0.85);
+  ctx.fillRect(4, 7, 1, 1);
+  ctx.fillRect(11, 7, 1, 1);
+  ctx.fillStyle = rgbStr(er * 0.45 + 18, eg * 0.45 + 18, eb * 0.45 + 20);
+  ctx.fillRect(5, 7, 1, 1);
+  ctx.fillRect(10, 7, 1, 1);
+  // Subtle upper-lid lash darkening for feminine presets without cartoonish solid bars
   if (preset.hasLashes) {
-    ctx.fillStyle = '#1f1816';
+    ctx.fillStyle = rgbStr(hr * 0.4 + 22, hg * 0.4 + 18, hb * 0.4 + 16);
     ctx.fillRect(2, 6, 4, 1);
     ctx.fillRect(10, 6, 4, 1);
-    // Keep white/iris visible below lash line
-    ctx.fillStyle = '#ece6db';
-    ctx.fillRect(3, 7, 1, 1);
-    ctx.fillRect(12, 7, 1, 1);
-    ctx.fillStyle = rgbStr(er, eg, eb);
-    ctx.fillRect(4, 7, 2, 1);
-    ctx.fillRect(10, 7, 2, 1);
   }
 
-  // Nose bridge shadow & nostrils
-  ctx.fillStyle = rgbStr(shr - 6, shg - 6, shb - 6);
-  ctx.fillRect(7, 8, 2, 2);
-  ctx.fillStyle = rgbStr(shr - 22, shg - 20, shb - 18);
+  // Natural sculpted nose bridge & tip shadow
+  ctx.fillStyle = rgbStr(hlr * 0.55 + sr * 0.45, hlg * 0.55 + sg * 0.45, hlb * 0.55 + sb * 0.45);
+  ctx.fillRect(7, 7, 1, 2);
+  ctx.fillStyle = rgbStr(shr * 0.65 + sr * 0.35, shg * 0.65 + sg * 0.35, shb * 0.65 + sb * 0.35);
+  ctx.fillRect(8, 8, 1, 2);
+  ctx.fillStyle = rgbStr(shr - 14, shg - 14, shb - 12);
   ctx.fillRect(7, 10, 2, 1);
 
   // Subtle crease/smudge details
@@ -783,12 +790,15 @@ export function drawFacePixelsToCanvas(
     }
   }
 
-  // Mouth / lips
-  ctx.fillStyle = rgbStr(lr, lg, lb);
+  // Mouth / lips (blended naturally with surrounding skin tone)
+  ctx.fillStyle = rgbStr(lr * 0.62 + sr * 0.38, lg * 0.62 + sg * 0.38, lb * 0.62 + sb * 0.38);
   ctx.fillRect(6, 12, 4, 1);
   if (preset.gender === 'female') {
-    ctx.fillStyle = rgbStr(lr + 18, lg + 14, lb + 14);
+    ctx.fillStyle = rgbStr(lr * 0.58 + hlr * 0.42, lg * 0.58 + hlg * 0.42, lb * 0.58 + hlb * 0.42);
     ctx.fillRect(7, 13, 2, 1);
+  } else {
+    ctx.fillStyle = rgbStr(shr * 0.55 + sr * 0.45, shg * 0.55 + sg * 0.45, shb * 0.55 + sb * 0.45);
+    ctx.fillRect(6, 13, 4, 1);
   }
 
   // Optional scar (player-only; NPCs always pass hasScarOverride: false)
@@ -892,3 +902,21 @@ export function renderAppearancePortraitDataUrl(
   portraitCache.set(key, url);
   return url;
 }
+
+/**
+ * Deterministic realistic NPC height scale relative to the player model (1.0).
+ * Keeps the player rig completely unchanged while giving settlers & survivors
+ * natural human height diversity (~5'2"–5'10" female, ~5'6"–6'3" male).
+ */
+export function computeNpcHeightScale(idSeed: number, isFemale: boolean): number {
+  let h = (Math.imul(idSeed | 0, 1597334677) ^ 0x5bd1e995) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  const u = (h % 10000) / 10000;
+  // Slightly bell-shaped curve around the midpoint so extremes are rarer than average
+  const u2 = ((Math.imul(h ^ 0x9e3779b9, 3266489917) >>> 0) % 10000) / 10000;
+  const bell = (u + u2) * 0.5;
+  const min = isFemale ? 0.90 : 0.95;
+  const max = isFemale ? 1.02 : 1.08;
+  return Number((min + bell * (max - min)).toFixed(3));
+}
+

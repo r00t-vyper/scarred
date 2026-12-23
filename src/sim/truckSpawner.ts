@@ -194,3 +194,65 @@ export function findFlatMovingTruckSpot(
   );
   return null;
 }
+
+/**
+ * Checks whether any vehicle prop (`broken_pickup`, `broken_sedan`, `broken_ambulance`, `moving_truck`)
+ * sits cleanly outside buildings, walls, doors, and low roofs/interiors.
+ */
+export function isVehiclePoseClearOfBuildings(
+  world: HalfVoxelWorld,
+  cx: number,
+  groundY: number,
+  cz: number,
+  yaw: number,
+  kind: 'broken_pickup' | 'broken_sedan' | 'broken_ambulance' | 'moving_truck',
+): boolean {
+  const halfLen = kind === 'moving_truck' ? 2.95 : kind === 'broken_ambulance' ? 2.25 : kind === 'broken_pickup' ? 2.1 : 1.95;
+  const halfWid = kind === 'moving_truck' ? 1.28 : kind === 'broken_ambulance' ? 1.05 : 0.98;
+  const bodyH = kind === 'moving_truck' ? 2.65 : kind === 'broken_ambulance' ? 2.25 : 1.65;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+
+  const baseVy = Math.floor((groundY + 0.12) / VOXEL_SIZE);
+  const maxBodyVy = Math.min(world.sizeY - 1, Math.floor((groundY + bodyH) / VOXEL_SIZE));
+  const roofCheckMaxVy = Math.min(world.sizeY - 1, baseVy + 13); // ~6.5m low-roof building interior check
+
+  const xSamples = [-halfLen, -halfLen * 0.45, 0, halfLen * 0.45, halfLen];
+  const zSamples = [-halfWid, 0, halfWid];
+
+  for (let xi = 0; xi < xSamples.length; xi++) {
+    const lx = xSamples[xi];
+    for (let zi = 0; zi < zSamples.length; zi++) {
+      const lz = zSamples[zi];
+      const wx = cx + lx * cosY + lz * sinY;
+      const wz = cz - lx * sinY + lz * cosY;
+      const vx = Math.floor(wx / VOXEL_SIZE);
+      const vz = Math.floor(wz / VOXEL_SIZE);
+
+      // 1) Reject any solid structural/wall/door/fence/tree block overlapping the vehicle body volume
+      for (let vy = baseVy + 1; vy <= maxBodyVy; vy++) {
+        const id = world.getBlock(vx, vy, vz);
+        if (id === BLOCK_IDS.AIR) continue;
+        const tr = getBlockTrait(id);
+        if (!tr) continue;
+        if (tr.isFoliage || tr.isLiquid) continue;
+        if (tr.isSolid || tr.isDoor || tr.isFence || tr.isTreeLog) {
+          return false;
+        }
+      }
+
+      // 2) Reject indoor/under-roof spawning (ignore leaf canopies & high sky bridges >= 6.5m)
+      if (xi >= 1 && xi <= 3 && zi === 1) {
+        for (let vy = maxBodyVy + 1; vy <= roofCheckMaxVy; vy++) {
+          const id = world.getBlock(vx, vy, vz);
+          if (id === BLOCK_IDS.AIR) continue;
+          const tr = getBlockTrait(id);
+          if (!tr || tr.isFoliage || tr.isLiquid) continue;
+          if (tr.isSolid) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+

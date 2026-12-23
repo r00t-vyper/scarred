@@ -26,6 +26,8 @@ interface ScopeOverlayProps {
   swayOffsetY?: number;
   rangefinderDistM?: number | null;
   pipActive?: boolean;
+  binocularsActive?: boolean;
+  binocularsZoom?: number;
   scopeRenderMode?: 'pip' | 'overlay';
   nvgOn?: boolean;
   ambientLux?: number;
@@ -45,6 +47,8 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
   swayOffsetY,
   rangefinderDistM = null,
   pipActive = false,
+  binocularsActive = false,
+  binocularsZoom = 4,
   scopeRenderMode = 'pip',
   nvgOn = false,
   ambientLux = 0.5,
@@ -84,12 +88,11 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
     const activeGrain = (isAiming && (visual === 'nv_ranger' || visual === 'thermal_ir')) || nvgOn;
     if (!activeGrain) return;
     const id = window.setInterval(() => {
-      if (grainRef.current) {
-        const ox = Math.floor(Math.random() * 64);
-        const oy = Math.floor(Math.random() * 64);
-        grainRef.current.style.backgroundPosition = `${ox}px ${oy}px`;
-      }
-    }, 65);
+      if (document.hidden || !grainRef.current) return;
+      const ox = (Math.random() * 64) | 0;
+      const oy = (Math.random() * 64) | 0;
+      grainRef.current.style.backgroundPosition = `${ox}px ${oy}px`;
+    }, 75);
     return () => window.clearInterval(id);
   }, [isAiming, visual, nvgOn]);
 
@@ -154,6 +157,44 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
       </div>
     );
   };
+
+  if (binocularsActive) {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 select-none overflow-hidden" data-testid="binoculars-overlay">
+        {/* Subtle etched mil-dot rangefinder reticle centered inside the magnified PiP lenses */}
+        <svg viewBox="0 0 1000 562" className="fixed inset-0 h-full w-full">
+          <g stroke="rgba(22, 26, 22, 0.85)" strokeWidth="1.4" fill="none">
+            <line x1="408" y1="281" x2="482" y2="281" />
+            <line x1="518" y1="281" x2="592" y2="281" />
+            <line x1="500" y1="210" x2="500" y2="263" />
+            <line x1="500" y1="299" x2="500" y2="352" />
+            {[-64, -42, -20, 20, 42, 64].map((ox) => (
+              <line key={`bx${ox}`} x1={500 + ox} y1={ox % 42 === 0 ? 275 : 277} x2={500 + ox} y2={ox % 42 === 0 ? 287 : 285} />
+            ))}
+            {[-52, -32, 32, 52].map((oy) => (
+              <line key={`by${oy}`} x1={oy % 52 === 0 ? 494 : 496} y1={281 + oy} x2={oy % 52 === 0 ? 506 : 504} y2={281 + oy} />
+            ))}
+          </g>
+          <g stroke="rgba(242, 202, 118, 0.9)" strokeWidth="1.1" fill="none">
+            <circle cx="500" cy="281" r="2.2" fill="rgba(242, 202, 118, 0.85)" />
+            <line x1="487" y1="281" x2="495" y2="281" />
+            <line x1="505" y1="281" x2="513" y2="281" />
+            <line x1="500" y1="268" x2="500" y2="276" />
+            <line x1="500" y1="286" x2="500" y2="294" />
+          </g>
+        </svg>
+        {/* Crisp top-center optical readout & live laser rangefinder */}
+        <div className="fixed top-6 left-1/2 flex -translate-x-1/2 items-center gap-3 border border-[#5e5642]/80 bg-[#0d100e]/88 px-3 py-1 font-mono text-[11px] tracking-[0.18em] text-[#e6c885]">
+          <span>BINO {binocularsZoom}×</span>
+          <span className="text-[#4a544a]">|</span>
+          <span>{rangefinderDistM !== null ? `${rangefinderDistM.toFixed(1)}m` : '---.-m'}</span>
+          <span className="text-[#4a544a]">|</span>
+          <span className="text-[10px] text-[#aeb8ae]">SCROLL ZOOM</span>
+        </div>
+        {renderNvgGoggles()}
+      </div>
+    );
+  }
 
   if (!isAiming || visual === 'none') return renderNvgGoggles();
 

@@ -44,6 +44,15 @@ export function computeFacingTowardPlayer(playerYaw: number): 0 | 1 | 2 | 3 {
   return toPlayerX >= 0 ? 2 : 3;
 }
 
+/** Converts player yaw so placed stairs ascend AWAY from the player (high riser on the far side). */
+export function computeFacingAwayFromPlayer(playerYaw: number): 0 | 1 | 2 | 3 {
+  const toward = computeFacingTowardPlayer(playerYaw);
+  if (toward === 0) return 1;
+  if (toward === 1) return 0;
+  if (toward === 2) return 3;
+  return 2;
+}
+
 function facingToYaw(facing: 0 | 1 | 2 | 3): number {
   if (facing === 1) return 0;
   if (facing === 0) return Math.PI;
@@ -82,8 +91,8 @@ export class WorkbenchSceneRenderer {
       roughness: 0.85,
       metalness: 0.05,
       bumpScale: 0.032,
-      emissiveHex: 0xff4512,
-      emissiveIntensity: 1.65,
+      emissiveHex: 0xd93c10,
+      emissiveIntensity: 0.72,
     });
     this.emberMats.push(emberMat);
 
@@ -93,8 +102,8 @@ export class WorkbenchSceneRenderer {
       pattern: 'stone_block',
       roughness: 0.7,
       metalness: 0.35,
-      emissiveHex: 0xc94112,
-      emissiveIntensity: 0.55,
+      emissiveHex: 0xaa3610,
+      emissiveIntensity: 0.28,
     });
     this.emberMats.push(burnerMat);
 
@@ -359,9 +368,9 @@ export class WorkbenchSceneRenderer {
   }
 
   update(elapsedSec: number): void {
-    const pulse = 1.32 + Math.sin(elapsedSec * 5.2) * 0.3 + Math.sin(elapsedSec * 11.7) * 0.16;
+    const pulse = 0.62 + Math.sin(elapsedSec * 5.2) * 0.14 + Math.sin(elapsedSec * 11.7) * 0.08;
     if (this.emberMats[0]) this.emberMats[0].emissiveIntensity = pulse;
-    if (this.emberMats[1]) this.emberMats[1].emissiveIntensity = 0.42 + Math.sin(elapsedSec * 3.8) * 0.12;
+    if (this.emberMats[1]) this.emberMats[1].emissiveIntensity = 0.22 + Math.sin(elapsedSec * 3.8) * 0.06;
   }
 
   static buildColliders(benches: ReadonlyArray<PlacedWorkbench>): SolidColliderBox[] {
