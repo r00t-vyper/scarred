@@ -88,11 +88,14 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
   const switches = [
     ['enable-gpu-rasterization', null],
     ['ignore-gpu-blocklist', null],
-    ['enable-accelerated-2d-canvas', null],
-    ['disable-renderer-backgrounding', null],
-    ['disable-background-timer-throttling', null],
-    ['disable-backgrounding-occluded-windows', null],
   ];
+
+  // Keep renderer responsive during MP hosting / uncapped mode without forcing unnecessary background burn
+  if (!prefs.vsyncEnabled || prefs.nvidiaReflex !== 'off') {
+    switches.push(['disable-renderer-backgrounding', null]);
+    switches.push(['disable-background-timer-throttling', null]);
+    switches.push(['disable-backgrounding-occluded-windows', null]);
+  }
 
   // Zero-copy breaks ANGLE-Vulkan swapchain sync on Windows NVIDIA GPUs (causes heavy stutter)
   if (effectiveBackend !== 'vulkan') {
@@ -123,10 +126,12 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
     switches.push(['use-angle', 'd3d11']);
   }
 
-  // Unlock full Windows hardware refresh / FPS when VSync is off or limit > 60 FPS
+  // Unlock full Windows hardware refresh / FPS when VSync is explicitly off or frame limit exceeds 60 FPS
   if (!prefs.vsyncEnabled || prefs.frameLimitFps > 60) {
     switches.push(['disable-frame-rate-limit', null]);
-    switches.push(['disable-gpu-vsync', null]);
+    if (!prefs.vsyncEnabled) {
+      switches.push(['disable-gpu-vsync', null]);
+    }
   }
 
   // Hardware overlay promotion lowers DX11/GL latency, but stalls ANGLE-Vulkan on Windows 11

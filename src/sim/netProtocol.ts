@@ -12,7 +12,14 @@ import { sanitizeCookingStationState, type CookingStationState } from './cooking
 import type { InventorySlotItem, InventoryItemCategory } from './inventory';
 import type { BiomeId, WeatherPreset } from './worldGen';
 import type { PlayMode, DifficultyMode, LootDifficultyMode } from './uiTypes';
-import { sanitizeTeamId, type TeamId } from './teams';
+import {
+  sanitizeCustomTeam,
+  sanitizeTeamId,
+  type CustomTeamDef,
+  type PlayerDeathCause,
+  type TeamId,
+} from './teams';
+import { sanitizeAppearance, type CharacterAppearance } from './appearance';
 
 export const MP_PROTOCOL_VERSION = 2;
 export const MP_TICK_HZ = 20;
@@ -94,7 +101,9 @@ export interface NetPlayerState {
   id: string;
   name: string;
   outfitHex: number;
+  appearance?: CharacterAppearance;
   team?: TeamId | null;
+  customTeamId?: string | null;
   x: number;
   y: number;
   z: number;
@@ -243,7 +252,9 @@ export type ClientNetMessage =
       protocolVersion: number;
       name: string;
       outfitHex: number;
+      appearance?: CharacterAppearance;
       team?: TeamId | null;
+      customTeamId?: string | null;
       playMode?: PlayMode;
       gear?: NetGearSignature;
       passwordProof?: string;
@@ -268,7 +279,9 @@ export type ClientNetMessage =
       hp: number;
       alive: boolean;
       gear?: NetGearSignature;
+      appearance?: CharacterAppearance;
       team?: TeamId | null;
+      customTeamId?: string | null;
       lean?: number;
       vehicle?: 'none' | 'bike' | 'moped' | 'kayak' | 'couch';
       vehicleSeat?: 0 | 1;
@@ -352,7 +365,22 @@ export type ClientNetMessage =
       targetId?: string;
       enabled?: boolean;
       playMode?: 'survival' | 'creative';
-    };
+    }
+  | { type: 'team_create'; team: CustomTeamDef }
+  | { type: 'team_join'; teamId: string | null }
+  | {
+      type: 'flag_claim';
+      q: number;
+      r: number;
+      x: number;
+      y: number;
+      z: number;
+      teamId: string;
+      teamName: string;
+      primaryHex: number;
+      emblemPixels?: string[];
+    }
+  | { type: 'player_died'; cause: PlayerDeathCause | string; detail?: string };
 
 // ============================================================================
 // Server -> Client Messages
@@ -380,6 +408,7 @@ export type ServerNetMessage =
       containerStates: Array<{ containerId: string; slots: Array<InventorySlotItem | null> }>;
       lockedContainers: Array<{ containerId: string; byPlayerId: string }>;
       sleepStatus: NetSleepStatus;
+      customTeams?: CustomTeamDef[];
     }
   | {
       type: 'snapshot';
@@ -460,6 +489,20 @@ export type ServerNetMessage =
       x?: number;
       y?: number;
       z?: number;
+    }
+  | { type: 'teams_sync'; teams: CustomTeamDef[] }
+  | {
+      type: 'flag_claimed';
+      q: number;
+      r: number;
+      x: number;
+      y: number;
+      z: number;
+      teamId: string;
+      teamName: string;
+      primaryHex: number;
+      emblemPixels?: string[];
+      byPlayerId: string;
     }
   | { type: 'auth_challenge'; salt: string; requiresPassword: boolean }
   | { type: 'error'; code: string; message: string };
@@ -790,7 +833,9 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         protocolVersion: clampFinite(obj.protocolVersion, 0, 999, 0),
         name: sanitizePlayerName(obj.name),
         outfitHex: sanitizeOutfitHex(obj.outfitHex),
+        appearance: obj.appearance ? sanitizeAppearance(obj.appearance as Partial<CharacterAppearance>) : undefined,
         team: sanitizeTeamId(obj.team),
+        customTeamId: typeof obj.customTeamId === 'string' && SAFE_ID_REGEX.test(obj.customTeamId) ? obj.customTeamId : null,
         playMode: obj.playMode === 'creative' ? 'creative' : 'survival',
         gear: sanitizeNetGearSignature(obj.gear),
         passwordProof:
@@ -832,7 +877,14 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         hp: clampFinite(obj.hp, 0, 100, 100),
         alive: Boolean(obj.alive),
         gear: sanitizeNetGearSignature(obj.gear),
+        appearance: obj.appearance ? sanitizeAppearance(obj.appearance as Partial<CharacterAppearance>) : undefined,
         team: obj.team === undefined ? undefined : sanitizeTeamId(obj.team),
+        customTeamId:
+          obj.customTeamId === undefined
+            ? undefined
+            : typeof obj.customTeamId === 'string' && SAFE_ID_REGEX.test(obj.customTeamId)
+              ? obj.customTeamId
+              : null,
         lean: typeof obj.lean === 'number' && Number.isFinite(obj.lean) ? Math.max(-1, Math.min(1, obj.lean)) : 0,
         vehicle:
           obj.vehicle === 'bike' || obj.vehicle === 'moped' || obj.vehicle === 'kayak' || obj.vehicle === 'couch'
@@ -1150,6 +1202,45 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         enabled: typeof obj.enabled === 'boolean' ? obj.enabled : undefined,
       };
     }
+    case 'team_create': {
+      const team = sanitizeCustomTeam(obj.team);
+      if (!team) return null;
+      return { type: 'team_create', team };
+    }
+    case 'team_join': {
+      if (obj.teamId === null || obj.teamId === '') {
+        return { type: 'team_join', teamId: null };
+      }
+      if (typeof obj.teamId !== 'string' || !SAFE_ID_REGEX.test(obj.teamId)) return null;
+      return { type: 'team_join', teamId: obj.teamId };
+    }
+    case 'flag_claim': {
+      if (typeof obj.teamId !== 'string' || !SAFE_ID_REGEX.test(obj.teamId)) return null;
+      const teamName = (sanitizeChatText(obj.teamName) || 'Team').slice(0, 24);
+      const primaryHex =
+        typeof obj.primaryHex === 'number' && Number.isFinite(obj.primaryHex)
+          ? obj.primaryHex & 0xffffff
+          : 0xc85c28;
+      return {
+        type: 'flag_claim',
+        q: Math.floor(clampFinite(obj.q, -10000, 10000, 0)),
+        r: Math.floor(clampFinite(obj.r, -10000, 10000, 0)),
+        x: clampFinite(obj.x, -50000, 50000, 0),
+        y: clampFinite(obj.y, -20, 260, 10),
+        z: clampFinite(obj.z, -50000, 50000, 0),
+        teamId: obj.teamId,
+        teamName,
+        primaryHex,
+        emblemPixels: Array.isArray(obj.emblemPixels) && obj.emblemPixels.length === 256
+          ? obj.emblemPixels.map((px) => (typeof px === 'string' && /^#[0-9a-fA-F]{6}$/.test(px) ? px.toLowerCase() : ''))
+          : undefined,
+      };
+    }
+    case 'player_died': {
+      const cause = typeof obj.cause === 'string' ? obj.cause.replace(/[^a-zA-Z0-9_ -]/g, '').slice(0, 32) : 'unknown';
+      const detail = typeof obj.detail === 'string' ? sanitizeChatText(obj.detail).slice(0, 48) : undefined;
+      return { type: 'player_died', cause: cause || 'unknown', detail };
+    }
     default:
       return null;
   }
@@ -1160,7 +1251,9 @@ export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
     id: p.id,
     name: p.name,
     outfitHex: p.outfitHex,
+    ...(p.appearance ? { appearance: p.appearance } : {}),
     ...(p.team ? { team: p.team } : {}),
+    ...(p.customTeamId ? { customTeamId: p.customTeamId } : {}),
     x: round2(p.x),
     y: round2(p.y),
     z: round2(p.z),

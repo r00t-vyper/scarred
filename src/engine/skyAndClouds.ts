@@ -69,6 +69,12 @@ export class WyomingSkyAndClouds {
   private hasInitialized = false;
   private skyElapsed = 0;
   private cloudFlushAccum = 0;
+  private lastSunSnapX = NaN;
+  private lastSunSnapY = NaN;
+  private lastSunSnapZ = NaN;
+  private lastSunFx = NaN;
+  private lastSunFy = NaN;
+  private lastSunFz = NaN;
 
   constructor(scene: THREE.Scene) {
     this.skyUniforms = {
@@ -133,7 +139,7 @@ export class WyomingSkyAndClouds {
           }
 
           // Realistic Solar Disc, Autumn Mie Scatter & Sunset/Sunrise Horizon Glow
-          vec3 sDir = normalize(uSunDir);
+          vec3 sDir = uSunDir;
           float sunAbove = smoothstep(-0.08, 0.08, sDir.y);
           float sunDot = max(dot(dir, sDir), 0.0);
           float lowSun = smoothstep(0.42, -0.04, sDir.y) * smoothstep(-0.18, 0.02, sDir.y);
@@ -154,7 +160,7 @@ export class WyomingSkyAndClouds {
           float corona = pow(sunDot, 72.0) * 0.88 * sunAbove;
           float core = smoothstep(0.9978, 0.9991, sunDot) * 2.15 * sunAbove;
           float sunRays = 0.0;
-          if (sunAbove > 0.001 && uNightFactor < 0.99) {
+          if (sunAbove > 0.001 && uNightFactor < 0.99 && sunDot > 0.25) {
             vec3 rayUp = abs(sDir.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
             vec3 rayRight = normalize(cross(rayUp, sDir));
             vec3 rayOrtho = normalize(cross(sDir, rayRight));
@@ -196,10 +202,10 @@ export class WyomingSkyAndClouds {
           }
 
           // Accurate 180-deg Opposite Phased Moon Disc, Lunar Maria Texture & Silver Atmospheric Glow
-          vec3 mDir = normalize(uMoonDir);
+          vec3 mDir = uMoonDir;
           float moonAbove = smoothstep(-0.06, 0.06, mDir.y);
           float moonDot = max(dot(dir, mDir), 0.0);
-          float moonHalo = pow(moonDot, 18.0) * (0.14 + uMoonIllum * 0.26) * max(0.18, uNightFactor) * moonAbove;
+          float moonHalo = moonDot > 0.5 ? pow(moonDot, 18.0) * (0.14 + uMoonIllum * 0.26) * max(0.18, uNightFactor) * moonAbove : 0.0;
           float moonDisc = smoothstep(0.9980, 0.9988, moonDot) * moonAbove;
           if (moonDisc > 0.01 && h > -0.02) {
             vec3 upRef = abs(mDir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
@@ -323,6 +329,7 @@ export class WyomingSkyAndClouds {
   }
 
   setCloudQuality(quality: CloudQuality): void {
+    if (quality === this.cloudQuality) return;
     this.cloudQuality = quality;
     const isOff = quality === 'off';
     const isFlat = quality === 'flat';
@@ -463,14 +470,14 @@ export class WyomingSkyAndClouds {
 
     // True light-view-space texel snapping: project camera focus onto directional light's (right, up, forward) basis
     // and snap right/up to exact shadow-map world texel increments -> zero shadow edge crawl/flicker!
-    const lLen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
-    const fx = lx / lLen;
-    const fy = ly / lLen;
-    const fz = lz / lLen;
+    const invL = 1 / (Math.sqrt(lx * lx + ly * ly + lz * lz) || 1);
+    const fx = lx * invL;
+    const fy = ly * invL;
+    const fz = lz * invL;
     // right = normalize(cross(worldUp(0,1,0), forward)) = normalize(fz, 0, -fx)
-    const rLen = Math.sqrt(fz * fz + fx * fx) || 1;
-    const rx = fz / rLen;
-    const rz = -fx / rLen;
+    const invR = 1 / (Math.sqrt(fz * fz + fx * fx) || 1);
+    const rx = fz * invR;
+    const rz = -fx * invR;
     // up = cross(forward, right)
     const ux = fy * rz;
     const uy = fz * rx - fx * rz;
@@ -493,10 +500,25 @@ export class WyomingSkyAndClouds {
     const snapY = uy * projU + fy * projF;
     const snapZ = rz * projR + uz * projU + fz * projF;
 
-    sunLight.target.position.set(snapX, snapY, snapZ);
-    sunLight.position.set(snapX + fx * 92, snapY + fy * 92, snapZ + fz * 92);
-    sunLight.target.updateMatrixWorld();
-    sunLight.updateMatrixWorld();
+    if (
+      snapX !== this.lastSunSnapX ||
+      snapY !== this.lastSunSnapY ||
+      snapZ !== this.lastSunSnapZ ||
+      fx !== this.lastSunFx ||
+      fy !== this.lastSunFy ||
+      fz !== this.lastSunFz
+    ) {
+      this.lastSunSnapX = snapX;
+      this.lastSunSnapY = snapY;
+      this.lastSunSnapZ = snapZ;
+      this.lastSunFx = fx;
+      this.lastSunFy = fy;
+      this.lastSunFz = fz;
+      sunLight.target.position.set(snapX, snapY, snapZ);
+      sunLight.position.set(snapX + fx * 92, snapY + fy * 92, snapZ + fz * 92);
+      sunLight.target.updateMatrixWorld();
+      sunLight.updateMatrixWorld();
+    }
 
     // Vibrant Wyoming autumn atmospheric palette: crisp sapphire-cobalt zenith,
     // warm golden-apricot horizon, and sky-matched exponential distance fog that smoothly veils

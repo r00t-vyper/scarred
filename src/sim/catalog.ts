@@ -69,6 +69,7 @@ export interface VoxelBlockTrait {
   doorOpen?: boolean;
   doorReinforced?: boolean;
   isLadder?: boolean;
+  isBarricade?: boolean;
   isTrapdoor?: boolean;
   trapdoorOpen?: boolean;
   isStair?: boolean;
@@ -669,6 +670,15 @@ export const BLOCK_IDS = {
   AMANITA_MUSHROOM: 427,
   SAGUARO_CACTUS: 428,
   TREE_FUNGUS: 429,
+  // Plank barricade (wall-hugging, breakable, non-climbable), rusted steel ladder variant & water tower blocks
+  PLANK_BARRICADE: 430,
+  RUSTED_METAL_LADDER: 431,
+  WATER_TOWER_TANK_PANEL: 432,
+  WATER_TOWER_RUST_PANEL: 433,
+  WATER_TOWER_STRUT: 434,
+  WATER_TOWER_CATWALK: 435,
+  WATER_TOWER_ROOF_PANEL: 436,
+  WATER_TOWER_PIPE: 437,
 } as const;
 
 // Tile IDs matching wytex.ts procedural 16x16 material generator (104 tiles = 8x13 atlas)
@@ -791,6 +801,14 @@ export const WYTEX_TILES = {
   SAGUARO_CACTUS: 115,
   PRICKLY_PEAR_CACTUS: 116,
   TREE_FUNGUS: 117,
+  PLANK_BARRICADE: 118,
+  RUSTED_METAL_LADDER: 119,
+  WATER_TOWER_TANK_PANEL: 120,
+  WATER_TOWER_RUST_PANEL: 121,
+  WATER_TOWER_STRUT: 122,
+  WATER_TOWER_CATWALK: 123,
+  WATER_TOWER_ROOF_PANEL: 124,
+  WATER_TOWER_PIPE: 125,
 } as const;
 
 export function isWorkbenchBlock(blockId: number): boolean {
@@ -3635,6 +3653,142 @@ const EXTRA_BLOCK_TRAITS = new Map<number, VoxelBlockTrait>([
     penetrationResistanceJ: 12,
     ricochetFactor: 0.0,
   }],
+  [BLOCK_IDS.PLANK_BARRICADE, {
+    densityKgM3: 480,
+    compressiveLimitKpa: 14000,
+    shearLimitKpa: 3600,
+    tensileTransferRatio: 0.42,
+    frictionMu: 0.65,
+    thermalConductivity: 0.09,
+    ignitionTempK: 530,
+    fuelEnergyKj: 6200,
+    radiationMu: 0.05,
+    isSolid: false,
+    isWalkThrough: false,
+    isCutout: true,
+    isBarricade: true,
+    isLadder: false,
+    wytexTileId: WYTEX_TILES.PLANK_BARRICADE,
+    maxHp: 120,
+    penetrationResistanceJ: 340,
+    ricochetFactor: 0.02,
+  }],
+  [BLOCK_IDS.RUSTED_METAL_LADDER, {
+    densityKgM3: 2450,
+    compressiveLimitKpa: 76000,
+    shearLimitKpa: 28000,
+    tensileTransferRatio: 0.72,
+    frictionMu: 0.74,
+    thermalConductivity: 0.28,
+    ignitionTempK: 1750,
+    fuelEnergyKj: 0,
+    radiationMu: 0.22,
+    isSolid: false,
+    isWalkThrough: true,
+    isCutout: true,
+    isLadder: true,
+    wytexTileId: WYTEX_TILES.RUSTED_METAL_LADDER,
+    maxHp: 2100,
+    penetrationResistanceJ: 1100,
+    ricochetFactor: 0.22,
+  }],
+  [BLOCK_IDS.WATER_TOWER_TANK_PANEL, {
+    densityKgM3: 6800,
+    compressiveLimitKpa: 185000,
+    shearLimitKpa: 82000,
+    tensileTransferRatio: 0.84,
+    frictionMu: 0.58,
+    thermalConductivity: 0.72,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.75,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_TANK_PANEL,
+    maxHp: 3200,
+    penetrationResistanceJ: 4800,
+    ricochetFactor: 0.35,
+  }],
+  [BLOCK_IDS.WATER_TOWER_RUST_PANEL, {
+    densityKgM3: 6200,
+    compressiveLimitKpa: 162000,
+    shearLimitKpa: 72000,
+    tensileTransferRatio: 0.78,
+    frictionMu: 0.68,
+    thermalConductivity: 0.66,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.68,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_RUST_PANEL,
+    maxHp: 2600,
+    penetrationResistanceJ: 4200,
+    ricochetFactor: 0.28,
+  }],
+  [BLOCK_IDS.WATER_TOWER_STRUT, {
+    densityKgM3: 7200,
+    compressiveLimitKpa: 198000,
+    shearLimitKpa: 88000,
+    tensileTransferRatio: 0.88,
+    frictionMu: 0.62,
+    thermalConductivity: 0.82,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.72,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_STRUT,
+    maxHp: 3600,
+    penetrationResistanceJ: 5200,
+    ricochetFactor: 0.36,
+  }],
+  [BLOCK_IDS.WATER_TOWER_CATWALK, {
+    densityKgM3: 4800,
+    compressiveLimitKpa: 132000,
+    shearLimitKpa: 58000,
+    tensileTransferRatio: 0.74,
+    frictionMu: 0.78,
+    thermalConductivity: 0.54,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.48,
+    isSolid: true,
+    isCutout: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_CATWALK,
+    maxHp: 1900,
+    penetrationResistanceJ: 2600,
+    ricochetFactor: 0.2,
+  }],
+  [BLOCK_IDS.WATER_TOWER_ROOF_PANEL, {
+    densityKgM3: 5400,
+    compressiveLimitKpa: 145000,
+    shearLimitKpa: 64000,
+    tensileTransferRatio: 0.76,
+    frictionMu: 0.64,
+    thermalConductivity: 0.62,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.56,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_ROOF_PANEL,
+    maxHp: 2200,
+    penetrationResistanceJ: 3200,
+    ricochetFactor: 0.26,
+  }],
+  [BLOCK_IDS.WATER_TOWER_PIPE, {
+    densityKgM3: 6400,
+    compressiveLimitKpa: 174000,
+    shearLimitKpa: 76000,
+    tensileTransferRatio: 0.82,
+    frictionMu: 0.62,
+    thermalConductivity: 0.74,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.66,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_PIPE,
+    maxHp: 2800,
+    penetrationResistanceJ: 4100,
+    ricochetFactor: 0.3,
+  }],
 ]);
 
 const EXTRA_BLOCK_NAMES = new Map<number, string>([
@@ -3661,6 +3815,14 @@ const EXTRA_BLOCK_NAMES = new Map<number, string>([
   [BLOCK_IDS.AMANITA_MUSHROOM, 'Amanita Fly Agaric'],
   [BLOCK_IDS.SAGUARO_CACTUS, 'Saguaro Cactus'],
   [BLOCK_IDS.TREE_FUNGUS, 'Shelf Bracket Fungus'],
+  [BLOCK_IDS.PLANK_BARRICADE, 'Nailed Plank Barricade'],
+  [BLOCK_IDS.RUSTED_METAL_LADDER, 'Rusted Steel Tower Ladder'],
+  [BLOCK_IDS.WATER_TOWER_TANK_PANEL, 'Water Tower Tank Plate'],
+  [BLOCK_IDS.WATER_TOWER_RUST_PANEL, 'Rusted Water Tower Plate'],
+  [BLOCK_IDS.WATER_TOWER_STRUT, 'Water Tower Steel Strut'],
+  [BLOCK_IDS.WATER_TOWER_CATWALK, 'Water Tower Grate Catwalk'],
+  [BLOCK_IDS.WATER_TOWER_ROOF_PANEL, 'Water Tower Roof Sheet'],
+  [BLOCK_IDS.WATER_TOWER_PIPE, 'Water Tower Riser Pipe'],
 ]);
 
 export function getBlockCatalogItem(blockId: number): CatalogItem | undefined {
@@ -3945,6 +4107,7 @@ export function getBlockBreakTimeSec(
     blockId === BLOCK_IDS.BARN_WOOD_WALL ||
     blockId === BLOCK_IDS.WEATHERED_SHIPLAP ||
     blockId === BLOCK_IDS.BOARDED_WINDOW ||
+    blockId === BLOCK_IDS.PLANK_BARRICADE ||
     blockId === BLOCK_IDS.PINE_STAIRS ||
     blockId === BLOCK_IDS.PINE_WINDOW_FRAME ||
     blockId === BLOCK_IDS.WOOD_LADDER ||
@@ -3974,6 +4137,13 @@ export function getBlockBreakTimeSec(
     blockId === BLOCK_IDS.IRON_DOOR_CLOSED ||
     blockId === BLOCK_IDS.IRON_DOOR_OPEN ||
     blockId === BLOCK_IDS.METAL_LADDER ||
+    blockId === BLOCK_IDS.RUSTED_METAL_LADDER ||
+    blockId === BLOCK_IDS.WATER_TOWER_TANK_PANEL ||
+    blockId === BLOCK_IDS.WATER_TOWER_RUST_PANEL ||
+    blockId === BLOCK_IDS.WATER_TOWER_STRUT ||
+    blockId === BLOCK_IDS.WATER_TOWER_CATWALK ||
+    blockId === BLOCK_IDS.WATER_TOWER_ROOF_PANEL ||
+    blockId === BLOCK_IDS.WATER_TOWER_PIPE ||
     blockId === BLOCK_IDS.STRUCTURAL_STEEL_BEAM ||
     blockId === BLOCK_IDS.SILO_GALVANIZED_WALL ||
     blockId === BLOCK_IDS.CORRUGATED_TIN_SHEET ||

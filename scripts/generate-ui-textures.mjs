@@ -162,7 +162,9 @@ function sampleIron(x, y, w, h, seed = 43, brighten = 1.0) {
   return [(c[0] + micro) * brighten, (c[1] + micro) * brighten, (c[2] + micro) * brighten, 255];
 }
 
-writePng('tex-rust.png', 64, 64, makeTex(64, 64, (x, y, w, h) => sampleRust(x, y, w, h, 11)));
+if (!fs.existsSync(path.join(OUT, 'tex-rust.png'))) {
+  writePng('tex-rust.png', 64, 64, makeTex(64, 64, (x, y, w, h) => sampleRust(x, y, w, h, 11)));
+}
 writePng('tex-steel.png', 64, 64, makeTex(64, 64, (x, y, w, h) => sampleSteel(x, y, w, h, 29)));
 writePng('tex-iron.png', 64, 64, makeTex(64, 64, (x, y, w, h) => sampleIron(x, y, w, h, 43)));
 

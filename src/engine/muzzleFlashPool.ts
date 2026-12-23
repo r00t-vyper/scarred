@@ -24,7 +24,7 @@ function normalizeFlashImage(img: HTMLImageElement): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, size, size);
@@ -68,7 +68,6 @@ function normalizeFlashImage(img: HTMLImageElement): THREE.CanvasTexture {
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
   return tex;
 }
 
@@ -115,14 +114,23 @@ export function getMuzzleFlashTextures(): THREE.Texture[] {
         list[idx] = normalizeFlashImage(img);
         remaining--;
         if (remaining <= 0 && !failed && sharedFallbackTex === fallback) {
-          fallback.dispose();
           sharedFallbackTex = null;
+          fallback.dispose();
         }
       };
       img.onerror = () => {
         failed = true;
         remaining--;
-        if (remaining <= 0) loadStarted = false;
+        if (remaining <= 0) {
+          loadStarted = false;
+          if (cachedTextures === list && list.every((t) => t === fallback)) {
+            cachedTextures = null;
+            if (sharedFallbackTex === fallback) {
+              sharedFallbackTex = null;
+              fallback.dispose();
+            }
+          }
+        }
       };
       img.src = FLASH_TEXTURE_URLS[idx];
     }
@@ -132,20 +140,22 @@ export function getMuzzleFlashTextures(): THREE.Texture[] {
 
 export function disposeSharedMuzzleFlashTextures(): void {
   const seen = new Set<THREE.Texture>();
-  if (cachedTextures) {
-    for (const tex of cachedTextures) {
+  const list = cachedTextures;
+  const fallback = sharedFallbackTex;
+  cachedTextures = null;
+  sharedFallbackTex = null;
+  loadStarted = false;
+  if (list) {
+    for (const tex of list) {
       if (!seen.has(tex)) {
         seen.add(tex);
         tex.dispose();
       }
     }
   }
-  if (sharedFallbackTex && !seen.has(sharedFallbackTex)) {
-    sharedFallbackTex.dispose();
+  if (fallback && !seen.has(fallback)) {
+    fallback.dispose();
   }
-  cachedTextures = null;
-  sharedFallbackTex = null;
-  loadStarted = false;
 }
 
 /**
@@ -176,7 +186,7 @@ export class BillboardMuzzleFlash {
     this.sprite = new THREE.Sprite(this.material);
     this.sprite.visible = false;
     this.sprite.renderOrder = renderOrder;
-    this.sprite.frustumCulled = false;
+    this.sprite.frustumCulled = true;
   }
 
   trigger(scaleMult = 1.0, durationSec = 0.058): void {

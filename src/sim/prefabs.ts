@@ -9,6 +9,7 @@
 import { BLOCK_IDS } from './catalog';
 import { HalfVoxelWorld, SolidColliderBox, VOXEL_SIZE } from './voxelWorld';
 import { getVehicleBoxParts } from './vehicleGeometry';
+import { getWaterTowerColliderBoxes, getWaterTowerLadderZone } from './waterTowerStyle';
 
 export type ContainerKind =
   | 'luggage'
@@ -77,7 +78,8 @@ export interface WorldPropPlacement {
     | 'street_sign'
     | 'street_lamp'
     | 'head_on_stake'
-    | 'barbed_wire';
+    | 'barbed_wire'
+    | 'water_tower';
   x: number;
   y: number;
   z: number;
@@ -596,6 +598,9 @@ export function buildPropAndContainerColliders(
           );
         }
       }
+    } else if (p.kind === 'water_tower') {
+      const wtBoxes = getWaterTowerColliderBoxes(p.x, p.y, p.z);
+      for (let i = 0; i < wtBoxes.length; i++) boxes.push(wtBoxes[i]);
     }
   }
 
@@ -648,3 +653,20 @@ export function buildPropAndContainerColliders(
 
   return boxes;
 }
+
+/**
+ * Collects dynamic climbable ladder volumes integrated into 3D prop models
+ * (e.g., voxel water towers) so players can climb the model's ladder directly
+ * without placing detached ladder voxels beside it.
+ */
+export function buildPropLadderZones(props: WorldPropPlacement[]): SolidColliderBox[] {
+  const zones: SolidColliderBox[] = [];
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
+    if (p.kind === 'water_tower') {
+      zones.push(getWaterTowerLadderZone(p.x, p.y, p.z));
+    }
+  }
+  return zones;
+}
+

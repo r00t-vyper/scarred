@@ -302,7 +302,7 @@ function classifyVoxelBlockTab(blockId: number, name: string, isTrap?: boolean, 
   if (isWorkstation || blockId === BLOCK_IDS.CAMPFIRE_HEARTH || blockId === BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK || blockId === BLOCK_IDS.TORCH_POST || blockId === BLOCK_IDS.BOOKSHELF_CABINET || blockId === BLOCK_IDS.STORE_COUNTER || blockId === BLOCK_IDS.MILITARY_SUPPLY_CRATE) {
     return 'workstations';
   }
-  if (isTrap || isDoor || isFence || isLadder || isTrapdoor || isGlass || blockId === BLOCK_IDS.BOARDED_WINDOW || blockId === BLOCK_IDS.SANDBAG_BARRICADE || blockId === BLOCK_IDS.EXPLOSIVE_FUEL_BARREL || blockId === BLOCK_IDS.URANIUM_WASTE_DRUM) {
+  if (isTrap || isDoor || isFence || isLadder || isTrapdoor || isGlass || blockId === BLOCK_IDS.BOARDED_WINDOW || blockId === BLOCK_IDS.PLANK_BARRICADE || blockId === BLOCK_IDS.SANDBAG_BARRICADE || blockId === BLOCK_IDS.EXPLOSIVE_FUEL_BARREL || blockId === BLOCK_IDS.URANIUM_WASTE_DRUM) {
     return 'defense_traps';
   }
   // Keep all painted house siding variants & architectural slabs/stairs in Building Blocks even if named "Sandstone"

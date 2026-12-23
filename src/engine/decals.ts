@@ -51,7 +51,6 @@ function makePixelTexture(size: number, draw: (ctx: CanvasRenderingContext2D, s:
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
-  tex.needsUpdate = true;
   return tex;
 }
 
@@ -629,10 +628,18 @@ export class WorldDecalManager {
   }
 
   appendWallDecals(placements: WallDecalPlacement[]): void {
+    const MAX_WALL_DECALS = 512;
     for (const p of placements) {
       const key = `${p.kind}:${Math.round(p.x * 10)},${Math.round(p.y * 10)},${Math.round(p.z * 10)}`;
       if (this.seenWallKeys.has(key)) continue;
       this.seenWallKeys.add(key);
+
+      if (this.wallGroup.children.length >= MAX_WALL_DECALS) {
+        const oldest = this.wallGroup.children[0];
+        if (oldest) this.wallGroup.remove(oldest);
+        const firstKey = this.seenWallKeys.values().next().value;
+        if (firstKey !== undefined && firstKey !== key) this.seenWallKeys.delete(firstKey);
+      }
 
       const mesh = new THREE.Mesh(this.wallGeo, this.wallMats[p.kind]);
       const scale = p.kind === 'painting' || p.kind === 'map' ? 1.25 : p.kind === 'note' ? 0.72 : 0.96;
@@ -908,10 +915,19 @@ export class WorldDecalManager {
         else footDirty = true;
       }
     }
+    const flushRange = (inst: THREE.InstancedMesh, minIdx: number, maxIdx: number) => {
+      if (maxIdx < minIdx) return;
+      const attr = inst.instanceMatrix;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(minIdx * 16, (maxIdx - minIdx + 1) * 16);
+      attr.needsUpdate = true;
+    };
     if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
     if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
     const impactDirty = this.impactDirty;
     for (let i = 0; i < impactDirty.length; i++) impactDirty[i] = false;
+    const impMin = new Int32Array(this.impactInstanced.length).fill(1e9);
+    const impMax = new Int32Array(this.impactInstanced.length).fill(-1);
     for (let i = 0; i < this.impactPool.length; i++) {
       const slot = this.impactPool[i];
       if (!slot.active) continue;
@@ -921,6 +937,8 @@ export class WorldDecalManager {
         slot.active = false;
         inst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
         impactDirty[slot.poolIdx] = true;
+        if (slot.instIdx < impMin[slot.poolIdx]) impMin[slot.poolIdx] = slot.instIdx;
+        if (slot.instIdx > impMax[slot.poolIdx]) impMax[slot.poolIdx] = slot.instIdx;
         continue;
       }
       const fadeStart = slot.maxAge * 0.62;
@@ -933,14 +951,18 @@ export class WorldDecalManager {
         d.updateMatrix();
         inst.setMatrixAt(slot.instIdx, d.matrix);
         impactDirty[slot.poolIdx] = true;
+        if (slot.instIdx < impMin[slot.poolIdx]) impMin[slot.poolIdx] = slot.instIdx;
+        if (slot.instIdx > impMax[slot.poolIdx]) impMax[slot.poolIdx] = slot.instIdx;
       }
     }
     for (let i = 0; i < impactDirty.length; i++) {
-      if (impactDirty[i]) this.impactInstanced[i].instanceMatrix.needsUpdate = true;
+      if (impactDirty[i]) flushRange(this.impactInstanced[i], impMin[i], impMax[i]);
     }
-    // Clean up blood splatters over time for performance (reuse persistent dirty flags)
+    // Clean up blood splatters over time for performance (reuse persistent dirty flags + update ranges)
     const bloodDirty = this.bloodDirty;
     for (let i = 0; i < bloodDirty.length; i++) bloodDirty[i] = false;
+    const bMin = new Int32Array(this.bloodInstanced.length).fill(1e9);
+    const bMax = new Int32Array(this.bloodInstanced.length).fill(-1);
     for (let i = 0; i < this.bloodSlots.length; i++) {
       const slot = this.bloodSlots[i];
       if (!slot.active) continue;
@@ -950,6 +972,8 @@ export class WorldDecalManager {
         slot.active = false;
         inst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
         bloodDirty[slot.texIdx] = true;
+        if (slot.instIdx < bMin[slot.texIdx]) bMin[slot.texIdx] = slot.instIdx;
+        if (slot.instIdx > bMax[slot.texIdx]) bMax[slot.texIdx] = slot.instIdx;
         continue;
       }
       const fade = computeDecalFadeScale(slot.age, slot.maxAge);
@@ -961,13 +985,17 @@ export class WorldDecalManager {
         d.updateMatrix();
         inst.setMatrixAt(slot.instIdx, d.matrix);
         bloodDirty[slot.texIdx] = true;
+        if (slot.instIdx < bMin[slot.texIdx]) bMin[slot.texIdx] = slot.instIdx;
+        if (slot.instIdx > bMax[slot.texIdx]) bMax[slot.texIdx] = slot.instIdx;
       }
     }
     for (let ti = 0; ti < bloodDirty.length; ti++) {
-      if (bloodDirty[ti]) this.bloodInstanced[ti].instanceMatrix.needsUpdate = true;
+      if (bloodDirty[ti]) flushRange(this.bloodInstanced[ti], bMin[ti], bMax[ti]);
     }
-    // Clean up tire tracks over time
+    // Clean up tire tracks over time (range-bounded GPU upload)
     let trackDirty = false;
+    let tMin = 1e9;
+    let tMax = -1;
     for (let i = 0; i < this.tireTrackSlots.length; i++) {
       const slot = this.tireTrackSlots[i];
       if (!slot.active) continue;
@@ -976,6 +1004,8 @@ export class WorldDecalManager {
         slot.active = false;
         this.tireTrackInstanced.setMatrixAt(i, this.hiddenMatrix);
         trackDirty = true;
+        if (i < tMin) tMin = i;
+        if (i > tMax) tMax = i;
         continue;
       }
       const fade = computeDecalFadeScale(slot.age, slot.maxAge);
@@ -986,9 +1016,11 @@ export class WorldDecalManager {
         d.updateMatrix();
         this.tireTrackInstanced.setMatrixAt(i, d.matrix);
         trackDirty = true;
+        if (i < tMin) tMin = i;
+        if (i > tMax) tMax = i;
       }
     }
-    if (trackDirty) this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
+    if (trackDirty) flushRange(this.tireTrackInstanced, tMin, tMax);
   }
 
   spawnTireTrack(x: number, y: number, z: number, yaw: number, surface: 'snow' | 'mud' | 'soil'): void {

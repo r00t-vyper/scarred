@@ -710,6 +710,9 @@ export interface InfectedEntity {
   attackWindupTimer: number;
   attackCooldown: number;
   breachCooldown: number;
+  /** True when a zombie is clawing/banging outside a closed door (never opens or breaks doors). */
+  bangingDoor?: boolean;
+  bangingDoorTimer?: number;
   stridePhase: number;
   homeX: number;
   homeZ: number;
@@ -1818,6 +1821,12 @@ export function stepInfectedAI(
     if (inf.stumbleTimer && inf.stumbleTimer > 0) inf.stumbleTimer = Math.max(0, inf.stumbleTimer - dt);
     if (inf.attackCooldown > 0) inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
     if (inf.breachCooldown > 0) inf.breachCooldown = Math.max(0, inf.breachCooldown - dt);
+    if (inf.bangingDoorTimer && inf.bangingDoorTimer > 0) {
+      inf.bangingDoorTimer = Math.max(0, inf.bangingDoorTimer - dt);
+      if (inf.bangingDoorTimer <= 0) inf.bangingDoor = false;
+    } else if (inf.bangingDoor) {
+      inf.bangingDoor = false;
+    }
 
     // Pick nearest alive player target when multiple players exist (retargets cleanly on death/disconnect)
     let activePlayer = player;
@@ -2132,18 +2141,22 @@ export function stepInfectedAI(
         }
       }
 
-      // Indoor detection: if the player is sheltering inside a building within close proximity,
-      // nearby zombies sense movement/breathing/door seams and aggressively converge on the building!
-      if (!perceived && activePlayer.underRoof && distP < 18.0 && Math.abs(activePlayer.y - inf.y) < 5.5) {
-        const indoorDetectRange = activePlayer.stance === 'crouch' ? 9.5 : activePlayer.stance === 'prone' ? 6.5 : 15.0;
-        if (distP < indoorDetectRange * Math.max(0.85, detectMult)) {
-          perceived = true;
-          chaseTargetKind = 'player';
+      // Realistic muffled indoor awareness: only nearby MOVING players draw zombies to investigate
+      // (no psychic wallhacks on silent crouched survivors hiding behind closed walls!)
+      if (!perceived && activePlayer.underRoof && distP < 8.5 && Math.abs(activePlayer.y - inf.y) < 3.5) {
+        const isMovingAudibly = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.36;
+        const indoorDetectRange =
+          activePlayer.stance === 'prone'
+            ? 0
+            : activePlayer.stance === 'crouch'
+              ? isMovingAudibly ? 4.2 : 0
+              : isMovingAudibly ? 7.8 : 2.8;
+        if (indoorDetectRange > 0 && distP < indoorDetectRange * Math.max(0.8, detectMult)) {
           inf.targetX = activePlayer.x;
           inf.targetZ = activePlayer.z;
-          inf.alertTimer = Math.max(inf.alertTimer, 14.0);
-          if (inf.state === 'idle' || inf.state === 'investigate') {
-            inf.state = 'chase';
+          inf.alertTimer = Math.max(inf.alertTimer, 6.5);
+          if (inf.state === 'idle') {
+            inf.state = 'investigate';
           }
         }
       }
@@ -2220,7 +2233,10 @@ export function stepInfectedAI(
           : lockedNpc ? lockedNpc.z
             : lockedWild ? lockedWild.z
               : activePlayer.z;
-      inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      const strikeYaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      const strikeDy = Math.atan2(Math.sin(strikeYaw - inf.yaw), Math.cos(strikeYaw - inf.yaw));
+      const windupTurnRate = inf.archetype === 'fresh_sprinter' ? 11.5 : inf.archetype === 'ranch_heavy' ? 6.2 : 8.5;
+      inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + strikeDy * (1 - Math.exp(-windupTurnRate * dt));
       if (inf.attackWindupTimer <= 0) {
         let enteredEat = false;
         const vReach = isCrawlingNow ? 0.95 : 1.35;
@@ -2457,10 +2473,11 @@ export function stepInfectedAI(
           const leader = hordeLeaders.get(inf.hordeId);
           const anchorX = leader ? leader.x : inf.homeX;
           const anchorZ = leader ? leader.z : inf.homeZ;
-          const ang = Math.random() * Math.PI * 2;
-          const r = 1.8 + Math.random() * 4.0;
-          inf.targetX = anchorX + Math.cos(ang) * r;
-          inf.targetZ = anchorZ + Math.sin(ang) * r;
+          // Loose cohesive pack drift following the horde leader's heading when roaming
+          const driftAng = leader && leader.id !== inf.id ? leader.yaw + (Math.random() - 0.5) * 1.4 : Math.random() * Math.PI * 2;
+          const r = 1.6 + Math.random() * 3.8;
+          inf.targetX = anchorX + Math.sin(driftAng) * r;
+          inf.targetZ = anchorZ + Math.cos(driftAng) * r;
         } else {
           const ang = Math.random() * Math.PI * 2;
           const r = 2 + Math.random() * 5;
@@ -2557,11 +2574,41 @@ export function stepInfectedAI(
           ? INF_STEER_POS
           : INF_STEER_NEG;
       let moved = false;
-      let blockedDoorInfo: { vx: number; vy: number; vz: number; reinforced: boolean; isBreachable: boolean } | null = null;
+      let blockedDoorInfo: { vx: number; vy: number; vz: number; reinforced: boolean; isBreachable: boolean; isClosedDoor: boolean } | null = null;
       const lastChunkX = Math.floor(inf.x / (16 * VOXEL_SIZE));
       const lastChunkZ = Math.floor(inf.z / (16 * VOXEL_SIZE));
 
-      for (let sIdx = 0; sIdx < steerAngles.length; sIdx++) {
+      // Direct closed-door detection toward target: when a player or NPC is right behind a closed door,
+      // zombies press up to the door and bang/claw on it instead of detouring away sideways!
+      if ((inf.state === 'chase' || inf.state === 'investigate') && toDist > 0.2) {
+        const directDirX = toTx / toDist;
+        const directDirZ = toTz / toDist;
+        const footVyDirect = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
+        for (const probeDist of [npcRadius + 0.22, npcRadius + 0.48]) {
+          const dvx = Math.floor((inf.x + directDirX * probeDist) / VOXEL_SIZE);
+          const dvz = Math.floor((inf.z + directDirZ * probeDist) / VOXEL_SIZE);
+          for (let ci = 0; ci < 2; ci++) {
+            const dvy = ci === 0 ? footVyDirect + 1 : footVyDirect;
+            const dId = world.getBlock(dvx, dvy, dvz);
+            const dTr = getBlockTrait(dId);
+            if (dTr?.isDoor && !dTr.doorOpen) {
+              blockedDoorInfo = {
+                vx: dvx,
+                vy: dvy,
+                vz: dvz,
+                reinforced: Boolean(dTr.doorReinforced),
+                isBreachable: false,
+                isClosedDoor: true,
+              };
+              break;
+            }
+          }
+          if (blockedDoorInfo) break;
+        }
+      }
+
+      const skipSteerForClosedDoor = Boolean(blockedDoorInfo?.isClosedDoor);
+      for (let sIdx = 0; sIdx < (skipSteerForClosedDoor ? 0 : steerAngles.length); sIdx++) {
         const offsetAng = steerAngles[sIdx];
         const ang = activeBaseAngle + offsetAng;
         const dirX = Math.sin(ang);
@@ -2586,8 +2633,10 @@ export function stepInfectedAI(
             if (world.isSolid(nextVx, checkVy, nextVz)) {
               const checkId = world.getBlock(nextVx, checkVy, nextVz);
               const tr = getBlockTrait(checkId);
+              const isClosedDoor = Boolean(tr?.isDoor && !tr.doorOpen);
               const isDoorOrBarricade = Boolean(
-                (tr?.isDoor && !tr.doorOpen) ||
+                isClosedDoor ||
+                  checkId === BLOCK_IDS.PLANK_BARRICADE ||
                   checkId === BLOCK_IDS.BOARDED_WINDOW ||
                   checkId === BLOCK_IDS.WHITE_PICKET_FENCE ||
                   checkId === BLOCK_IDS.SPLIT_RAIL_FENCE,
@@ -2598,7 +2647,9 @@ export function stepInfectedAI(
                   vy: checkVy,
                   vz: nextVz,
                   reinforced: Boolean(tr.doorReinforced),
-                  isBreachable: !tr.doorReinforced,
+                  // Zombies bang and claw at closed doors but NEVER open or break them; barricades/fences remain breakable.
+                  isBreachable: !isClosedDoor && !tr.doorReinforced,
+                  isClosedDoor,
                 };
                 break;
               }
@@ -2668,7 +2719,16 @@ export function stepInfectedAI(
             const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
             const rawDyaw = moveAng - inf.yaw;
             const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
+            // Momentum-based archetype turning speed: heavies lumber, sprinters react faster
+            const turnRate =
+              inf.archetype === 'fresh_sprinter'
+                ? 9.5
+                : inf.archetype === 'brisk_jogger'
+                  ? 7.8
+                  : inf.archetype === 'ranch_heavy' || inf.archetype === 'national_guard'
+                    ? 4.6
+                    : 6.2;
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-turnRate * dt));
             inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
             moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
             break;
@@ -2690,10 +2750,23 @@ export function stepInfectedAI(
         applySimpleGravity(inf, npcRadius);
       }
 
+      const bangingClosedDoorNow = Boolean(
+        blockedDoorInfo && blockedDoorInfo.isClosedDoor && (inf.state === 'chase' || inf.state === 'investigate'),
+      );
       const breachingWoodNow = Boolean(
         blockedDoorInfo && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced && spec.breachesWood && inf.state === 'chase',
       );
-      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
+      if (bangingClosedDoorNow && blockedDoorInfo) {
+        inf.bangingDoor = true;
+        inf.bangingDoorTimer = 0.85;
+        const dcx = (blockedDoorInfo.vx + 0.5) * VOXEL_SIZE;
+        const dcz = (blockedDoorInfo.vz + 0.5) * VOXEL_SIZE;
+        const faceAng = Math.atan2(dcx - inf.x, dcz - inf.z);
+        const fdy = Math.atan2(Math.sin(faceAng - inf.yaw), Math.cos(faceAng - inf.yaw));
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + fdy * (1 - Math.exp(-10 * dt));
+        inf.stridePhase += dt * 4.5;
+      }
+      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !bangingClosedDoorNow && !isRelaxingTrapped, moved, dt, 4.1);
 
       // Smooth crawler terrain-slope pitch conformance
       if (isCrawlingNow) {
@@ -2709,13 +2782,17 @@ export function stepInfectedAI(
         inf.groundPitch = 0;
       }
 
-      // All chasing/investigating zombies beat loudly on closed doors/barricades;
-      // heavier archetypes deal much higher structural damage and shatter wood faster.
-      if (blockedDoorInfo && (inf.state === 'chase' || (inf.state === 'investigate' && activePlayer.underRoof)) && inf.breachCooldown <= 0) {
-        inf.breachCooldown = inf.archetype === 'feral_runner' || inf.archetype === 'fresh_sprinter' ? 1.15 : spec.breachesWood ? 1.35 : 1.75;
-        const doorDmg = spec.breachesWood ? 38 : blockedDoorInfo.reinforced ? 6 : 14;
+      // Zombies bang/claw loudly on closed doors (never opening or breaking them!),
+      // and break through plank barricades, boarded windows, and wooden fences.
+      if (
+        blockedDoorInfo &&
+        (inf.state === 'chase' || (inf.state === 'investigate' && (activePlayer.underRoof || blockedDoorInfo.isClosedDoor))) &&
+        inf.breachCooldown <= 0
+      ) {
+        inf.breachCooldown = inf.archetype === 'feral_runner' || inf.archetype === 'fresh_sprinter' ? 0.95 : spec.breachesWood ? 1.15 : 1.45;
         let broken = false;
-        if (blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
+        if (!blockedDoorInfo.isClosedDoor && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
+          const doorDmg = spec.breachesWood ? 38 : 14;
           const res = world.damageBlock(blockedDoorInfo.vx, blockedDoorInfo.vy, blockedDoorInfo.vz, doorDmg);
           broken = res.broken;
           if (res.broken) {
@@ -2737,11 +2814,16 @@ export function stepInfectedAI(
         });
       }
     } else {
-      // Settling / close range: still run gravity and turn smoothly toward target
+      // Settling / close range: still run gravity and scan smoothly left-right when searching last-known position
       inf.vx *= Math.exp(-10 * dt);
       inf.vz *= Math.exp(-10 * dt);
       applySimpleGravity(inf, npcRadius);
-      if (toDist > 0.08) {
+      if (inf.state === 'investigate' && !perceived) {
+        const sweepRate = inf.archetype === 'fresh_sprinter' ? 2.4 : 1.45;
+        const sweepAmp = 1.25;
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + Math.sin(infectedAiTick * 0.08 * sweepRate + inf.id * 1.7) * sweepAmp * dt;
+        inf.alertTimer = Math.max(0, inf.alertTimer - dt * 0.35);
+      } else if (toDist > 0.08) {
         const targetYaw = Math.atan2(toTx, toTz);
         const rawDyaw = targetYaw - inf.yaw;
         const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;

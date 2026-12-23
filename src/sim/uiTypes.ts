@@ -14,8 +14,9 @@ import { MeleeWeaponId, ScopeType } from './catalog';
 import type { ControllerSettings, InputDeviceMode } from '../engine/controllerInput';
 import type { KeybindMap } from './keybindings';
 import type { TeamId } from './teams';
+import type { CharacterAppearance } from './appearance';
 
-export type { ControllerSettings, InputDeviceMode, KeybindMap, TeamId };
+export type { CharacterAppearance, ControllerSettings, InputDeviceMode, KeybindMap, TeamId };
 
 export interface HudWorldMarker {
   id: string;
@@ -612,6 +613,7 @@ export interface MapFactionHex {
   colorCss: string;
   level: number;
   contested: boolean;
+  teamClaimed?: boolean;
 }
 
 export interface WorldMapSnapshot {
@@ -641,6 +643,14 @@ export interface NpcDialogueState {
   repDiscountPct?: number;
   repTierColor?: string;
   shopOffers?: import('./shopkeeper').ResolvedShopOfferView[];
+  isDoctor?: boolean;
+  scripWallet?: number;
+  doctorTreatments?: ReadonlyArray<{
+    id: 'full_heal' | 'suture_bleed' | 'splint_fracture' | 'detox_cure';
+    label: string;
+    desc: string;
+    costScrip: number;
+  }>;
 }
 
 export interface DirectionalDetectionArc {
@@ -682,6 +692,7 @@ export interface HudSnapshot {
   equippedGear: EquippedGearLoadout;
   gearStats: AggregatedGearStats;
   playerOutfitHex: number;
+  playerAppearance?: CharacterAppearance;
   playerTeam?: TeamId | null;
   moonPhase: MoonPhaseInfo;
   inventorySlots: Array<InventorySlotItem | null>;
@@ -695,6 +706,8 @@ export interface HudSnapshot {
   scopeType: ScopeType;
   scopeVisual?: 'none' | 'red_dot' | 'holo' | 'reflex_green' | 'dot_amber' | 'holo_cyan' | 'reflex_tpost' | 'holo_delta' | 'scrap_red_dot' | 'prism_2x' | 'acog_4x' | 'hunting_6x' | 'sniper_8x' | 'nv_ranger' | 'thermal_ir';
   pipScopeActive?: boolean;
+  binocularsActive?: boolean;
+  binocularsZoom?: number;
   scopeSwayX?: number;
   scopeSwayY?: number;
   activeAttachments?: Record<string, string>;
@@ -846,4 +859,7 @@ export interface HudSnapshot {
     npcsAlive: number;
     repReward: number;
   } | null;
+  deathMessage?: string | null;
+  customTeams?: import('./teams').CustomTeamDef[];
+  activeCustomTeamId?: string | null;
 }

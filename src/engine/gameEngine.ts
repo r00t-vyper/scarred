@@ -199,16 +199,22 @@ import {
   makeMeleeInventoryItem,
   makeQuestInventoryItem,
   makeWeaponInventoryItem,
+  findStackableTopUpSlotIndex,
+  makeTerritoryFlagItem,
+  packBackpackOnUnequip,
   quickTransferSlot,
   removeItemCodeFromGrid,
   resizeInventoryCapacity,
   resolveItemGearId,
   transferBetweenSlotGrids,
   unequipGearSlotToInventory,
+  unpackBackpackOnEquip,
 } from '../sim/inventory';
 import {
+  DOCTOR_TREATMENTS,
   FrontierNpc,
   FrontierQuest,
+  SCAR_DIALOGUE_LINES,
   TownNpcOutEvents,
   applyNpcHit,
   areNpcsSameTown,
@@ -228,6 +234,10 @@ import {
   smoothCameraDistance,
 } from '../sim/aiMind';
 import {
+  evaluateTownRescueState,
+  type TownMetadata,
+} from '../sim/townLayout';
+import {
   PendingScoutWave,
   TownDefenseState,
   VehicleAlarmEntry,
@@ -244,6 +254,7 @@ import { raycastVehicleParts } from '../sim/vehicleGeometry';
 import { FACTIONS, clampScripWallet, clampFactionRep, getFactionStandingState } from '../sim/voxelSystemsV09';
 import {
   FactionTerritoryState,
+  conquerConnectedFactionHexes,
   createInitialFactionTerritories,
   ensureTerritoriesAroundPlayer,
   factionColorCss,
@@ -252,6 +263,8 @@ import {
   getFactionSpawnMultiplier,
   getTerritoryAtWorldPos,
   maybeExpandFactionTerritories,
+  pickCounterAttackFaction,
+  worldToTerritoryHex,
 } from '../sim/factionTerritory';
 import {
   CORE_FACTION_BY_ID,
@@ -281,7 +294,7 @@ import {
   isEquippableMedicalItem,
   resolveConsumableVisualKey,
 } from '../sim/consumablesMeta';
-import { ContainerKind, WorldContainer, WorldPropPlacement, buildPropAndContainerColliders } from '../sim/prefabs';
+import { ContainerKind, WorldContainer, WorldPropPlacement, buildPropAndContainerColliders, buildPropLadderZones } from '../sim/prefabs';
 import {
   ARMOR_TIERS,
   BACKPACK_TIERS,
@@ -399,13 +412,19 @@ import {
   WorldMapSnapshot,
 } from '../sim/uiTypes';
 import {
+  CustomTeamDef,
   DISTRESS_CACHE_MARKER_CSS,
   SUPPLY_DROP_MARKER_CSS,
   TeamId,
   WAYPOINT_MARKER_CSS,
+  canClaimTerritoryWithFlag,
   computeHeadingDegFromDir,
+  drawEmblem16x16ToCanvas,
+  formatTerrariaDeathMessage,
   getMarkerColorForRemotePlayer,
   getTeamColorHex,
+  loadSavedCustomTeams,
+  saveCustomTeams,
   sanitizeTeamId,
 } from '../sim/teams';
 import {
@@ -555,6 +574,7 @@ import {
   PlacedWorkbench,
   WorkbenchSceneRenderer,
   blockIdToWorkbenchKind,
+  computeFacingAwayFromPlayer,
   computeFacingTowardPlayer,
 } from './workbenchRenderer';
 import { getVehicleBoxParts } from '../sim/vehicleGeometry';
@@ -1092,6 +1112,15 @@ export class HighlineGameEngine {
   private lastDirtyCacheZ = NaN;
   private readonly dirtySortedCache: Array<{ key: number; distSq: number }> = [];
   private readonly worldLightCandidatesScratch: Array<{ x: number; y: number; z: number; color: number; intensity: number; dist: number; dSq: number }> = [];
+  private readonly dirtyKeysScratch: number[] = [];
+  private lastHudScalars: {
+    px: number; py: number; pz: number; yaw: number; stm: number; hb: number; mr: number;
+    wpn: string; loot: string; banner: string; hmT: number; hmK: string; dfT: number;
+    svT: number; adsV: number; rf: number; wc: number; ckKey: string; ckSig: string;
+    srKey: string; srPct: number; chatLen: number; detLen: number; chtLen: number;
+    mode: string; fly: number; bike: number; kayak: number; f1: number;
+    mpSt: string; mpCnt: number; mpPing: number; mpOwn: number; slS: number; slT: number;
+  } | null = null;
   private workbenchCheckAccum = 0.25;
   private lastWorkbenchCheckX = NaN;
   private lastWorkbenchCheckY = NaN;
@@ -1120,7 +1149,6 @@ export class HighlineGameEngine {
   private bloomPass: UnrealBloomPass | null = null;
   private celShadePass: ShaderPass | null = null;
   private smaaPass: SMAAPass | null = null;
-  private smaaPass2: SMAAPass | null = null;
   private readonly rtProjScratch = new THREE.Vector3();
   private rainPuddles: RainPuddleSystem | null = null;
   private lightningFlashBoost = 0;
@@ -1285,6 +1313,11 @@ export class HighlineGameEngine {
   private discoveredPoiIds = new Set<string>();
   private taggedPoiIds = new Set<string>();
   private townReputation = 0;
+  private knownTowns: TownMetadata[] = [];
+  private spawnedAbandonedRaiderTowns = new Set<string>();
+  private spawnedNpcTownIds = new Set<string>();
+  private lodLandmarkCache: { vx: number; vz: number; radius: number; seed: number; items: ReturnType<typeof sampleLandmarksForLod> } | null = null;
+  private townRescuePrevAllTrapped = new Map<string, boolean>();
   private hudDirty = false;
   private mapModalOpen = false;
   private cachedDiscoveredCells: string[] = [];
@@ -1397,6 +1430,16 @@ export class HighlineGameEngine {
     number,
     { grp: THREE.Group; beaconMat: THREE.MeshStandardMaterial }
   >();
+  private readonly plantedFlags: Array<{
+    id: string;
+    x: number;
+    y: number;
+    z: number;
+    group: THREE.Group;
+    clothMesh: THREE.Mesh;
+    texture: THREE.CanvasTexture;
+    mat: THREE.MeshStandardMaterial;
+  }> = [];
   private airdropCrateGeo: THREE.BoxGeometry | null = null;
   private airdropStrapGeo: THREE.BoxGeometry | null = null;
   private airdropChuteGeo: THREE.SphereGeometry | null = null;
@@ -1499,6 +1542,14 @@ export class HighlineGameEngine {
   private lastShadowSunSlot = -1;
   private shadowAnchorPos = new THREE.Vector3(Number.NaN, 0, 0);
   private dirtyShadow = true;
+  private lastViewportAspect = -1;
+  private readonly _sampleGroundYCb = (wx: number, wz: number): number | null =>
+    this.world ? this.world.getGroundHeightAt(wx, wz) : null;
+  private readonly _sampleWaterYCb = (wx: number, wz: number): number | null => {
+    if (!this.world || !this.player) return null;
+    const wy = this.world.getWaterSurfaceY(wx, Math.max(this.player.y + 1.5, WATER_LEVEL_VY * VOXEL_SIZE + 2.0), wz, 4.0, true);
+    return wy > 0 && Number.isFinite(wy) ? wy : null;
+  };
   private swimStrokeTargetSec = 0.56;
   private carHealth = new Map<string, number>();
   private carHitCounts = new Map<string, number>();
@@ -1512,6 +1563,16 @@ export class HighlineGameEngine {
   private scripWallet = 40;
   private deathPack: { x: number; y: number; z: number; containerId: string } | null = null;
   private handledDeathPack = false;
+  private customTeams: CustomTeamDef[] = loadSavedCustomTeams();
+  private activeCustomTeamId: string | null = (() => {
+    try {
+      return localStorage.getItem('scarred_active_custom_team_v1');
+    } catch {
+      return null;
+    }
+  })();
+  private deathMessage: string | null = null;
+  private deathCamDrop = 0;
   private propsVisDirty = false;
   private propsVisAccum = 0;
   private caveCheckAccum = 0;
@@ -1581,6 +1642,7 @@ export class HighlineGameEngine {
   private proneToggled = false;
   private currentFov = 76;
   private binocularsActive = false;
+  private binocularsZoom = 4;
   private lastWallDist = 5;
 
   private frameId = 0;
@@ -2483,9 +2545,6 @@ export class HighlineGameEngine {
       if (this.smaaPass) {
         this.smaaPass.setSize(bufW, bufH);
       }
-      if (this.smaaPass2) {
-        this.smaaPass2.setSize(bufW, bufH);
-      }
     }
   }
 
@@ -2508,13 +2567,31 @@ export class HighlineGameEngine {
     );
   }
 
+  private disposeFxaaComposer(): void {
+    const passes = [this.ssaoPass, this.rtgiPass, this.ssrPass, this.bloomPass, this.celShadePass, this.fxaaPass, this.smaaPass];
+    for (let i = 0; i < passes.length; i++) {
+      const p = passes[i] as { dispose?: () => void } | null;
+      try { p?.dispose?.(); } catch { /* ignore */ }
+    }
+    if (this.fxaaComposer) {
+      try { this.fxaaComposer.dispose(); } catch { /* ignore */ }
+    }
+    this.fxaaComposer = null;
+    this.ssaoPass = null;
+    this.rtgiPass = null;
+    this.ssrPass = null;
+    this.bloomPass = null;
+    this.celShadePass = null;
+    this.fxaaPass = null;
+    this.smaaPass = null;
+  }
+
   private syncFxaaPipeline(): void {
     const pp = resolvePostProcessConfig(this.settings, this.isSoftwareGl);
     const aa = this.settings.antiAliasingMode;
     const upscalerOn = this.settings.upscalerMode === 'fsr';
     const wantFxaa = aa === 'fxaa' && !upscalerOn && !this.isSoftwareGl;
     const wantSmaa = (aa === 'smaa' || aa === 'smaa2x') && !upscalerOn && !this.isSoftwareGl;
-    const wantSmaa2 = aa === 'smaa2x' && !upscalerOn && !this.isSoftwareGl;
     const wantCel = Boolean(this.settings.celShadingEnabled) && !this.isSoftwareGl;
     const wantBloom = pp.bloomEnabled && !this.isSoftwareGl;
     const wantRtgi = (pp.rtgiStrength > 0 || pp.rayTracedLightingEnabled) && !this.isSoftwareGl;
@@ -2522,18 +2599,16 @@ export class HighlineGameEngine {
     const wantAo = pp.aoEnabled && !this.isSoftwareGl;
     if (!wantFxaa && !wantSmaa && !wantCel && !wantBloom && !wantRtgi && !wantSsr && !wantAo) {
       if (this.fxaaComposer) {
-        this.fxaaComposer.dispose();
-        this.fxaaComposer = null;
-        this.ssaoPass = null;
-        this.rtgiPass = null;
-        this.ssrPass = null;
-        this.bloomPass = null;
-        this.celShadePass = null;
-        this.fxaaPass = null;
-        this.smaaPass = null;
-        this.smaaPass2 = null;
+        this.disposeFxaaComposer();
       }
       return;
+    }
+    // Rebuild lazily only when missing or when a newly enabled heavy pass hasn't been constructed yet
+    const needsHeavyRebuild =
+      Boolean(this.fxaaComposer) &&
+      ((wantAo && !this.ssaoPass) || (wantBloom && !this.bloomPass) || (wantSmaa && !this.smaaPass));
+    if (needsHeavyRebuild) {
+      this.disposeFxaaComposer();
     }
     if (!this.fxaaComposer) {
       const size = new THREE.Vector2();
@@ -2543,47 +2618,49 @@ export class HighlineGameEngine {
       const composer = new EffectComposer(this.renderer);
       const renderPass = new RenderPass(this.scene, this.camera);
 
-      // Linear-space Ambient Occlusion (half-res for 2.25x speed & smooth, subtle crevice shading on DX11 & Vulkan)
-      // Wrap render so the invisible 1P shadow-only localPlayerRig NEVER writes into SSAOPass's normal/depth buffer.
-      const ssaoPass = new SSAOPass(
-        this.scene,
-        this.camera,
-        Math.max(1, Math.floor(initW * 0.5)),
-        Math.max(1, Math.floor(initH * 0.5)),
-      );
-      ssaoPass.output = SSAOPass.OUTPUT.Default;
-      ssaoPass.kernelRadius = pp.aoKernelRadius || 6.0;
-      ssaoPass.minDistance = pp.aoMinDistance;
-      ssaoPass.maxDistance = pp.aoMaxDistance;
-      // Soften raw DstColor multiply so crevices look natural & atmospheric rather than crushed black
-      ssaoPass.copyMaterial.fragmentShader = /* glsl */ `
-        uniform float opacity;
-        uniform sampler2D tDiffuse;
-        varying vec2 vUv;
-        void main() {
-          vec4 texel = texture2D(tDiffuse, vUv);
-          float ao = clamp(texel.r, 0.0, 1.0);
-          float softAo = mix(1.0, pow(ao, 0.72), opacity);
-          gl_FragColor = vec4(vec3(clamp(softAo, 0.56, 1.0)), 1.0);
-        }
-      `;
-      ssaoPass.copyMaterial.uniforms.opacity.value =
-        this.settings.ambientOcclusionMode === 'gtao' ? 0.52 : 0.38;
-      ssaoPass.copyMaterial.needsUpdate = true;
-      const origSsaoRender = ssaoPass.render.bind(ssaoPass);
-      ssaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
-        const hideLocalRig = this.cameraMode === 'first' && Boolean(this.localPlayerRig?.root.visible);
-        if (hideLocalRig && this.localPlayerRig) {
-          this.localPlayerRig.root.visible = false;
-        }
-        try {
-          origSsaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
-        } finally {
-          if (hideLocalRig && this.localPlayerRig) {
-            this.localPlayerRig.root.visible = true;
+      // Linear-space Ambient Occlusion (lazy — only allocated when AO is enabled!)
+      const ssaoPass = wantAo
+        ? new SSAOPass(
+            this.scene,
+            this.camera,
+            Math.max(1, Math.floor(initW * 0.5)),
+            Math.max(1, Math.floor(initH * 0.5)),
+          )
+        : null;
+      if (ssaoPass) {
+        ssaoPass.output = SSAOPass.OUTPUT.Default;
+        ssaoPass.kernelRadius = pp.aoKernelRadius || 6.0;
+        ssaoPass.minDistance = pp.aoMinDistance;
+        ssaoPass.maxDistance = pp.aoMaxDistance;
+        ssaoPass.copyMaterial.fragmentShader = /* glsl */ `
+          uniform float opacity;
+          uniform sampler2D tDiffuse;
+          varying vec2 vUv;
+          void main() {
+            vec4 texel = texture2D(tDiffuse, vUv);
+            float ao = clamp(texel.r, 0.0, 1.0);
+            float softAo = mix(1.0, pow(ao, 0.72), opacity);
+            gl_FragColor = vec4(vec3(clamp(softAo, 0.56, 1.0)), 1.0);
           }
-        }
-      };
+        `;
+        ssaoPass.copyMaterial.uniforms.opacity.value =
+          this.settings.ambientOcclusionMode === 'gtao' ? 0.52 : 0.38;
+        ssaoPass.copyMaterial.needsUpdate = true;
+        const origSsaoRender = ssaoPass.render.bind(ssaoPass);
+        ssaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
+          const hideLocalRig = this.cameraMode === 'first' && Boolean(this.localPlayerRig?.root.visible);
+          if (hideLocalRig && this.localPlayerRig) {
+            this.localPlayerRig.root.visible = false;
+          }
+          try {
+            origSsaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+          } finally {
+            if (hideLocalRig && this.localPlayerRig) {
+              this.localPlayerRig.root.visible = true;
+            }
+          }
+        };
+      }
 
       // Linear-space Screen-Space Indirect Bounce / RTGI + Hardware-GPU Ray-Traced Sun & Point Lighting
       const rtgiShader = {
@@ -2790,13 +2867,15 @@ export class HighlineGameEngine {
       };
       const ssrPass = new ShaderPass(ssrShader);
 
-      // Linear-space UnrealBloomPass for sun glints, lightning bolts, lamps, muzzle flash & wet puddles
-      const bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(initW, initH),
-        pp.bloomStrength,
-        pp.bloomRadius,
-        pp.bloomThreshold,
-      );
+      // Linear-space UnrealBloomPass (lazy — only allocated when bloom is enabled!)
+      const bloomPass = wantBloom
+        ? new UnrealBloomPass(
+            new THREE.Vector2(initW, initH),
+            pp.bloomStrength,
+            pp.bloomRadius,
+            pp.bloomThreshold,
+          )
+        : null;
 
       const outputPass = new OutputPass();
       // Crisp, unmistakably stylized Cel-Shading + Sobel Ink Outlines (runs in display sRGB space after OutputPass)
@@ -2852,19 +2931,17 @@ export class HighlineGameEngine {
       };
       const celPass = new ShaderPass(celShader);
       const fxaaPass = new ShaderPass(FXAAShader);
-      const smaaPass = new SMAAPass();
-      const smaaPass2 = new SMAAPass();
+      const smaaPass = wantSmaa ? new SMAAPass() : null;
 
       composer.addPass(renderPass);
-      composer.addPass(ssaoPass);
+      if (ssaoPass) composer.addPass(ssaoPass);
       composer.addPass(rtgiPass);
       composer.addPass(ssrPass);
-      composer.addPass(bloomPass);
+      if (bloomPass) composer.addPass(bloomPass);
       composer.addPass(outputPass);
       composer.addPass(celPass);
       composer.addPass(fxaaPass);
-      composer.addPass(smaaPass);
-      composer.addPass(smaaPass2);
+      if (smaaPass) composer.addPass(smaaPass);
 
       this.fxaaComposer = composer;
       this.ssaoPass = ssaoPass;
@@ -2874,7 +2951,6 @@ export class HighlineGameEngine {
       this.celShadePass = celPass;
       this.fxaaPass = fxaaPass;
       this.smaaPass = smaaPass;
-      this.smaaPass2 = smaaPass2;
     }
 
     if (this.ssaoPass) {
@@ -2903,7 +2979,6 @@ export class HighlineGameEngine {
     if (this.celShadePass) this.celShadePass.enabled = wantCel;
     if (this.fxaaPass) this.fxaaPass.enabled = wantFxaa;
     if (this.smaaPass) this.smaaPass.enabled = wantSmaa;
-    if (this.smaaPass2) this.smaaPass2.enabled = wantSmaa2;
     this.applyResolutionAndPixelRatio();
   }
 
@@ -3613,14 +3688,34 @@ export class HighlineGameEngine {
       .map((c) => ({ x: c.x, z: c.z, count: 3 }));
     this.raiders = spawnRaidersAtCamps(this.world, safeRaiderCamps, diffHpMult, this.playerHasFirearm());
 
-    const townPoi = this.genWorld.pois.find((p) => p.kind === 'town');
-    this.npcs = townPoi ? spawnFrontierTownNpcs(this.world, townPoi.x, townPoi.z) : [];
+    const livedInTownPoi =
+      this.genWorld.pois.find((p) => {
+        if (p.kind !== 'town') return false;
+        const matched = this.genWorld.towns.find(
+          (t) => Math.hypot(t.cxVx * VOXEL_SIZE - p.x, t.czVx * VOXEL_SIZE - p.z) <= 28,
+        );
+        return !matched?.isAbandoned;
+      }) ?? this.genWorld.pois.find((p) => p.kind === 'town');
+    this.knownTowns = [];
+    this.spawnedAbandonedRaiderTowns.clear();
+    this.spawnedNpcTownIds.clear();
+    this.lodLandmarkCache = null;
+    this.townRescuePrevAllTrapped.clear();
+    this.npcs = livedInTownPoi ? spawnFrontierTownNpcs(this.world, livedInTownPoi.x, livedInTownPoi.z) : [];
     this.pendingScoutWaves = [];
     this.activeTownDefense = null;
     this.townInitialNpcCounts.clear();
-    if (townPoi) {
-      this.townInitialNpcCounts.set(`${townPoi.name}_${Math.round(townPoi.x)}_${Math.round(townPoi.z)}`, this.npcs.length);
+    if (livedInTownPoi) {
+      const matchedLivedTown = this.genWorld.towns.find(
+        (t) => Math.hypot(t.cxVx * VOXEL_SIZE - livedInTownPoi.x, t.czVx * VOXEL_SIZE - livedInTownPoi.z) <= 28,
+      );
+      if (matchedLivedTown) this.spawnedNpcTownIds.add(matchedLivedTown.id);
+      this.townInitialNpcCounts.set(
+        `${livedInTownPoi.name}_${Math.round(livedInTownPoi.x)}_${Math.round(livedInTownPoi.z)}`,
+        this.npcs.length,
+      );
     }
+    this.registerGeneratedTowns(this.genWorld.towns, diffHpMult, sx, sz);
     // Seed one wandering neutral survivor pair nearby so players genuinely encounter travelers in the wild
     const initSurvAng = Math.random() * Math.PI * 2;
     const initSurvDist = 38 + Math.random() * 14;
@@ -3655,7 +3750,7 @@ export class HighlineGameEngine {
     this.props = [...this.genWorld.props];
     // Place block-built moving truck cargo vans ONLY on strict flat, solid, unobstructed ground
     const truckAnchor =
-      townPoi ??
+      livedInTownPoi ??
       this.genWorld.pois.find((p) => p.kind === 'checkpoint' || p.kind === 'suburb' || p.kind === 'ranch');
     if (truckAnchor) {
       const searchAnchorX = truckAnchor.x + 21;
@@ -3702,7 +3797,7 @@ export class HighlineGameEngine {
       if (bikeSpots.some((s) => Math.hypot(s.x - bx, s.z - bz) < 82)) return;
       bikeSpots.push({ x: bx, z: bz });
     };
-    if (townPoi) tryAddBikeSpot(townPoi.x + 15, townPoi.z + 12);
+    if (livedInTownPoi) tryAddBikeSpot(livedInTownPoi.x + 15, livedInTownPoi.z + 12);
     const ranchPoi = this.genWorld.pois.find((p) => p.kind === 'ranch');
     if (ranchPoi) tryAddBikeSpot(ranchPoi.x - 16, ranchPoi.z + 15);
     const structPoi = this.genWorld.pois.find(
@@ -3783,7 +3878,7 @@ export class HighlineGameEngine {
 
     // Mesh all subchunks inside the active draw radius immediately unless caller stages it for progress UI
     if (!deferMeshing) {
-      this.remeshAllDirtySubchunks();
+      this.remeshAllDirtySubchunks(6.0);
       this.updateDistantLodRings(true);
       this.syncWorldPointLights(true);
     }
@@ -3845,7 +3940,7 @@ export class HighlineGameEngine {
       this.setPlayerOutfitHex(maybeOutfit);
     }
     const maybeAppearance = (config as StartDeploymentConfig & { appearance?: CharacterAppearance }).appearance;
-    if (maybeAppearance && !savedChar?.appearance) {
+    if (maybeAppearance) {
       this.playerAppearance = sanitizeAppearance(maybeAppearance);
       const prof = loadMpProfile();
       saveMpProfile({ ...prof, appearance: this.playerAppearance });
@@ -4521,10 +4616,21 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
       },
       onPlayerJoin: (p) => {
         this.pushFeed(`${p.name} joined the valley.`);
+        this.chatLog.push({ id: this.nextChatId++, kind: 'world', sender: 'SERVER', text: `${p.name} joined the valley.`, timestampMs: Date.now() });
+        if (this.chatLog.length > 60) this.chatLog.shift();
         this.emitHud();
       },
       onPlayerLeave: (_id, name) => {
         this.pushFeed(`${name} left the valley.`);
+        this.chatLog.push({ id: this.nextChatId++, kind: 'world', sender: 'SERVER', text: `${name} left the valley.`, timestampMs: Date.now() });
+        if (this.chatLog.length > 60) this.chatLog.shift();
+        this.emitHud();
+      },
+      onTeamsSync: (teams) => {
+        this.customTeams = teams;
+        this.remotePlayerRenderer.setCustomTeams(teams);
+        saveCustomTeams(teams);
+        this.hudDirty = true;
         this.emitHud();
       },
       onVoxelDelta: (delta, byPlayerId) => {
@@ -4894,6 +5000,34 @@ if(typeof document!=='undefined'&&document.pointerLockElement)document.exitPoint
           this.rebuildHotbarWheel();
           this.pushFeed('Inventory cleared by admin.');
         }
+        this.emitHud();
+      },
+      onFlagClaimed: (msg) => {
+        const hex = worldToTerritoryHex(msg.x, msg.z);
+        const matchingTeam = this.customTeams.find((t) => t.id === msg.teamId);
+        const primaryHex = matchingTeam ? matchingTeam.primaryHex : (msg.primaryHex ?? 0xc85c28);
+        const emblemPixels = matchingTeam?.emblemPixels ?? msg.emblemPixels;
+        conquerConnectedFactionHexes(
+          this.factionTerritoryState,
+          hex.q,
+          hex.r,
+          {
+            teamId: msg.teamId,
+            teamName: msg.teamName,
+            primaryHex,
+            emblemPixels,
+          },
+          this.climate.dayCount,
+        );
+        this.spawnPlantedFlagMesh(
+          `${msg.teamId}_${Math.round(msg.x)}_${Math.round(msg.z)}`,
+          msg.x,
+          msg.y,
+          msg.z,
+          primaryHex,
+          emblemPixels,
+        );
+        this.pushFeed(`${msg.teamName} claimed sector (${hex.q}, ${hex.r})!`);
         this.emitHud();
       },
     });
@@ -5528,12 +5662,15 @@ this.mpStagingWorldName = '';
     } else if (slot.kind === 'block' && slot.blockId !== undefined) {
       this.selectedBuildBlockId = slot.blockId;
       this.viewmodel.setMode('build');
+      const heldTrait = getBlockTrait(slot.blockId);
+      const heldShape = heldTrait?.isLadder ? 'ladder' : heldTrait?.isStair ? 'stair' : 'cube';
       this.viewmodel.setBuildBlockTile(
         this.wytexGpu.albedoTexture,
         this.wytexGpu.normalTexture,
         this.wytexGpu.roughnessTexture,
         slot.wytexTileId ?? 0,
-        Boolean(getBlockTrait(slot.blockId)?.isGlass),
+        Boolean(heldTrait?.isGlass),
+        heldShape,
       );
     } else if (slot.kind === 'food') {
       this.viewmodel.setMode('medkit');
@@ -6254,6 +6391,34 @@ this.mpStagingWorldName = '';
 
   equipInventoryGearSlot(invIdx: number, targetSlot?: EquipmentPaneSlot): { ok: boolean; reason?: string } {
     const item = this.inventory.slots[invIdx];
+    const incomingDef = item ? getGearItem(resolveItemGearId(item)) : null;
+    const isBackpackSwap = Boolean(item && (targetSlot === 'backpack' || incomingDef?.slot === 'backpack'));
+    const prevBagInst = isBackpackSwap ? this.equippedGear.backpack : null;
+    const prevBagStored = isBackpackSwap && item?.containedItems ? [...item.containedItems] : [];
+
+    // If replacing an existing backpack, pack any overflow beyond base capacity into the displaced bag instead of dropping!
+    let packedOldBag: InventorySlotItem | null = null;
+    if (isBackpackSwap && prevBagInst && item) {
+      const baseCap = computeGearStats({ ...this.equippedGear, backpack: null }, this.skills.endurance.level).inventoryCapacity;
+      const oldBagItem = makeGearInventoryItem(prevBagInst.gearId, prevBagInst.durability);
+      oldBagItem.backpackBonusSlots = getGearItem(prevBagInst.gearId)?.storageBonus ?? 12;
+      const packed = packBackpackOnUnequip(this.inventory.slots, baseCap, oldBagItem);
+      packedOldBag = packed.updatedBackpack;
+      if (invIdx >= baseCap) {
+        // Move incoming bag down to base slots temporarily before swap
+        const hole = packed.remainingSlots.findIndex((s) => s === null);
+        if (hole >= 0) {
+          packed.remainingSlots[hole] = item;
+          this.inventory.slots = packed.remainingSlots;
+          this.inventory.capacity = baseCap;
+          invIdx = hole;
+        }
+      } else {
+        this.inventory.slots = packed.remainingSlots;
+        this.inventory.capacity = baseCap;
+      }
+    }
+
     const res = equipGearFromInventorySlot(
       this.inventory,
       this.equippedGear,
@@ -6265,16 +6430,71 @@ this.mpStagingWorldName = '';
       if (res.reason) this.pushFeed(res.reason);
       return res;
     }
-    this.handleGearOverflowItems(res.overflow);
-    const def = item ? getGearItem(resolveItemGearId(item)) : null;
+
+    if (packedOldBag && this.inventory.slots[invIdx]) {
+      this.inventory.slots[invIdx] = packedOldBag;
+    }
+    // Restore any items previously saved inside the newly equipped backpack
+    if (isBackpackSwap && prevBagStored.length > 0 && item) {
+      const nextCap = computeGearStats(this.equippedGear, this.skills.endurance.level).inventoryCapacity;
+      const unpacked = unpackBackpackOnEquip(this.inventory.slots, { ...item, containedItems: prevBagStored }, nextCap);
+      this.inventory.slots = unpacked.nextSlots;
+      this.inventory.capacity = nextCap;
+      if (unpacked.unpackedCount > 0) {
+        this.pushFeed(`Restored ${unpacked.unpackedCount} item(s) from ${incomingDef?.name ?? 'backpack'}.`);
+      }
+    } else if (!isBackpackSwap) {
+      this.handleGearOverflowItems(res.overflow);
+    }
+
     this.audio.playQuestChime();
-    this.syncGearLoadoutEffects(def ? `Equipped ${def.name}` : undefined);
+    this.syncGearLoadoutEffects(incomingDef ? `Equipped ${incomingDef.name}` : undefined);
     return res;
   }
 
   unequipGearPaneSlot(paneSlot: EquipmentPaneSlot, preferredInvIdx?: number): { ok: boolean; reason?: string } {
     const prev = this.equippedGear[paneSlot];
     const def = prev ? getGearItem(prev.gearId) : null;
+
+    if (paneSlot === 'backpack' && prev) {
+      const baseCap = computeGearStats({ ...this.equippedGear, backpack: null }, this.skills.endurance.level).inventoryCapacity;
+      const bagItem = makeGearInventoryItem(prev.gearId, prev.durability);
+      bagItem.backpackBonusSlots = def?.storageBonus ?? 12;
+      const packed = packBackpackOnUnequip(this.inventory.slots, baseCap, bagItem);
+      this.equippedGear.backpack = null;
+      this.inventory.slots = packed.remainingSlots;
+      this.inventory.capacity = baseCap;
+      let placed = false;
+      if (
+        typeof preferredInvIdx === 'number' &&
+        preferredInvIdx >= 0 &&
+        preferredInvIdx < baseCap &&
+        this.inventory.slots[preferredInvIdx] === null
+      ) {
+        this.inventory.slots[preferredInvIdx] = packed.updatedBackpack;
+        placed = true;
+      } else {
+        const hole = this.inventory.slots.findIndex((s) => s === null);
+        if (hole >= 0) {
+          this.inventory.slots[hole] = packed.updatedBackpack;
+          placed = true;
+        }
+      }
+      if (!placed) {
+        // Only the bag itself drops if the shrunk pockets are 100% full; all items stay safely inside it!
+        this.handleGearOverflowItems([packed.updatedBackpack]);
+      }
+      this.audio.playWeaponCycle('reload');
+      const note =
+        packed.packedCount > 0
+          ? `Unequipped ${def?.name ?? 'Backpack'} (${packed.packedCount} item(s) kept inside)`
+          : def
+            ? `Unequipped ${def.name}`
+            : undefined;
+      this.syncGearLoadoutEffects(note);
+      return { ok: true };
+    }
+
     const res = unequipGearSlotToInventory(
       this.inventory,
       this.equippedGear,
@@ -6334,9 +6554,296 @@ this.mpStagingWorldName = '';
     return this.playerTeam;
   }
 
+  createCustomTeam(team: CustomTeamDef): void {
+    this.customTeams = [...this.customTeams.filter((t) => t.id !== team.id), team];
+    this.activeCustomTeamId = team.id;
+    try {
+      localStorage.setItem('scarred_active_custom_team_v1', team.id);
+    } catch {
+      // ignore
+    }
+    saveCustomTeams(this.customTeams);
+    this.remotePlayerRenderer.setCustomTeams(this.customTeams);
+    this.viewmodel.setTeamColor(team.primaryHex);
+    this.mpClient?.sendCreateTeam(team);
+    const hasFlag = this.inventory.slots.some((s) => s && (s.isTerritoryFlag || s.code === 'item_territory_flag'));
+    if (!hasFlag && this.canFitInventoryItem(makeTerritoryFlagItem(1))) {
+      addItemToGrid(this.inventory.slots, makeTerritoryFlagItem(1));
+      this.rebuildHotbarWheel();
+    }
+    this.pushBanner(`Formed team "${team.name}" (+1 Territory Flag)`);
+    this.hudDirty = true;
+    this.emitHud();
+  }
+
+  joinCustomTeam(teamId: string | null): void {
+    this.activeCustomTeamId = teamId;
+    try {
+      if (teamId) localStorage.setItem('scarred_active_custom_team_v1', teamId);
+      else localStorage.removeItem('scarred_active_custom_team_v1');
+    } catch {
+      // ignore
+    }
+    const found = teamId ? this.customTeams.find((t) => t.id === teamId) : null;
+    if (found) {
+      this.viewmodel.setTeamColor(found.primaryHex);
+      this.pushFeed(`Joined team "${found.name}".`);
+    } else {
+      this.viewmodel.setTeamColor(getTeamColorHex(this.playerTeam));
+    }
+    this.mpClient?.sendJoinTeam(teamId);
+    this.hudDirty = true;
+    this.emitHud();
+  }
+
+  updateCustomTeam(team: CustomTeamDef): void {
+    this.customTeams = this.customTeams.map((t) => (t.id === team.id ? team : t));
+    saveCustomTeams(this.customTeams);
+    this.remotePlayerRenderer.setCustomTeams(this.customTeams);
+    this.viewmodel.setTeamColor(team.primaryHex);
+    this.mpClient?.sendCreateTeam(team);
+    this.pushFeed(`Updated team "${team.name}".`);
+    this.hudDirty = true;
+    this.emitHud();
+  }
+
+  private spawnPlantedFlagMesh(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    primaryHex: number,
+    emblemPixels?: ReadonlyArray<string>,
+  ): void {
+    const existingIdx = this.plantedFlags.findIndex((f) => f.id === id);
+    if (existingIdx >= 0) {
+      const old = this.plantedFlags[existingIdx];
+      this.scene.remove(old.group);
+      old.texture.dispose();
+      old.mat.dispose();
+      this.plantedFlags.splice(existingIdx, 1);
+    }
+
+    const group = new THREE.Group();
+    const gy = this.world.getGroundHeightAt(x, z);
+    const baseY = Number.isFinite(gy) ? gy : y;
+    group.position.set(x, baseY, z);
+
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b3530, roughness: 0.72, metalness: 0.65 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.7, 6), poleMat);
+    pole.position.y = 1.35;
+    group.add(pole);
+
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.065, 6, 6), poleMat);
+    finial.position.y = 2.72;
+    group.add(finial);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      drawEmblem16x16ToCanvas(ctx, emblemPixels, primaryHex, 64);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.needsUpdate = true;
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      roughness: 0.85,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    const clothGeo = new THREE.PlaneGeometry(0.95, 0.68);
+    clothGeo.translate(0.475, 0, 0);
+    const clothMesh = new THREE.Mesh(clothGeo, mat);
+    clothMesh.position.set(0.03, 2.34, 0);
+    group.add(clothMesh);
+
+    this.scene.add(group);
+    this.plantedFlags.push({ id, x, y: baseY, z, group, clothMesh, texture, mat });
+  }
+
+  private plantTerritoryFlag(slotIdx: number): void {
+    const item = this.inventory.slots[slotIdx];
+    if (!item) return;
+
+    const px = this.player.x;
+    const pz = this.player.z;
+    const py = this.player.y;
+
+    let hostilesNearby = 0;
+    for (const inf of this.infected) {
+      if (!inf.alive) continue;
+      if (Math.hypot(inf.x - px, inf.z - pz) <= 32) hostilesNearby++;
+    }
+    for (const r of this.raiders) {
+      if (!r.alive) continue;
+      if (Math.hypot(r.x - px, r.z - pz) <= 34) hostilesNearby++;
+    }
+
+    let inTown = false;
+    let totalTownNpcsAlive = 0;
+    let passiveTownNpcs = 0;
+    for (const npc of this.npcs) {
+      if (npc.alive === false) continue;
+      if (Math.hypot(npc.x - px, npc.z - pz) <= 44) {
+        if (npc.townId) inTown = true;
+        totalTownNpcsAlive++;
+        if (!npc.hostileToPlayer) passiveTownNpcs++;
+      }
+    }
+
+    const check = canClaimTerritoryWithFlag({
+      hostilesNearby,
+      inTown,
+      totalTownNpcsAlive,
+      passiveTownNpcs,
+    });
+    if (!check.allowed) {
+      this.pushBanner(check.reason);
+      this.pushFeed(check.reason);
+      this.emitHud();
+      return;
+    }
+
+    const activeTeam = this.activeCustomTeamId
+      ? this.customTeams.find((t) => t.id === this.activeCustomTeamId) ?? null
+      : null;
+    const teamId = activeTeam ? activeTeam.id : `solo_${this.playerTeam ?? 'drifter'}`;
+    const teamName = activeTeam ? activeTeam.name : (this.playerTeam ? this.playerTeam.toUpperCase() : 'Your Outpost');
+    const primaryHex = activeTeam ? activeTeam.primaryHex : (getTeamColorHex(this.playerTeam) ?? 0xc85c28);
+    const emblemPixels = activeTeam?.emblemPixels;
+
+    const hex = worldToTerritoryHex(px, pz);
+    const res = conquerConnectedFactionHexes(
+      this.factionTerritoryState,
+      hex.q,
+      hex.r,
+      {
+        teamId,
+        teamName,
+        primaryHex,
+        emblemPixels,
+      },
+      this.climate.dayCount,
+    );
+
+    // Plant slightly ahead of the player
+    const fx = px - Math.sin(this.player.yaw) * 1.4;
+    const fz = pz - Math.cos(this.player.yaw) * 1.4;
+    this.spawnPlantedFlagMesh(`${teamId}_${hex.q}_${hex.r}`, fx, py, fz, primaryHex, emblemPixels);
+
+    // Consume 1 flag in Survival (infinite in Creative)
+    if (this.playMode !== 'creative') {
+      item.quantity -= 1;
+      if (item.quantity <= 0) this.inventory.slots[slotIdx] = null;
+      this.rebuildHotbarWheel();
+    }
+
+    this.mpClient?.sendFlagClaim({
+      q: hex.q,
+      r: hex.r,
+      x: fx,
+      y: py,
+      z: fz,
+      teamId,
+      teamName,
+      primaryHex,
+      emblemPixels,
+    });
+
+    this.audio.playQuestChime();
+    const sectorMsg =
+      res.conqueredCount > 1
+        ? `${teamName} conquered ${res.conqueredCount} connected sectors!`
+        : `${teamName} claimed sector (${hex.q}, ${hex.r})!`;
+    this.pushBanner(sectorMsg);
+    this.pushFeed(`${sectorMsg} (${check.reason})`);
+
+    // Occasional rare counter-attack raid from a nearby hostile faction
+    if (Math.random() < 0.35 && this.mpClient?.getStatus() !== 'connected') {
+      const repMap: Partial<Record<import('../sim/voxelSystemsV09').FactionId, number>> = {};
+      for (const f of FACTIONS) {
+        repMap[f.id] = this.factionTownRep;
+      }
+      const counter = pickCounterAttackFaction(
+        this.factionTerritoryState,
+        fx,
+        fz,
+        repMap,
+        res.previousFactionId,
+      );
+      if (counter) {
+        const ang = Math.atan2(counter.spawnX - fx, counter.spawnZ - fz);
+        const rx = fx + Math.sin(ang) * 44;
+        const rz = fz + Math.cos(ang) * 44;
+        const squad = spawnRaiderSquadAt(
+          this.world,
+          rx,
+          rz,
+          2,
+          1.0,
+          { x: fx, z: fz, kind: 'ambush' },
+          this.playerHasFirearm(),
+        );
+        this.raiders.push(...squad);
+        this.pushFeed(`Scout report: ${getFactionDef(counter.factionId).name} dispatched a counter-raid!`);
+      }
+    }
+
+    this.hudDirty = true;
+    this.emitHud();
+  }
+
+  applyDoctorTreatment(treatmentId: 'full_heal' | 'suture_bleed' | 'splint_fracture' | 'detox_cure'): void {
+    const tr = DOCTOR_TREATMENTS.find((t) => t.id === treatmentId);
+    if (!tr) return;
+    if (this.scripWallet < tr.costScrip) {
+      this.pushFeed(`Need ${tr.costScrip} scrip for ${tr.label}.`);
+      return;
+    }
+    this.scripWallet -= tr.costScrip;
+    const bio = this.player.bio;
+    if (treatmentId === 'full_heal') {
+      bio.bloodMl = 5000;
+      for (const zn of Object.values(bio.zones)) {
+        zn.hp = 100;
+        zn.bleeding = 0;
+      }
+    } else if (treatmentId === 'suture_bleed') {
+      bio.bloodMl = Math.min(5000, bio.bloodMl + 1600);
+      for (const zn of Object.values(bio.zones)) {
+        zn.bleeding = 0;
+        zn.hp = Math.min(100, zn.hp + 45);
+      }
+    } else if (treatmentId === 'splint_fracture') {
+      for (const zn of Object.values(bio.zones)) {
+        zn.fractured = false;
+      }
+    } else if (treatmentId === 'detox_cure') {
+      bio.infection = 0;
+      bio.foodPoisoning = 0;
+    }
+    this.audio.playDoctorHeal();
+    this.pushBanner(`${tr.label} Complete (-${tr.costScrip} SC)`);
+    if (this.activeNpcDialogue) {
+      this.activeNpcDialogue = { ...this.activeNpcDialogue, scripWallet: this.scripWallet };
+    }
+    this.hudDirty = true;
+    this.emitHud();
+  }
+
   useInventorySlot(slotIdx: number): void {
     const item = this.inventory.slots[slotIdx];
     if (!item) return;
+
+    if (item.isTerritoryFlag || item.code === 'item_territory_flag') {
+      this.plantTerritoryFlag(slotIdx);
+      return;
+    }
 
     if (item.expansionItemId && this.handleExpansionItemUse(slotIdx, item)) {
       return;
@@ -6945,7 +7452,11 @@ this.mpStagingWorldName = '';
     if (expId === 'item_binoculars') {
       this.binocularsActive = !this.binocularsActive;
       this.audio.playWeaponCycle('bolt');
-      this.pushBanner(this.binocularsActive ? 'Binoculars: 4× Zoom Active (use again to lower)' : 'Binoculars Lowered');
+      this.pushBanner(
+        this.binocularsActive
+          ? `Binoculars: ${this.binocularsZoom}× PiP Zoom Active (scroll to zoom, use again to lower)`
+          : 'Binoculars Lowered',
+      );
       this.emitHud();
       return true;
     }
@@ -8678,6 +9189,125 @@ this.mpStagingWorldName = '';
     }
   }
 
+  private registerGeneratedTowns(
+    towns: readonly TownMetadata[] | undefined,
+    diffHpMult: number,
+    crashX: number,
+    crashZ: number,
+  ): void {
+    if (!towns || towns.length === 0) return;
+    for (const town of towns) {
+      if (this.knownTowns.some((t) => t.id === town.id)) continue;
+      this.knownTowns.push(town);
+      if (!town.isAbandoned) {
+        // Ensure streamed lived-in towns (including the randomized guaranteed NPC town within 1500 blocks!) get NPCs
+        const tx = town.cxVx * VOXEL_SIZE;
+        const tz = town.czVx * VOXEL_SIZE;
+        const hasNearbyNpc = this.npcs.some((n) => !n.isWanderer && !n.isTrader && Math.hypot(n.x - tx, n.z - tz) <= 45);
+        if (!this.spawnedNpcTownIds.has(town.id) && !hasNearbyNpc) {
+          const spawned = spawnFrontierTownNpcs(this.world, tx, tz);
+          if (spawned.length > 0) {
+            this.npcs.push(...spawned);
+            this.spawnedNpcTownIds.add(town.id);
+            this.townInitialNpcCounts.set(`${town.name}_${Math.round(tx)}_${Math.round(tz)}`, spawned.length);
+          }
+        }
+        continue;
+      }
+      if (this.spawnedAbandonedRaiderTowns.has(town.id)) continue;
+      const pts = town.raiderPatrolPoints;
+      if (!pts || pts.length === 0) continue;
+      // Pick up to 2 patrol points safely clear of the crash site
+      let spawnedAny = false;
+      const count = pts.length >= 2 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const pt = pts[i];
+        if (Math.hypot(pt.x - crashX, pt.z - crashZ) < 58) continue;
+        const squadSize = i === 0 ? 2 : 1;
+        const squad = spawnRaiderSquadAt(
+          this.world,
+          pt.x,
+          pt.z,
+          squadSize,
+          diffHpMult,
+          undefined,
+          this.playerHasFirearm(),
+        );
+        this.raiders.push(...squad);
+        spawnedAny = true;
+      }
+      if (spawnedAny) {
+        this.spawnedAbandonedRaiderTowns.add(town.id);
+      }
+    }
+  }
+
+  private evaluateLiveTownRescues(): void {
+    if (this.npcs.length === 0) return;
+    const npcsByTown = new Map<string, FrontierNpc[]>();
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i];
+      if (!n.alive || n.isWanderer || n.isTrader || !n.townId) continue;
+      let bucket = npcsByTown.get(n.townId);
+      if (!bucket) {
+        bucket = [];
+        npcsByTown.set(n.townId, bucket);
+      }
+      bucket.push(n);
+    }
+    if (npcsByTown.size === 0) return;
+
+    const zSnaps = this.infected
+      .filter((z) => z.alive)
+      .map((z) => ({
+        id: String(z.id),
+        alive: z.alive,
+        x: z.x,
+        z: z.z,
+        bangingDoor: Boolean(z.bangingDoor),
+      }));
+
+    for (const [tid, bucket] of npcsByTown.entries()) {
+      const npcSnaps = bucket.map((n) => {
+        const doorX = n.activeDoor ? (n.activeDoor.vx + 0.5) * VOXEL_SIZE : n.x;
+        const doorZ = n.activeDoor ? (n.activeDoor.vz + 0.5) * VOXEL_SIZE : n.z;
+        const trappedInside =
+          n.routineState === 'indoors' &&
+          zSnaps.some((z) => Math.hypot(z.x - doorX, z.z - doorZ) <= 13.5);
+        return {
+          id: n.id,
+          alive: n.alive,
+          x: n.x,
+          z: n.z,
+          trappedInside,
+          doorX,
+          doorZ,
+        };
+      });
+
+      const prevSiege = Boolean(this.townRescuePrevAllTrapped.get(tid));
+      const res = evaluateTownRescueState(npcSnaps, zSnaps, prevSiege, 14);
+      if (res.rescueCompleted) {
+        this.townReputation = Math.min(100, this.townReputation + res.reputationReward);
+        this.factionTownRep = clampFactionRep(this.factionTownRep + res.reputationReward * 2);
+        this.townRescuePrevAllTrapped.set(tid, false);
+        const matchTown = this.knownTowns.find(
+          (t) =>
+            bucket[0]?.townCenterX !== undefined &&
+            bucket[0]?.townCenterZ !== undefined &&
+            Math.hypot(t.cxVx * VOXEL_SIZE - bucket[0].townCenterX, t.czVx * VOXEL_SIZE - bucket[0].townCenterZ) <= 36,
+        );
+        const label = matchTown?.name ?? 'THE TOWN';
+        this.pushBanner(`SAVED ${label.toUpperCase()}! +${res.reputationReward} REP`);
+        this.pushFeed(
+          `Town Rescue Complete! +${res.reputationReward} Reputation (${this.townReputation} — ${getReputationTier(this.townReputation).label})`,
+        );
+      } else {
+        this.townRescuePrevAllTrapped.set(tid, res.allLivingTrapped && res.besiegingZombieIds.length > 0);
+      }
+    }
+  }
+
   triggerWorldEvent(kind: 'airdrop' | 'raider_ambush' | 'distress_cache'): void {
     if (!this.player) return;
     const ang = Math.random() * Math.PI * 2;
@@ -8806,9 +9436,9 @@ this.mpStagingWorldName = '';
     grp.add(mast);
     const beaconMat = new THREE.MeshStandardMaterial({
       color: 0xff6224,
-      emissive: new THREE.Color(0xff4210),
-      emissiveIntensity: 2.0,
-      roughness: 0.2,
+      emissive: new THREE.Color(0xd9380c),
+      emissiveIntensity: 0.78,
+      roughness: 0.25,
     });
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 6), beaconMat);
     beacon.position.set(-0.42, 1.27, -0.34);
@@ -8825,15 +9455,21 @@ this.mpStagingWorldName = '';
       [-0.56, -0.50], [0.56, -0.50], [0.56, 0.50], [-0.56, 0.50],
       [0, -0.50], [0, 0.50], [-0.56, 0], [0.56, 0],
     ];
+    const shroudPos = new Float32Array(corners.length * 2 * 3);
     for (let i = 0; i < corners.length; i++) {
       const [cx, cz] = corners[i];
       const ang = (i / corners.length) * Math.PI * 2;
-      const pts = [
-        new THREE.Vector3(cx, 0.90, cz),
-        new THREE.Vector3(Math.cos(ang) * 2.15, 3.32, Math.sin(ang) * 2.15),
-      ];
-      chuteGrp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+      const o = i * 6;
+      shroudPos[o] = cx;
+      shroudPos[o + 1] = 0.90;
+      shroudPos[o + 2] = cz;
+      shroudPos[o + 3] = Math.cos(ang) * 2.15;
+      shroudPos[o + 4] = 3.32;
+      shroudPos[o + 5] = Math.sin(ang) * 2.15;
     }
+    const shroudGeo = new THREE.BufferGeometry();
+    shroudGeo.setAttribute('position', new THREE.BufferAttribute(shroudPos, 3));
+    chuteGrp.add(new THREE.LineSegments(shroudGeo, lineMat));
     grp.add(chuteGrp);
     grp.position.set(drop.x, drop.y, drop.z);
     this.scene.add(grp);
@@ -8859,9 +9495,9 @@ this.mpStagingWorldName = '';
     grp.add(mast);
     const beaconMat = new THREE.MeshStandardMaterial({
       color: 0xffaa30,
-      emissive: new THREE.Color(0xff7d14),
-      emissiveIntensity: 1.8,
-      roughness: 0.2,
+      emissive: new THREE.Color(0xd96810),
+      emissiveIntensity: 0.72,
+      roughness: 0.25,
     });
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), beaconMat);
     beacon.position.set(0.32, 0.74, -0.22);
@@ -9781,6 +10417,17 @@ this.mpStagingWorldName = '';
         this.emitBuildRadialState();
         return;
       }
+      if (this.binocularsActive) {
+        const tiers = [4, 8, 12];
+        const idx = Math.max(0, tiers.indexOf(this.binocularsZoom));
+        const nextIdx = Math.max(0, Math.min(tiers.length - 1, idx - dir));
+        if (nextIdx !== idx) {
+          this.binocularsZoom = tiers[nextIdx];
+          this.audio.playWeaponCycle('bolt');
+          this.emitHud();
+        }
+        return;
+      }
       this.selectHotbarIndex(this.activeHotbarIndex + dir);
     };
 
@@ -10258,7 +10905,12 @@ this.mpStagingWorldName = '';
       db: stealthProf.db,
       age: 0,
     });
-    spookWildlifeByNoise(this.wildlife, this.birds, eyePos.x, eyePos.z, stealthProf.wildlifeSpookM);
+    spookWildlifeByNoise(this.wildlife, this.birds, eyePos.x, eyePos.z, stealthProf.wildlifeSpookM, {
+      shotDirX: fwd.x,
+      shotDirZ: fwd.z,
+      directCorridorM: 2.8,
+      alertDurationSec: 1.15,
+    });
 
     // Realistic Raider hearing with voxel wall occlusion!
     if (!stealthProf.isQuiet || eff.suppressed) {
@@ -10905,6 +11557,21 @@ this.mpStagingWorldName = '';
     return start;
   }
 
+  private canBuildReplaceBlock(blockId: number): boolean {
+    if (blockId === BLOCK_IDS.AIR) return true;
+    const tr = getBlockTrait(blockId);
+    if (!tr) return false;
+    return Boolean(
+      tr.isFoliage ||
+      tr.isPickupNode ||
+      tr.isCrop ||
+      tr.isBurntCrop ||
+      tr.isLiquid ||
+      blockId === BLOCK_IDS.GROUND_ROCK_NODE ||
+      blockId === BLOCK_IDS.FALLEN_BRANCH_NODE
+    );
+  }
+
   private isVoxelBlockedByPlayer(px: number, py: number, pz: number): boolean {
     const wx = (px + 0.5) * VOXEL_SIZE;
     const wy = py * VOXEL_SIZE;
@@ -10940,12 +11607,13 @@ this.mpStagingWorldName = '';
     for (let i = 0; i < coords.length && remaining > 0; i++) {
       const [px, py, pz] = coords[i];
       if (!this.world.inBounds(px, py, pz)) continue;
-      if (this.world.getBlock(px, py, pz) !== BLOCK_IDS.AIR) continue;
+      const existingId = this.world.getBlock(px, py, pz);
+      if (!this.canBuildReplaceBlock(existingId)) continue;
       if (this.isVoxelBlockedByPlayer(px, py, pz)) continue;
       this.world.setBlock(px, py, pz, blockId, true);
       this.world.markPlayerPlaced(px, py, pz);
       netDragBatch.push({ vx: px, vy: py, vz: pz, blockId });
-      batchEntries.push({ vx: px, vy: py, vz: pz, prevBlockId: BLOCK_IDS.AIR, nextBlockId: blockId });
+      batchEntries.push({ vx: px, vy: py, vz: pz, prevBlockId: existingId, nextBlockId: blockId });
       placedCount++;
       if (this.playMode !== 'creative') remaining--;
       lastX = (px + 0.5) * VOXEL_SIZE;
@@ -11008,7 +11676,7 @@ this.mpStagingWorldName = '';
         const [cx, cy, cz] = coords[i];
         const canPlace =
           this.world.inBounds(cx, cy, cz) &&
-          this.world.getBlock(cx, cy, cz) === BLOCK_IDS.AIR &&
+          this.canBuildReplaceBlock(this.world.getBlock(cx, cy, cz)) &&
           !this.isVoxelBlockedByPlayer(cx, cy, cz) &&
           validCount < stock;
         if (canPlace) validCount++;
@@ -11037,6 +11705,23 @@ this.mpStagingWorldName = '';
 
     _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
     this.getLeanedEyePos(_eye);
+    const lookHit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 6.8, false, true);
+    if (lookHit && getBlockTrait(lookHit.blockId)?.isLadder) {
+      const ln = this.world.getLadderWallNormal(lookHit.vx, lookHit.vy, lookHit.vz) ?? { nx: 0, nz: 1 };
+      const thick = 0.12;
+      const sx = ln.nx !== 0 ? thick / VOXEL_SIZE : 1.02;
+      const sz = ln.nz !== 0 ? thick / VOXEL_SIZE : 1.02;
+      const cx = (lookHit.vx + 0.5) * VOXEL_SIZE - ln.nx * (VOXEL_SIZE - thick) * 0.5;
+      const cy = (lookHit.vy + 0.5) * VOXEL_SIZE;
+      const cz = (lookHit.vz + 0.5) * VOXEL_SIZE - ln.nz * (VOXEL_SIZE - thick) * 0.5;
+      this.buildWireframe.scale.set(sx, 1.02, sz);
+      this.buildWireframe.position.set(cx, cy, cz);
+      this.buildWireframe.visible = true;
+      this.buildGhostGroup.visible = false;
+      return;
+    }
+    this.buildWireframe.scale.set(1, 1, 1);
+
     const hit = this.world.raycast(_eye.x, _eye.y, _eye.z, _fwd.x, _fwd.y, _fwd.z, 6.8, false, false);
     if (!hit || (hit.nx === 0 && hit.ny === 0 && hit.nz === 0)) {
       this.buildWireframe.visible = false;
@@ -11049,9 +11734,23 @@ this.mpStagingWorldName = '';
     const pz = hit.vz + hit.nz;
     const blockId = active.blockId!;
 
-    // Highlight exact adjacent placement grid cell
+    // Highlight exact adjacent placement grid cell (or thin wall-hugging ladder outline!)
     this.buildWireframe.visible = true;
-    this.buildWireframe.position.set((px + 0.5) * VOXEL_SIZE, (py + 0.5) * VOXEL_SIZE, (pz + 0.5) * VOXEL_SIZE);
+    if (getBlockTrait(blockId)?.isLadder) {
+      if (hit.ny === 0 && hit.nx * hit.nx + hit.nz * hit.nz === 1) {
+        const thick = 0.12;
+        this.buildWireframe.scale.set(hit.nx !== 0 ? thick / VOXEL_SIZE : 1.02, 1.02, hit.nz !== 0 ? thick / VOXEL_SIZE : 1.02);
+        this.buildWireframe.position.set(
+          (px + 0.5) * VOXEL_SIZE - hit.nx * (VOXEL_SIZE - thick) * 0.5,
+          (py + 0.5) * VOXEL_SIZE,
+          (pz + 0.5) * VOXEL_SIZE - hit.nz * (VOXEL_SIZE - thick) * 0.5,
+        );
+      } else {
+        this.buildWireframe.visible = false;
+      }
+    } else {
+      this.buildWireframe.position.set((px + 0.5) * VOXEL_SIZE, (py + 0.5) * VOXEL_SIZE, (pz + 0.5) * VOXEL_SIZE);
+    }
 
     if (blockId === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED || blockId === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED) {
       const cells = this.findTrapdoor2x2Placement(px, py, pz);
@@ -11097,7 +11796,7 @@ this.mpStagingWorldName = '';
         const [cx, cy, cz] = wandCoords[i];
         const canPlace =
           this.world.inBounds(cx, cy, cz) &&
-          this.world.getBlock(cx, cy, cz) === BLOCK_IDS.AIR &&
+          this.canBuildReplaceBlock(this.world.getBlock(cx, cy, cz)) &&
           !this.isVoxelBlockedByPlayer(cx, cy, cz) &&
           validCount < stock;
         if (canPlace) validCount++;
@@ -11779,7 +12478,7 @@ this.mpStagingWorldName = '';
     // Prevent repeat-hold from placing a second block on top of a floor/multi-block mode
     if (fromRepeat && this.buildWandMode !== 'single') return;
 
-    // Multi-block placement for Alt Radial Build Wand modes
+    // Multi-block placement for Alt Radial Build Wand modes (ladders excluded — wall-attached single item like Minecraft!)
     if (
       !fromRepeat &&
       this.buildWandMode !== 'single' &&
@@ -11788,6 +12487,7 @@ this.mpStagingWorldName = '';
       this.buildWandMode !== 'floor_drag' &&
       blockId !== BLOCK_IDS.VAULT_TRAPDOOR_CLOSED &&
       blockId !== BLOCK_IDS.WOOD_TRAPDOOR_CLOSED &&
+      !getBlockTrait(blockId)?.isLadder &&
       !getDoorFamily(blockId) &&
       !isWorkbenchBlock(blockId)
     ) {
@@ -11814,12 +12514,13 @@ this.mpStagingWorldName = '';
       for (let i = 0; i < coords.length && remaining > 0; i++) {
         const [wx, wy, wz] = coords[i];
         if (!this.world.inBounds(wx, wy, wz)) continue;
-        if (this.world.getBlock(wx, wy, wz) !== BLOCK_IDS.AIR) continue;
+        const existingId = this.world.getBlock(wx, wy, wz);
+        if (!this.canBuildReplaceBlock(existingId)) continue;
         if (this.isVoxelBlockedByPlayer(wx, wy, wz)) continue;
         this.world.setBlock(wx, wy, wz, blockId, true);
         this.world.markPlayerPlaced(wx, wy, wz);
         netWandBatch.push({ vx: wx, vy: wy, vz: wz, blockId });
-        wandEntries.push({ vx: wx, vy: wy, vz: wz, prevBlockId: BLOCK_IDS.AIR, nextBlockId: blockId });
+        wandEntries.push({ vx: wx, vy: wy, vz: wz, prevBlockId: existingId, nextBlockId: blockId });
         placedCount++;
         if (this.playMode !== 'creative') remaining--;
         lastX = (wx + 0.5) * VOXEL_SIZE;
@@ -11945,11 +12646,53 @@ this.mpStagingWorldName = '';
     }
 
     const prevSingleBlockId = this.world.getBlock(px, py, pz);
+    const placeTrait = getBlockTrait(blockId);
+    // Minecraft-style ladder & plank barricade placement: ONLY attaches to horizontal side face of a solid block!
+    if (placeTrait?.isLadder || placeTrait?.isBarricade) {
+      if (hit.ny !== 0 || hit.nx * hit.nx + hit.nz * hit.nz !== 1 || !getBlockTrait(hit.blockId)?.isSolid) {
+        if (!fromRepeat) {
+          this.pushFeed(
+            placeTrait.isBarricade
+              ? 'Barricades must be placed on the side of a solid wall.'
+              : 'Ladders must be placed on the side of a solid wall.',
+          );
+        }
+        return;
+      }
+      if (!this.canBuildReplaceBlock(prevSingleBlockId)) return;
+      const ladderFacing: 0 | 1 | 2 | 3 =
+        hit.nz > 0 ? 0 : hit.nz < 0 ? 1 : hit.nx < 0 ? 2 : 3;
+      this.world.setBlock(px, py, pz, blockId, true);
+      this.world.markPlayerPlaced(px, py, pz);
+      this.world.setBlockFacing(px, py, pz, ladderFacing);
+      if (this.mpClient?.getStatus() === 'connected' && !this.mpSuppressNetEmit) {
+        this.mpClient.send({ type: 'block_facing', vx: px, vy: py, vz: pz, yaw: ladderFacing });
+      }
+      this.recordVoxelDelta(px, py, pz, blockId);
+      recordBuildBatch(
+        this.buildHistory,
+        [{ vx: px, vy: py, vz: pz, prevBlockId: prevSingleBlockId, nextBlockId: blockId }],
+        getBlockCatalogItem(blockId)?.name ?? 'Ladder',
+        blockId,
+      );
+      if (this.playMode !== 'creative') {
+        removeItemCodeFromGrid(this.inventory.slots, blkCode, 1);
+      }
+      const lMat = classifyBlockMaterial(blockId);
+      this.spawnMaterialBurst(wx, wy + VOXEL_SIZE * 0.5, wz, lMat, 'place');
+      this.audio.playMaterialImpact(lMat, 'place');
+      this.rebuildHotbarWheel();
+      this.remeshAllDirtySubchunks(4.0);
+      this.emitHud();
+      return;
+    }
+
     this.world.setBlock(px, py, pz, blockId, true);
     this.world.markPlayerPlaced(px, py, pz);
-    const placeTrait = getBlockTrait(blockId);
     if (isWorkbenchBlock(blockId) || placeTrait?.isStair) {
-      const fYaw = computeFacingTowardPlayer(this.player.yaw);
+      const fYaw = placeTrait?.isStair
+        ? computeFacingAwayFromPlayer(this.player.yaw)
+        : computeFacingTowardPlayer(this.player.yaw);
       this.world.setBlockFacing(px, py, pz, fYaw);
       if (this.mpClient?.getStatus() === 'connected' && !this.mpSuppressNetEmit) {
         this.mpClient.send({ type: 'block_facing', vx: px, vy: py, vz: pz, yaw: fYaw });
@@ -12228,7 +12971,8 @@ this.mpStagingWorldName = '';
     const shadowsEnabled = !this.isSoftwareGl && this.settings.shadowsEnabled;
     const seed = this.genWorld.seed;
 
-    const movedEnough = !Number.isFinite(this.lastLodVx) || Math.hypot(cvx - this.lastLodVx, cvz - this.lastLodVz) >= 88;
+    const moveThreshold = Math.max(72, Math.round(loadR * 8));
+    const movedEnough = !Number.isFinite(this.lastLodVx) || Math.hypot(cvx - this.lastLodVx, cvz - this.lastLodVz) >= moveThreshold;
     const shouldStart = force || allowStationaryRefresh || movedEnough;
     if (shouldStart) {
       this.lastLodVx = cvx;
@@ -12236,6 +12980,21 @@ this.mpStagingWorldName = '';
       let maxOuterVox = baseInnerVox;
       for (let i = 0; i < maxTierCount; i++) {
         maxOuterVox += Math.round(LOD_TIER_SPECS[i].ringSpanVox * tierScale);
+      }
+      const queryR = maxOuterVox + 40;
+      const lmCache = this.lodLandmarkCache;
+      let landmarks: ReturnType<typeof sampleLandmarksForLod>;
+      if (
+        !force &&
+        lmCache &&
+        lmCache.seed === seed &&
+        lmCache.radius >= queryR &&
+        Math.hypot(cvx - lmCache.vx, cvz - lmCache.vz) < 192
+      ) {
+        landmarks = lmCache.items;
+      } else {
+        landmarks = sampleLandmarksForLod(cvx, cvz, queryR + 192, seed);
+        this.lodLandmarkCache = { vx: cvx, vz: cvz, radius: queryR + 192, seed, items: landmarks };
       }
       this.lodPendingCtx = {
         cvx,
@@ -12245,7 +13004,7 @@ this.mpStagingWorldName = '';
         maxTierCount,
         tierScale,
         shadowsEnabled,
-        landmarks: sampleLandmarksForLod(cvx, cvz, maxOuterVox + 40, seed),
+        landmarks,
       };
       // If forced, dispose surplus tiers above maxTierCount immediately
       while (this.lodTierMeshes.length > maxTierCount) {
@@ -12426,7 +13185,9 @@ this.mpStagingWorldName = '';
           this.subchunkMeshes.has(chunkId(colX, structCy, colZ)) ||
           this.subchunkMeshes.has(chunkId(colX, upperCy, colZ)));
 
-      if (hasAnyMesh(Math.floor(lm.vx / SUBCHUNK_SIZE), Math.floor(lm.vz / SUBCHUNK_SIZE))) return true;
+      const widthVox = bounds.maxX - bounds.minX;
+      const isWideLandmark = widthVox >= 60;
+      if (!isWideLandmark && hasAnyMesh(Math.floor(lm.vx / SUBCHUNK_SIZE), Math.floor(lm.vz / SUBCHUNK_SIZE))) return true;
 
       const pts: Array<[number, number]> = [
         [lm.vx + bounds.minX * 0.75, lm.vz + bounds.minZ * 0.75],
@@ -12438,7 +13199,7 @@ this.mpStagingWorldName = '';
       for (const [px, pz] of pts) {
         if (hasAnyMesh(Math.floor(px / SUBCHUNK_SIZE), Math.floor(pz / SUBCHUNK_SIZE))) readyCount++;
       }
-      return readyCount >= 2;
+      return isWideLandmark ? readyCount >= 3 : readyCount >= 2;
     };
 
     const heightSampler = (vx: number, vz: number) => sampleInfiniteTerrainHeightVy(vx, vz, seed);
@@ -13436,6 +14197,10 @@ this.mpStagingWorldName = '';
       this.skills.charisma.level,
       this.skills.persuasion.level,
     );
+    const scarMention =
+      !npc.isWanderer && Math.random() < 0.35
+        ? SCAR_DIALOGUE_LINES[Math.floor(Math.random() * SCAR_DIALOGUE_LINES.length)]
+        : null;
     this.activeNpcDialogue = {
       npcId: npc.id,
       npcName: npc.name,
@@ -13443,14 +14208,17 @@ this.mpStagingWorldName = '';
       text: npc.isWanderer
         ? `${npc.greeting} ${idleText}`
         : npcQuests.some((q) => q.status === 'available' || (q.status === 'active' && q.currentCount >= q.targetCount))
-          ? npc.greeting
-          : `${npc.greeting} ${idleText}`,
+          ? scarMention ? `${npc.greeting} ${scarMention}` : npc.greeting
+          : `${npc.greeting} ${scarMention ?? idleText}`,
       quests: npcQuests,
       townReputation: this.townReputation,
       repTierLabel: repInfo.label,
       repDiscountPct: repInfo.discountPct,
       repTierColor: repInfo.color,
       shopOffers: shopOffers.length > 0 ? shopOffers : undefined,
+      isDoctor: Boolean(npc.isDoctor),
+      scripWallet: this.scripWallet,
+      doctorTreatments: npc.isDoctor ? DOCTOR_TREATMENTS : undefined,
     };
     this.mouseLeftDown = false;
     this.mouseRightDown = false;
@@ -13772,9 +14540,9 @@ this.mpStagingWorldName = '';
       return;
     }
 
-    // When paused or dead, skip redundant full-scene GPU renders unless resized or mode just switched
+    // Only skip GPU renders while paused; keep the world LIVE & animating while dead (lying on ground in 1P)!
     const modeChanged = this.lastRenderedMode !== this.mode;
-    if ((this.mode === 'paused' || this.mode === 'dead') && !modeChanged && !this.forceRenderOnce) {
+    if (this.mode === 'paused' && !modeChanged && !this.forceRenderOnce) {
       this.scheduleNextFrame();
       return;
     }
@@ -13826,6 +14594,34 @@ this.mpStagingWorldName = '';
           this.propsRenderer.updateVisibility(this.isSubchunkReadyForProps);
         }
       }
+    } else if (this.mode === 'dead') {
+      // Keep the world alive while dead: lay camera gently down on the ground with slight roll
+      this.deathCamDrop = Math.min(1, this.deathCamDrop + dt * 1.9);
+      const ease = 1 - Math.pow(1 - this.deathCamDrop, 3);
+      this.camera.position.set(
+        this.player.x,
+        this.player.y + Math.max(0.24, 1.48 * (1 - ease) + 0.24 * ease),
+        this.player.z,
+      );
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.z = 0.62 * ease;
+      this.localPlayerRig?.applyAnimation({
+        anim: 'dead',
+        stance: 'prone',
+        alive: false,
+        stridePhase: 0,
+        timeSec: this.simTime,
+        dt,
+      });
+      this.remotePlayerRenderer.update(
+        dt,
+        this.camera.position.x,
+        this.camera.position.y,
+        this.camera.position.z,
+        this.world,
+        this.simTime,
+      );
+      _perfStepEnd = performance.now();
     }
 
     // Distance-pool the 4 reusable world PointLights gently (~1.5 Hz) so fragment shaders stay lean
@@ -13852,7 +14648,7 @@ this.mpStagingWorldName = '';
         realtimeFpShadow &&
         this.player &&
         (Number.isNaN(this.lastShadowYaw) || Math.abs(this.player.yaw - this.lastShadowYaw) > 0.04);
-      const minInterval = realtimeFpShadow ? 0.085 : 4.0;
+      const minInterval = realtimeFpShadow ? 0.55 : 4.0;
       if (this.dirtyShadow || sunChanged || movedShadow || yawChanged || this.shadowUpdateAccum >= minInterval) {
         this.renderer.shadowMap.needsUpdate = true;
         this.dirtyShadow = false;
@@ -13869,7 +14665,11 @@ this.mpStagingWorldName = '';
 
     const _perfRenderStart = performance.now();
     // Synchronize lastScopeVisual & viewport aspect BEFORE PiP/collimated pass (zero 1-frame flash!)
-    this.viewmodel.setViewportAspect(this.camera.aspect || 16 / 9);
+    const curAspect = this.camera.aspect || 16 / 9;
+    if (Math.abs(curAspect - this.lastViewportAspect) > 1e-4) {
+      this.lastViewportAspect = curAspect;
+      this.viewmodel.setViewportAspect(curAspect);
+    }
     if (this.mode === 'playing') {
       const slotNow = this.hotbarWheel[this.activeHotbarIndex];
       const mountedNow = this.mountedBikeId !== null || this.mountedKayakId !== null;
@@ -13985,6 +14785,27 @@ this.mpStagingWorldName = '';
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+    // Render true Picture-in-Picture dual-lens magnified binoculars over the unmagnified outer world
+    if (
+      this.binocularsActive &&
+      this.pipScope &&
+      this.mode === 'playing' &&
+      !this.hasAnyModalOpen() &&
+      !this.mpPauseOpen &&
+      !this.mpStagingActive
+    ) {
+      this.pipScope.renderBinocularsComposite({
+        renderer: this.renderer,
+        scene: this.scene,
+        mainCamera: this.camera,
+        viewmodelRoot: this.viewmodel.root,
+        zoomMag: this.binocularsZoom,
+        timeSec: this.simTime,
+        swayX: Math.sin(this.simTime * 1.45) * 0.25,
+        swayY: Math.cos(this.simTime * 1.1) * 0.18,
+        hideObjects: [this.localPlayerRig.root],
+      });
+    }
     const _perfRenderEnd = performance.now();
     this.lastChunkRebuilds = this.chunkRebuildsThisFrame;
 
@@ -13992,9 +14813,11 @@ this.mpStagingWorldName = '';
       this.perfLogAccum += rawDt;
       if (this.perfLogAccum >= 1.0) {
         this.perfLogAccum = 0;
-        console.log(
-          `[PERF] step=${(_perfStepEnd - _perfT0).toFixed(1)}ms mid=${(_perfRenderStart - _perfStepEnd).toFixed(1)}ms render=${(_perfRenderEnd - _perfRenderStart).toFixed(1)}ms calls=${this.renderer.info.render.calls} tris=${this.renderer.info.render.triangles}`,
-        );
+        if ((window as unknown as { __SCARRED_PERF_LOG__?: boolean }).__SCARRED_PERF_LOG__) {
+          console.log(
+            `[PERF] step=${(_perfStepEnd - _perfT0).toFixed(1)}ms mid=${(_perfRenderStart - _perfStepEnd).toFixed(1)}ms render=${(_perfRenderEnd - _perfRenderStart).toFixed(1)}ms calls=${this.renderer.info.render.calls} tris=${this.renderer.info.render.triangles}`,
+          );
+        }
       }
     }
 
@@ -14368,6 +15191,13 @@ this.mpStagingWorldName = '';
       }
       if (streamRes.newContainers.length > 0 || streamRes.newProps.length > 0) {
         this.world.addExtraColliders(buildPropAndContainerColliders(streamRes.newProps, streamRes.newContainers));
+        if (streamRes.newProps.length > 0) {
+          this.world.addLadderZones(buildPropLadderZones(streamRes.newProps));
+        }
+      }
+      if (streamRes.newTowns && streamRes.newTowns.length > 0) {
+        const diffHpStream = this.difficulty === 'scavenger' ? 0.8 : this.difficulty === 'hardcore' ? 1.25 : 1.0;
+        this.registerGeneratedTowns(streamRes.newTowns, diffHpStream, this.genWorld.crashBeacon.x, this.genWorld.crashBeacon.z);
       }
     }
     if (isFinalSubstep) {
@@ -14464,7 +15294,7 @@ this.mpStagingWorldName = '';
         if ((this.reloadFoleyFiredMask & 1) === 0 && rp >= 0.14) {
           this.reloadFoleyFiredMask |= 1;
           if (rc.includes('bow')) this.audio.playReloadStep('bow_nock');
-          else if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk')) this.audio.playReloadStep('cyl_open');
+          else if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk') || rc.includes('pipe_revolver')) this.audio.playReloadStep('cyl_open');
           else if (rc.includes('pump') || rc.includes('trench') || rc.includes('ksg')) this.audio.playReloadStep('shell_in');
           else if (rc.includes('lever')) this.audio.playReloadStep('lever_down');
           else if (rc.includes('bolt') || rc.includes('m24') || rc.includes('barrett') || rc.includes('3006')) this.audio.playReloadStep('bolt_open');
@@ -14472,13 +15302,13 @@ this.mpStagingWorldName = '';
         }
         if ((this.reloadFoleyFiredMask & 8) === 0 && rp >= 0.24) {
           this.reloadFoleyFiredMask |= 8;
-          if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk')) {
+          if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk') || rc.includes('pipe_revolver')) {
             this.audio.playRevolverBrassDump(6);
           }
         }
         if ((this.reloadFoleyFiredMask & 2) === 0 && rp >= 0.5) {
           this.reloadFoleyFiredMask |= 2;
-          if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk')) this.audio.playReloadStep('cyl_click');
+          if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk') || rc.includes('pipe_revolver')) this.audio.playReloadStep('cyl_click');
           else if (rc.includes('pump') || rc.includes('trench') || rc.includes('ksg')) this.audio.playReloadStep('pump_back');
           else if (rc.includes('dbl')) this.audio.playReloadStep('shell_in');
           else if (rc.includes('lever')) this.audio.playReloadStep('shell_in');
@@ -14487,7 +15317,7 @@ this.mpStagingWorldName = '';
         }
         if ((this.reloadFoleyFiredMask & 4) === 0 && rp >= 0.8) {
           this.reloadFoleyFiredMask |= 4;
-          if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk')) this.audio.playReloadStep('cyl_close');
+          if (rc.includes('revolver') || rc.includes('wheelgun') || rc.includes('trailhawk') || rc.includes('pipe_revolver')) this.audio.playReloadStep('cyl_close');
           else if (rc.includes('pump') || rc.includes('trench') || rc.includes('ksg')) this.audio.playReloadStep('pump_fwd');
           else if (rc.includes('lever')) this.audio.playReloadStep('lever_up');
           else if (rc.includes('bolt') || rc.includes('m24') || rc.includes('barrett') || rc.includes('3006')) this.audio.playReloadStep('bolt_close');
@@ -14785,6 +15615,8 @@ this.mpStagingWorldName = '';
           this.player.vy = 0;
           activeBikeRoll = bike.leanRoll * 0.85;
         } else {
+          const wetNow = this.rainPuddles ? this.rainPuddles.getWetness() : this.climate.surfaceWetness;
+          const onPuddleNow = this.rainPuddles ? this.rainPuddles.isOnPuddle(bike.x, bike.z) : false;
           const bRes = stepBicycle(
             bike,
             this.player,
@@ -14794,7 +15626,12 @@ this.mpStagingWorldName = '';
             dt,
             sprint,
             this.skills.endurance.level,
+            wetNow,
+            onPuddleNow,
           );
+          if (bRes.hydroplaning && Math.random() < dt * 16) {
+            this.spawnParticles(bike.x, bike.y + 0.08, bike.z, 2, 0x9ec0d4, 2.2, 0.075);
+          }
           if (bRes.staminaDrain > 0) {
             this.player.bio.stamina = Math.max(0, this.player.bio.stamina - bRes.staminaDrain);
           } else {
@@ -15243,6 +16080,33 @@ this.mpStagingWorldName = '';
     }
 
     if (!this.player.bio.alive && this.playMode !== 'creative' && !this.adminGodMode) {
+      const cause =
+        (this.player.bio.infection ?? 0) > 0.7
+          ? 'illness'
+          : this.player.bio.radiationMsv > 300
+            ? 'radiation'
+            : (this.player.bio.foodPoisoning ?? 0) > 0.6
+              ? 'poison'
+              : this.player.bio.bloodMl < 500
+                ? 'bleed'
+                : this.player.bio.hydration < 2
+                  ? 'dehydration'
+                  : this.player.bio.calories < 2
+                    ? 'starvation'
+                    : this.player.bio.coreTempC < 28
+                      ? 'hypothermia'
+                      : 'horde';
+      this.deathMessage = formatTerrariaDeathMessage(this.characterName, cause);
+      this.deathCamDrop = 0;
+      this.chatLog.push({
+        id: this.nextChatId++,
+        kind: 'world',
+        sender: 'DEATH',
+        text: this.deathMessage,
+        timestampMs: Date.now(),
+      });
+      if (this.chatLog.length > 60) this.chatLog.shift();
+      this.mpClient?.sendPlayerDied(cause);
       this.closeAllUiOnDeath();
       this.spawnSurvivalDeathBackpack();
       this.validateRespawnBed(false);
@@ -15339,18 +16203,18 @@ this.mpStagingWorldName = '';
     if (railLightActive || isFlashlightHandheld) {
       this.weaponSpotLight.visible = true;
       this.weaponSpotLight.color.setHex(railLightActive ? 0xfff8e6 : activeLightDef.colorHex);
-      this.weaponSpotLight.intensity = railLightActive ? 5.2 : Math.max(4.0, activeLightDef.intensity * 1.45);
-      this.weaponSpotLight.distance = railLightActive ? 36 : Math.max(26, activeLightDef.distance * 1.4);
+      this.weaponSpotLight.intensity = railLightActive ? 3.6 : Math.max(2.6, activeLightDef.intensity * 1.12);
+      this.weaponSpotLight.distance = railLightActive ? 34 : Math.max(24, activeLightDef.distance * 1.3);
       this.playerLight.visible = true;
       this.playerLight.color.setHex(railLightActive ? 0xfff8e6 : activeLightDef.colorHex);
-      this.playerLight.intensity = 0.65;
-      this.playerLight.distance = 8;
+      this.playerLight.intensity = 0.42;
+      this.playerLight.distance = 7.5;
     } else if (handheldOn) {
       this.weaponSpotLight.visible = false;
       this.weaponSpotLight.intensity = 0;
       this.playerLight.visible = activeLightDef.intensity > 0.01;
       this.playerLight.color.setHex(activeLightDef.colorHex);
-      this.playerLight.intensity = activeLightDef.intensity;
+      this.playerLight.intensity = Math.min(1.65, activeLightDef.intensity * 0.85);
       this.playerLight.distance = activeLightDef.distance;
     } else {
       this.weaponSpotLight.visible = false;
@@ -16136,6 +17000,7 @@ this.mpStagingWorldName = '';
         this.pushBanner(`${dev.npcName.toUpperCase()} SPOTTED YOU — TOWN HOSTILE! -25 REP`);
       }
     }
+    this.evaluateLiveTownRescues();
     for (const dev of npcEvents.doorEvents) {
       this.setNpcDoorOpen(dev.vx, dev.vy, dev.vz, dev.open);
     }
@@ -16501,7 +17366,7 @@ this.mpStagingWorldName = '';
     const meleeChargeAlphaNow = this.isChargingMelee ? computeMeleeChargeAlpha(this.meleeChargeTime) : 0;
     const bowDrawAlphaNow = this.isDrawingBow ? Math.min(1, this.bowDrawTime / 0.65) : 0;
     const targetFov = this.binocularsActive && !pausedByUi
-      ? 22
+      ? Math.max(58, this.settings.fov - 4)
       : isAimingNow
         ? isPipOpticActive
           ? PIP_SCOPE_SPECS[scopeVisual].outerAdsFovDeg
@@ -16549,6 +17414,40 @@ this.mpStagingWorldName = '';
       }
       if (lootMoved) {
         this.lootRenderer?.sync(this.worldLoot, this.player.x, this.player.z, this.simTime, this.settings.showGroundItemRings !== false);
+      }
+      // Auto-pickup grounded stackable items when player already holds a matching stack with room
+      if (this.player.bio.alive) {
+        for (let li = 0; li < this.worldLoot.length; li++) {
+          const l = this.worldLoot[li];
+          if (l.pickedUp || l.vy !== undefined) continue;
+          const dx = l.x - this.player.x;
+          const dz = l.z - this.player.z;
+          if (dx * dx + dz * dz > 2.15 * 2.15 || Math.abs(l.y - this.player.y) > 1.9) continue;
+          const incoming = {
+            blockId: l.blockId,
+            expansionItemId: l.expansionItemId,
+            ammoKey: l.kind === 'ammo' ? l.ammoKey : undefined,
+            code:
+              l.kind === 'bandage'
+                ? 'med_bandage'
+                : l.kind === 'ration'
+                  ? 'med_ration'
+                  : l.kind === 'drink'
+                    ? (l.subKind === 'murky_water' ? 'med_murky_water' : 'med_water_bottle')
+                    : undefined,
+          };
+          if (findStackableTopUpSlotIndex(this.inventory.slots, incoming) >= 0) {
+            this.collectWorldLootItem(l);
+            break;
+          }
+        }
+      }
+      // Gently animate waving planted Territory Flags
+      if (this.plantedFlags.length > 0) {
+        for (let fi = 0; fi < this.plantedFlags.length; fi++) {
+          const pf = this.plantedFlags[fi];
+          pf.clothMesh.rotation.y = Math.sin(this.simTime * 3.1 + fi * 1.4) * 0.14;
+        }
       }
     }
 
@@ -16643,7 +17542,7 @@ this.mpStagingWorldName = '';
         if (entry) {
           entry.grp.position.set(d.x, d.y, d.z);
           entry.chuteGrp.visible = !d.landed;
-          entry.beaconMat.emissiveIntensity = blink && !d.looted ? 2.4 : 0.25;
+          entry.beaconMat.emissiveIntensity = blink && !d.looted ? 0.92 : 0.16;
         }
       }
       for (const bp of evRes.beaconPulses) {
@@ -16686,7 +17585,7 @@ this.mpStagingWorldName = '';
       for (const c of this.distressCaches) {
         const entry = this.distressCacheMeshes.get(c.id);
         if (entry) {
-          entry.beaconMat.emissiveIntensity = cBlink && !c.looted ? 2.2 : 0.2;
+          entry.beaconMat.emissiveIntensity = cBlink && !c.looted ? 0.84 : 0.14;
         }
       }
       for (const bp of cacheRes.beepPulses) {
@@ -16907,11 +17806,12 @@ this.mpStagingWorldName = '';
       this.lastWallDist = wallHit ? wallHit.distanceM : 5;
 
       let laserDistM = 28;
-      if (effCamStats?.laserColor || effCamStats?.hasRangefinder) {
+      if (effCamStats?.laserColor || effCamStats?.hasRangefinder || this.binocularsActive) {
         this.rangefinderAccum += visualDt;
         if (this.rangefinderAccum >= 0.08) {
           this.rangefinderAccum = 0;
-          const longHit = this.world.raycast(eyeOriginX, eyeOriginY, eyeOriginZ, fwdCam.x, fwdCam.y, fwdCam.z, 220, false, false);
+          const maxRf = this.binocularsActive ? 320 : 220;
+          const longHit = this.world.raycast(eyeOriginX, eyeOriginY, eyeOriginZ, fwdCam.x, fwdCam.y, fwdCam.z, maxRf, false, false);
           this.rangefinderDistM = longHit ? Math.round(longHit.distanceM * 10) / 10 : null;
         }
         if (this.rangefinderDistM !== null) laserDistM = Math.min(48, Math.max(0.4, this.rangefinderDistM));
@@ -17139,7 +18039,14 @@ this.mpStagingWorldName = '';
         this.localPlayerRig.bodyGroup.rotation.y = this.localBodyYaw + Math.PI;
         this.localPlayerRig.applyGear(serializeNetGearSignature(this.equippedGear), this.playerOutfitHex);
         this.localPlayerRig.setAppearance(this.playerAppearance);
-        this.localPlayerRig.setTeamColor(null);
+        const activeCustomTeam = this.activeCustomTeamId
+          ? this.customTeams.find((t) => t.id === this.activeCustomTeamId) ?? null
+          : null;
+        if (activeCustomTeam) {
+          this.localPlayerRig.setTeamEmblem(activeCustomTeam.primaryHex, activeCustomTeam.emblemPixels);
+        } else {
+          this.localPlayerRig.setTeamColor(getTeamColorHex(this.playerTeam));
+        }
         const lAtt = activeSlotLocal?.kind === 'weapon' && activeSlotLocal.weaponCode ? sanitizeNetWeaponAttachments(this.weaponAttachments[activeSlotLocal.weaponCode]) : undefined;
         this.localPlayerRig.setHeldItem(localHeld, lAtt, !this.player.bio.alive || this.sleepTimer > 0);
         // Apply shadow-only mode AFTER gear/appearance/held-item rebuilds so newly created meshes never flash in 1P
@@ -17206,7 +18113,8 @@ this.mpStagingWorldName = '';
           preset: this.climate.preset,
           rainIntensity: this.climate.rainIntensity,
           skyHex: bgCol,
-          sampleGroundY: (wx, wz) => this.world.getGroundHeightAt(wx, wz),
+          sampleGroundY: this._sampleGroundYCb,
+          sampleWaterY: this._sampleWaterYCb,
           onThunderStrike: (intensity) => {
             this.audio.playThunderclap(intensity);
           },
@@ -17575,6 +18483,8 @@ this.mpStagingWorldName = '';
             ? activeMpBike.kind === 'moped' ? 'moped' : 'bike'
             : this.mountedKayakId !== null ? 'kayak' : this.seatedOnCouch ? 'couch' : 'none';
         this.mpClient.sendInput({
+          appearance: this.playerAppearance,
+          customTeamId: this.activeCustomTeamId,
           x: this.player.x,
           y: this.player.y,
           z: this.player.z,
@@ -17619,7 +18529,7 @@ this.mpStagingWorldName = '';
     // Throttle React HUD updates (~10 Hz idle, ~30 Hz during shot vignette pulse)
     if (isFinalSubstep) {
       this.hudAccum += visualDt;
-      const hudInterval = (this.shotVignetteTimer > 0 || this.adsFireVignette > 0.005 || this.chromaticAberrationTimer > 0 || this.activeSearch !== null) ? 0.032 : 0.10;
+      const hudInterval = (this.shotVignetteTimer > 0 || this.adsFireVignette > 0.005 || this.chromaticAberrationTimer > 0 || this.activeSearch !== null) ? 0.032 : 0.12;
       if (this.hudAccum >= hudInterval) {
         this.hudAccum = 0;
         const mpSleep = this.mpClient?.getSleepStatus();
@@ -17629,15 +18539,59 @@ this.mpStagingWorldName = '';
           : '';
         const activeSigWpn = this.getActiveWeaponState();
         const activeSigAtt = activeSigWpn ? this.weaponAttachments[activeSigWpn.code] : undefined;
-        const activeAttSig = activeSigWpn
-          ? `${activeSigWpn.code}:${activeSigAtt?.optic ?? ''}:${activeSigAtt?.muzzle ?? ''}:${activeSigAtt?.underbarrel ?? ''}:${activeSigAtt?.rail ?? ''}:${activeSigAtt?.mag ?? ''}:${activeSigAtt?.stock ?? ''}`
+        const pxS = Math.round(this.player.x * 2);
+        const pyS = Math.round(this.player.y * 2);
+        const pzS = Math.round(this.player.z * 2);
+        const yawS = Math.round(this.player.yaw * 6);
+        const stmS = Math.round(this.player.bio.stamina);
+        const mrS = this.mouseRightDown ? 1 : 0;
+        const wpnKey = activeSigWpn
+          ? `${activeSigWpn.code}|${activeSigAtt?.optic ?? ''}|${activeSigAtt?.muzzle ?? ''}|${activeSigAtt?.underbarrel ?? ''}|${activeSigAtt?.rail ?? ''}|${activeSigAtt?.mag ?? ''}|${activeSigAtt?.stock ?? ''}`
           : '';
-        const searchSig = this.activeSearch
-          ? `${this.activeSearch.key}:${Math.round((this.activeSearch.elapsedSec / Math.max(0.1, this.activeSearch.durationSec)) * 100)}`
-          : '';
-        const sig = `${Math.round(this.player.x * 2)},${Math.round(this.player.y * 2)},${Math.round(this.player.z * 2)},${Math.round(this.player.yaw * 6)},${Math.round(this.player.bio.stamina)},${this.activeHotbarIndex},${this.mouseRightDown ? 1 : 0},${activeAttSig},${this.collidesWithLootPrompt ?? ''},${this.bannerMsg ?? ''},${Math.round(this.hitMarkerTimer * 10)},${this.hitMarkerKind},${Math.round(this.damageFlashTimer * 10)},${Math.round(this.shotVignetteTimer * 30)},${Math.round(this.adsFireVignette * 40)},${this.rangefinderDistM ?? ''},${this.weaponCustomizerOpen ? 1 : 0},${this.activeCookingStationKey ?? ''},${cookSig},${searchSig},${this.chatLog.length},${this.detectionArcs.length},${this.chatterLines.length},${this.mode},${this.player.creativeFlying ? 1 : 0},${this.mountedBikeId ?? ''},${this.mountedKayakId ?? ''},${this.hudMinimalF1 ? 1 : 0},${this.mpClient?.getStatus() ?? ''},${this.mpClient?.getPlayerCount() ?? 0},${this.mpClient?.getPingMs() ?? 0},${this.mpClient?.getIsOwner() ? 1 : 0},${mpSleep ? `${mpSleep.sleeping}/${mpSleep.total}` : ''}`;
-        if (sig !== this.lastHudSig) {
-          this.lastHudSig = sig;
+        const lootS = this.collidesWithLootPrompt ?? '';
+        const bannerS = this.bannerMsg ?? '';
+        const hmTS = Math.round(this.hitMarkerTimer * 10);
+        const dfTS = Math.round(this.damageFlashTimer * 10);
+        const svTS = Math.round(this.shotVignetteTimer * 30);
+        const adsVS = Math.round(this.adsFireVignette * 40);
+        const rfS = this.rangefinderDistM ?? -1;
+        const wcS = this.weaponCustomizerOpen ? 1 : 0;
+        const ckKeyS = this.activeCookingStationKey ?? '';
+        const srKeyS = this.activeSearch ? this.activeSearch.key : '';
+        const srPctS = this.activeSearch ? Math.round((this.activeSearch.elapsedSec / Math.max(0.1, this.activeSearch.durationSec)) * 100) : 0;
+        const flyS = this.player.creativeFlying ? 1 : 0;
+        const bikeS = this.mountedBikeId ?? -1;
+        const kayakS = this.mountedKayakId ?? -1;
+        const f1S = this.hudMinimalF1 ? 1 : 0;
+        const mpStS = this.mpClient?.getStatus() ?? '';
+        const mpCntS = this.mpClient?.getPlayerCount() ?? 0;
+        const mpPingS = this.mpClient?.getPingMs() ?? 0;
+        const mpOwnS = this.mpClient?.getIsOwner() ? 1 : 0;
+        const slS = mpSleep ? mpSleep.sleeping : -1;
+        const slT = mpSleep ? mpSleep.total : -1;
+        const prev = this.lastHudScalars;
+        const changed =
+          !prev ||
+          prev.px !== pxS || prev.py !== pyS || prev.pz !== pzS || prev.yaw !== yawS ||
+          prev.stm !== stmS || prev.hb !== this.activeHotbarIndex || prev.mr !== mrS ||
+          prev.wpn !== wpnKey || prev.loot !== lootS || prev.banner !== bannerS ||
+          prev.hmT !== hmTS || prev.hmK !== this.hitMarkerKind || prev.dfT !== dfTS ||
+          prev.svT !== svTS || prev.adsV !== adsVS || prev.rf !== rfS || prev.wc !== wcS ||
+          prev.ckKey !== ckKeyS || prev.ckSig !== cookSig || prev.srKey !== srKeyS || prev.srPct !== srPctS ||
+          prev.chatLen !== this.chatLog.length || prev.detLen !== this.detectionArcs.length ||
+          prev.chtLen !== this.chatterLines.length || prev.mode !== this.mode || prev.fly !== flyS ||
+          prev.bike !== bikeS || prev.kayak !== kayakS || prev.f1 !== f1S ||
+          prev.mpSt !== mpStS || prev.mpCnt !== mpCntS || prev.mpPing !== mpPingS || prev.mpOwn !== mpOwnS ||
+          prev.slS !== slS || prev.slT !== slT;
+        if (changed) {
+          this.lastHudScalars = {
+            px: pxS, py: pyS, pz: pzS, yaw: yawS, stm: stmS, hb: this.activeHotbarIndex, mr: mrS,
+            wpn: wpnKey, loot: lootS, banner: bannerS, hmT: hmTS, hmK: this.hitMarkerKind, dfT: dfTS,
+            svT: svTS, adsV: adsVS, rf: rfS, wc: wcS, ckKey: ckKeyS, ckSig: cookSig,
+            srKey: srKeyS, srPct: srPctS, chatLen: this.chatLog.length, detLen: this.detectionArcs.length,
+            chtLen: this.chatterLines.length, mode: this.mode, fly: flyS, bike: bikeS, kayak: kayakS, f1: f1S,
+            mpSt: mpStS, mpCnt: mpCntS, mpPing: mpPingS, mpOwn: mpOwnS, slS, slT,
+          };
           this.emitHud();
         }
       }
@@ -18276,8 +19230,11 @@ this.mpStagingWorldName = '';
     const loadMeters = (loadR + 1.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const maxDistSq = this.isSoftwareGl ? 52 * 52 : Math.max(78, loadMeters) ** 2;
     const deepNearSq = this.isSoftwareGl ? 18 * 18 : 26 * 26;
-    const keys = Array.from(this.world.dirtyKeys);
-    for (const k of keys) {
+    const keys = this.dirtyKeysScratch;
+    keys.length = 0;
+    for (const k of this.world.dirtyKeys) keys.push(k);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
       const sc = this.world.chunkMap.get(k);
       if (!sc) {
         this.world.dirtyKeys.delete(k);
@@ -18299,7 +19256,16 @@ this.mpStagingWorldName = '';
     const pz = this.mode === 'title' ? this.genWorld.crashBeacon.z : this.player ? this.player.z : 0;
     const maxLights = this.getPresetConfig(this.settings.graphicsPreset).maxWorldLights;
     const candidates = this.worldLightCandidatesScratch;
-    candidates.length = 0;
+    let candCount = 0;
+    const pushCand = (x: number, y: number, z: number, color: number, intensity: number, dist: number, dSq: number) => {
+      if (candCount < candidates.length) {
+        const slot = candidates[candCount];
+        slot.x = x; slot.y = y; slot.z = z; slot.color = color; slot.intensity = intensity; slot.dist = dist; slot.dSq = dSq;
+      } else {
+        candidates.push({ x, y, z, color, intensity, dist, dSq });
+      }
+      candCount++;
+    };
     const maxRangeSq = 36 * 36;
 
     for (let i = 0; i < this.world.campfireVoxels.length; i++) {
@@ -18307,8 +19273,11 @@ this.mpStagingWorldName = '';
       const lx = (cf.vx + 0.5) * VOXEL_SIZE;
       const ly = (cf.vy + 1.2) * VOXEL_SIZE;
       const lz = (cf.vz + 0.5) * VOXEL_SIZE;
-      const dSq = (lx - px) ** 2 + (ly - py) ** 2 + (lz - pz) ** 2;
-      if (dSq <= maxRangeSq) candidates.push({ x: lx, y: ly, z: lz, color: 0xf5a24a, intensity: 2.2, dist: 12, dSq });
+      const dx = lx - px;
+      const dy = ly - py;
+      const dz = lz - pz;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq <= maxRangeSq) pushCand(lx, ly, lz, 0xf5a24a, 1.45, 11.5, dSq);
     }
     const isVerticallyBlocked = (lx: number, ly: number, lz: number): boolean => {
       if (!this.world) return false;
@@ -18326,44 +19295,53 @@ this.mpStagingWorldName = '';
     for (let i = 0; i < this.genWorld.ghoulCaves.length; i++) {
       const cave = this.genWorld.ghoulCaves[i];
       const ly = cave.y + 1.2;
-      const dSq = (cave.x - px) ** 2 + (ly - py) ** 2 + (cave.z - pz) ** 2;
+      const dx = cave.x - px;
+      const dy = ly - py;
+      const dz = cave.z - pz;
+      const dSq = dx * dx + dy * dy + dz * dz;
       if (dSq > maxRangeSq) continue;
-      // Never bleed underground green ghoul cave light upward through solid ground
       if (py - ly > 2.2 && isVerticallyBlocked(cave.x, ly, cave.z)) continue;
-      candidates.push({ x: cave.x, y: ly, z: cave.z, color: 0x5ee05c, intensity: 1.15, dist: 7.5, dSq });
+      pushCand(cave.x, ly, cave.z, 0x5ee05c, 0.85, 7.0, dSq);
     }
     const isNightLight = this.climate.timeOfDayHours < 6.0 || this.climate.timeOfDayHours >= 19.2;
     for (let i = 0; i < this.props.length; i++) {
       const p = this.props[i];
-      // Streetlights ONLY turn ON at night AND ONLY in NPC-lived towns (not abandoned suburbs/trailer parks)!
       if (p.kind !== 'street_lamp' || !isNightLight || p.meta !== 'npc_town') continue;
-      const dSq = (p.x - px) ** 2 + (p.y + 3.2 - py) ** 2 + (p.z - pz) ** 2;
-      if (dSq <= maxRangeSq) candidates.push({ x: p.x, y: p.y + 3.2, z: p.z, color: 0xffb963, intensity: 2.2, dist: 15, dSq });
+      const dx = p.x - px;
+      const dy = p.y + 3.2 - py;
+      const dz = p.z - pz;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq <= maxRangeSq) pushCand(p.x, p.y + 3.2, p.z, 0xffb963, 1.50, 14, dSq);
     }
-    // Interior house ceiling lights turn ON at night; underground bunker/vault lights stay ON always (only when not occluded by solid ground)!
     for (let i = 0; i < this.nightCeilingLights.length; i++) {
       const nl = this.nightCeilingLights[i];
       const isUnderground = nl.y < 16.5;
       if (!isNightLight && !isUnderground) continue;
-      const dSq = (nl.x - px) ** 2 + (nl.y - py) ** 2 + (nl.z - pz) ** 2;
+      const dx = nl.x - px;
+      const dy = nl.y - py;
+      const dz = nl.z - pz;
+      const dSq = dx * dx + dy * dy + dz * dz;
       if (dSq > maxRangeSq) continue;
       if (isUnderground && isVerticallyBlocked(nl.x, nl.y, nl.z)) continue;
-      candidates.push({
-        x: nl.x,
-        y: nl.y - 0.35,
-        z: nl.z,
-        color: isUnderground ? 0xcfe8ff : 0xffdfab,
-        intensity: isUnderground ? 1.5 : 1.9,
-        dist: isUnderground ? 8.5 : 11,
-        dSq,
-      });
+      pushCand(nl.x, nl.y - 0.35, nl.z, isUnderground ? 0xcfe8ff : 0xffdfab, isUnderground ? 1.05 : 1.25, isUnderground ? 8.0 : 10.5, dSq);
     }
 
-    candidates.sort((a, b) => a.dSq - b.dSq);
+    // Insertion-sort only top maxLights closest entries in O(candCount * maxLights) without mutating pool tail
+    for (let i = 0; i < Math.min(maxLights, candCount); i++) {
+      let best = i;
+      for (let j = i + 1; j < candCount; j++) {
+        if (candidates[j].dSq < candidates[best].dSq) best = j;
+      }
+      if (best !== i) {
+        const tmp = candidates[i];
+        candidates[i] = candidates[best];
+        candidates[best] = tmp;
+      }
+    }
     let active = 0;
     for (let i = 0; i < this.worldLightPool.length; i++) {
       const pl = this.worldLightPool[i];
-      const c = i < maxLights ? candidates[i] : undefined;
+      const c = i < maxLights && i < candCount ? candidates[i] : undefined;
       if (c) {
         pl.position.set(c.x, c.y, c.z);
         pl.color.setHex(c.color);
@@ -18669,6 +19647,7 @@ this.mpStagingWorldName = '';
       for (let i = 0; i < benchBoxes.length; i++) baseBoxes.push(benchBoxes[i]);
     }
     this.world.setExtraColliders(baseBoxes);
+    this.world.setLadderZones(buildPropLadderZones(this.props));
   }
 
   /**
@@ -19103,26 +20082,43 @@ this.mpStagingWorldName = '';
 
   private stepPrecipitation(dt: number): void {
     const rain = this.climate.rainIntensity;
-    const snow = this.climate.snowIntensity;
+    let snow = this.climate.snowIntensity;
+    if (snow > 0.02 && this.genWorld && this.player) {
+      const bId = getBiomeAt(
+        Math.floor(this.player.x / VOXEL_SIZE),
+        Math.floor(this.player.z / VOXEL_SIZE),
+        this.genWorld.seed,
+      );
+      if (bId === 'red_badlands' || bId === 'alkali_salt_flats' || bId === 'scorched_timber_burn') {
+        snow = 0; // Desert / badlands never snow
+      } else if (bId !== 'alpine_ridge' && this.player.y < 22) {
+        // Only occasional light flurries outside mountains during heavy blizzard storms
+        snow = snow > 0.65 ? (snow - 0.65) * 0.55 : 0;
+      }
+    }
     this.precipPoints.visible = rain > 0.05 || snow > 0.05;
     if (!this.precipPoints.visible) return;
 
-    const fallSpeed = snow > rain ? 2.8 : 13.5;
+    const fallSpeed = snow > rain ? 2.6 : 13.5;
     const mat = this.precipPoints.material as THREE.PointsMaterial;
     mat.color.setHex(snow > rain ? 0xe8eff5 : 0x99aebc);
-    mat.size = snow > rain ? 0.14 : 0.09;
+    mat.size = snow > rain ? 0.13 : 0.09;
+    mat.opacity = snow > rain ? Math.min(0.62, 0.25 + snow * 0.45) : 0.55;
 
     const arr = this.precipPositions;
     const n = arr.length / 3;
     const cx = this.player.x;
     const cz = this.player.z;
+    const windStepX = this.climate.windX * 0.25 * dt;
+    const windStepZ = this.climate.windZ * 0.25 * dt;
+    const fallStep = fallSpeed * dt;
+    const minY = this.player.y - 2;
     for (let i = 0; i < n; i++) {
-      let x = arr[i * 3];
-      let y = arr[i * 3 + 1] - fallSpeed * dt;
-      let z = arr[i * 3 + 2];
-      x += this.climate.windX * 0.25 * dt;
-      z += this.climate.windZ * 0.25 * dt;
-      if (y < this.player.y - 2) {
+      const i3 = i * 3;
+      let x = arr[i3] + windStepX;
+      let y = arr[i3 + 1] - fallStep;
+      let z = arr[i3 + 2] + windStepZ;
+      if (y < minY) {
         y = this.player.y + 12 + Math.random() * 6;
         x = cx + (Math.random() - 0.5) * 44;
         z = cz + (Math.random() - 0.5) * 44;
@@ -19131,9 +20127,9 @@ this.mpStagingWorldName = '';
       if (x - cx < -22) x += 44;
       if (z - cz > 22) z -= 44;
       if (z - cz < -22) z += 44;
-      arr[i * 3] = x;
-      arr[i * 3 + 1] = y;
-      arr[i * 3 + 2] = z;
+      arr[i3] = x;
+      arr[i3 + 1] = y;
+      arr[i3 + 2] = z;
     }
     this.precipPoints.geometry.attributes.position.needsUpdate = true;
   }
@@ -19215,25 +20211,31 @@ this.mpStagingWorldName = '';
     const vxBase = mode === 'dust' ? (this.climate.windX || 2.8) * 1.15 : this.climate.windX * 0.42;
     const vzBase = mode === 'dust' ? (this.climate.windZ || 1.2) * 1.15 : this.climate.windZ * 0.42;
     const vyBase = mode === 'dust' ? -0.18 : -1.45;
+    const isDust = mode === 'dust';
+    const dxBase = vxBase * dt;
+    const dyBase = vyBase * dt;
+    const dzBase = vzBase * dt;
+    const timeWave = this.simTime * 1.6;
     for (let i = 0; i < n; i++) {
-      let x = arr[i * 3] + vxBase * dt;
-      let y = arr[i * 3 + 1] + vyBase * dt;
-      let z = arr[i * 3 + 2] + vzBase * dt;
-      if (mode === 'dust') {
-        y += Math.sin(this.simTime * 1.6 + i) * 0.16 * dt;
+      const i3 = i * 3;
+      let x = arr[i3] + dxBase;
+      let y = arr[i3 + 1] + dyBase;
+      let z = arr[i3 + 2] + dzBase;
+      if (isDust) {
+        y += Math.sin(timeWave + i) * 0.16 * dt;
       }
       if (x - cx > 16) x -= 32;
       if (x - cx < -16) x += 32;
       if (z - cz > 16) z -= 32;
       if (z - cz < -16) z += 32;
       if (y < cy - 1.5 || y > cy + 9.5) {
-        y = mode === 'dust' ? cy + Math.random() * 5.2 : cy + 7.5 + Math.random() * 2.0;
+        y = isDust ? cy + Math.random() * 5.2 : cy + 7.5 + Math.random() * 2.0;
         x = cx + (Math.random() - 0.5) * 32;
         z = cz + (Math.random() - 0.5) * 32;
       }
-      arr[i * 3] = x;
-      arr[i * 3 + 1] = y;
-      arr[i * 3 + 2] = z;
+      arr[i3] = x;
+      arr[i3 + 1] = y;
+      arr[i3 + 2] = z;
     }
     this.ambientBiomePoints.geometry.attributes.position.needsUpdate = true;
   }
@@ -19389,14 +20391,16 @@ this.mpStagingWorldName = '';
       }));
       this.cachedMapFactionHexes = Array.from(this.factionTerritoryState.hexes.values()).map((hx) => {
         const f = getFactionDef(hx.factionId);
+        const claimed = hx.teamClaim;
         return {
           q: hx.q,
           r: hx.r,
-          factionId: hx.factionId,
-          factionName: f.name,
-          colorCss: factionColorCss(hx.factionId),
+          factionId: claimed ? claimed.teamId : hx.factionId,
+          factionName: claimed ? claimed.teamName : f.name,
+          colorCss: claimed ? `#${(claimed.primaryHex & 0xffffff).toString(16).padStart(6, '0')}` : factionColorCss(hx.factionId),
           level: hx.level,
           contested: hx.contested,
+          teamClaimed: Boolean(claimed),
         };
       });
       const counts = getFactionHexCounts(this.factionTerritoryState);
@@ -19522,7 +20526,14 @@ this.mpStagingWorldName = '';
     }
     for (const ev of this.pdaEventPings) {
       if (ev.kind === 'airdrop') {
-        if (this.airdrops.some((d) => Math.hypot(d.x - ev.x, d.z - ev.z) < 4)) continue;
+        let dupDrop = false;
+        for (let di = 0; di < this.airdrops.length; di++) {
+          const d = this.airdrops[di];
+          const ddx = d.x - ev.x;
+          const ddz = d.z - ev.z;
+          if (ddx * ddx + ddz * ddz < 16) { dupDrop = true; break; }
+        }
+        if (dupDrop) continue;
         const dx = ev.x - this.player.x;
         const dz = ev.z - this.player.z;
         compassPings.push({
@@ -19671,6 +20682,7 @@ this.mpStagingWorldName = '';
       equippedGear: this.cachedEquippedGearHud,
       gearStats: gearStatsNow,
       playerOutfitHex: this.playerOutfitHex,
+      playerAppearance: this.playerAppearance,
       playerTeam: this.playerTeam,
       worldMarkers,
       moonPhase: getMoonPhase(this.climate.dayCount),
@@ -19685,6 +20697,8 @@ this.mpStagingWorldName = '';
       scopeType: this.getActiveScopeType(),
       scopeVisual: activeEffHud?.scopeVisual ?? 'none',
       pipScopeActive: this.pipScopeActive,
+      binocularsActive: this.binocularsActive && !this.hasAnyModalOpen() && !this.mpPauseOpen,
+      binocularsZoom: this.binocularsZoom,
       scopeSwayX: this.scopeSwayX,
       scopeSwayY: this.scopeSwayY,
       activeAttachments: this.cachedActiveAttHud,
@@ -19880,6 +20894,9 @@ this.mpStagingWorldName = '';
               repReward: this.activeTownDefense.repReward,
             }
           : null,
+      deathMessage: this.deathMessage,
+      customTeams: this.customTeams,
+      activeCustomTeamId: this.activeCustomTeamId,
     };
 
     this.onHudUpdate(snap);
@@ -20014,16 +21031,7 @@ this.mpStagingWorldName = '';
       this.rainPuddles = null;
     }
     if (this.fxaaComposer) {
-      this.fxaaComposer.dispose();
-      this.fxaaComposer = null;
-      this.ssaoPass = null;
-      this.rtgiPass = null;
-      this.ssrPass = null;
-      this.bloomPass = null;
-      this.fxaaPass = null;
-      this.smaaPass = null;
-      this.smaaPass2 = null;
-      this.celShadePass = null;
+      this.disposeFxaaComposer();
     }
     this.unsubUpscalerProgress?.();
     this.unsubUpscalerProgress = undefined;

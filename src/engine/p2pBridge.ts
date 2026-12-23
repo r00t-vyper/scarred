@@ -18,6 +18,7 @@ import {
   derivePeerId,
   deriveRoomCipherKey,
   encryptNetPacket,
+  type EncryptedNetEnvelope,
   generateSaltHex,
   isEncryptedEnvelope,
   normalizeRoomCode,
@@ -195,18 +196,25 @@ export class ScarredP2pHost {
         try { existing.fastConn.close(); } catch { /* ignore */ }
       }
       existing.fastConn = conn;
+      let fastRecvDepth = 0;
       conn.on('data', (rawData) => {
         if (this.stopped || !existing.authenticated || !this.cipherKey || !isEncryptedEnvelope(rawData)) return;
+        if (fastRecvDepth >= 16) return;
+        fastRecvDepth++;
         void decryptNetPacket(this.cipherKey, rawData)
           .then((json) => {
             if (existing.localWs && existing.localWs.readyState === WebSocket.OPEN) {
               existing.localWs.send(json);
             }
           })
-          .catch(() => { /* drop invalid ciphertext */ });
+          .catch(() => { /* drop invalid ciphertext */ })
+          .finally(() => { fastRecvDepth = Math.max(0, fastRecvDepth - 1); });
       });
       const detachFast = () => {
-        if (existing.fastConn === conn) existing.fastConn = null;
+        if (existing.fastConn === conn) {
+          existing.fastConn = null;
+          try { conn.close(); } catch { /* ignore */ }
+        }
       };
       conn.on('close', detachFast);
       conn.on('error', detachFast);
@@ -332,12 +340,16 @@ export class ScarredP2pHost {
       session.localWs = ws;
 
       ws.onopen = () => {
-        while (session.pendingToLocal.length > 0 && ws.readyState === WebSocket.OPEN) {
-          const item = session.pendingToLocal.shift();
+        const pending = session.pendingToLocal;
+        for (let i = 0; i < pending.length && ws.readyState === WebSocket.OPEN; i++) {
+          const item = pending[i];
           if (item) ws.send(item);
         }
+        pending.length = 0;
       };
 
+      let hostSendDepth = 0;
+      let fastSendDepth = 0;
       ws.onmessage = (evt) => {
         if (!this.cipherKey || typeof evt.data !== 'string' || !session.conn.open) return;
         const payload = evt.data;
@@ -347,23 +359,30 @@ export class ScarredP2pHost {
           session.fastConn.open &&
           payload.startsWith('{"type":"snapshot"');
         if (isFast) {
+          if (fastSendDepth >= 8) return; // drop stale snapshot under backpressure
           const fc = session.fastConn!;
-          void encryptNetPacket(key, payload)
+          fastSendDepth++;
+          void this.encryptShared(key, payload)
             .then((encrypted) => {
               if (fc.open && !this.stopped) fc.send(encrypted);
             })
-            .catch(() => { /* ignore closed peer race */ });
+            .catch(() => { /* ignore closed peer race */ })
+            .finally(() => { fastSendDepth = Math.max(0, fastSendDepth - 1); });
           return;
         }
-        session.sendChain = session.sendChain.then(async () => {
-          if (!session.conn.open || this.stopped) return;
-          try {
-            const encrypted = await encryptNetPacket(key, payload);
-            if (session.conn.open) session.conn.send(encrypted);
-          } catch {
-            // ignore closed peer race
-          }
-        });
+        if (hostSendDepth >= 64) return;
+        hostSendDepth++;
+        session.sendChain = session.sendChain
+          .then(async () => {
+            if (!session.conn.open || this.stopped) return;
+            try {
+              const encrypted = await this.encryptShared(key, payload);
+              if (session.conn.open) session.conn.send(encrypted);
+            } catch {
+              // ignore closed peer race
+            }
+          })
+          .finally(() => { hostSendDepth = Math.max(0, hostSendDepth - 1); });
       };
 
       ws.onclose = () => {
@@ -408,6 +427,24 @@ export class ScarredP2pHost {
     }
     this.cipherKey = null;
     this.password = '';
+    this.sharedEncPayload = '';
+    this.sharedEncPromise = null;
+  }
+
+  private sharedEncPayload = '';
+  private sharedEncPromise: Promise<EncryptedNetEnvelope> | null = null;
+  private sharedEncTimeMs = 0;
+
+  private encryptShared(key: CryptoKey, payload: string): Promise<EncryptedNetEnvelope> {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (this.sharedEncPromise && this.sharedEncPayload === payload && now - this.sharedEncTimeMs < 75) {
+      return this.sharedEncPromise;
+    }
+    this.sharedEncPayload = payload;
+    this.sharedEncTimeMs = now;
+    const p = encryptNetPacket(key, payload);
+    this.sharedEncPromise = p;
+    return p;
   }
 }
 
@@ -506,16 +543,22 @@ export async function connectScarredP2pClient(opts: {
                   serialization: 'binary',
                   metadata: { channel: 'fast' },
                 });
+                let fastRecvDepth = 0;
                 fastConn.on('data', (fastRaw) => {
                   if (closed || !authenticated || !isEncryptedEnvelope(fastRaw)) return;
+                  if (fastRecvDepth >= 16) return;
+                  fastRecvDepth++;
                   void decryptNetPacket(cipherKey, fastRaw)
                     .then((json) => {
                       if (!closed) opts.onMessage(json);
                     })
-                    .catch(() => { /* drop invalid ciphertext */ });
+                    .catch(() => { /* drop invalid ciphertext */ })
+                    .finally(() => { fastRecvDepth = Math.max(0, fastRecvDepth - 1); });
                 });
                 fastConn.on('error', () => {
+                  const fc = fastConn;
                   fastConn = null;
+                  if (fc) { try { fc.close(); } catch { /* ignore */ } }
                 });
                 fastConn.on('close', () => {
                   fastConn = null;
@@ -589,12 +632,15 @@ export async function connectScarredP2pClient(opts: {
         fastConn.open &&
         (unreliable === true || jsonText.startsWith('{"type":"input"'));
       if (isFast) {
+        if (sendDepth >= 8) return;
         const fc = fastConn!;
+        sendDepth++;
         void encryptNetPacket(cipherKey, jsonText)
           .then((env) => {
             if (!closed && fc.open) fc.send(env);
           })
-          .catch(() => { /* ignore closed channel race */ });
+          .catch(() => { /* ignore closed channel race */ })
+          .finally(() => { sendDepth = Math.max(0, sendDepth - 1); });
         return;
       }
       if (sendDepth >= 64) return;

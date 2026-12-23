@@ -298,6 +298,7 @@ export class HalfVoxelWorld {
   /** Multi-part solid AABB colliders for world props (HL-482 plane) and furniture/crates */
   private extraColliders: SolidColliderBox[] = [];
   private readonly extraColliderCols = new Map<number, SolidColliderBox[]>();
+  private ladderZones: SolidColliderBox[] = [];
   private readonly surfaceYCache = new Map<number, number>();
   private readonly radiationIndexMap = new Map<number, number>();
   readonly waterFlowQueue: Array<{ vx: number; vy: number; vz: number }> = [];
@@ -1202,6 +1203,19 @@ export class HalfVoxelWorld {
         if (tr?.isLadder) return true;
       }
     }
+    for (let i = 0; i < this.ladderZones.length; i++) {
+      const lz = this.ladderZones[i];
+      if (
+        x >= lz.minX &&
+        x <= lz.maxX &&
+        z >= lz.minZ &&
+        z <= lz.maxZ &&
+        y + 1.48 >= lz.minY &&
+        y - 0.08 <= lz.maxY
+      ) {
+        return true;
+      }
+    }
     return false;
   }
 
@@ -1485,6 +1499,18 @@ export class HalfVoxelWorld {
     return this.extraColliders;
   }
 
+  setLadderZones(zones: SolidColliderBox[]): void {
+    this.ladderZones = zones.slice();
+  }
+
+  addLadderZones(zones: SolidColliderBox[]): void {
+    for (let i = 0; i < zones.length; i++) this.ladderZones.push(zones[i]);
+  }
+
+  getLadderZones(): readonly SolidColliderBox[] {
+    return this.ladderZones;
+  }
+
   /**
    * Returns top water surface elevation (meters) if there is water at (worldX, worldZ)
    * around currentY, or -1 if dry. Never detects overhead rivers through solid ceilings!
@@ -1611,6 +1637,17 @@ export class HalfVoxelWorld {
               const fMinZ = nZ && !nX ? vz * VOXEL_SIZE : cz - halfThick;
               const fMaxZ = nZ && !nX ? (vz + 1) * VOXEL_SIZE : cz + halfThick;
               if (pMaxX > fMinX && pMinX < fMaxX && pMaxZ > fMinZ && pMinZ < fMaxZ) {
+                return true;
+              }
+            } else if (tr?.isBarricade) {
+              // Thin wall-hugging plank barricade blocks passage until broken (never climbable)
+              const bn = this.getBarricadeWallNormal(vx, vy, vz);
+              const thick = 0.14;
+              const bMinX = vx * VOXEL_SIZE + (bn.nx < 0 ? VOXEL_SIZE - thick : 0);
+              const bMaxX = vx * VOXEL_SIZE + (bn.nx > 0 ? thick : VOXEL_SIZE);
+              const bMinZ = vz * VOXEL_SIZE + (bn.nz < 0 ? VOXEL_SIZE - thick : 0);
+              const bMaxZ = vz * VOXEL_SIZE + (bn.nz > 0 ? thick : VOXEL_SIZE);
+              if (pMaxX > bMinX && pMinX < bMaxX && pMaxZ > bMinZ && pMinZ < bMaxZ) {
                 return true;
               }
             } else if (this.isSolid(vx, vy, vz)) {
@@ -1752,9 +1789,56 @@ export class HalfVoxelWorld {
             trait &&
             !trait.isLiquid &&
             (trait.isSolid ||
+              trait.isBarricade ||
               (includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap)) ||
               (includeOpenDoors && (trait.isDoor || trait.isTrapdoor || trait.isLadder)));
           if (hitMatch) {
+            if ((trait.isLadder && includeOpenDoors) || trait.isBarricade) {
+              const ln = trait.isBarricade
+                ? this.getBarricadeWallNormal(vx, vy, vz)
+                : this.getLadderWallNormal(vx, vy, vz);
+              if (ln) {
+                const thick = trait.isBarricade ? 0.14 : 0.12; // thin wall-hugging hitbox inside 0.5m voxel
+                const minX = vx * VOXEL_SIZE + (ln.nx < 0 ? VOXEL_SIZE - thick : 0);
+                const maxX = vx * VOXEL_SIZE + (ln.nx > 0 ? thick : VOXEL_SIZE);
+                const minY = vy * VOXEL_SIZE;
+                const maxY = (vy + 1) * VOXEL_SIZE;
+                const minZ = vz * VOXEL_SIZE + (ln.nz < 0 ? VOXEL_SIZE - thick : 0);
+                const maxZ = vz * VOXEL_SIZE + (ln.nz > 0 ? thick : VOXEL_SIZE);
+                const tX1 = Math.abs(ndx) < 1e-8 ? -Infinity : (minX - ox) / ndx;
+                const tX2 = Math.abs(ndx) < 1e-8 ? Infinity : (maxX - ox) / ndx;
+                const tY1 = Math.abs(ndy) < 1e-8 ? -Infinity : (minY - oy) / ndy;
+                const tY2 = Math.abs(ndy) < 1e-8 ? Infinity : (maxY - oy) / ndy;
+                const tZ1 = Math.abs(ndz) < 1e-8 ? -Infinity : (minZ - oz) / ndz;
+                const tZ2 = Math.abs(ndz) < 1e-8 ? Infinity : (maxZ - oz) / ndz;
+                const tEnter = Math.max(Math.min(tX1, tX2), Math.min(tY1, tY2), Math.min(tZ1, tZ2), 0);
+                const tExit = Math.min(Math.max(tX1, tX2), Math.max(tY1, tY2), Math.max(tZ1, tZ2));
+                if (tEnter > tExit || tEnter > maxDistM) {
+                  // Ray passed through empty air inside cell — keep stepping toward wall behind it!
+                  if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+                    t = tMaxX; tMaxX += tDeltaX; vx += stepX; nx = -stepX; ny = 0; nz = 0;
+                  } else if (tMaxY < tMaxZ) {
+                    t = tMaxY; tMaxY += tDeltaY; vy += stepY; nx = 0; ny = -stepY; nz = 0;
+                  } else {
+                    t = tMaxZ; tMaxZ += tDeltaZ; vz += stepZ; nx = 0; ny = 0; nz = -stepZ;
+                  }
+                  continue;
+                }
+                return {
+                  vx,
+                  vy,
+                  vz,
+                  nx: ln.nx,
+                  ny: 0,
+                  nz: ln.nz,
+                  blockId,
+                  distanceM: tEnter,
+                  hitX: ox + ndx * tEnter,
+                  hitY: oy + ndy * tEnter,
+                  hitZ: oz + ndz * tEnter,
+                };
+              }
+            }
             const distM = t * VOXEL_SIZE;
             return {
               vx,
@@ -1797,6 +1881,65 @@ export class HalfVoxelWorld {
       }
     }
     return null;
+  }
+
+  /**
+   * Returns the outward normal (pointing away from the attached wall) for a ladder voxel.
+   * Respects explicit facing set by Minecraft-style placement first, then falls back to column-majority wall scan.
+   */
+  getLadderWallNormal(vx: number, vy: number, vz: number): { nx: number; nz: number } | null {
+    const blockId = this.getBlock(vx, vy, vz);
+    const tr = getBlockTrait(blockId);
+    if (!tr?.isLadder) return null;
+    const explicit = this.getBlockFacing(vx, vy, vz);
+    if (explicit !== undefined) {
+      if (explicit === 0) return { nx: 0, nz: 1 };  // attached to N (-Z) wall
+      if (explicit === 1) return { nx: 0, nz: -1 }; // attached to S (+Z) wall
+      if (explicit === 2) return { nx: -1, nz: 0 }; // attached to E (+X) wall
+      return { nx: 1, nz: 0 };                      // attached to W (-X) wall
+    }
+    let cntN = 0;
+    let cntS = 0;
+    let cntW = 0;
+    let cntE = 0;
+    for (let dy = -6; dy <= 6; dy++) {
+      const cy = vy + dy;
+      if (cy < 0 || cy >= this.sizeY) continue;
+      const cb = dy === 0 ? blockId : this.getBlock(vx, cy, vz);
+      if (cb !== blockId) {
+        if (dy > 1) break;
+        continue;
+      }
+      if (this.isSolid(vx, cy, vz - 1)) cntN++;
+      if (this.isSolid(vx, cy, vz + 1)) cntS++;
+      if (this.isSolid(vx - 1, cy, vz)) cntW++;
+      if (this.isSolid(vx + 1, cy, vz)) cntE++;
+    }
+    const best = Math.max(cntN, cntS, cntW, cntE);
+    if (best <= 0) return { nx: 0, nz: 1 };
+    if (cntN === best) return { nx: 0, nz: 1 };
+    if (cntS === best) return { nx: 0, nz: -1 };
+    if (cntW === best) return { nx: 1, nz: 0 };
+    return { nx: -1, nz: 0 };
+  }
+
+  /**
+   * Returns the outward normal (away from the attached wall/frame) for a plank barricade voxel.
+   * Barricades are strictly non-climbable; this is solely for thin rendering, blocking, and raycasting.
+   */
+  getBarricadeWallNormal(vx: number, vy: number, vz: number): { nx: number; nz: number } {
+    const explicit = this.getBlockFacing(vx, vy, vz);
+    if (explicit !== undefined) {
+      if (explicit === 0) return { nx: 0, nz: 1 };  // attached to N (-Z) face
+      if (explicit === 1) return { nx: 0, nz: -1 }; // attached to S (+Z) face
+      if (explicit === 2) return { nx: -1, nz: 0 }; // attached to E (+X) face
+      return { nx: 1, nz: 0 };                      // attached to W (-X) face
+    }
+    if (this.isSolid(vx, vy, vz - 1)) return { nx: 0, nz: 1 };
+    if (this.isSolid(vx, vy, vz + 1)) return { nx: 0, nz: -1 };
+    if (this.isSolid(vx - 1, vy, vz)) return { nx: 1, nz: 0 };
+    if (this.isSolid(vx + 1, vy, vz)) return { nx: -1, nz: 0 };
+    return { nx: 0, nz: 1 };
   }
 
   getCompressionStats(): {

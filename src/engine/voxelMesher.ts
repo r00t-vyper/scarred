@@ -1699,30 +1699,11 @@ export function buildSubchunkGeometry(
         const v0 = (ATLAS_ROWS - 1 - row) * vStep + pad;
         const v1 = (ATLAS_ROWS - row) * vStep - pad;
 
-        // 2a. Vertical Climbing Ladders (column-consistent flush wall attachment so rungs NEVER float or jump!)
+        // 2a. Vertical Climbing Ladders (explicit Minecraft-style face placement, falling back to column-majority scan!)
         if (trait.isLadder) {
           const wx = vx * VOXEL_SIZE;
           const wy = vy * VOXEL_SIZE;
           const wz = vz * VOXEL_SIZE;
-          // Resolve dominant wall face across the whole vertical ladder column (vy-6 .. vy+6)
-          let cntN = 0;
-          let cntS = 0;
-          let cntW = 0;
-          let cntE = 0;
-          for (let dy = -6; dy <= 6; dy++) {
-            const cy = vy + dy;
-            if (cy < 0 || cy >= world.sizeY) continue;
-            const cb = dy === 0 ? blockId : world.getBlock(vx, cy, vz);
-            if (cb !== blockId) {
-              // Stop scanning across breaks above/below if already beyond adjacent cell
-              if (dy > 0 && dy > 1) break;
-              continue;
-            }
-            if (world.isSolid(vx, cy, vz - 1)) cntN++;
-            if (world.isSolid(vx, cy, vz + 1)) cntS++;
-            if (world.isSolid(vx - 1, cy, vz)) cntW++;
-            if (world.isSolid(vx + 1, cy, vz)) cntE++;
-          }
           const off = 0.05;
           let x0 = wx;
           let z0 = wz + VOXEL_SIZE * 0.5;
@@ -1730,32 +1711,47 @@ export function buildSubchunkGeometry(
           let z1 = wz + VOXEL_SIZE * 0.5;
           let nx = 0;
           let nz = 1;
-          const best = Math.max(cntN, cntS, cntW, cntE);
-          if (best > 0) {
-            if (cntN === best) {
-              z0 = wz + off;
-              z1 = wz + off;
-              nx = 0;
-              nz = 1;
-            } else if (cntS === best) {
-              z0 = wz + VOXEL_SIZE - off;
-              z1 = wz + VOXEL_SIZE - off;
-              nx = 0;
-              nz = -1;
-            } else if (cntW === best) {
-              x0 = wx + off;
-              x1 = wx + off;
-              z0 = wz;
-              z1 = wz + VOXEL_SIZE;
-              nx = 1;
-              nz = 0;
+          const explicitFacing = world.getBlockFacing(vx, vy, vz);
+          if (explicitFacing !== undefined) {
+            if (explicitFacing === 0) {
+              z0 = wz + off; z1 = wz + off; nx = 0; nz = 1;
+            } else if (explicitFacing === 1) {
+              z0 = wz + VOXEL_SIZE - off; z1 = wz + VOXEL_SIZE - off; nx = 0; nz = -1;
+            } else if (explicitFacing === 2) {
+              x0 = wx + VOXEL_SIZE - off; x1 = wx + VOXEL_SIZE - off; z0 = wz; z1 = wz + VOXEL_SIZE; nx = -1; nz = 0;
             } else {
-              x0 = wx + VOXEL_SIZE - off;
-              x1 = wx + VOXEL_SIZE - off;
-              z0 = wz;
-              z1 = wz + VOXEL_SIZE;
-              nx = -1;
-              nz = 0;
+              x0 = wx + off; x1 = wx + off; z0 = wz; z1 = wz + VOXEL_SIZE; nx = 1; nz = 0;
+            }
+          } else {
+            // Resolve dominant wall face across the whole vertical ladder column (vy-6 .. vy+6)
+            let cntN = 0;
+            let cntS = 0;
+            let cntW = 0;
+            let cntE = 0;
+            for (let dy = -6; dy <= 6; dy++) {
+              const cy = vy + dy;
+              if (cy < 0 || cy >= world.sizeY) continue;
+              const cb = dy === 0 ? blockId : world.getBlock(vx, cy, vz);
+              if (cb !== blockId) {
+                if (dy > 0 && dy > 1) break;
+                continue;
+              }
+              if (world.isSolid(vx, cy, vz - 1)) cntN++;
+              if (world.isSolid(vx, cy, vz + 1)) cntS++;
+              if (world.isSolid(vx - 1, cy, vz)) cntW++;
+              if (world.isSolid(vx + 1, cy, vz)) cntE++;
+            }
+            const best = Math.max(cntN, cntS, cntW, cntE);
+            if (best > 0) {
+              if (cntN === best) {
+                z0 = wz + off; z1 = wz + off; nx = 0; nz = 1;
+              } else if (cntS === best) {
+                z0 = wz + VOXEL_SIZE - off; z1 = wz + VOXEL_SIZE - off; nx = 0; nz = -1;
+              } else if (cntW === best) {
+                x0 = wx + off; x1 = wx + off; z0 = wz; z1 = wz + VOXEL_SIZE; nx = 1; nz = 0;
+              } else {
+                x0 = wx + VOXEL_SIZE - off; x1 = wx + VOXEL_SIZE - off; z0 = wz; z1 = wz + VOXEL_SIZE; nx = -1; nz = 0;
+              }
             }
           }
           cutout.positions.push(x0, wy, z0, x1, wy, z1, x1, wy + VOXEL_SIZE, z1, x0, wy + VOXEL_SIZE, z0);
@@ -1766,6 +1762,117 @@ export function buildSubchunkGeometry(
           cutout.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
           cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
           cutout.vCount += 4;
+          continue;
+        }
+
+        // 2a-ii. Wall-hugging nailed plank barricade (looks like ladder panel, NOT climbable, visible both sides)
+        if (trait.isBarricade) {
+          const wx = vx * VOXEL_SIZE;
+          const wy = vy * VOXEL_SIZE;
+          const wz = vz * VOXEL_SIZE;
+          const off = 0.045;
+          const thick = 0.036;
+          let bx0 = wx;
+          let bz0 = wz + VOXEL_SIZE * 0.5 - thick * 0.5;
+          let bsx = VOXEL_SIZE;
+          let bsz = thick;
+          const explicitFacing = world.getBlockFacing(vx, vy, vz);
+          if (explicitFacing !== undefined) {
+            if (explicitFacing === 0) {
+              bz0 = wz + off;
+            } else if (explicitFacing === 1) {
+              bz0 = wz + VOXEL_SIZE - off - thick;
+            } else if (explicitFacing === 2) {
+              bx0 = wx + VOXEL_SIZE - off - thick;
+              bz0 = wz;
+              bsx = thick;
+              bsz = VOXEL_SIZE;
+            } else {
+              bx0 = wx + off;
+              bz0 = wz;
+              bsx = thick;
+              bsz = VOXEL_SIZE;
+            }
+          } else {
+            const nWall = world.isSolid(vx, vy, vz - 1);
+            const sWall = world.isSolid(vx, vy, vz + 1);
+            const wWall = world.isSolid(vx - 1, vy, vz);
+            const eWall = world.isSolid(vx + 1, vy, vz);
+            if (nWall && !sWall) {
+              bz0 = wz + off;
+            } else if (sWall && !nWall) {
+              bz0 = wz + VOXEL_SIZE - off - thick;
+            } else if (wWall && !eWall) {
+              bx0 = wx + off;
+              bz0 = wz;
+              bsx = thick;
+              bsz = VOXEL_SIZE;
+            } else if (eWall && !wWall) {
+              bx0 = wx + VOXEL_SIZE - off - thick;
+              bz0 = wz;
+              bsx = thick;
+              bsz = VOXEL_SIZE;
+            }
+          }
+          // Emit thin solid plank box into cutout buffer so nail holes/gaps between boards show through cleanly
+          for (let fIdx = 0; fIdx < 6; fIdx++) {
+            const face = FACES[fIdx];
+            const isMainFace =
+              (bsx > bsz && (face.dir[2] !== 0)) ||
+              (bsz > bsx && (face.dir[0] !== 0));
+            const fu0 = isMainFace ? u0 : u0;
+            const fv0 = isMainFace ? v0 : v0;
+            const fu1 = isMainFace ? u1 : u0 + (u1 - u0) * 0.16;
+            const fv1 = isMainFace ? v1 : v0 + (v1 - v0) * 0.16;
+            for (let c = 0; c < 4; c++) {
+              const corner = face.corners[c];
+              cutout.positions.push(
+                bx0 + corner[0] * bsx,
+                wy + corner[1] * VOXEL_SIZE,
+                bz0 + corner[2] * bsz,
+              );
+              cutout.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+              cutout.colors.push(face.shade * 0.94, face.shade * 0.92, face.shade * 0.89);
+            }
+            cutout.uvs.push(fu0, fv0, fu1, fv0, fu1, fv1, fu0, fv1);
+            cutout.indices.push(
+              cutout.vCount, cutout.vCount + 1, cutout.vCount + 2,
+              cutout.vCount, cutout.vCount + 2, cutout.vCount + 3,
+            );
+            cutout.vCount += 4;
+          }
+          continue;
+        }
+
+        // 2a-iii. Water tower metal grating catwalk (full solid voxel box with cutout transparency)
+        if (blockId === BLOCK_IDS.WATER_TOWER_CATWALK) {
+          const wx = vx * VOXEL_SIZE;
+          const wy = vy * VOXEL_SIZE;
+          const wz = vz * VOXEL_SIZE;
+          const slabH = VOXEL_SIZE * 0.34;
+          const yOff = wy + VOXEL_SIZE - slabH;
+          for (let fIdx = 0; fIdx < 6; fIdx++) {
+            const face = FACES[fIdx];
+            const isTopBot = face.dir[1] !== 0;
+            const fu1 = isTopBot ? u1 : u1;
+            const fv1 = isTopBot ? v1 : v0 + (v1 - v0) * 0.34;
+            for (let c = 0; c < 4; c++) {
+              const corner = face.corners[c];
+              cutout.positions.push(
+                wx + corner[0] * VOXEL_SIZE,
+                yOff + corner[1] * slabH,
+                wz + corner[2] * VOXEL_SIZE,
+              );
+              cutout.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+              cutout.colors.push(face.shade * 0.88, face.shade * 0.9, face.shade * 0.92);
+            }
+            cutout.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
+            cutout.indices.push(
+              cutout.vCount, cutout.vCount + 1, cutout.vCount + 2,
+              cutout.vCount, cutout.vCount + 2, cutout.vCount + 3,
+            );
+            cutout.vCount += 4;
+          }
           continue;
         }
 
@@ -2608,6 +2715,25 @@ export function buildSubchunkGeometry(
  * strictly skipping any chunk column already rendered by LOD0 subchunks + continuous downward skirts
  * on ring borders and height drops so LOD transitions have ZERO cracks, holes, or Z-fighting!
  */
+const _lodTileCount = ATLAS_COLS * ATLAS_ROWS;
+function buildLodUvTable(pad: number): Float32Array {
+  const table = new Float32Array(_lodTileCount * 4);
+  const uStep = 1 / ATLAS_COLS;
+  const vStep = 1 / ATLAS_ROWS;
+  for (let t = 0; t < _lodTileCount; t++) {
+    const col = t % ATLAS_COLS;
+    const row = Math.floor(t / ATLAS_COLS);
+    const o = t * 4;
+    table[o] = col * uStep + pad;
+    table[o + 1] = (col + 1) * uStep - pad;
+    table[o + 2] = (ATLAS_ROWS - 1 - row) * vStep + pad;
+    table[o + 3] = (ATLAS_ROWS - row) * vStep - pad;
+  }
+  return table;
+}
+const _lodTerrainUv = buildLodUvTable(0.0028);
+const _lodPropUv = buildLodUvTable(0.0022);
+
 export function buildLodTerrainRing(
   sampleHeightAndTile: (vx: number, vz: number) => { vy: number; tileId: number; tintR: number; tintG: number; tintB: number },
   centerVx: number,
@@ -2621,9 +2747,7 @@ export function buildLodTerrainRing(
   sampleRoadLod?: (vx: number, vz: number) => { isBridge: boolean; tileId: number } | null,
 ): THREE.BufferGeometry | null {
   const acc = resetAccum(_scSolid);
-  const uStep = 1 / ATLAS_COLS;
-  const vStep = 1 / ATLAS_ROWS;
-  const pad = 0.0028;
+  const uvTab = _lodTerrainUv;
   const step = Math.max(1, strideVox);
 
   const alignedCenterX = Math.floor(centerVx / step) * step;
@@ -2631,12 +2755,8 @@ export function buildLodTerrainRing(
   const spanM = step * VOXEL_SIZE;
 
   const sampleCache = _lodSampleCache;
-  if (sampleCache.size > 24000) {
-    let evicted = 0;
-    for (const oldKey of sampleCache.keys()) {
-      sampleCache.delete(oldKey);
-      if (++evicted >= 6000) break;
-    }
+  if (sampleCache.size > 32000) {
+    sampleCache.clear();
   }
   const sampleCached = (sx: number, sz: number) => {
     if (Math.abs(sx) >= 2097152 || Math.abs(sz) >= 2097152) {
@@ -2708,15 +2828,15 @@ export function buildLodTerrainRing(
       const hS = sampleCached(sx, vzLocal + step + (step >> 1)).vy;
       const hN = sampleCached(sx, vzLocal - step + (step >> 1)).vy;
 
-      const roadLod = sampleRoadLod ? sampleRoadLod(sx, sz) : null;
+      // Skip sub-pixel road sampling on coarsest horizon tier (step >= 16) to save SDF lookups
+      const roadLod = sampleRoadLod && (isWaterCell || step < 16) ? sampleRoadLod(sx, sz) : null;
       const showRoadOnLand = !isWaterCell && roadLod && Math.abs(hE - hW) <= step * 2 && Math.abs(hS - hN) <= step * 2;
       const tId = isWaterCell ? WYTEX_TILES.WATER : showRoadOnLand ? roadLod.tileId : sample.tileId;
-      const col = tId % ATLAS_COLS;
-      const row = Math.floor(tId / ATLAS_COLS);
-      const u0 = col * uStep + pad;
-      const u1 = (col + 1) * uStep - pad;
-      const v0 = (ATLAS_ROWS - 1 - row) * vStep + pad;
-      const v1 = (ATLAS_ROWS - row) * vStep - pad;
+      const tOff = Math.max(0, Math.min(_lodTileCount - 1, tId)) * 4;
+      const u0 = uvTab[tOff];
+      const u1 = uvTab[tOff + 1];
+      const v0 = uvTab[tOff + 2];
+      const v1 = uvTab[tOff + 3];
 
       let tr = sample.tintR;
       let tg = sample.tintG;
@@ -2779,13 +2899,11 @@ export function buildLodTerrainRing(
       // Elevated LOD bridge deck slab over water when an allowed rare highway crosses this cell!
       if (isWaterCell && roadLod?.isBridge) {
         const bTopY = (waterLevelVy + 8.5) * VOXEL_SIZE - ySinkM;
-        const btId = WYTEX_TILES.ASPHALT;
-        const bCol = btId % ATLAS_COLS;
-        const bRow = Math.floor(btId / ATLAS_COLS);
-        const bu0 = bCol * uStep + pad;
-        const bu1 = (bCol + 1) * uStep - pad;
-        const bv0 = (ATLAS_ROWS - 1 - bRow) * vStep + pad;
-        const bv1 = (ATLAS_ROWS - bRow) * vStep - pad;
+        const bOff = WYTEX_TILES.ASPHALT * 4;
+        const bu0 = uvTab[bOff];
+        const bu1 = uvTab[bOff + 1];
+        const bv0 = uvTab[bOff + 2];
+        const bv1 = uvTab[bOff + 3];
         acc.positions.push(
           wx, bTopY, wz + spanM,
           wx + spanM, bTopY, wz + spanM,
@@ -2827,7 +2945,7 @@ export function buildLodTerrainRing(
         const nb = sampleCached(vx + ox + (step >> 1), vzLocal + oz + (step >> 1));
         const nbEffVy = nb.vy < waterLevelVy ? waterLevelVy : nb.vy;
         const nbTopY = (nbEffVy + (nb.vy < waterLevelVy ? 0.88 : 1.0)) * VOXEL_SIZE - ySinkM;
-        if (!nbActive || nbTopY < topY - 0.01) {
+        if (!nbActive || nbTopY < topY - 0.08) {
           const dropY = !nbActive
             ? Math.max(0, topY - Math.max(6.0, step * VOXEL_SIZE * 1.6))
             : Math.max(botY, nbTopY - VOXEL_SIZE * 1.8);
@@ -2842,12 +2960,11 @@ export function buildLodTerrainRing(
                   ? WYTEX_TILES.ALPINE_SCREE
                   : WYTEX_TILES.LIMESTONE
               : sample.tileId;
-          const sCol = sideTileId % ATLAS_COLS;
-          const sRow = Math.floor(sideTileId / ATLAS_COLS);
-          const su0 = sCol * uStep + pad;
-          const su1 = (sCol + 1) * uStep - pad;
-          const sv0 = (ATLAS_ROWS - 1 - sRow) * vStep + pad;
-          const sv1 = (ATLAS_ROWS - sRow) * vStep - pad;
+          const sOff = Math.max(0, Math.min(_lodTileCount - 1, sideTileId)) * 4;
+          const su0 = uvTab[sOff];
+          const su1 = uvTab[sOff + 1];
+          const sv0 = uvTab[sOff + 2];
+          const sv1 = uvTab[sOff + 3];
 
           const sShade = nx !== 0 ? (nx > 0 ? 0.72 : 0.56) : nz > 0 ? 0.78 : 0.52;
           const sr = isTallCliff ? Math.min(1, tr * 0.88 + 0.06) : tr * 0.92;
@@ -2873,13 +2990,17 @@ export function buildLodTerrainRing(
  * Face-culled compound debris geometry builder for detached collapsing physics structures!
  * Preserves exact block shapes (stairs/slabs/full blocks) and exact .wytex tile UVs with ZERO Z-fighting!
  */
+const _detachedOccupied = new Set<number>();
+
 export function buildDetachedBodyGeometry(
   cells: ReadonlyArray<{ lx: number; ly: number; lz: number; blockId: number }>,
 ): THREE.BufferGeometry | null {
   if (cells.length === 0) return null;
   const acc = resetAccum(_scSolid);
-  const occupied = new Set<number>();
-  for (const c of cells) {
+  const occupied = _detachedOccupied;
+  occupied.clear();
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
     const tr = getBlockTrait(c.blockId);
     if (tr && tr.isSolid && !tr.isCutout && !tr.isStair) {
       occupied.add(((c.lx + 512) << 20) | ((c.ly + 512) << 10) | (c.lz + 512));
@@ -3020,9 +3141,8 @@ export function buildLodFoliageAndStructures(
   includeInnerUnloaded = false,
 ): THREE.BufferGeometry | null {
   const acc = resetAccum(_scSolid);
-  const uStep = 1 / ATLAS_COLS;
-  const vStep = 1 / ATLAS_ROWS;
-  const pad = 0.0022;
+  const uvTab = _lodPropUv;
+  const isHorizon = detailFraction <= 0.125;
 
   // Subtly darken distant LOD trees and structures for grounded atmospheric separation
   const propLodShade = detailFraction <= 0.2 ? 0.82 : detailFraction < 0.45 ? 0.88 : 0.94;
@@ -3040,12 +3160,11 @@ export function buildLodFoliageAndStructures(
     b: number,
     skipBottom = true,
   ) => {
-    const col = tileId % ATLAS_COLS;
-    const row = Math.floor(tileId / ATLAS_COLS);
-    const u0 = col * uStep + pad;
-    const u1 = (col + 1) * uStep - pad;
-    const v0 = (ATLAS_ROWS - 1 - row) * vStep + pad;
-    const v1 = (ATLAS_ROWS - row) * vStep - pad;
+    const tOff = Math.max(0, Math.min(_lodTileCount - 1, tileId)) * 4;
+    const u0 = uvTab[tOff];
+    const u1 = uvTab[tOff + 1];
+    const v0 = uvTab[tOff + 2];
+    const v1 = uvTab[tOff + 3];
     const x0 = cx - sx * 0.5;
     const z0 = cz - sz * 0.5;
     for (let fIdx = 0; fIdx < 6; fIdx++) {
@@ -3265,23 +3384,61 @@ export function buildLodFoliageAndStructures(
       // Backyard shed
       emitBox(wx + 11.5, wy, wz - 2.0, 3.2, 2.6, 3.2, WYTEX_TILES.PINE_LUMBER, 0.86, 0.8, 0.72);
     } else if (lm.kind === 'frontier_town') {
-      // Asphalt Main Street strip + all 5 real town buildings using accurate tiles!
-      emitBox(wx, wy, wz, 39.0, 0.25, 5.5, WYTEX_TILES.ASPHALT, 0.78, 0.78, 0.8);
-      // 1. Sheriff (NW brick + slate)
-      emitBox(wx - 10.0, wy, wz - 7.0, 8.4, 3.2, 6.4, WYTEX_TILES.BRICK_MASONRY, 0.88, 0.84, 0.82);
-      emitBox(wx - 10.0, wy + 3.2, wz - 7.0, 9.2, 1.2, 7.2, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.8, false);
-      // 2. General Store (NE pine lumber + slate)
-      emitBox(wx + 8.2, wy, wz - 7.0, 8.8, 3.2, 6.4, WYTEX_TILES.PINE_LUMBER, 0.9, 0.84, 0.76);
-      emitBox(wx + 8.2, wy + 3.2, wz - 7.0, 9.6, 1.4, 7.2, WYTEX_TILES.SLATE_ROOF, 0.76, 0.78, 0.82, false);
-      // 3. Gun Shop (SE shiplap + cedar shingle)
-      emitBox(wx + 8.2, wy, wz + 6.8, 8.8, 3.2, 5.8, WYTEX_TILES.SHIPLAP, 0.86, 0.82, 0.76);
-      emitBox(wx + 8.2, wy + 3.2, wz + 6.8, 9.5, 1.4, 6.5, WYTEX_TILES.SHINGLE_ROOF, 0.78, 0.72, 0.66, false);
-      // 4. Clinic & Inn (SW brick base + lumber + slate)
-      emitBox(wx - 9.5, wy, wz + 7.0, 9.2, 3.2, 6.4, WYTEX_TILES.BRICK_MASONRY, 0.86, 0.84, 0.84);
-      emitBox(wx - 9.5, wy + 3.2, wz + 7.0, 10.0, 1.4, 7.2, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.8, false);
-      // 5. Mechanic Garage (East cinderblock + tin roof)
-      emitBox(wx + 16.5, wy, wz - 6.5, 5.5, 3.0, 5.5, WYTEX_TILES.CINDERBLOCK, 0.84, 0.84, 0.84);
-      emitBox(wx + 16.5, wy + 3.0, wz - 6.5, 6.2, 0.5, 6.2, WYTEX_TILES.CORRUGATED_TIN, 0.78, 0.8, 0.82, false);
+      // Expanded town silhouette: turning/dead-end asphalt road network, civic/commercial storefronts, houses & elevated Water Tower!
+      emitBox(wx, wy, wz, 56.0, 0.24, 5.2, WYTEX_TILES.ASPHALT, 0.78, 0.78, 0.8);
+      emitBox(wx - 4.0, wy, wz - 6.0, 5.0, 0.24, 42.0, WYTEX_TILES.ASPHALT, 0.76, 0.76, 0.78);
+      emitBox(wx + 20.0, wy, wz + 12.0, 4.6, 0.24, 19.0, WYTEX_TILES.CRACKED_ASPHALT, 0.74, 0.74, 0.76);
+      // Dead-end cul-de-sac turnaround bulb on east spur
+      if (!isHorizon) {
+        emitBox(wx + 20.0, wy, wz + 22.0, 10.0, 0.24, 8.5, WYTEX_TILES.CRACKED_ASPHALT, 0.74, 0.74, 0.76);
+      }
+
+      // Civic & Essential Storefront Block (Police Station, Medical Center, Grocery Store, Essentials)
+      emitBox(wx - 15.0, wy, wz - 10.5, 11.0, 4.0, 7.6, WYTEX_TILES.BRICK_MASONRY, 0.86, 0.84, 0.82); // Police Station
+      emitBox(wx - 15.0, wy + 4.0, wz - 10.5, 11.6, 0.8, 8.2, WYTEX_TILES.SLATE_ROOF, 0.72, 0.74, 0.78, false);
+      emitBox(wx + 9.0, wy, wz - 10.8, 12.0, 4.2, 8.0, WYTEX_TILES.CONCRETE, 0.90, 0.90, 0.92); // Medical Center
+      emitBox(wx + 9.0, wy + 4.2, wz - 10.8, 12.6, 0.8, 8.6, WYTEX_TILES.CORRUGATED_TIN, 0.76, 0.80, 0.84, false);
+      emitBox(wx + 11.0, wy, wz + 9.5, 13.5, 3.8, 8.4, WYTEX_TILES.PINE_LUMBER, 0.90, 0.84, 0.74); // Grocery Store
+      emitBox(wx + 11.0, wy + 3.8, wz + 9.5, 14.2, 1.0, 9.0, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.80, false);
+      emitBox(wx - 14.5, wy, wz + 9.8, 10.5, 3.6, 7.2, WYTEX_TILES.SHIPLAP, 0.86, 0.82, 0.76); // Essentials Store
+      emitBox(wx - 14.5, wy + 3.6, wz + 9.8, 11.2, 1.0, 7.8, WYTEX_TILES.SHINGLE_ROOF, 0.78, 0.72, 0.66, false);
+
+      if (!isHorizon) {
+        // Secondary Diner / Motel / Garage / Residential outskirts
+        emitBox(wx + 24.5, wy, wz - 9.2, 7.8, 3.2, 6.2, WYTEX_TILES.CINDERBLOCK, 0.84, 0.84, 0.84);
+        emitBox(wx + 24.5, wy + 3.2, wz - 9.2, 8.4, 0.6, 6.8, WYTEX_TILES.CORRUGATED_TIN, 0.78, 0.80, 0.82, false);
+        emitBox(wx - 25.5, wy, wz - 8.5, 6.4, 3.0, 5.4, WYTEX_TILES.SHIPLAP, 0.88, 0.84, 0.78);
+        emitBox(wx - 25.5, wy + 3.0, wz - 8.5, 7.0, 1.1, 6.0, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.78, false);
+        emitBox(wx - 24.0, wy, wz + 11.0, 6.2, 3.0, 5.6, WYTEX_TILES.BRICK_MASONRY, 0.86, 0.80, 0.76);
+        emitBox(wx - 24.0, wy + 3.0, wz + 11.0, 6.8, 1.1, 6.2, WYTEX_TILES.SHINGLE_ROOF, 0.76, 0.70, 0.64, false);
+        emitBox(wx + 24.0, wy, wz + 12.0, 6.6, 3.0, 5.4, WYTEX_TILES.PINE_LUMBER, 0.88, 0.84, 0.78);
+        emitBox(wx + 24.0, wy + 3.0, wz + 12.0, 7.2, 1.0, 6.0, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.78, false);
+      }
+
+      // Iconic Elevated Town Water Tower silhouette (visible even on horizon tier!)
+      const wtX = wx + 22.0;
+      const wtZ = wz - 18.0;
+      const wtTintR = 0.86;
+      const wtTintG = 0.82;
+      const wtTintB = 0.76;
+      // 4 steel support legs + central riser pipe
+      const legOff = 2.0;
+      for (const [lx, lz] of [
+        [-legOff, -legOff],
+        [legOff, -legOff],
+        [-legOff, legOff],
+        [legOff, legOff],
+      ]) {
+        emitBox(wtX + lx, wy, wtZ + lz, 0.55, 8.8, 0.55, WYTEX_TILES.WATER_TOWER_STRUT, 0.72, 0.70, 0.68);
+      }
+      emitBox(wtX, wy, wtZ, 1.1, 9.2, 1.1, WYTEX_TILES.WATER_TOWER_PIPE, 0.78, 0.76, 0.74);
+      // Catwalk deck + bowl + painted cylindrical tank + conical roof
+      emitBox(wtX, wy + 8.6, wtZ, 6.4, 0.45, 6.4, WYTEX_TILES.WATER_TOWER_CATWALK, 0.74, 0.72, 0.70, false);
+      emitBox(wtX, wy + 9.05, wtZ, 4.8, 1.2, 4.8, WYTEX_TILES.WATER_TOWER_RUST_PANEL, 0.84, 0.78, 0.72, false);
+      emitBox(wtX, wy + 10.25, wtZ, 5.4, 3.6, 5.4, WYTEX_TILES.WATER_TOWER_TANK_PANEL, wtTintR, wtTintG, wtTintB);
+      emitBox(wtX, wy + 13.85, wtZ, 6.2, 0.85, 6.2, WYTEX_TILES.WATER_TOWER_ROOF_PANEL, 0.72, 0.74, 0.76, false);
+      emitBox(wtX, wy + 14.7, wtZ, 3.8, 1.0, 3.8, WYTEX_TILES.WATER_TOWER_ROOF_PANEL, 0.78, 0.80, 0.82, false);
+      emitBox(wtX, wy + 15.7, wtZ, 1.4, 0.9, 1.4, WYTEX_TILES.WATER_TOWER_STRUT, 0.72, 0.74, 0.76, false);
     } else if (lm.kind === 'suburb') {
       // Asphalt avenue + 3 distinct houses with chimneys & roofs + shed
       emitBox(wx, wy, wz, 31.0, 0.25, 4.4, WYTEX_TILES.ASPHALT, 0.76, 0.76, 0.78);
@@ -3305,10 +3462,38 @@ export function buildLodFoliageAndStructures(
       emitBox(wx, wy + 8.6, wz, 4.8, 1.1, 4.8, WYTEX_TILES.CORRUGATED_TIN, 0.78, 0.8, 0.84, false);
       emitBox(wx, wy + 9.7, wz, 2.8, 1.0, 2.8, WYTEX_TILES.CORRUGATED_TIN, 0.84, 0.86, 0.88, false);
     } else if (lm.kind === 'trailer_park') {
-      emitBox(wx, wy, wz, 19.5, 0.25, 2.6, WYTEX_TILES.CRACKED_ASPHALT, 0.76, 0.76, 0.78);
-      emitBox(wx - 5.5, wy, wz - 5.8, 6.4, 2.9, 3.0, WYTEX_TILES.TRAILER_SIDING, 0.9, 0.9, 0.88);
-      emitBox(wx + 5.2, wy, wz - 5.8, 6.4, 2.9, 3.0, WYTEX_TILES.SHIPLAP, 0.88, 0.86, 0.82);
-      emitBox(wx - 0.5, wy, wz + 4.8, 6.4, 2.9, 3.0, WYTEX_TILES.TRAILER_SIDING, 0.86, 0.88, 0.9);
+      // Upgraded trailer park silhouette: turning road + dead-end spur, office/laundromat, 5–6 varied trailers & clear-lot trees
+      emitBox(wx, wy, wz + 4.5, 28.0, 0.24, 3.2, WYTEX_TILES.CRACKED_ASPHALT, 0.76, 0.76, 0.78);
+      emitBox(wx - 12.5, wy, wz, 3.2, 0.24, 12.0, WYTEX_TILES.CREEK_GRAVEL, 0.78, 0.76, 0.72);
+      emitBox(wx - 2.0, wy, wz - 5.5, 24.0, 0.24, 3.0, WYTEX_TILES.CREEK_GRAVEL, 0.78, 0.76, 0.72);
+      // Office / Laundromat
+      emitBox(wx + 6.5, wy, wz + 9.5, 6.0, 2.8, 4.0, WYTEX_TILES.SHIPLAP, 0.90, 0.88, 0.82);
+      emitBox(wx + 6.5, wy + 2.8, wz + 9.5, 6.6, 0.6, 4.6, WYTEX_TILES.CORRUGATED_TIN, 0.78, 0.80, 0.82, false);
+      // Varied single-wide & double-wide trailers with metal roofs
+      const trailers: ReadonlyArray<[number, number, number, number, number]> = [
+        [-5.5, -11.2, 7.0, 4.5, WYTEX_TILES.TRAILER_SIDING],
+        [6.0, -11.5, 6.5, 3.0, WYTEX_TILES.SHIPLAP],
+        [-4.5, -0.5, 6.5, 3.0, WYTEX_TILES.TRAILER_SIDING],
+        [5.5, -0.5, 7.0, 3.0, WYTEX_TILES.CINDERBLOCK],
+        [-7.5, 10.0, 7.0, 4.0, WYTEX_TILES.SHIPLAP],
+      ];
+      for (const [ox, oz, sx, sz, tile] of trailers) {
+        emitBox(wx + ox, wy, wz + oz, sx, 2.7, sz, tile, 0.88, 0.88, 0.86);
+        emitBox(wx + ox, wy + 2.7, wz + oz, sx + 0.4, 0.45, sz + 0.4, WYTEX_TILES.CORRUGATED_TIN, 0.78, 0.80, 0.82, false);
+      }
+      // Clear-lot scattered LOD trees at park edges (outside road & trailer boxes)
+      if (!isHorizon) {
+        for (const [tx, tz, leafTile] of [
+          [-16.5, -11.5, WYTEX_TILES.PONDEROSA_NEEDLES],
+          [-16.5, 11.5, WYTEX_TILES.ASPEN_LEAVES],
+          [16.5, 1.5, WYTEX_TILES.SPRUCE_NEEDLES],
+          [16.5, -12.0, WYTEX_TILES.PONDEROSA_NEEDLES],
+        ] as ReadonlyArray<[number, number, number]>) {
+          emitBox(wx + tx, wy, wz + tz, 0.55, 2.8, 0.55, WYTEX_TILES.LODGEPOLE_BARK, 0.78, 0.72, 0.64);
+          emitBox(wx + tx, wy + 2.5, wz + tz, 2.6, 2.2, 2.6, leafTile, 0.76, 0.86, 0.68);
+          emitBox(wx + tx, wy + 4.5, wz + tz, 1.6, 1.4, 1.6, leafTile, 0.82, 0.90, 0.72);
+        }
+      }
     } else if (lm.kind === 'weed_farm') {
       // Green crop field patch + drying shed + split-rail perimeter hint
       emitBox(wx - 1.0, wy, wz, 6.8, 1.1, 6.4, WYTEX_TILES.PINE_NEEDLES, 0.78, 0.92, 0.62);
@@ -3318,8 +3503,11 @@ export function buildLodFoliageAndStructures(
       emitBox(wx, wy, wz, 6.0, 2.9, 5.6, WYTEX_TILES.LODGEPOLE_BARK, 0.88, 0.82, 0.74);
       emitBox(wx, wy + 2.9, wz, 6.8, 1.0, 6.4, WYTEX_TILES.SHINGLE_ROOF, 0.76, 0.7, 0.62, false);
       emitBox(wx, wy + 3.9, wz, 4.2, 0.8, 6.4, WYTEX_TILES.SHINGLE_ROOF, 0.82, 0.76, 0.68, false);
-      emitBox(wx + 1.8, wy + 3.2, wz - 1.4, 0.8, 1.8, 0.8, WYTEX_TILES.COBBLESTONE, 0.82, 0.8, 0.78);
+      if (!isHorizon) {
+        emitBox(wx + 1.8, wy + 3.2, wz - 1.4, 0.8, 1.8, 0.8, WYTEX_TILES.COBBLESTONE, 0.82, 0.8, 0.78);
+      }
     } else if (lm.kind === 'campsite') {
+      if (isHorizon) continue;
       emitBox(wx - 2.1, wy, wz - 1.8, 2.2, 1.35, 2.4, WYTEX_TILES.SANDBAG, 0.88, 0.84, 0.72);
       emitBox(wx, wy, wz, 0.7, 0.35, 0.7, WYTEX_TILES.CAMPFIRE, 1.0, 0.76, 0.42);
     } else if (lm.kind === 'raider_camp') {
@@ -3329,7 +3517,9 @@ export function buildLodFoliageAndStructures(
       emitBox(wx, wy, wz + 3.8, 6.2, 1.25, 0.75, WYTEX_TILES.TIMBER_POST, 0.68, 0.58, 0.46);
       emitBox(wx - 4.4, wy, wz + 2.2, 0.65, 3.6, 0.65, WYTEX_TILES.TIMBER_POST, 0.70, 0.60, 0.48);
       emitBox(wx - 4.4, wy + 3.6, wz + 2.2, 2.0, 0.4, 2.0, WYTEX_TILES.CORRUGATED_TIN, 0.68, 0.70, 0.72, false);
-      emitBox(wx, wy, wz, 0.9, 0.42, 0.9, WYTEX_TILES.CAMPFIRE, 1.0, 0.72, 0.36);
+      if (!isHorizon) {
+        emitBox(wx, wy, wz, 0.9, 0.42, 0.9, WYTEX_TILES.CAMPFIRE, 1.0, 0.72, 0.36);
+      }
     } else if (lm.kind === 'prairie_chapel') {
       // Whitewashed timber nave + gable roof + iconic steeple bell tower
       emitBox(wx, wy, wz, 5.4, 3.6, 8.2, WYTEX_TILES.SHIPLAP, 0.90, 0.88, 0.84);
@@ -3338,14 +3528,40 @@ export function buildLodFoliageAndStructures(
       emitBox(wx, wy, wz - 3.6, 2.4, 7.6, 2.4, WYTEX_TILES.SHIPLAP, 0.90, 0.88, 0.84);
       emitBox(wx, wy + 7.6, wz - 3.6, 1.8, 1.8, 1.8, WYTEX_TILES.SLATE_ROOF, 0.74, 0.76, 0.78, false);
     } else if (lm.kind === 'weather_station') {
-      emitBox(wx, wy, wz, 4.2, 2.8, 4.2, WYTEX_TILES.CINDERBLOCK, 0.84, 0.85, 0.86);
-      emitBox(wx, wy + 2.8, wz, 4.6, 0.45, 4.6, WYTEX_TILES.CORRUGATED_TIN, 0.76, 0.78, 0.80, false);
-      emitBox(wx + 2.6, wy, wz - 2.2, 0.45, 8.2, 0.45, WYTEX_TILES.SILO_METAL, 0.82, 0.84, 0.88);
+      // Revamped weather station: gravel/concrete pad, pitched-roof monitoring house, tapered 4-leg lattice tower, catwalk, beacon & solar rack
+      emitBox(wx, wy, wz, 12.2, 0.22, 10.2, WYTEX_TILES.CREEK_GRAVEL, 0.76, 0.76, 0.74);
+      // Monitoring house (west side) with pitched metal roof
+      emitBox(wx - 3.0, wy, wz - 1.0, 4.6, 3.1, 5.5, WYTEX_TILES.CINDERBLOCK, 0.82, 0.84, 0.86);
+      emitBox(wx - 3.0, wy + 3.1, wz - 1.0, 5.1, 0.55, 6.0, WYTEX_TILES.CORRUGATED_TIN, 0.74, 0.76, 0.80, false);
+      emitBox(wx - 3.0, wy + 3.65, wz - 1.0, 5.1, 0.45, 2.2, WYTEX_TILES.CORRUGATED_TIN, 0.80, 0.82, 0.86, false);
+      // Tapered 4-leg lattice steel anemometer tower (northeast)
+      const mtX = wx + 3.0;
+      const mtZ = wz - 2.0;
+      for (const [lx, lz] of [
+        [-1.0, -1.0],
+        [1.0, -1.0],
+        [-1.0, 1.0],
+        [1.0, 1.0],
+      ]) {
+        emitBox(mtX + lx, wy, mtZ + lz, 0.28, 4.0, 0.28, WYTEX_TILES.WATER_TOWER_STRUT, 0.76, 0.78, 0.80);
+        emitBox(mtX + lx * 0.55, wy + 4.0, mtZ + lz * 0.55, 0.24, 3.0, 0.24, WYTEX_TILES.WATER_TOWER_STRUT, 0.78, 0.80, 0.82);
+      }
+      emitBox(mtX, wy + 6.0, mtZ, 2.5, 0.28, 2.5, WYTEX_TILES.WATER_TOWER_CATWALK, 0.78, 0.80, 0.82, false);
+      emitBox(mtX, wy + 6.3, mtZ, 0.35, 2.8, 0.35, WYTEX_TILES.WATER_TOWER_STRUT, 0.82, 0.84, 0.86);
+      emitBox(mtX, wy + 8.0, mtZ, 2.2, 0.22, 0.22, WYTEX_TILES.SILO_METAL, 0.84, 0.86, 0.88, false);
+      emitBox(mtX, wy + 9.0, mtZ, 0.5, 0.45, 0.5, WYTEX_TILES.FLUORESCENT_LIGHT, 1.0, 0.78, 0.42, false);
+      if (!isHorizon) {
+        // Stevenson screen + tilted cobalt solar panel array
+        emitBox(wx + 2.2, wy + 0.5, wz + 2.6, 1.0, 1.1, 0.8, WYTEX_TILES.SHIPLAP, 0.94, 0.94, 0.92);
+        emitBox(wx + 4.2, wy + 0.55, wz + 2.2, 2.2, 0.28, 1.4, WYTEX_TILES.GLASS_CLEAR, 0.24, 0.38, 0.68, false);
+      }
     } else if (lm.kind === 'outfitter_lodge') {
       emitBox(wx, wy, wz, 7.6, 3.6, 6.2, WYTEX_TILES.LODGEPOLE_BARK, 0.86, 0.78, 0.68);
       emitBox(wx, wy + 3.6, wz, 8.4, 1.1, 7.0, WYTEX_TILES.SHINGLE_ROOF, 0.74, 0.66, 0.58, false);
       emitBox(wx, wy + 4.7, wz, 4.8, 0.9, 7.0, WYTEX_TILES.SHINGLE_ROOF, 0.80, 0.72, 0.64, false);
-      emitBox(wx - 2.4, wy + 3.6, wz - 2.0, 0.9, 2.4, 0.9, WYTEX_TILES.COBBLESTONE, 0.78, 0.78, 0.76);
+      if (!isHorizon) {
+        emitBox(wx - 2.4, wy + 3.6, wz - 2.0, 0.9, 2.4, 0.9, WYTEX_TILES.COBBLESTONE, 0.78, 0.78, 0.76);
+      }
     } else if (lm.kind === 'weigh_station') {
       emitBox(wx, wy, wz, 10.5, 0.28, 4.8, WYTEX_TILES.ASPHALT, 0.74, 0.74, 0.76);
       emitBox(wx, wy, wz - 4.0, 5.2, 3.0, 3.6, WYTEX_TILES.CINDERBLOCK, 0.82, 0.84, 0.84);
@@ -3359,7 +3575,7 @@ export function buildLodFoliageAndStructures(
     } else if (lm.kind === 'vault_bunker') {
       emitBox(wx, wy, wz, 3.6, 2.4, 3.6, WYTEX_TILES.CONCRETE, 0.84, 0.85, 0.86);
       emitBox(wx, wy + 2.4, wz, 4.0, 0.5, 4.0, WYTEX_TILES.CORRUGATED_TIN, 0.76, 0.78, 0.8, false);
-    } else if (lm.kind === 'ambulance') {
+    } else if (lm.kind === 'ambulance' && !isHorizon) {
       emitBox(wx, wy, wz, 2.4, 2.2, 4.6, WYTEX_TILES.AMBULANCE_PANEL, 0.94, 0.94, 0.94);
     }
   }

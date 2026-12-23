@@ -5,7 +5,7 @@ interface PerfOverlayProps {
   stats: PerfStats | null;
 }
 
-export const PerfOverlay: React.FC<PerfOverlayProps> = ({ stats }) => {
+export const PerfOverlay: React.FC<PerfOverlayProps> = React.memo(({ stats }) => {
   if (!stats || stats.fps < 0) return null;
 
   const fpsColor =
@@ -56,4 +56,4 @@ export const PerfOverlay: React.FC<PerfOverlayProps> = ({ stats }) => {
       </div>
     </div>
   );
-};
+});

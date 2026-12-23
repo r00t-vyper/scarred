@@ -20,7 +20,9 @@ const _rootInv = new THREE.Matrix4();
 const _relMat = new THREE.Matrix4();
 
 function getAttrSignature(geo: THREE.BufferGeometry): string {
-  const keys = Object.keys(geo.attributes).sort();
+  const keys = Object.keys(geo.attributes);
+  if (!geo.attributes.normal) keys.push('normal');
+  keys.sort();
   return keys.join(',');
 }
 
@@ -101,11 +103,19 @@ export function mergeStaticGroupByMaterial(
   for (const b of buckets.values()) {
     if (b.entries.length < 2) continue;
 
+    let allIndexed = true;
+    for (let i = 0; i < b.entries.length; i++) {
+      if (!b.entries[i].mesh.geometry.index) {
+        allIndexed = false;
+        break;
+      }
+    }
+
     const prepared: THREE.BufferGeometry[] = [];
     for (let i = 0; i < b.entries.length; i++) {
       const { mesh, relMatrix } = b.entries[i];
       const src = mesh.geometry;
-      const g = src.index ? src.toNonIndexed() : src.clone();
+      const g = allIndexed || !src.index ? src.clone() : src.toNonIndexed();
       g.applyMatrix4(relMatrix);
       if (!g.attributes.normal) {
         g.computeVertexNormals();
@@ -131,6 +141,9 @@ export function mergeStaticGroupByMaterial(
       const p = m.parent;
       if (p) {
         p.remove(m);
+        if (m.userData._batchedGeo) {
+          m.geometry.dispose();
+        }
         if (p !== root && p.children.length === 0 && !exclude?.has(p)) {
           emptyGroups.add(p);
         }

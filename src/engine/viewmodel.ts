@@ -445,6 +445,10 @@ export class ViewmodelRig {
   private readonly weaponSockets: Partial<Record<HotbarSlotMode, WeaponSocketSpec>> = {};
   private readonly buildCube: THREE.Mesh;
   private readonly buildCubeMat: THREE.MeshStandardMaterial;
+  private readonly buildStairGroup: THREE.Group;
+  private readonly buildStairMeshes: [THREE.Mesh, THREE.Mesh];
+  private readonly buildLadderMesh: THREE.Mesh;
+  private readonly buildLadderMat: THREE.MeshStandardMaterial;
   private readonly consumableBank: ConsumableModelBank;
   private readonly medkitFallbackGroup = new THREE.Group();
   private activeConsumableKey: ConsumableVisualKey = 'none';
@@ -897,8 +901,8 @@ export class ViewmodelRig {
     // --- 5. Trailwatch .357 Magnum Revolver (vented-rib blued barrel, stainless frame, fluted cylinder) ---
     const rvRubberMat = new THREE.MeshStandardMaterial({ map: rubberPair.map, roughnessMap: rubberPair.roughnessMap, roughness: 1.0, metalness: 0.04 });
     const rvIvoryMat = new THREE.MeshStandardMaterial({ color: 0xdcd4be, roughness: 0.65, metalness: 0.04 });
-    const rvFiberOrange = new THREE.MeshStandardMaterial({ color: 0xf06b22, emissive: 0x772808, emissiveIntensity: 0.7, roughness: 0.35 });
-    const rvFiberYellow = new THREE.MeshStandardMaterial({ color: 0xd8f03a, emissive: 0x5c6e0a, emissiveIntensity: 0.7, roughness: 0.35 });
+    const rvFiberOrange = new THREE.MeshStandardMaterial({ color: 0xf06b22, emissive: 0x772808, emissiveIntensity: 0.42, roughness: 0.35 });
+    const rvFiberYellow = new THREE.MeshStandardMaterial({ color: 0xd8f03a, emissive: 0x5c6e0a, emissiveIntensity: 0.42, roughness: 0.35 });
     const rvOliveMat = new THREE.MeshStandardMaterial({ map: olivePair.map, roughnessMap: olivePair.roughnessMap, color: 0x7c866d, roughness: 1.0, metalness: 0.14 });
 
     const makeRevolverCylinder = (radius: number, len: number, chambers: number, mat: THREE.Material, fluted: boolean): THREE.Group => {
@@ -1957,6 +1961,34 @@ export class ViewmodelRig {
     this.buildCube.rotation.set(0.24, 0.48, 0);
     build.add(this.buildCube);
 
+    // 3D Stepped Stair model held in hand (2-step L-shape matching world stair geometry!)
+    const stairGrp = new THREE.Group();
+    stairGrp.position.set(0, -0.02, -0.26);
+    stairGrp.rotation.set(0.24, 0.48, 0);
+    stairGrp.visible = false;
+    const stairBottom = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.085, 0.17), this.buildCubeMat);
+    stairBottom.position.set(0, -0.0425, 0);
+    const stairTop = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.085, 0.085), this.buildCubeMat);
+    stairTop.position.set(0, 0.0425, -0.0425);
+    stairGrp.add(stairBottom, stairTop);
+    build.add(stairGrp);
+    this.buildStairGroup = stairGrp;
+    this.buildStairMeshes = [stairBottom, stairTop];
+
+    // Flat Minecraft-style Ladder item plane held in hand (double-sided cutout, NOT a cube!)
+    this.buildLadderMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.08,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+    });
+    this.buildLadderMesh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.21, 0.018), this.buildLadderMat);
+    this.buildLadderMesh.position.set(0.01, -0.02, -0.25);
+    this.buildLadderMesh.rotation.set(0.16, 0.34, -0.05);
+    this.buildLadderMesh.visible = false;
+    build.add(this.buildLadderMesh);
+
     // --- Medkit / Consumables Showcase Rig ---
     const medkit = new THREE.Group();
     const mPouch = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.12, 0.07), medCloth);
@@ -2748,6 +2780,7 @@ export class ViewmodelRig {
     roughnessTex: THREE.Texture,
     tileId: number,
     isGlass = false,
+    shape: 'cube' | 'stair' | 'ladder' = 'cube',
   ): void {
     const cols = ATLAS_COLS;
     const rows = ATLAS_ROWS;
@@ -2758,16 +2791,40 @@ export class ViewmodelRig {
     const u1 = (col + 1) / cols - pad;
     const v0 = (rows - 1 - row) / rows + pad;
     const v1 = (rows - row) / rows - pad;
+    const applyBoxUv = (mesh: THREE.Mesh, vScale = 1, uScale = 1) => {
+      const uvAttr = mesh.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      const mu1 = u0 + (u1 - u0) * uScale;
+      const mv0 = v1 - (v1 - v0) * vScale;
+      for (let f = 0; f < 6; f++) {
+        const base = f * 4;
+        uvAttr.setXY(base + 0, u0, v1);
+        uvAttr.setXY(base + 1, mu1, v1);
+        uvAttr.setXY(base + 2, u0, mv0);
+        uvAttr.setXY(base + 3, mu1, mv0);
+      }
+      uvAttr.needsUpdate = true;
+    };
 
-    const uvAttr = this.buildCube.geometry.getAttribute('uv') as THREE.BufferAttribute;
-    for (let f = 0; f < 6; f++) {
-      const base = f * 4;
-      uvAttr.setXY(base + 0, u0, v1);
-      uvAttr.setXY(base + 1, u1, v1);
-      uvAttr.setXY(base + 2, u0, v0);
-      uvAttr.setXY(base + 3, u1, v0);
+    this.buildCube.visible = shape === 'cube';
+    this.buildStairGroup.visible = shape === 'stair';
+    this.buildLadderMesh.visible = shape === 'ladder';
+
+    if (shape === 'ladder') {
+      applyBoxUv(this.buildLadderMesh);
+      this.buildLadderMat.map = albedoTex;
+      this.buildLadderMat.normalMap = normalTex;
+      this.buildLadderMat.roughnessMap = roughnessTex;
+      this.buildLadderMat.normalScale.set(0.55, 0.55);
+      this.buildLadderMat.needsUpdate = true;
+      return;
     }
-    uvAttr.needsUpdate = true;
+
+    if (shape === 'stair') {
+      applyBoxUv(this.buildStairMeshes[0], 0.5, 1);
+      applyBoxUv(this.buildStairMeshes[1], 0.5, 0.5);
+    } else {
+      applyBoxUv(this.buildCube);
+    }
 
     const transparencyChanged = this.buildCubeMat.transparent !== isGlass;
     this.buildCubeMat.map = albedoTex;
@@ -3225,13 +3282,14 @@ export class ViewmodelRig {
     py += this.sprintAlpha * spY + spSwayY;
     pz += this.sprintAlpha * spZ + spSwayZ;
 
-    // Multi-stage tactical reload choreography (bespoke revolver flick-open -> lift & dump brass -> speedloader -> snap shut!)
+    // Multi-stage tactical reload choreography (bespoke revolver swing-out LEFT -> lift & dump brass -> speedloader -> snap shut!)
     const r = Math.max(0, Math.min(1, reloadAlpha));
     const isRevolverMode =
       this.activeMode === 'revolver_357' ||
       this.activeMode === 'revolver_44mag' ||
       this.activeMode === 'revolver_45_wheelgun' ||
-      this.activeMode === 'revolver_22_kit';
+      this.activeMode === 'revolver_22_kit' ||
+      this.activeMode === 'pipe_revolver';
     let reloadDropY = 0;
     let reloadSideX = 0;
     let reloadPullZ = 0;
@@ -3240,33 +3298,51 @@ export class ViewmodelRig {
     let reloadYaw = 0;
     const revCrane = this.revolverCranes[this.activeMode];
     const revLoader = this.revolverLoaders[this.activeMode];
+    const revCylObj = this.revolverCyls[this.activeMode];
+    // Reset all inactive revolver cranes & loaders so switching guns mid-reload never leaves one stuck open
+    for (const key of Object.keys(this.revolverCranes) as HotbarSlotMode[]) {
+      if (key !== this.activeMode || r <= 0.01) {
+        const cr = this.revolverCranes[key];
+        if (cr) cr.rotation.z = 0;
+        const ld = this.revolverLoaders[key];
+        if (ld) {
+          ld.visible = false;
+          ld.rotation.z = 0;
+        }
+      }
+    }
     if (r <= 0.01) {
       this.revolverDumpedThisReload = false;
-      if (revCrane) revCrane.rotation.z = 0;
-      if (revLoader) revLoader.visible = false;
     } else if (isRevolverMode && revCrane) {
+      // Positive +Z rotation on left-mounted crane swings the cylinder cleanly OUT to the LEFT (-X),
+      // while negative -Z weapon roll tilts the LEFT side UP toward the camera for clear sightline!
+      const openAngle = 1.38;
       if (r < 0.18) {
-        // Stage 1: Flick cylinder crane open to the left
-        const e = Math.sin((r / 0.18) * Math.PI * 0.5);
-        revCrane.rotation.z = -e * 1.18;
-        reloadRoll = e * 0.58;
-        reloadSideX = e * 0.04;
-        reloadDropY = e * 0.025;
+        // Stage 1: Release latch & flick cylinder crane cleanly OUT to the left
+        const u = r / 0.18;
+        const e = Math.sin(u * Math.PI * 0.5);
+        revCrane.rotation.z = e * openAngle;
+        reloadRoll = -e * 0.52;
+        reloadSideX = e * 0.045;
+        reloadDropY = -e * 0.014;
+        reloadYaw = -e * 0.12;
         if (revLoader) revLoader.visible = false;
+        if (revCylObj) revCylObj.rotation.z = e * 0.4;
       } else if (r < 0.44) {
-        // Stage 2: Lift revolver muzzle UP so spent brass slides out & clatters onto the ground!
+        // Stage 2: Tilt muzzle UP & shake gently so spent brass slides straight out the rear
         const t = (r - 0.18) / 0.26;
         const lift = Math.sin(t * Math.PI);
-        revCrane.rotation.z = -1.18;
-        reloadPitch = lift * 0.88; // muzzle tilted sharply skyward!
-        reloadDropY = -lift * 0.042;
-        reloadRoll = 0.58 + lift * 0.18;
-        reloadSideX = 0.04;
+        revCrane.rotation.z = openAngle;
+        reloadPitch = lift * 0.84; // muzzle pointed skyward so gravity drops casings out the rear!
+        reloadDropY = -0.014 + lift * 0.022;
+        reloadRoll = -0.52 - lift * 0.16;
+        reloadSideX = 0.045;
+        reloadYaw = -0.12;
         if (revLoader) revLoader.visible = false;
-        if (!this.revolverDumpedThisReload && t > 0.24) {
+        if (!this.revolverDumpedThisReload && t > 0.22) {
           this.revolverDumpedThisReload = true;
           this.weaponPivot.updateMatrix();
-          const dropCount = this.activeMode === 'revolver_22_kit' ? 6 : 6;
+          const dropCount = this.activeMode === 'revolver_22_kit' ? 8 : 6;
           for (let ci = 0; ci < dropCount; ci++) {
             const sh = this.shellPool[this.shellCursor];
             this.shellCursor = (this.shellCursor + 1) % this.shellPool.length;
@@ -3274,13 +3350,14 @@ export class ViewmodelRig {
             sh.mesh.geometry = this.shellGeos[cal];
             sh.mesh.material = this.shellMats[cal];
             const ang = (ci / dropCount) * Math.PI * 2;
+            // Spawn directly behind the swung-out LEFT cylinder chambers
             this.shellScratchPos
-              .set(-0.04 + Math.cos(ang) * 0.015, 0.02 + Math.sin(ang) * 0.015, -0.09)
+              .set(-0.048 + Math.cos(ang) * 0.016, 0.016 + Math.sin(ang) * 0.016, -0.068)
               .applyMatrix4(this.weaponPivot.matrix);
             sh.mesh.position.copy(this.shellScratchPos);
-            sh.vx = -0.25 + (Math.random() - 0.5) * 0.35;
-            sh.vy = -0.65 - Math.random() * 0.55;
-            sh.vz = 0.35 + (Math.random() - 0.5) * 0.32;
+            sh.vx = -0.22 + (Math.random() - 0.5) * 0.28;
+            sh.vy = -0.78 - Math.random() * 0.48;
+            sh.vz = 0.42 + (Math.random() - 0.5) * 0.28;
             sh.rvx = (Math.random() - 0.5) * 18;
             sh.rvy = (Math.random() - 0.5) * 14;
             sh.rvz = (Math.random() - 0.5) * 18;
@@ -3292,29 +3369,62 @@ export class ViewmodelRig {
           }
         }
       } else if (r < 0.78) {
-        // Stage 3: Lower muzzle & push 6-round speedloader straight into open cylinder!
+        // Stage 3: Lower muzzle & push speedloader straight into open left cylinder, twist to lock & drop clear
         const t = (r - 0.44) / 0.34;
-        const insert = Math.sin(t * Math.PI);
-        revCrane.rotation.z = -1.18;
-        reloadPitch = -0.26 * (1 - t * 0.4);
-        reloadRoll = 0.62;
-        reloadDropY = 0.032;
-        reloadSideX = 0.042;
+        const pushIn = t < 0.48 ? Math.sin((t / 0.48) * Math.PI * 0.5) : t < 0.72 ? 1.0 : Math.max(0, 1 - (t - 0.72) / 0.28);
+        const twist = t >= 0.45 && t < 0.78 ? (t - 0.45) / 0.33 : t >= 0.78 ? 1 : 0;
+        revCrane.rotation.z = openAngle;
+        reloadPitch = -0.32 * (1 - t * 0.35);
+        reloadRoll = -0.46;
+        reloadDropY = 0.018;
+        reloadSideX = 0.048;
+        reloadYaw = -0.14;
+        if (revCylObj) {
+          revCylObj.rotation.z = 0.4 + twist * 1.15;
+        }
         if (revLoader) {
-          revLoader.visible = true;
-          revLoader.position.z = 0.14 - insert * 0.115;
-          revLoader.rotation.z = t * 1.4;
+          revLoader.visible = t < 0.94;
+          const dropClear = t > 0.72 ? (t - 0.72) / 0.28 : 0;
+          revLoader.position.z = 0.132 - pushIn * 0.092 + dropClear * 0.035;
+          revLoader.rotation.z = twist * 1.1;
         }
       } else {
-        // Stage 4: Snap cylinder shut with wrist flick!
+        // Stage 4: Crisp right-wrist flick snapping crane sharply shut with cylinder indexing spin
         const t = (r - 0.78) / 0.22;
-        const inv = Math.max(0, 1 - t);
-        revCrane.rotation.z = -1.18 * (inv * inv);
-        reloadRoll = 0.62 * inv - Math.sin(t * Math.PI) * 0.18;
-        reloadPitch = -0.14 * inv;
-        reloadDropY = 0.028 * inv;
-        reloadSideX = 0.032 * inv;
-        if (revLoader) revLoader.visible = false;
+        const easeClose = Math.pow(Math.max(0, 1 - t), 2.1);
+        const snapOvershoot = Math.sin(t * Math.PI) * 0.18;
+        revCrane.rotation.z = openAngle * easeClose;
+        reloadRoll = -0.46 * easeClose + snapOvershoot;
+        reloadPitch = -0.2 * easeClose;
+        reloadDropY = 0.018 * easeClose;
+        reloadSideX = 0.048 * easeClose;
+        reloadYaw = -0.14 * easeClose;
+        if (revCylObj) {
+          revCylObj.rotation.z = 1.55 * easeClose;
+        }
+        if (revLoader) {
+          revLoader.visible = false;
+          revLoader.rotation.z = 0;
+        }
+      }
+    } else if (isRevolverMode) {
+      // Pipe revolver (fixed frame without separate crane mesh): smooth tilt-up dump & seat gesture
+      if (r < 0.35) {
+        const e = Math.sin((r / 0.35) * Math.PI * 0.5);
+        reloadRoll = -e * 0.48;
+        reloadPitch = e * 0.58;
+        reloadSideX = e * 0.042;
+      } else if (r < 0.76) {
+        const t = (r - 0.35) / 0.41;
+        reloadRoll = -0.48;
+        reloadPitch = 0.58 - t * 0.85;
+        reloadSideX = 0.042;
+        reloadDropY = Math.sin(t * Math.PI) * 0.024;
+      } else {
+        const inv = Math.max(0, 1 - (r - 0.76) / 0.24);
+        reloadRoll = -0.48 * inv + Math.sin((1 - inv) * Math.PI) * 0.15;
+        reloadPitch = -0.27 * inv;
+        reloadSideX = 0.042 * inv;
       }
     } else if (r > 0.001) {
       if (r < 0.28) {

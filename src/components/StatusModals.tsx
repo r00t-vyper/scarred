@@ -246,8 +246,8 @@ export const DeathModal: React.FC<DeathModalProps> = ({
       ? 'Parachute Drop'
       : 'Wake At Crash Clearing';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#140707]/88 p-4">
-      <div className="scarred-panel w-full max-w-md border-[#8f443d] p-6 text-center text-[#f4ebe8]">
+    <div className="scarred-death-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#140707]/62 p-4 backdrop-blur-[2px]">
+      <div className="scarred-death-card scarred-panel w-full max-w-md border-[#8f443d] p-6 text-center text-[#f4ebe8]">
         <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#db6a5e]">
           Vital Signs Lost
         </div>
@@ -255,7 +255,12 @@ export const DeathModal: React.FC<DeathModalProps> = ({
         <h2 className="font-display text-4xl font-bold uppercase tracking-[0.18em]">
           Claimed By The Wastes
         </h2>
-        <p className="mt-3 font-mono-tabular text-xs text-[#c2b2ae]">
+        {hud.deathMessage && (
+          <p className="mt-2 font-mono text-xs font-bold text-[#f09d8e]">
+            {hud.deathMessage}
+          </p>
+        )}
+        <p className="mt-2.5 font-mono-tabular text-xs text-[#c2b2ae]">
           Survived {hud.dayCount} day(s) in {hud.biomeLabel} &middot; Eliminated {hud.infectedEliminated} infected.
         </p>
         {hasBed && hud.respawnBedLabel && (
@@ -298,6 +303,7 @@ interface NpcDialogueModalProps {
   onAcceptQuest: (questId: string) => void;
   onCompleteQuest: (questId: string) => void;
   onBuyOffer?: (offerId: string) => void;
+  onDoctorTreat?: (treatmentId: 'full_heal' | 'suture_bleed' | 'splint_fracture' | 'detox_cure') => void;
   onClose: () => void;
 }
 
@@ -306,10 +312,12 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
   onAcceptQuest,
   onCompleteQuest,
   onBuyOffer,
+  onDoctorTreat,
   onClose,
 }) => {
   const canTurnIn = (q: FrontierQuest) => q.status === 'active' && q.currentCount >= q.targetCount;
   const offers = dialogue.shopOffers ?? [];
+  const treatments = dialogue.doctorTreatments ?? [];
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#090706]/76 p-4">
@@ -347,6 +355,47 @@ export const NpcDialogueModal: React.FC<NpcDialogueModalProps> = ({
           <p className="border border-[#3d332c] bg-[#14110f] px-3.5 py-3 font-mono text-xs leading-relaxed text-[#e6dfd2]">
             &ldquo;{dialogue.text}&rdquo;
           </p>
+
+          {dialogue.isDoctor && treatments.length > 0 && (
+            <div className="space-y-2 border border-[#3f6458] bg-[#111917] p-3">
+              <div className="flex items-center justify-between">
+                <div className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7ed6b0]">
+                  Medical Center Treatments
+                </div>
+                <div className="font-mono-tabular text-[10px] text-[#d9a459]">
+                  Scrip: {dialogue.scripWallet ?? 0}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {treatments.map((tr) => {
+                  const canAfford = (dialogue.scripWallet ?? 0) >= tr.costScrip;
+                  return (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      disabled={!canAfford}
+                      onClick={() => onDoctorTreat?.(tr.id)}
+                      className={`flex flex-col items-start gap-0.5 border p-2 text-left transition cursor-pointer ${
+                        canAfford
+                          ? 'border-[#3d6f5c] bg-[#16231f] hover:border-[#7ed6b0] text-[#e6f3ec]'
+                          : 'border-[#35302c] bg-[#141210] text-[#766e66] cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="font-display text-xs font-bold uppercase tracking-[0.1em]">
+                          {tr.label}
+                        </span>
+                        <span className="font-mono-tabular text-[10px] font-bold text-[#e6b35a]">
+                          {tr.costScrip} SC
+                        </span>
+                      </div>
+                      <span className="font-mono text-[9.5px] text-[#a5b5ad]">{tr.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {dialogue.quests.length > 0 && (
             <div className="space-y-2.5">

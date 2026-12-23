@@ -3,13 +3,12 @@ import * as THREE from 'three';
 import {
   Award,
   Backpack,
+  Flag,
   Hammer,
   HeartPulse,
   RotateCw,
   Save,
-  Shield,
   Watch,
-  X,
 } from 'lucide-react';
 import {
   CRAFTING_RECIPES,
@@ -35,14 +34,32 @@ import {
   resolveIsoStyleForItem,
   subscribeIsoIconReady,
 } from '../sim/isoIcons';
-import { resolveItemGearId } from '../sim/inventory';
+import { getBackpackStorageInfo, resolveItemGearId } from '../sim/inventory';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { PLAYER_OUTFIT_COLORS } from '../sim/netProtocol';
-import { TEAM_DEFINITIONS, getTeamColorHex, type TeamId } from '../sim/teams';
+import { TEAM_DEFINITIONS, getTeamColorHex, type CustomTeamDef, type TeamId } from '../sim/teams';
 import { SKILL_META, SkillId, getMaterialDiscoveryTier } from '../sim/progression';
 import { HudSnapshot } from '../sim/uiTypes';
+import { UI_ASSETS } from '../sim/uiAssetPaths';
 import { DecodedWytexArchive } from '../sim/wytex';
 import { PlayerRig } from '../engine/playerRig';
+import { TeamFlagEditorModal } from './TeamFlagEditorModal';
+
+const EQUIP_SLOT_SILHOUETTE: Record<EquipmentPaneSlot, string> = {
+  head: UI_ASSETS.eqHead,
+  face: UI_ASSETS.eqFace,
+  vest: UI_ASSETS.eqVest,
+  jacket: UI_ASSETS.eqJacket,
+  undersuit: UI_ASSETS.eqUndersuit,
+  pants: UI_ASSETS.eqPants,
+  boots: UI_ASSETS.eqBoots,
+  backpack: UI_ASSETS.eqBackpack,
+  watch: UI_ASSETS.eqWatch,
+  trinket1: UI_ASSETS.eqTrinket,
+  trinket2: UI_ASSETS.eqTrinket,
+  trinket3: UI_ASSETS.eqTrinket,
+  trinket4: UI_ASSETS.eqTrinket,
+};
 
 interface EquipmentModalProps {
   hud: HudSnapshot;
@@ -57,12 +74,17 @@ interface EquipmentModalProps {
   onMoveInventorySlot: (fromIdx: number, toIdx: number) => void;
   onSelectOutfitHex: (hex: number) => void;
   onSelectTeam: (team: TeamId | null) => void;
+  onSelectHotbarIndex?: (idx: number) => void;
+  onOpenMoreItems?: () => void;
+  onCreateCustomTeam?: (team: CustomTeamDef) => void;
+  onJoinCustomTeam?: (teamId: string | null) => void;
+  onUpdateCustomTeam?: (team: CustomTeamDef) => void;
   onSaveCharacter: () => void;
   onSaveWorld: () => void;
   onClose: () => void;
 }
 
-type ModalTab = 'equipment' | 'skills' | 'crafting' | 'medical';
+type ModalTab = 'equipment' | 'skills' | 'crafting' | 'medical' | 'team';
 
 const SKILL_ORDER: SkillId[] = [
   'endurance',
@@ -74,15 +96,18 @@ const SKILL_ORDER: SkillId[] = [
   'perception',
 ];
 
-const PANE_SLOT_ORDER: EquipmentPaneSlot[] = [
+const LEFT_GEAR_ORDER: EquipmentPaneSlot[] = [
   'head',
   'face',
   'vest',
   'jacket',
-  'undersuit',
   'pants',
+  'undersuit',
   'boots',
   'backpack',
+];
+
+const RIGHT_GEAR_ORDER: EquipmentPaneSlot[] = [
   'watch',
   'trinket1',
   'trinket2',
@@ -102,6 +127,11 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   onMoveInventorySlot,
   onSelectOutfitHex,
   onSelectTeam,
+  onSelectHotbarIndex,
+  onOpenMoreItems,
+  onCreateCustomTeam,
+  onJoinCustomTeam,
+  onUpdateCustomTeam,
   onSaveCharacter,
   onSaveWorld,
   onClose,
@@ -133,7 +163,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   // 3D Player Preview refs
   const previewMountRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<PlayerRig | null>(null);
-  const previewYawRef = useRef(0.38);
+  const previewYawRef = useRef(0.32);
   const isDraggingPreviewRef = useRef(false);
   const lastDragXRef = useRef(0);
 
@@ -151,7 +181,6 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     return hud.activeAttachments;
   }, [activeSlot, hud.activeAttachments]);
 
-  // Mount self-contained 3D PlayerRig preview when Equipment tab is active
   const previewRendererRef = useRef<{ renderer: THREE.WebGLRenderer; isSoftwareGl: boolean } | null>(null);
 
   useEffect(() => {
@@ -196,13 +225,13 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     }
 
     const { renderer, isSoftwareGl } = cached;
-    const width = Math.max(180, mount.clientWidth || 220);
-    const height = Math.max(240, mount.clientHeight || 290);
+    const width = Math.max(160, mount.clientWidth || 220);
+    const height = Math.max(170, mount.clientHeight || 200);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
@@ -210,24 +239,24 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 20);
-    camera.position.set(0, 1.08, 3.15);
-    camera.lookAt(0, 0.94, 0);
+    camera.position.set(0, 1.06, 3.45);
+    camera.lookAt(0, 0.92, 0);
 
-    const hemi = new THREE.HemisphereLight(0xd9e8f5, 0x3b3228, 1.15);
-    const key = new THREE.DirectionalLight(0xffe7c4, 1.65);
+    const hemi = new THREE.HemisphereLight(0xd9e8f5, 0x3b3228, 1.2);
+    const key = new THREE.DirectionalLight(0xffe7c4, 1.7);
     key.position.set(2.2, 3.5, 2.8);
     const rim = new THREE.DirectionalLight(0x88b4db, 0.65);
     rim.position.set(-2.5, 1.8, -2.2);
     scene.add(hemi, key, rim);
 
-    const pedestalGeo = new THREE.CylinderGeometry(0.62, 0.68, 0.08, 20);
+    const pedestalGeo = new THREE.CylinderGeometry(0.6, 0.66, 0.07, 20);
     const pedestalMat = new THREE.MeshStandardMaterial({
       color: 0x222930,
       roughness: 0.85,
       metalness: 0.15,
     });
     const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
-    pedestal.position.y = -0.04;
+    pedestal.position.y = -0.035;
     scene.add(pedestal);
 
     const rig = new PlayerRig({
@@ -235,8 +264,16 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
       outfitHex: hud.playerOutfitHex,
       gear: gearSig,
       showShadow: false,
+      appearance: hud.playerAppearance,
     });
-    rig.setTeamColor(getTeamColorHex(hud.playerTeam));
+    const activeTeamObj = hud.activeCustomTeamId
+      ? (hud.customTeams ?? []).find((t) => t.id === hud.activeCustomTeamId)
+      : null;
+    if (activeTeamObj) {
+      rig.setTeamEmblem(activeTeamObj.primaryHex, activeTeamObj.emblemPixels);
+    } else {
+      rig.setTeamColor(getTeamColorHex(hud.playerTeam));
+    }
     rig.setNvgActive(Boolean(hud.nvgOn));
     rig.setHeldItem(heldItemKey, activeAttachments);
     scene.add(rig.root);
@@ -259,7 +296,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
       const entry = entries[0];
       if (!entry) return;
       const w = Math.max(120, Math.round(entry.contentRect.width));
-      const h = Math.max(160, Math.round(entry.contentRect.height));
+      const h = Math.max(140, Math.round(entry.contentRect.height));
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
@@ -283,7 +320,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
 
       const t = (nowMs - startMs) * 0.001;
       if (!isDraggingPreviewRef.current) {
-        previewYawRef.current += isSoftwareGl ? 0.04 : 0.016;
+        previewYawRef.current += isSoftwareGl ? 0.032 : 0.014;
       }
       rig.root.rotation.y = previewYawRef.current;
       rig.applyAnimation({
@@ -315,15 +352,33 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     };
   }, [tab]);
 
-  // Update live equipped gear / outfit color / held item without rebuilding the renderer
+  // Update live equipped gear / outfit color / team emblem / appearance without rebuilding WebGL context
   useEffect(() => {
     const rig = rigRef.current;
     if (!rig) return;
     rig.applyGear(gearSig, hud.playerOutfitHex);
-    rig.setTeamColor(getTeamColorHex(hud.playerTeam));
+    if (hud.playerAppearance) rig.setAppearance(hud.playerAppearance);
+    const activeTeamObj = hud.activeCustomTeamId
+      ? (hud.customTeams ?? []).find((t) => t.id === hud.activeCustomTeamId)
+      : null;
+    if (activeTeamObj) {
+      rig.setTeamEmblem(activeTeamObj.primaryHex, activeTeamObj.emblemPixels);
+    } else {
+      rig.setTeamColor(getTeamColorHex(hud.playerTeam));
+    }
     rig.setNvgActive(Boolean(hud.nvgOn));
     rig.setHeldItem(heldItemKey, activeAttachments);
-  }, [gearSig, hud.playerOutfitHex, hud.playerTeam, hud.nvgOn, heldItemKey, activeAttachments]);
+  }, [
+    gearSig,
+    hud.playerOutfitHex,
+    hud.playerAppearance,
+    hud.playerTeam,
+    hud.activeCustomTeamId,
+    hud.customTeams,
+    hud.nvgOn,
+    heldItemKey,
+    activeAttachments,
+  ]);
 
   const selectedItem =
     selectedSlotIdx !== null ? hud.inventorySlots[selectedSlotIdx] ?? null : null;
@@ -338,13 +393,40 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
     return Math.round(sum * 10) / 10;
   }, [hud.gearStats.totalWeightKg, hud.inventorySlots, hud.inventoryCapacity]);
 
-  const renderSlotTile = (paneSlot: EquipmentPaneSlot) => {
+  const stealthPct = useMemo(
+    () => Math.round((1 - hud.gearStats.stealthMult) * 100),
+    [hud.gearStats.stealthMult],
+  );
+
+  const renderGearCard = (paneSlot: EquipmentPaneSlot, compact = false) => {
     const meta = EQUIPMENT_PANE_SLOT_META[paneSlot];
     const inst = hud.equippedGear[paneSlot];
     const def = inst ? getGearItem(inst.gearId) : null;
     const durPct =
-      inst && inst.maxDurability > 0 ? Math.max(0, Math.min(1, inst.durability / inst.maxDurability)) : 1;
+      inst && inst.maxDurability > 0
+        ? Math.max(0, Math.min(1, inst.durability / inst.maxDurability))
+        : 1;
     const isDropHighlight = dragOverGearSlot === paneSlot;
+    const packInfo =
+      paneSlot === 'backpack' && def
+        ? getBackpackStorageInfo(
+            {
+              id: 'eq_bag',
+              code: def.id,
+              name: def.name,
+              category: 'equipable',
+              quantity: 1,
+              maxStack: 1,
+              iconColor: def.tintColor,
+              iconGlyph: 'BAG',
+              summary: '',
+              gearId: def.id,
+              backpackBonusSlots: def.storageBonus ?? 12,
+              containedItems: hud.inventorySlots.slice(12),
+            },
+            def.storageBonus ?? 12,
+          )
+        : null;
 
     return (
       <button
@@ -378,130 +460,231 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
             ? `${def.name} (${Math.round(durPct * 100)}% dur) — Click or drag to backpack to unequip`
             : `${meta.label} slot — Drag or double-click compatible gear from backpack`
         }
-        className={`relative flex flex-col justify-between rounded-[2px] border px-2 py-1.5 text-left font-mono transition-colors ${
-          isDropHighlight
-            ? 'border-[#d97646] bg-[#2e1e15]'
-            : def
-              ? 'border-[#5c4b3d] bg-[#201a16] hover:border-[#d15a2d] cursor-pointer'
-              : 'border-[#332a24] bg-[#13100e] text-[#756a60]'
-        }`}
+        className={`scarred-gear-card flex w-full items-center gap-2 text-left cursor-pointer ${
+          compact ? 'px-2 py-1.5 min-h-[54px]' : 'px-2 py-1.5 min-h-[62px]'
+        } ${isDropHighlight ? 'border-[#f09552]! brightness-125' : ''}`}
       >
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-[9px] font-bold uppercase tracking-wider text-[#9d9286]">
-            {meta.label}
-          </span>
-          {def && (
-            <span
-              className="rounded-[1px] px-1 text-[8px] font-black uppercase text-[#14100e]"
-              style={{ backgroundColor: def.tintColor }}
-            >
-              {def.shortTag}
-            </span>
-          )}
-        </div>
-        <div className="mt-0.5 flex items-center gap-1.5">
-          {def && (
+        <div
+          className={`flex shrink-0 items-center justify-center rounded-[2px] border border-[#564d45] bg-[#161311] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)] ${
+            compact ? 'h-9 w-9' : 'h-11 w-11'
+          }`}
+        >
+          {def ? (
             <img
               src={getIsometricItemIconUrl(
                 getItemIconUrl({ gearId: def.id, code: def.id, category: 'equipable' }),
                 'armor',
               )}
               alt={def.name}
-              className="h-6 w-6 shrink-0 border border-[#40362e] bg-[#13100e] object-contain"
+              className="h-8 w-8 object-contain"
+              style={{ imageRendering: 'pixelated' }}
+            />
+          ) : (
+            <img
+              src={EQUIP_SLOT_SILHOUETTE[paneSlot]}
+              alt={meta.label}
+              className={`${compact ? 'h-7 w-7' : 'h-8 w-8'} object-contain opacity-65`}
               style={{ imageRendering: 'pixelated' }}
             />
           )}
-          <div className="truncate text-[10px] font-bold text-[#e8dfd0]">
-            {def ? def.name : '— Empty —'}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-1">
+            <span className="font-mono text-[8.5px] font-bold uppercase tracking-[0.12em] text-[#c7b9a6]">
+              {meta.label}
+            </span>
+            {packInfo && (
+              <span
+                className={`font-mono-tabular text-[8px] font-bold uppercase ${
+                  packInfo.isFull
+                    ? 'text-[#f06e5c]'
+                    : packInfo.isEmpty
+                      ? 'text-[#9b9187]'
+                      : 'text-[#9fd694]'
+                }`}
+              >
+                {packInfo.label}
+              </span>
+            )}
+          </div>
+          <div
+            className={`truncate font-sans text-[11px] font-semibold leading-tight ${
+              def ? 'text-[#f5ede0]' : 'text-[#8c8175]'
+            }`}
+          >
+            {def ? def.name : 'Empty'}
+          </div>
+          <div className="mt-1.5 scarred-bar-track h-[6px] w-full">
+            {def && (
+              <div
+                className={`h-full origin-left ${
+                  durPct < 0.3
+                    ? 'bg-[#c94b3e]'
+                    : packInfo
+                      ? packInfo.isFull
+                        ? 'bg-[#d85545]'
+                        : 'scarred-bar-fill-hp'
+                      : 'scarred-bar-fill-hp'
+                }`}
+                style={{
+                  transform: `scaleX(${Math.max(0.04, packInfo ? packInfo.pct / 100 : durPct)})`,
+                }}
+              />
+            )}
           </div>
         </div>
-        {def ? (
-          <div className="mt-1 flex items-center gap-1.5">
-            <div className="h-1 flex-1 overflow-hidden bg-[#100d0c]">
-              <div
-                className={`h-full origin-left ${durPct < 0.3 ? 'bg-[#d95848]' : 'bg-[#74a86e]'}`}
-                style={{ transform: `scaleX(${durPct})` }}
-              />
-            </div>
-            <span className="text-[8px] tabular-nums text-[#9eb0be]">
-              {def.armor > 0
-                ? `+${Math.round(def.armor * 100)}%`
-                : def.storageBonus > 0
-                  ? `+${def.storageBonus}s`
-                  : def.radProtection > 0
-                    ? `${Math.round(def.radProtection * 100)}%R`
-                    : `${def.cloBonus.toFixed(1)}c`}
-            </span>
-          </div>
-        ) : (
-          <div className="mt-1 h-1" />
-        )}
       </button>
     );
   };
 
+  const renderHotbarIcon = (slot: HudSnapshot['hotbar'][number]) => {
+    if (slot.kind === 'empty_hand') {
+      return (
+        <img
+          src={getItemIconUrl({ category: 'melee', code: 'empty_hand' })}
+          alt="Hand"
+          className="h-7 w-7 object-contain"
+          style={{ imageRendering: 'pixelated' }}
+        />
+      );
+    }
+    if (slot.kind === 'block' && slot.blockId !== undefined) {
+      const tile =
+        typeof slot.wytexTileId === 'number' ? tilePreviews[slot.wytexTileId] : undefined;
+      if (tile) {
+        return (
+          <img
+            src={getIsometricModelIconUrl(`hb_blk_${slot.blockId}`, resolveIsoShapeForBlockName(slot.label), {
+              tileDataUrl: tile,
+            })}
+            alt={slot.label}
+            className="h-7 w-7 object-contain"
+            style={{ imageRendering: 'pixelated' }}
+          />
+        );
+      }
+    }
+    const code = slot.expansionItemId ?? slot.foodItemKey ?? slot.cookwareId ?? slot.vehicleKind ?? slot.id;
+    const url =
+      slot.kind === 'weapon' && slot.weaponCode
+        ? getItemIconUrl({ weaponCode: slot.weaponCode, category: 'weapon', code: slot.weaponCode })
+        : slot.kind === 'melee' && slot.meleeId
+          ? getItemIconUrl({ meleeId: slot.meleeId, category: 'melee', code: slot.meleeId })
+          : slot.kind === 'medkit'
+            ? getItemIconUrl({ category: 'medical', code })
+            : slot.kind === 'food'
+              ? getItemIconUrl({ category: 'food', code })
+              : getItemIconUrl({ category: 'misc', code });
+    const isoStyle = slot.kind === 'weapon' ? 'weapon' : slot.kind === 'food' ? 'food' : 'item';
+    return (
+      <img
+        src={getIsometricItemIconUrl(url, isoStyle)}
+        alt={slot.label}
+        className="h-7 w-7 object-contain"
+        style={{ imageRendering: 'pixelated' }}
+      />
+    );
+  };
+
+  const pouchGroups = [
+    {
+      label: 'TIMBER & STONE',
+      rows: [
+        ['Wood', hud.pouch.wood],
+        ['Stone', hud.pouch.stone],
+        ['Sticks', hud.pouch.sticks],
+        ['Glass', hud.pouch.glassPanes ?? 0],
+      ],
+    },
+    {
+      label: 'ORES & METALS',
+      rows: [
+        ['Iron', hud.pouch.iron],
+        ['Coal', hud.pouch.coal],
+        ['Copper', hud.pouch.copper ?? 0],
+        ['Lead', hud.pouch.lead],
+      ],
+    },
+    {
+      label: 'FORAGE & RATIONS',
+      rows: [
+        ['Hemp', hud.pouch.hemp],
+        ['Venison', hud.pouch.rawVenison],
+        ['Berries', hud.pouch.berries],
+        ['Cooked', hud.pouch.cookedMeat ?? 0],
+      ],
+    },
+    {
+      label: 'SALVAGE & PARTS',
+      rows: [
+        ['Cloth', hud.pouch.cloth],
+        ['Bone', hud.pouch.bone],
+        ['Feathers', hud.pouch.feathers],
+        ['Hide', hud.pouch.hide],
+      ],
+    },
+  ];
+
+  // Always render full 18x2 (36 slots) matching the reference Survival Kit layout
+  const displaySlotCount = Math.max(36, Math.ceil(hud.inventoryCapacity / 18) * 18);
+
   return (
     <div
-      className="fixed inset-0 z-35 flex items-center justify-center bg-[#090706]/80 p-3 sm:p-5"
+      className="fixed inset-0 z-35 flex items-center justify-center bg-[#090706]/82 p-2 sm:p-3"
       role="dialog"
       aria-modal="true"
       aria-label="Survivor Equipment and Field Kit"
     >
-      <div className="scarred-panel flex h-full max-h-[820px] w-full max-w-6xl flex-col text-[#ebe2d3]">
-        {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3e342c] bg-[#120f0d] px-5 py-3">
+      <div className="scarred-kit-frame flex max-h-[calc(100vh-16px)] w-full max-w-[1260px] flex-col overflow-hidden text-[#ebe2d3]">
+        {/* TOP WEATHERED STEEL & RUST HEADER */}
+        <div className="scarred-kit-header flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
           <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="font-display text-xl font-bold uppercase tracking-[0.2em] text-[#f3eadb]">
-                Survival Kit &amp; Loadout
-              </h2>
-              <span className="h-3.5 w-[2px] bg-[#9e241b] rotate-12" aria-hidden="true" />
-              <span className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider text-[#d97646]">
-                {hud.inventoryUsed}/{hud.inventoryCapacity} Slots
-              </span>
-            </div>
-            <p className="font-mono-tabular text-[10px] text-[#9d9286]">
-              {hud.characterName} &middot; {hud.worldName} &middot; {packMassKg}/{hud.gearStats.carryCapacityKg} kg
+            <h2 className="font-display text-2xl sm:text-[28px] font-bold uppercase leading-none tracking-[0.1em] text-[#f5ecd9] hud-text-shadow">
+              Survival Kit &amp; Loadout
+            </h2>
+            <p className="mt-0.5 font-mono-tabular text-[11px] font-medium text-[#d6cab8] hud-text-shadow">
+              {hud.characterName} &middot; {hud.worldName} &middot; {packMassKg} / {hud.gearStats.carryCapacityKg} kg
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onSaveCharacter}
-              className="flex items-center gap-1 rounded-[2px] border border-[#52693b] bg-[#1c2614] px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase text-[#d8ecc3] hover:bg-[#25331b] active:translate-y-[1px] cursor-pointer"
+              className="scarred-btn-iron flex items-center gap-1.5 px-3 py-1.5 font-display text-sm font-bold uppercase tracking-wider text-[#f3eadb] cursor-pointer"
               title="Save Character Profile Separately"
             >
-              <Save className="h-3 w-3" />
+              <Save className="h-3.5 w-3.5 text-[#d4b898]" />
               Save Char
             </button>
             <button
               type="button"
               onClick={onSaveWorld}
-              className="scarred-bevel-btn flex items-center gap-1 px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase text-[#f0dfb8] cursor-pointer"
+              className="scarred-btn-iron flex items-center gap-1.5 px-3 py-1.5 font-display text-sm font-bold uppercase tracking-wider text-[#f3eadb] cursor-pointer"
               title="Save World State Separately"
             >
-              <Save className="h-3 w-3 text-[#d97646]" />
+              <Save className="h-3.5 w-3.5 text-[#d97c44]" />
               Save World
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="scarred-bevel-btn flex items-center gap-1 px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase text-[#dfd5c6] cursor-pointer"
+              className="scarred-btn-iron flex flex-col items-center justify-center px-2.5 py-1 leading-tight font-mono text-[9px] font-bold uppercase text-[#f0e5d4] cursor-pointer"
+              title="Close [Tab] / [Esc]"
             >
-              <X className="h-3.5 w-3.5" />
-              Close [Tab]
+              <span className="text-[11px] font-black tracking-wider">ESC</span>
+              <span className="text-[7.5px] text-[#b8aa98]">[TAB]</span>
             </button>
           </div>
         </div>
-        <div className="scarred-slash-bar w-full" />
 
-        {/* Navigation Tabs */}
-        <div className="grid grid-cols-4 border-b border-[#3d332c] bg-[#161311] font-mono text-[10px] font-bold uppercase tracking-[0.14em]">
+        {/* 5-TAB RIVETED NAVIGATION BAR */}
+        <div className="grid grid-cols-5 gap-1.5 bg-[#24201c] px-3 pt-2 border-b-2 border-[#7b5236]">
           {[
-            { id: 'equipment' as const, label: 'Loadout', icon: Backpack },
+            { id: 'equipment' as const, label: 'Equipment', icon: Backpack },
             { id: 'skills' as const, label: 'Skills', icon: Award },
             { id: 'crafting' as const, label: 'Workbench', icon: Hammer },
             { id: 'medical' as const, label: 'Biometrics', icon: HeartPulse },
+            { id: 'team' as const, label: 'Team & Flag', icon: Flag },
           ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -510,44 +693,102 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`flex items-center justify-center gap-1.5 border-r border-[#332a24] py-2.5 transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#2a1d16] text-[#f2e6d5] border-b-2 border-b-[#c95a2e]'
-                    : 'text-[#9d9286] hover:bg-[#1f1916] hover:text-[#ebe2d3]'
-                }`}
+                className={`${active ? 'scarred-kit-tab-active -mb-[2px]' : 'scarred-kit-tab'} flex items-center justify-center gap-1.5 py-1.5 font-display text-sm font-bold uppercase tracking-[0.12em] cursor-pointer`}
               >
-                <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#e07d4c]' : ''}`} />
+                <Icon className={`h-4 w-4 ${active ? 'text-[#ffe6c4]' : 'text-[#b5a799]'}`} />
                 {t.label}
               </button>
             );
           })}
         </div>
 
-        {/* Body */}
-        <div className="scarred-scroll flex-1 overflow-y-auto p-4 sm:p-5">
+        {/* MAIN CONTENT AREA */}
+        <div className="scarred-scroll flex-1 overflow-y-auto bg-[#2a2521] p-2.5 sm:p-3">
           {tab === 'equipment' && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[276px_284px_1fr]">
-              {/* COLUMN 1: 12 Equipment Slots */}
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between border-b border-[#382e28] pb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#c95a2e]">
-                  <span className="flex items-center gap-1.5">
-                    <Shield className="h-3.5 w-3.5" />
-                    Equipped Layers
-                  </span>
-                  <span className="text-[9px] text-[#83909b]">Click / Drag</span>
+            <div className="flex flex-col gap-2.5">
+              {/* UPPER 4-COLUMN LOADOUT SECTION */}
+              <div className="scarred-kit-section grid grid-cols-1 gap-2.5 p-2.5 lg:grid-cols-[minmax(336px,1.42fr)_minmax(240px,1.02fr)_minmax(196px,0.82fr)_minmax(184px,0.74fr)]">
+                {/* COL 1: 2x4 Armor & Gear Grid + Dye/Armband Strip */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {LEFT_GEAR_ORDER.map((slot) => renderGearCard(slot, false))}
+                  </div>
+                  <div className="scarred-gear-card mt-0.5 grid grid-cols-2 gap-2 px-2 py-1.5">
+                    <div>
+                      <div className="font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[#b8aa98]">
+                        Base Shirt Dye
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {PLAYER_OUTFIT_COLORS.slice(0, 5).map((c) => {
+                          const active = (hud.playerOutfitHex & 0xffffff) === (c.hex & 0xffffff);
+                          return (
+                            <button
+                              key={`mini_${c.id}`}
+                              type="button"
+                              title={c.label}
+                              aria-label={`Outfit color ${c.label}`}
+                              onClick={() => onSelectOutfitHex(c.hex)}
+                              className={`h-3.5 w-3.5 rounded-[1px] border cursor-pointer ${
+                                active ? 'border-[#fff0cf] ring-1 ring-[#d97c44]' : 'border-[#3a3129]'
+                              }`}
+                              style={{ backgroundColor: c.css }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="border-l border-[#473f37] pl-2">
+                      <div className="flex items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[#b8aa98]">
+                        <span>Team Armband</span>
+                        <button
+                          type="button"
+                          onClick={() => setTab('team')}
+                          className="text-[#e08a4c] hover:underline cursor-pointer"
+                          title="Open 16×16 Team & Flag Editor"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          data-testid="team-select-none"
+                          onClick={() => onSelectTeam(null)}
+                          className={`h-3.5 rounded-[1px] border px-1 font-mono text-[7px] font-bold uppercase cursor-pointer ${
+                            !hud.playerTeam
+                              ? 'border-[#fff0cf] bg-[#3a3028] text-[#f5e3ba]'
+                              : 'border-[#3e342c] bg-[#161311] text-[#8d8276]'
+                          }`}
+                        >
+                          None
+                        </button>
+                        {TEAM_DEFINITIONS.slice(0, 4).map((t) => {
+                          const active = hud.playerTeam === t.id;
+                          return (
+                            <button
+                              key={`mini_${t.id}`}
+                              type="button"
+                              data-testid={`team-select-${t.id}`}
+                              title={`Join ${t.label} Team`}
+                              onClick={() => onSelectTeam(t.id)}
+                              className={`h-3.5 w-3.5 rounded-[1px] border cursor-pointer ${
+                                active ? 'border-[#fff0cf] ring-1 ring-white/70' : 'border-[#3a3129]'
+                              }`}
+                              style={{ backgroundColor: t.css }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-2">
-                  {PANE_SLOT_ORDER.map((paneSlot) => renderSlotTile(paneSlot))}
-                </div>
-              </div>
 
-              {/* COLUMN 2: 3D Survivor Rig Preview + Stats + Outfit Color + Watch Widget */}
-              <div className="flex flex-col gap-2.5">
-                <div className="relative flex flex-col border border-[#473b32] bg-[#120f0d] p-2">
-                  <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-wider text-[#909ca7]">
+                {/* COL 2: Center 3D Loadout Preview */}
+                <div className="scarred-gear-card flex flex-col justify-between p-2">
+                  <div className="flex items-center justify-between font-mono text-[8.5px] font-bold uppercase tracking-[0.12em] text-[#c7b9a6]">
                     <span>3D Loadout Preview</span>
-                    <span className="flex items-center gap-1 text-[#c95a2e]">
-                      <RotateCw className="h-3 w-3" />
+                    <span className="flex items-center gap-1 text-[#e08a4c]">
+                      <RotateCw className="h-2.5 w-2.5" />
                       Drag to Spin
                     </span>
                   </div>
@@ -571,16 +812,14 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                     onPointerCancel={() => {
                       isDraggingPreviewRef.current = false;
                     }}
-                    className="mt-1 h-[270px] w-full cursor-grab active:cursor-grabbing"
+                    className="my-1 h-[182px] w-full rounded-[2px] border border-[#443b33] bg-[#161311]/70 cursor-grab active:cursor-grabbing"
                   />
-
-                  {/* Outfit Color Swatches */}
-                  <div className="mt-1.5 border-t border-[#332a24] pt-2">
-                    <div className="mb-1 flex items-center justify-between font-mono text-[9px] uppercase text-[#9d9286]">
+                  <div className="border-t border-[#473f37] pt-1.5">
+                    <div className="flex items-center justify-between font-mono text-[8px] font-bold uppercase text-[#b8aa98]">
                       <span>Base Shirt Dye</span>
-                      <span>8 Presets</span>
+                      <span className="text-[#8d8276]">8 Presets</span>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="mt-1 flex items-center justify-between gap-1">
                       {PLAYER_OUTFIT_COLORS.map((c) => {
                         const active = (hud.playerOutfitHex & 0xffffff) === (c.hex & 0xffffff);
                         return (
@@ -588,144 +827,180 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                             key={c.id}
                             type="button"
                             title={c.label}
-                            aria-label={`Outfit color ${c.label}`}
                             onClick={() => onSelectOutfitHex(c.hex)}
-                            className={`h-5 w-5 rounded-[1px] border cursor-pointer ${
-                              active ? 'scale-110 border-[#f5e3ba] ring-1 ring-[#d15a2d]' : 'border-[#3e342c]'
+                            className={`h-4 flex-1 rounded-[1px] border cursor-pointer ${
+                              active ? 'border-[#fff0cf] ring-1 ring-[#d97c44]' : 'border-[#3e342c]'
                             }`}
                             style={{ backgroundColor: c.css }}
                           />
                         );
                       })}
                     </div>
-                  </div>
-                  {/* Team Armband Selector (Terraria-style) */}
-                  <div className="mt-2 border-t border-[#332a24] pt-2">
-                    <div className="mb-1 flex items-center justify-between font-mono text-[9px] uppercase text-[#9d9286]">
-                      <span>Team Armband</span>
-                      {(() => {
-                        const activeTeam = TEAM_DEFINITIONS.find((t) => t.id === hud.playerTeam);
-                        return (
-                          <span style={{ color: activeTeam?.css ?? '#9d9286' }}>
-                            {activeTeam?.label ?? 'Unassigned'}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        data-testid="team-select-none"
-                        title="Unassign Team"
-                        aria-label="Unassign team"
-                        onClick={() => onSelectTeam(null)}
-                        className={`flex h-5 items-center justify-center rounded-[1px] border px-1.5 font-mono text-[8px] font-bold uppercase cursor-pointer ${
-                          !hud.playerTeam
-                            ? 'border-[#f5e3ba] bg-[#2f2620] text-[#f5e3ba]'
-                            : 'border-[#3e342c] bg-[#161311] text-[#8d8276] hover:text-[#c7bbb0]'
-                        }`}
-                      >
-                        None
-                      </button>
-                      {TEAM_DEFINITIONS.map((t) => {
-                        const active = hud.playerTeam === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            data-testid={`team-select-${t.id}`}
-                            title={`Join ${t.label} Team`}
-                            aria-label={`Join ${t.label} team`}
-                            onClick={() => onSelectTeam(t.id)}
-                            className={`h-5 w-5 rounded-[1px] border cursor-pointer ${
-                              active ? 'scale-110 border-[#f5e3ba] ring-1 ring-white/70' : 'border-[#3e342c]'
-                            }`}
-                            style={{ backgroundColor: t.css }}
-                          />
-                        );
-                      })}
+                    <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 border-t border-[#3b342d] pt-1.5 font-mono-tabular text-[9.5px]">
+                      <div className="flex justify-between">
+                        <span className="text-[#a89b8d]">Armor</span>
+                        <span className="font-bold text-[#8fc487]">{Math.round(hud.gearStats.totalArmor * 100)}%</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#a89b8d]">Rad Res</span>
+                        <span className="font-bold text-[#96db7b]">{Math.round(hud.gearStats.totalRadProtection * 100)}%</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#a89b8d]">Warmth</span>
+                        <span className="font-bold text-[#e0824c]">+{hud.gearStats.totalCloBonus.toFixed(1)} Clo</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#a89b8d]">Speed</span>
+                        <span className="font-bold text-[#ebe4d8]">{Math.round(hud.gearStats.speedMult * 100)}%</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#a89b8d]">Stealth</span>
+                        <span className="font-bold text-[#a2c5db]">
+                          {stealthPct >= 0 ? `+${stealthPct}%` : `${stealthPct}%`}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-[#a89b8d]">Pack Cap</span>
+                        <span className="font-bold text-[#f2ece0]">{hud.inventoryCapacity} Slots</span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Live Aggregated Stats */}
-                <div className="grid grid-cols-2 gap-1.5 border border-[#3d332c] bg-[#1d1815] p-2.5 font-mono text-[10px]">
-                  <div className="flex justify-between">
-                    <span className="text-[#90857a]">Armor</span>
-                    <span className="font-bold tabular-nums text-[#8fc487]">
-                      {Math.round(hud.gearStats.totalArmor * 100)}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#90857a]">Rad Res</span>
-                    <span className="font-bold tabular-nums text-[#96db7b]">
-                      {Math.round(hud.gearStats.totalRadProtection * 100)}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#90857a]">Warmth</span>
-                    <span className="font-bold tabular-nums text-[#e07d4c]">
-                      +{hud.gearStats.totalCloBonus.toFixed(1)} Clo
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#90857a]">Speed</span>
-                    <span className="font-bold tabular-nums text-[#d6e0e8]">
-                      {Math.round(hud.gearStats.speedMult * 100)}%
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#90857a]">Stealth</span>
-                    <span className="font-bold tabular-nums text-[#a2c5db]">
-                      {Math.round((1 / Math.max(0.5, hud.gearStats.stealthMult)) * 100 - 100) >= 0
-                        ? `+${Math.round((1 - hud.gearStats.stealthMult) * 100)}%`
-                        : `${Math.round((1 - hud.gearStats.stealthMult) * 100)}%`}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#90857a]">Pack Cap</span>
-                    <span className="font-bold tabular-nums text-[#f0ece3]">
-                      {hud.inventoryCapacity} Slots
-                    </span>
-                  </div>
+                {/* COL 3: Watch + 4 Stacked Trinket Cards */}
+                <div className="flex flex-col gap-1.5">
+                  {RIGHT_GEAR_ORDER.map((slot) => renderGearCard(slot, true))}
                 </div>
 
-                {/* Watch-Gated Clock Widget */}
-                <div className="flex items-center justify-between border border-[#3d332c] bg-[#191513] px-2.5 py-2 font-mono text-[10px]">
-                  <span className="flex items-center gap-1.5 text-[#c95a2e]">
-                    <Watch className="h-3.5 w-3.5" />
-                    {hud.equipables.watchEquipped ? `DAY ${hud.dayCount} · ${hud.timeOfDayStr}` : 'NO WRISTWATCH'}
-                  </span>
-                  <span className="text-[9px] uppercase text-[#93a0ab]">
-                    {hud.equipables.watchEquipped ? hud.moonPhase.name : 'Find Watch Slot'}
-                  </span>
+                {/* COL 4: Riveted STATS Summary Plate */}
+                <div className="scarred-gear-card flex flex-col justify-between p-2.5">
+                  <div>
+                    <div className="border-b border-[#4e453d] pb-1 font-display text-sm font-bold uppercase tracking-[0.14em] text-[#e6d9c6]">
+                      Stats
+                    </div>
+                    <div className="mt-2 space-y-1.5 font-mono-tabular text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b0a395]">Weight</span>
+                        <span className="font-bold text-[#f4ede0]">
+                          {packMassKg.toFixed(1)} / {hud.gearStats.carryCapacityKg} kg
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b0a395]">Armor</span>
+                        <span className="font-bold text-[#8fc487]">
+                          {Math.round(hud.gearStats.totalArmor * 100)}%
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b0a395]">Rad Res</span>
+                        <span className="font-bold text-[#96db7b]">
+                          {Math.round(hud.gearStats.totalRadProtection * 100)}%
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b0a395]">Warmth</span>
+                        <span className="font-bold text-[#e0824c]">
+                          +{hud.gearStats.totalCloBonus.toFixed(1)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#b0a395]">Speed</span>
+                        <span className="font-bold text-[#f4ede0]">
+                          {Math.round(hud.gearStats.speedMult * 100)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-3 border-t border-[#473f37] pt-2">
+                    <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase text-[#e08a4c]">
+                      <Watch className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        {hud.equipables.watchEquipped
+                          ? `DAY ${hud.dayCount} · ${hud.timeOfDayStr}`
+                          : 'NO WRISTWATCH'}
+                      </span>
+                    </div>
+                    <div className="mt-1 font-mono text-[8.5px] uppercase text-[#a3988c]">
+                      {hud.equipables.watchEquipped ? hud.moonPhase.name : 'Equip watch slot'}
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* COLUMN 3: Backpack Grid + Action Bar + Material Pouch */}
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between border-b border-[#382e28] pb-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#92bd8d]">
-                  <span>Backpack Storage ({hud.inventoryUsed}/{hud.inventoryCapacity})</span>
-                  <span className="tabular-nums text-[#9d9286]">
-                    {packMassKg} / {hud.gearStats.carryCapacityKg} kg
-                  </span>
+              {/* MIDDLE FULL-WIDTH BACKPACK STORAGE + HOTBAR */}
+              <div className="scarred-kit-section px-3 py-2">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-display text-sm font-bold uppercase tracking-[0.14em] text-[#e6d9c6]">
+                    Backpack Storage{' '}
+                    <span className="font-mono-tabular text-xs font-semibold text-[#e08a4c]">
+                      ({hud.inventoryUsed} / {hud.inventoryCapacity} SLOTS)
+                    </span>
+                  </div>
+                  {selectedItem && selectedSlotIdx !== null ? (
+                    <div className="flex items-center gap-2">
+                      <span className="max-w-[220px] truncate font-mono text-[10px] font-bold text-[#f2e8d9]">
+                        {selectedItem.name}
+                      </span>
+                      {(() => {
+                        const selGearId = resolveItemGearId(selectedItem);
+                        const isWearable = Boolean(selGearId && getGearItem(selGearId));
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isWearable) onEquipGear(selectedSlotIdx);
+                              else onUseInventorySlot(selectedSlotIdx);
+                            }}
+                            className="scarred-btn-rust px-2.5 py-0.5 font-mono text-[9px] font-bold uppercase cursor-pointer"
+                          >
+                            {isWearable ? 'Equip' : 'Use'}
+                          </button>
+                        );
+                      })()}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDropInventorySlot(selectedSlotIdx);
+                          setSelectedSlotIdx(null);
+                        }}
+                        className="scarred-btn-iron border-[#8c4238]! px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#f0b4ac] cursor-pointer"
+                      >
+                        Drop
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="font-mono text-[9px] text-[#9b8f82]">
+                      Double-click or drag gear to equip &middot; Hover bags for fullness
+                    </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-                  {hud.inventorySlots.slice(0, hud.inventoryCapacity).map((slot, idx) => {
-                    const isSel = selectedSlotIdx === idx;
-                    const isDrop = dragOverInvIdx === idx;
+                {/* 18-Column Minecraft-Style Compact Square Grid (2 rows = 36 slots!) */}
+                <div className="grid grid-cols-9 gap-1 lg:grid-cols-[repeat(18,minmax(0,1fr))]">
+                  {Array.from({ length: displaySlotCount }, (_, idx) => {
+                    const locked = idx >= hud.inventoryCapacity;
+                    const slot = locked ? null : hud.inventorySlots[idx] ?? null;
+                    const isSel = selectedSlotIdx === idx && !locked;
+                    const isDrop = dragOverInvIdx === idx && !locked;
                     const blockTile =
                       slot?.category === 'block' && typeof slot.wytexTileId === 'number'
                         ? tilePreviews[slot.wytexTileId]
                         : undefined;
                     const resolvedGearId = slot ? resolveItemGearId(slot) : null;
                     const gearDef = resolvedGearId ? getGearItem(resolvedGearId) : null;
+                    const isBackpackItem = Boolean(
+                      slot && (slot.equipKind === 'backpack' || gearDef?.slot === 'backpack'),
+                    );
+                    const bagInfo =
+                      isBackpackItem && slot
+                        ? getBackpackStorageInfo(slot, gearDef?.storageBonus ?? 12)
+                        : null;
 
                     return (
                       <button
                         key={`inv-${idx}`}
                         type="button"
+                        disabled={locked}
                         draggable={Boolean(slot)}
                         onDragStart={(e) => {
                           if (!slot) return;
@@ -733,11 +1008,13 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                           e.dataTransfer.effectAllowed = 'move';
                         }}
                         onDragOver={(e) => {
+                          if (locked) return;
                           e.preventDefault();
                           setDragOverInvIdx(idx);
                         }}
                         onDragLeave={() => setDragOverInvIdx((cur) => (cur === idx ? null : cur))}
                         onDrop={(e) => {
+                          if (locked) return;
                           e.preventDefault();
                           setDragOverInvIdx(null);
                           const fromInvRaw = e.dataTransfer.getData('application/x-scarred-inv');
@@ -754,9 +1031,9 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                             onUnequipGear(fromGear as EquipmentPaneSlot, idx);
                           }
                         }}
-                        onClick={() => setSelectedSlotIdx(idx)}
+                        onClick={() => !locked && setSelectedSlotIdx(idx)}
                         onDoubleClick={() => {
-                          if (!slot) return;
+                          if (!slot || locked) return;
                           const now = performance.now();
                           if (now - lastEquipActionAtRef.current < 180) return;
                           lastEquipActionAtRef.current = now;
@@ -767,194 +1044,167 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                             onUseInventorySlot(idx);
                           }
                         }}
-                        className={`relative flex h-16 flex-col items-center justify-center rounded-[2px] border p-1 transition-colors cursor-pointer ${
-                          isDrop
-                            ? 'border-[#8ed188] bg-[#1e2f1e]'
-                            : isSel
-                              ? 'border-[#d97646] bg-[#2c1c14]'
+                        title={
+                          locked
+                            ? 'Equip a larger backpack to unlock this slot'
+                            : bagInfo
+                              ? `${slot?.name} · Storage: ${bagInfo.label}`
                               : slot
-                                ? 'border-[#4a3d33] bg-[#1e1916] hover:border-[#b8673e]'
-                                : 'border-[#2c2520] bg-[#120f0d]'
+                                ? `${slot.name}${slot.quantity > 1 ? ` (×${slot.quantity})` : ''}`
+                                : `Slot ${idx + 1}`
+                        }
+                        className={`group relative flex aspect-square items-center justify-center p-0.5 transition-colors ${
+                          locked
+                            ? 'rounded-[2px] border border-[#3d352e] bg-[#191512]/80 opacity-65 shadow-[inset_0_1px_2px_rgba(0,0,0,0.85)] cursor-not-allowed'
+                            : isSel || isDrop
+                              ? 'scarred-slot-active cursor-pointer'
+                              : 'scarred-slot hover:border-[#d97c44] cursor-pointer'
                         }`}
                       >
                         {slot ? (
                           <>
+                            {bagInfo && (
+                              <div className="pointer-events-none absolute -top-9 left-1/2 z-30 hidden w-24 -translate-x-1/2 border border-[#6a5b4c] bg-[#120f0d]/95 p-1 text-left shadow-lg group-hover:block">
+                                <div className="flex items-center justify-between font-mono text-[8px] font-bold uppercase text-[#d8cbb9]">
+                                  <span>Bag</span>
+                                  <span
+                                    className={
+                                      bagInfo.isFull
+                                        ? 'text-[#f06e5c]'
+                                        : bagInfo.isEmpty
+                                          ? 'text-[#9b9187]'
+                                          : 'text-[#8fd488]'
+                                    }
+                                  >
+                                    {bagInfo.label}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 h-1.5 w-full overflow-hidden border border-[#3d332c] bg-[#0a0807]">
+                                  <div
+                                    className="h-full"
+                                    style={{
+                                      width: `${bagInfo.pct}%`,
+                                      backgroundColor: bagInfo.isFull
+                                        ? '#d85545'
+                                        : bagInfo.pct > 70
+                                          ? '#e0a244'
+                                          : '#6cb866',
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            )}
                             {slot.vehicleKind && resolveIsoShapeForModelKind(slot.vehicleKind) ? (
                               <img
-                                src={getIsometricModelIconUrl(`inv_veh_${slot.vehicleKind}`, resolveIsoShapeForModelKind(slot.vehicleKind)!)}
+                                src={getIsometricModelIconUrl(
+                                  `inv_veh_${slot.vehicleKind}`,
+                                  resolveIsoShapeForModelKind(slot.vehicleKind)!,
+                                )}
                                 alt={slot.name}
-                                className="h-9 w-9 object-contain"
+                                className="h-[82%] w-[82%] object-contain"
                                 style={{ imageRendering: 'pixelated' }}
                               />
                             ) : blockTile ? (
                               <img
-                                src={getIsometricModelIconUrl(`inv_blk_${slot.blockId ?? slot.wytexTileId}`, resolveIsoShapeForBlockName(slot.name), {
-                                  tileDataUrl: blockTile,
-                                })}
+                                src={getIsometricModelIconUrl(
+                                  `inv_blk_${slot.blockId ?? slot.wytexTileId}`,
+                                  resolveIsoShapeForBlockName(slot.name),
+                                  { tileDataUrl: blockTile },
+                                )}
                                 alt={slot.name}
-                                className="h-9 w-9 object-contain"
+                                className="h-[82%] w-[82%] object-contain"
                                 style={{ imageRendering: 'pixelated' }}
                               />
                             ) : (
                               <img
                                 src={getIsometricItemIconUrl(
-                                  slot.expansionItemId ? getExpansionIconDataUrl(slot.expansionItemId) : getItemIconUrl(slot),
+                                  slot.expansionItemId
+                                    ? getExpansionIconDataUrl(slot.expansionItemId)
+                                    : getItemIconUrl(slot),
                                   resolveIsoStyleForItem(slot),
                                 )}
                                 alt={slot.name}
-                                className="h-9 w-9 object-contain"
+                                className="h-[82%] w-[82%] object-contain"
                                 style={{ imageRendering: 'pixelated' }}
                               />
                             )}
-                            <span className="mt-1 w-full truncate text-center font-mono text-[8px] text-[#e6dccd]">
-                              {slot.name}
-                            </span>
                             {slot.quantity > 1 && (
-                              <span className="absolute right-1 top-0.5 font-mono-tabular text-[9px] font-bold text-[#e08253]">
+                              <span className="absolute bottom-0 right-0.5 font-mono-tabular text-[9px] font-extrabold leading-none text-[#fff2d6] hud-text-shadow">
                                 ×{slot.quantity}
-                              </span>
-                            )}
-                            {gearDef && (
-                              <span
-                                className="absolute left-1 top-0.5 rounded-[1px] px-1 font-mono text-[7px] font-black uppercase text-[#14100e]"
-                                style={{ backgroundColor: gearDef.tintColor }}
-                              >
-                                {gearDef.slot.slice(0, 3)}
                               </span>
                             )}
                           </>
                         ) : (
-                          <span className="font-mono-tabular text-[8px] text-[#453a32]">{idx + 1}</span>
+                          !locked && (
+                            <span className="h-1 w-1 rounded-full bg-[#3f3731]" aria-hidden="true" />
+                          )
                         )}
                       </button>
                     );
                   })}
                 </div>
 
-                {/* Selected Item Action Panel */}
-                <div className="border border-[#44382f] bg-[#13100e] p-3">
-                  {selectedItem && selectedSlotIdx !== null ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="font-mono text-xs font-bold text-[#f2ece0]">
-                          {selectedItem.name}
-                        </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#98a4ad]">
-                          {selectedItem.summary}
-                        </p>
+                {/* Centered Hotbar Row */}
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 border-t border-[#3b342d] pt-2">
+                  <span className="mr-1 font-display text-xs font-bold uppercase tracking-[0.14em] text-[#c9bba8]">
+                    Hotbar
+                  </span>
+                  {Array.from({ length: 9 }, (_, hIdx) => {
+                    const hs = hud.hotbar[hIdx];
+                    const active = hIdx === hud.activeHotbarIndex;
+                    return (
+                      <button
+                        key={`kit-hb-${hIdx}`}
+                        type="button"
+                        onClick={() => onSelectHotbarIndex?.(hIdx)}
+                        title={hs ? `[${hIdx + 1}] ${hs.label}` : `[${hIdx + 1}] Empty`}
+                        className={`${
+                          active ? 'scarred-slot-active' : 'scarred-slot hover:border-[#d97c44]'
+                        } flex h-10 w-10 items-center justify-center cursor-pointer`}
+                      >
+                        {hs ? renderHotbarIcon(hs) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* BOTTOM FULL-WIDTH MATERIAL & FORAGE POUCH */}
+              <div className="scarred-kit-section px-3 py-2">
+                <div className="mb-1.5 flex items-center justify-between font-display text-xs font-bold uppercase tracking-[0.14em]">
+                  <span className="text-[#e6d9c6]">
+                    Material &amp; Forage Pouch{' '}
+                    <span className="text-[#a89b8d]">(Auto-Linked to Workbench)</span>
+                  </span>
+                  <span className="font-mono text-[9.5px] uppercase text-[#c7b9a6]">
+                    {hud.moonPhase.name}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                  {pouchGroups.map((group) => (
+                    <div
+                      key={group.label}
+                      className="rounded-[2px] border border-[#4a4138] bg-[#161311]/75 px-2.5 py-1.5 font-mono-tabular text-[10px]"
+                    >
+                      <div className="mb-1 font-display text-[11px] font-bold uppercase tracking-[0.1em] text-[#f0dec2]">
+                        {group.label}
                       </div>
-                      <div className="flex gap-2">
-                        {(() => {
-                          const selGearId = resolveItemGearId(selectedItem);
-                          const isWearable = Boolean(selGearId && getGearItem(selGearId));
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (isWearable) onEquipGear(selectedSlotIdx);
-                                else onUseInventorySlot(selectedSlotIdx);
-                              }}
-                              className="border border-[#c95a2e] bg-[#2c1c14] px-3 py-1.5 font-mono text-[10px] font-bold uppercase text-[#f5dfb0] hover:bg-[#3b2419] cursor-pointer"
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+                        {group.rows.map(([lbl, val]) => (
+                          <div key={String(lbl)} className="flex items-center justify-between">
+                            <span className="text-[#a3978a]">{lbl}</span>
+                            <span
+                              className={
+                                Number(val) > 0 ? 'font-bold text-[#f4ede0]' : 'text-[#665c53]'
+                              }
                             >
-                              {isWearable ? 'Equip Gear' : 'Use / Equip'}
-                            </button>
-                          );
-                        })()}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDropInventorySlot(selectedSlotIdx);
-                            setSelectedSlotIdx(null);
-                          }}
-                          className="border border-[#753d38] bg-[#291615] px-2.5 py-1.5 font-mono text-[10px] uppercase text-[#ebb5af] hover:bg-[#3b201e] cursor-pointer"
-                        >
-                          Drop
-                        </button>
+                              {val}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  ) : (
-                    <p className="font-mono text-[10px] text-[#7f8a94]">
-                      Drag gear onto armor slots (or double-click) to equip, drag between backpack cells to organize.
-                    </p>
-                  )}
-                </div>
-
-                {/* Material & Forage Pouch — Grouped Ledger */}
-                <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3">
-                  <div className="mb-2 flex items-center justify-between border-b border-[#2e2620] pb-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#d97646]">
-                    <span>Material &amp; Forage Pouch</span>
-                    <span className="font-mono-tabular text-[9px] text-[#8f8479]">Auto-linked to Workbench</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 font-mono-tabular text-[10px]">
-                    {[
-                      {
-                        label: 'Timber & Stone',
-                        rows: [
-                          ['Wood', hud.pouch.wood],
-                          ['Lumber', hud.pouch.lumber],
-                          ['Dry Wood', hud.pouch.seasonedWood],
-                          ['Sticks', hud.pouch.sticks],
-                          ['Thatch', hud.pouch.thatch],
-                          ['Stone', hud.pouch.stone],
-                          ['Flint', hud.pouch.flint],
-                          ['Glass', hud.pouch.glassPanes ?? 0],
-                        ],
-                      },
-                      {
-                        label: 'Ores & Metals',
-                        rows: [
-                          ['Iron', hud.pouch.iron],
-                          ['Coal', hud.pouch.coal],
-                          ['Copper', hud.pouch.copper ?? 0],
-                          ['Tin', hud.pouch.tin ?? 0],
-                          ['Sulfur', hud.pouch.sulfur ?? 0],
-                          ['Lead', hud.pouch.lead],
-                          ['Brass', hud.pouch.brass],
-                          ['Silver', hud.pouch.silver ?? 0],
-                          ['Gold', hud.pouch.gold ?? 0],
-                          ['Uranium', hud.pouch.uranium ?? 0],
-                        ],
-                      },
-                      {
-                        label: 'Forage & Rations',
-                        rows: [
-                          ['Hemp', hud.pouch.hemp],
-                          ['Yarrow', hud.pouch.yarrowHerbs],
-                          ['Berries', hud.pouch.berries],
-                          ['Mushrooms', hud.pouch.mushrooms],
-                          ['Venison', hud.pouch.rawVenison],
-                          ['Poultry', hud.pouch.rawPoultry ?? 0],
-                          ['Cooked', hud.pouch.cookedMeat ?? 0],
-                        ],
-                      },
-                      {
-                        label: 'Salvage & Parts',
-                        rows: [
-                          ['Cloth', hud.pouch.cloth],
-                          ['Hide', hud.pouch.hide],
-                          ['Feathers', hud.pouch.feathers],
-                          ['Fat', hud.pouch.fat],
-                          ['Bone', hud.pouch.bone],
-                        ],
-                      },
-                    ].map((group) => (
-                      <div key={group.label} className="border border-[#2e2620] bg-[#181412] p-2">
-                        <div className="mb-1 text-[9px] font-bold uppercase tracking-[0.14em] text-[#9d9286]">
-                          {group.label}
-                        </div>
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[#dfd5c6]">
-                          {group.rows.map(([lbl, val]) => (
-                            <div key={String(lbl)} className="flex items-center justify-between">
-                              <span className="text-[#94887c]">{lbl}</span>
-                              <span className={Number(val) > 0 ? 'font-bold text-[#ebe2d3]' : 'text-[#5b5249]'}>
-                                {val}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -967,65 +1217,79 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
               ? Math.min(100, Math.round((disc.score / Math.max(1, disc.next.requiredScore)) * 100))
               : 100;
             return (
-              <div className="space-y-4">
-                <div className="rounded-[2px] border border-[#4a3a2f] bg-[#14110f] p-4">
+              <div className="space-y-3">
+                <div className="scarred-kit-section p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#9d9286]">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#b0a395]">
                         Field Progression &middot; Tier {disc.current.tier}
                       </div>
-                      <h3 className="font-display text-2xl font-bold uppercase tracking-[0.16em] text-[#f2e8d9]">
+                      <h3 className="font-display text-2xl font-bold uppercase tracking-[0.14em] text-[#f4eadb]">
                         {disc.current.title}
                       </h3>
                     </div>
                     <span className="font-mono-tabular text-xs font-bold text-[#e08253]">
-                      Score {disc.score}{disc.next ? ` / ${disc.next.requiredScore}` : ' · MAX'}
+                      Score {disc.score}
+                      {disc.next ? ` / ${disc.next.requiredScore}` : ' · MAX'}
                     </span>
                   </div>
-                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-[1px] border border-[#3a3029] bg-[#0d0b0a]">
+                  <div className="mt-2.5 scarred-bar-track h-2.5 w-full">
                     <div
-                      className="h-full origin-left bg-gradient-to-r from-[#9e241b] via-[#b84a22] to-[#e08253] transition-transform"
+                      className="scarred-bar-fill-rust h-full origin-left transition-transform"
                       style={{ transform: `scaleX(${discPct / 100})` }}
                     />
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#a5998c]">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#b8aa98]">
                     <span>
                       {disc.current.description}
-                      {disc.current.bonusChance > 0 ? ` (+${Math.round(disc.current.bonusChance * 100)}% rare discovery)` : ''}
+                      {disc.current.bonusChance > 0
+                        ? ` (+${Math.round(disc.current.bonusChance * 100)}% rare discovery)`
+                        : ''}
                     </span>
                     {disc.next && (
-                      <span className="text-[#d97646]">
+                      <span className="text-[#e08a4c]">
                         Next: {disc.next.title} ({disc.next.requiredScore})
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                   {SKILL_ORDER.map((id) => {
                     const meta = SKILL_META[id];
                     const st = hud.skills[id];
                     const pct =
-                      st.level >= 10 ? 100 : Math.min(100, Math.round((st.xp / Math.max(1, st.nextLevelXp)) * 100));
+                      st.level >= 10
+                        ? 100
+                        : Math.min(100, Math.round((st.xp / Math.max(1, st.nextLevelXp)) * 100));
                     return (
-                      <div key={id} className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3.5">
+                      <div key={id} className="scarred-gear-card p-3">
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-display text-lg font-bold uppercase tracking-[0.14em] text-[#f2e8d9]">
+                          <span className="font-display text-lg font-bold uppercase tracking-[0.12em] text-[#f2e8d9]">
                             {meta.label}
                           </span>
-                          <span className="font-mono-tabular text-xs font-bold" style={{ color: meta.color }}>
+                          <span
+                            className="font-mono-tabular text-xs font-bold"
+                            style={{ color: meta.color }}
+                          >
                             Lv. {st.level} / 10
                           </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#9d9286]">{meta.description}</p>
-                        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-[1px] border border-[#2c2520] bg-[#0c0a09]">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#b0a395]">
+                          {meta.description}
+                        </p>
+                        <div className="mt-2 scarred-bar-track h-2 w-full">
                           <div
                             className="h-full origin-left transition-transform"
                             style={{ transform: `scaleX(${pct / 100})`, backgroundColor: meta.color }}
                           />
                         </div>
-                        <div className="mt-1.5 flex justify-between font-mono-tabular text-[9px] text-[#8a7e73]">
-                          <span>{st.level >= 10 ? 'Mastered' : `${Math.round(st.xp)} / ${st.nextLevelXp} XP`}</span>
+                        <div className="mt-1 flex justify-between font-mono-tabular text-[9px] text-[#9b8f82]">
+                          <span>
+                            {st.level >= 10
+                              ? 'Mastered'
+                              : `${Math.round(st.xp)} / ${st.nextLevelXp} XP`}
+                          </span>
                           <span>{pct}%</span>
                         </div>
                       </div>
@@ -1038,17 +1302,17 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
 
           {/* WORKBENCH / CRAFTING TAB */}
           {tab === 'crafting' && (
-            <div className="space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#3d332c] bg-[#14110f] px-4 py-2.5">
+            <div className="space-y-3">
+              <div className="scarred-kit-section flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                 <div>
-                  <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#9d9286]">
+                  <div className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#b0a395]">
                     Active Workstation
                   </div>
-                  <div className="font-display text-lg font-bold uppercase tracking-[0.16em] text-[#e08253]">
+                  <div className="font-display text-lg font-bold uppercase tracking-[0.14em] text-[#e08a4c]">
                     {hud.nearCraftingBench ?? 'Field Hands Only'}
                   </div>
                 </div>
-                <span className="font-mono text-[10px] text-[#8a7e73]">
+                <span className="font-mono text-[10px] text-[#a3978a]">
                   {hud.nearCraftingBench
                     ? 'Bench recipes unlocked nearby.'
                     : 'Stand near a Campfire, Carpentry, Smithing, Forge, or Cooking Bench.'}
@@ -1056,90 +1320,102 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {(['all', 'hand', 'campfire', 'carpentry', 'smithing', 'reloading', 'cooking'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setCraftFilter(st)}
-                    className={`rounded-[2px] border px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                      craftFilter === st
-                        ? 'border-[#d15a2d] bg-[#2e1c14] text-[#f5ebdc]'
-                        : 'border-[#3a3029] bg-[#14110f] text-[#9d9286] hover:border-[#6e5847] hover:text-[#ebe2d3]'
-                    }`}
-                  >
-                    {st === 'all' ? 'All Stations' : st}
-                  </button>
-                ))}
+                {(['all', 'hand', 'campfire', 'carpentry', 'smithing', 'reloading', 'cooking'] as const).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setCraftFilter(st)}
+                      className={`${
+                        craftFilter === st ? 'scarred-btn-rust' : 'scarred-btn-iron text-[#c7b9a6]'
+                      } px-3 py-1 font-display text-xs font-bold uppercase tracking-wider cursor-pointer`}
+                    >
+                      {st === 'all' ? 'All Stations' : st}
+                    </button>
+                  ),
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                {CRAFTING_RECIPES.filter((r) => craftFilter === 'all' || r.station === craftFilter).map((recipe) => {
-                  const isCreative = hud.playMode === 'creative';
-                  const stationOk =
-                    isCreative ||
-                    recipe.station === 'hand' ||
-                    (hud.nearCraftingBench ? isStationUnlocked(recipe.station, hud.nearCraftingBench) : false);
-                  const canAfford = isCreative || canAffordRecipe(hud.pouch, recipe, hud.inventorySlots);
-                  const craftable = stationOk && canAfford;
-                  return (
-                    <div
-                      key={recipe.id}
-                      className={`flex items-center justify-between gap-3 rounded-[2px] border p-3.5 ${
-                        craftable
-                          ? 'border-[#4d633b] bg-[#172013]'
-                          : 'border-[#332a24] bg-[#14110f]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-baseline gap-2">
-                          <span className="truncate font-display text-base font-bold uppercase tracking-[0.1em] text-[#f2e8d9]">
-                            {recipe.name}
-                          </span>
-                          <span className="font-mono text-[9px] uppercase text-[#c7a05d]">
-                            &middot; {recipe.station}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#9d9286]">{recipe.description}</p>
-                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono-tabular text-[10px]">
-                          {isCreative ? (
-                            <span className="text-[#a5cf8e]">Creative Mode &middot; Free</span>
-                          ) : (
-                            Object.entries(recipe.cost).map(([k, v]) => {
-                              const have = countMaterialAvailable(hud.pouch, k as ResourceKey, hud.inventorySlots);
-                              const need = v ?? 0;
-                              const ok = have >= need;
-                              return (
-                                <span key={k} className={ok ? 'text-[#a5cf8e]' : 'text-[#d9847c]'}>
-                                  {RESOURCE_LABELS[k as ResourceKey] ?? k} {have}/{need}
-                                </span>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!craftable}
-                        onClick={() => onCraft(recipe.id)}
-                        className={`shrink-0 px-3.5 py-2 font-mono text-[10px] font-bold uppercase tracking-wider ${
-                          craftable
-                            ? 'scarred-primary-btn cursor-pointer'
-                            : 'cursor-not-allowed rounded-[2px] border border-[#3a3029] bg-[#1c1816] text-[#756a60]'
+                {CRAFTING_RECIPES.filter((r) => craftFilter === 'all' || r.station === craftFilter).map(
+                  (recipe) => {
+                    const isCreative = hud.playMode === 'creative';
+                    const stationOk =
+                      isCreative ||
+                      recipe.station === 'hand' ||
+                      (hud.nearCraftingBench
+                        ? isStationUnlocked(recipe.station, hud.nearCraftingBench)
+                        : false);
+                    const canAfford =
+                      isCreative || canAffordRecipe(hud.pouch, recipe, hud.inventorySlots);
+                    const craftable = stationOk && canAfford;
+                    return (
+                      <div
+                        key={recipe.id}
+                        className={`scarred-gear-card flex items-center justify-between gap-3 p-3 ${
+                          craftable ? 'border-[#6f9447]!' : ''
                         }`}
                       >
-                        {isCreative ? 'Craft' : !stationOk ? 'Bench' : canAfford ? 'Craft' : 'Missing'}
-                      </button>
-                    </div>
-                  );
-                })}
+                        <div className="min-w-0">
+                          <div className="flex items-baseline gap-2">
+                            <span className="truncate font-display text-base font-bold uppercase tracking-[0.1em] text-[#f2e8d9]">
+                              {recipe.name}
+                            </span>
+                            <span className="font-mono text-[9px] uppercase text-[#d9a441]">
+                              &middot; {recipe.station}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 font-mono text-[10px] text-[#b0a395]">
+                            {recipe.description}
+                          </p>
+                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono-tabular text-[10px]">
+                            {isCreative ? (
+                              <span className="text-[#a5cf8e]">Creative Mode &middot; Free</span>
+                            ) : (
+                              Object.entries(recipe.cost).map(([k, v]) => {
+                                const have = countMaterialAvailable(
+                                  hud.pouch,
+                                  k as ResourceKey,
+                                  hud.inventorySlots,
+                                );
+                                const need = v ?? 0;
+                                const ok = have >= need;
+                                return (
+                                  <span
+                                    key={k}
+                                    className={ok ? 'text-[#a5cf8e]' : 'text-[#eb8e85]'}
+                                  >
+                                    {RESOURCE_LABELS[k as ResourceKey] ?? k} {have}/{need}
+                                  </span>
+                                );
+                              })
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!craftable}
+                          onClick={() => onCraft(recipe.id)}
+                          className={`shrink-0 px-3.5 py-2 font-display text-xs font-bold uppercase tracking-wider ${
+                            craftable
+                              ? 'scarred-primary-btn cursor-pointer'
+                              : 'scarred-btn-iron opacity-50 cursor-not-allowed'
+                          }`}
+                        >
+                          {isCreative ? 'Craft' : !stationOk ? 'Bench' : canAfford ? 'Craft' : 'Missing'}
+                        </button>
+                      </div>
+                    );
+                  },
+                )}
               </div>
             </div>
           )}
 
           {/* BIOMETRICS & CONDITION TAB */}
           {tab === 'medical' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {[
                   {
                     label: 'Blood Volume',
@@ -1151,7 +1427,12 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                   {
                     label: 'Core Temperature',
                     value: `${hud.bio.coreTempC.toFixed(1)}°C`,
-                    sub: hud.bio.coreTempC < 35.5 ? 'Hypothermic' : hud.bio.coreTempC > 38.2 ? 'Hyperthermic' : 'Stable',
+                    sub:
+                      hud.bio.coreTempC < 35.5
+                        ? 'Hypothermic'
+                        : hud.bio.coreTempC > 38.2
+                          ? 'Hyperthermic'
+                          : 'Stable',
                     pct: (hud.bio.coreTempC - 32) / 9,
                     color: '#89bddb',
                   },
@@ -1170,14 +1451,17 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                     color: '#e08253',
                   },
                 ].map((stat) => (
-                  <div key={stat.label} className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-3.5">
-                    <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#9d9286]">
+                  <div key={stat.label} className="scarred-gear-card p-3">
+                    <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#b0a395]">
                       {stat.label}
                     </div>
-                    <div className="mt-1 font-display text-2xl font-bold tracking-wide" style={{ color: stat.color }}>
+                    <div
+                      className="mt-1 font-display text-2xl font-bold tracking-wide"
+                      style={{ color: stat.color }}
+                    >
                       {stat.value}
                     </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[1px] bg-[#241e1a]">
+                    <div className="mt-2 scarred-bar-track h-1.5 w-full">
                       <div
                         className="h-full origin-left"
                         style={{
@@ -1186,46 +1470,58 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                         }}
                       />
                     </div>
-                    <div className="mt-1 font-mono-tabular text-[9px] text-[#8a7e73]">{stat.sub}</div>
+                    <div className="mt-1 font-mono-tabular text-[9px] text-[#9b8f82]">
+                      {stat.sub}
+                    </div>
                   </div>
                 ))}
               </div>
 
-              <div className="rounded-[2px] border border-[#3a3029] bg-[#14110f] p-4">
-                <div className="mb-3 flex items-center justify-between border-b border-[#2e2620] pb-1.5">
-                  <h3 className="font-display text-lg font-bold uppercase tracking-[0.16em] text-[#f2e8d9]">
+              <div className="scarred-kit-section p-3.5">
+                <div className="mb-2.5 flex items-center justify-between border-b border-[#443b33] pb-1.5">
+                  <h3 className="font-display text-lg font-bold uppercase tracking-[0.14em] text-[#f2e8d9]">
                     9-Zone Anatomical Condition
                   </h3>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
-                    Armor Rating: <strong className="text-[#9ec98d]">{Math.round(hud.gearStats.totalArmor * 100)}%</strong>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#b0a395]">
+                    Armor Rating:{' '}
+                    <strong className="text-[#9ec98d]">
+                      {Math.round(hud.gearStats.totalArmor * 100)}%
+                    </strong>
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {Object.entries(hud.bio.zones).map(([k, zn]) => {
                     const hp = Math.round(zn.hp);
                     const pct = Math.max(0, Math.min(1, hp / 100));
-                    const barColor = zn.bleeding > 0 || hp < 35 ? '#d95448' : hp < 70 ? '#d99e48' : '#74a86e';
+                    const barColor =
+                      zn.bleeding > 0 || hp < 35
+                        ? '#d95448'
+                        : hp < 70
+                          ? '#d99e48'
+                          : '#74a86e';
                     return (
-                      <div key={k} className="rounded-[2px] border border-[#332a24] bg-[#191513] p-3">
+                      <div key={k} className="scarred-gear-card p-2.5">
                         <div className="flex items-baseline justify-between">
-                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#c7bbb0]">
+                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#d8cbb9]">
                             {k.replace(/([A-Z])/g, ' $1')}
                           </span>
-                          <span className="font-mono-tabular text-xs font-bold text-[#f2e8d9]">{hp}/100</span>
+                          <span className="font-mono-tabular text-xs font-bold text-[#f2e8d9]">
+                            {hp}/100
+                          </span>
                         </div>
-                        <div className="mt-2 h-2 w-full overflow-hidden rounded-[1px] bg-[#0e0c0b]">
+                        <div className="mt-1.5 scarred-bar-track h-2 w-full">
                           <div
                             className="h-full origin-left"
                             style={{ transform: `scaleX(${pct})`, backgroundColor: barColor }}
                           />
                         </div>
-                        <div className="mt-1.5 flex items-center gap-3 font-mono text-[9px] uppercase">
+                        <div className="mt-1 flex items-center gap-3 font-mono text-[9px] uppercase">
                           {zn.bleeding > 0 ? (
                             <span className="font-bold text-[#eb6358]">Bleeding</span>
                           ) : zn.fractured ? (
                             <span className="font-bold text-[#e6a44e]">Fractured</span>
                           ) : (
-                            <span className="text-[#789668]">Intact</span>
+                            <span className="text-[#8fc487]">Intact</span>
                           )}
                         </div>
                       </div>
@@ -1233,6 +1529,21 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                   })}
                 </div>
               </div>
+            </div>
+          )}
+
+          {tab === 'team' && (
+            <div className="mx-auto max-w-3xl">
+              <TeamFlagEditorModal
+                embedded
+                playerName={hud.characterName}
+                playerId={hud.mpJoinAddress ? 'mp_self' : 'local'}
+                teams={hud.customTeams ?? []}
+                activeTeamId={hud.activeCustomTeamId ?? null}
+                onCreateTeam={(t) => onCreateCustomTeam?.(t)}
+                onJoinTeam={(id) => onJoinCustomTeam?.(id)}
+                onUpdateActiveTeam={(t) => onUpdateCustomTeam?.(t)}
+              />
             </div>
           )}
         </div>

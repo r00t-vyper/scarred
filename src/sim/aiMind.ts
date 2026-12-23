@@ -46,11 +46,12 @@ export interface CreateAiMindOptions {
   bodyYaw?: number;
 }
 
+const TWO_PI = Math.PI * 2;
+
 export function normalizeAngleRad(angle: number): number {
-  let a = angle;
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  let a = (angle + Math.PI) % TWO_PI;
+  if (a < 0) a += TWO_PI;
+  return a - Math.PI;
 }
 
 export function clampNum(v: number, min: number, max: number): number {
@@ -203,7 +204,10 @@ export interface HeadBodyAngleResult {
  * - Head yaw is strictly clamped to +/-maxHeadYawRad (~58 deg) so characters never owl-turn 180 deg.
  * - While moving, the torso aligns much more rapidly with the direction of travel/aim.
  */
-export function computeHeadBodyAngles(input: HeadBodyAngleInput): HeadBodyAngleResult {
+export function computeHeadBodyAngles(
+  input: HeadBodyAngleInput,
+  out?: HeadBodyAngleResult,
+): HeadBodyAngleResult {
   const deadZone = input.deadZoneRad ?? 0.42;
   const maxHeadYaw = input.maxHeadYawRad ?? 1.02;
   const maxHeadPitch = input.maxHeadPitchRad ?? 0.72;
@@ -232,6 +236,12 @@ export function computeHeadBodyAngles(input: HeadBodyAngleInput): HeadBodyAngleR
   const headYaw = clampNum(diff, -maxHeadYaw, maxHeadYaw);
   const headPitch = clampNum(input.aimPitch, -maxHeadPitch, maxHeadPitch);
 
+  if (out) {
+    out.bodyYaw = bodyYaw;
+    out.headYaw = headYaw;
+    out.headPitch = headPitch;
+    return out;
+  }
   return { bodyYaw, headYaw, headPitch };
 }
 

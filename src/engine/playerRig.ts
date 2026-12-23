@@ -22,6 +22,8 @@ import { getSharedBlockAtlas, instantiateSharedHeldModel, resolvePlayerRigGunOff
 import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture } from './humanoidSpec';
 import { computeDirectionalGait } from './directionalGait';
 import { CharacterAppearance, getFacePreset, sanitizeAppearance } from '../sim/appearance';
+import { getBlockTrait } from '../sim/catalog';
+import { drawEmblem16x16ToCanvas } from '../sim/teams';
 
 function createSeededRng(seed: number): () => number {
   let s = (seed ^ 0x9e3779b9) >>> 0;
@@ -516,6 +518,10 @@ export class PlayerRig {
   readonly heldMelee = new THREE.Group();
   readonly heldFood = new THREE.Group();
   readonly heldBlock: THREE.Mesh;
+  readonly heldStairGroup: THREE.Group;
+  private readonly heldStairMeshes: [THREE.Mesh, THREE.Mesh];
+  readonly heldLadderMesh: THREE.Mesh;
+  private readonly heldLadderMat: THREE.MeshStandardMaterial;
   readonly muzzleFlash: BillboardMuzzleFlash;
 
   private readonly seed: number;
@@ -566,6 +572,8 @@ export class PlayerRig {
   private readonly headMesh: THREE.Mesh;
   private readonly teamArmbandMesh: THREE.Mesh;
   private readonly teamArmbandMat: THREE.MeshStandardMaterial;
+  private teamArmbandTex: THREE.CanvasTexture | null = null;
+  private lastArmbandKey = '';
 
   // Dynamic gear Layer 2 attachments + textures/mats/geos disposed on gear change
   private readonly gearAttachments: THREE.Object3D[] = [];
@@ -785,6 +793,29 @@ export class PlayerRig {
     this.heldBlock.visible = false;
     this.rightElbow.add(this.heldBlock);
 
+    this.heldStairGroup = new THREE.Group();
+    this.heldStairGroup.position.set(0, -0.28, 0.08);
+    this.heldStairGroup.visible = false;
+    const stairBot = makeStaticBox(0.18, 0.09, 0.18, blockMat);
+    stairBot.position.set(0, -0.045, 0);
+    const stairTop = makeStaticBox(0.18, 0.09, 0.09, blockMat);
+    stairTop.position.set(0, 0.045, -0.045);
+    this.heldStairGroup.add(stairBot, stairTop);
+    this.heldStairMeshes = [stairBot, stairTop];
+    this.rightElbow.add(this.heldStairGroup);
+
+    this.heldLadderMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.08,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+    });
+    this.heldLadderMesh = makeStaticBox(0.17, 0.22, 0.02, this.heldLadderMat);
+    this.heldLadderMesh.position.set(0, -0.27, 0.08);
+    this.heldLadderMesh.visible = false;
+    this.rightElbow.add(this.heldLadderMesh);
+
     this.heldFood.position.set(0, -0.26, 0.08);
     this.heldFood.visible = false;
     this.rightElbow.add(this.heldFood);
@@ -864,8 +895,8 @@ export class PlayerRig {
       this.nvgPivot.rotation.x = active ? 0.02 : -1.16;
     }
     if (this.nvgLensMat) {
-      this.nvgLensMat.emissive.setHex(active ? 0x35ff7a : 0x0b3a1b);
-      this.nvgLensMat.emissiveIntensity = active ? 1.6 : 0.25;
+      this.nvgLensMat.emissive.setHex(active ? 0x2fd668 : 0x0b3a1b);
+      this.nvgLensMat.emissiveIntensity = active ? 0.62 : 0.12;
     }
   }
 
@@ -933,10 +964,64 @@ export class PlayerRig {
   setTeamColor(hex: number | null): void {
     const visible = hex !== null && Number.isFinite(hex);
     if (visible) {
+      this.teamArmbandMat.map = null;
       this.teamArmbandMat.color.setHex(hex);
       this.teamArmbandMat.emissive.setHex(hex).multiplyScalar(0.18);
+      this.teamArmbandMat.needsUpdate = true;
+      this.lastArmbandKey = `solid:${hex}`;
+    } else {
+      this.lastArmbandKey = '';
     }
     this.teamArmbandMesh.visible = visible;
+  }
+
+  /** Renders a crisp 16x16 pixel team logo onto the external character's upper-arm armband. */
+  setTeamEmblem(primaryHex: number | null, emblemPixels?: ReadonlyArray<string> | null): void {
+    if (primaryHex === null || !Number.isFinite(primaryHex)) {
+      this.teamArmbandMesh.visible = false;
+      this.lastArmbandKey = '';
+      return;
+    }
+    if (!emblemPixels || emblemPixels.length !== 256) {
+      this.setTeamColor(primaryHex);
+      return;
+    }
+    const key = `${primaryHex}:${emblemPixels.join('')}`;
+    if (key === this.lastArmbandKey && this.teamArmbandMesh.visible) return;
+    this.lastArmbandKey = key;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = `#${(primaryHex & 0xffffff).toString(16).padStart(6, '0')}`;
+      ctx.fillRect(0, 0, 64, 32);
+      // Center two crisp square 16x16 patches (no stretching!) across front/back of armband wrap
+      const tmp = document.createElement('canvas');
+      tmp.width = 16;
+      tmp.height = 16;
+      const tctx = tmp.getContext('2d');
+      if (tctx) {
+        drawEmblem16x16ToCanvas(tctx, emblemPixels, primaryHex, 16);
+        ctx.drawImage(tmp, 2, 2, 28, 28);
+        ctx.drawImage(tmp, 34, 2, 28, 28);
+      }
+    }
+    const nextTex = new THREE.CanvasTexture(canvas);
+    nextTex.magFilter = THREE.NearestFilter;
+    nextTex.minFilter = THREE.NearestFilter;
+    nextTex.generateMipmaps = false;
+    nextTex.colorSpace = THREE.SRGBColorSpace;
+    const prev = this.teamArmbandTex;
+    this.teamArmbandTex = nextTex;
+    this.teamArmbandMat.map = nextTex;
+    this.teamArmbandMat.color.setHex(0xffffff);
+    this.teamArmbandMat.emissive.setHex(primaryHex).multiplyScalar(0.14);
+    this.teamArmbandMat.needsUpdate = true;
+    this.teamArmbandMesh.visible = true;
+    if (prev) prev.dispose();
   }
 
   private rebuildHairGroup(): void {
@@ -1173,7 +1258,7 @@ export class PlayerRig {
       const nvgLensMat = new THREE.MeshStandardMaterial({
         color: 0x164c28,
         emissive: this.nvgActive ? 0x35ff7a : 0x0b3a1b,
-        emissiveIntensity: this.nvgActive ? 1.6 : 0.25,
+        emissiveIntensity: this.nvgActive ? 0.62 : 0.12,
         roughness: 0.16,
         metalness: 0.15,
       });
@@ -1296,13 +1381,21 @@ export class PlayerRig {
     this.heldBow.visible = isBow;
     this.heldGun.visible = isGun;
     this.heldFood.visible = isFood;
-    this.heldBlock.visible = isBlock;
+    this.heldBlock.visible = false;
+    this.heldStairGroup.visible = false;
+    this.heldLadderMesh.visible = false;
     this.heldMelee.visible = isMelee;
     if (!isGun) {
       this.muzzleFlash.sprite.visible = false;
     }
     if (isBlock) {
       const bid = Number(heldItem.slice(6)) || 1;
+      const bTrait = getBlockTrait(bid);
+      const isStair = Boolean(bTrait?.isStair);
+      const isLadder = Boolean(bTrait?.isLadder);
+      this.heldBlock.visible = !isStair && !isLadder;
+      this.heldStairGroup.visible = isStair;
+      this.heldLadderMesh.visible = isLadder;
       const atlas = getSharedBlockAtlas();
       const origMat = this.shadowOnlyMode
         ? this.origShadowMats.get(this.heldBlock)
@@ -1310,9 +1403,10 @@ export class PlayerRig {
       const bm = origMat instanceof THREE.MeshStandardMaterial ? origMat : null;
       if (atlas && bm) {
         const { tileId, isGlass } = atlas.resolveBlockTile(bid);
-        if (this.heldBlock.userData.lastBlockTileId !== tileId || this.heldBlock.userData.lastBlockAtlas !== atlas) {
+        if (this.heldBlock.userData.lastBlockTileId !== tileId || this.heldBlock.userData.lastBlockAtlas !== atlas || this.heldBlock.userData.lastBlockShape !== (isLadder ? 'l' : isStair ? 's' : 'c')) {
           this.heldBlock.userData.lastBlockTileId = tileId;
           this.heldBlock.userData.lastBlockAtlas = atlas;
+          this.heldBlock.userData.lastBlockShape = isLadder ? 'l' : isStair ? 's' : 'c';
           const cols = atlas.atlasCols;
           const rows = atlas.atlasRows;
           const col = tileId % cols;
@@ -1322,25 +1416,42 @@ export class PlayerRig {
           const u1 = (col + 1) / cols - pad;
           const v0 = (rows - 1 - row) / rows + pad;
           const v1 = (rows - row) / rows - pad;
-          const uvAttr = this.heldBlock.geometry.getAttribute('uv') as THREE.BufferAttribute;
-          for (let f = 0; f < 6; f++) {
-            const base = f * 4;
-            uvAttr.setXY(base + 0, u0, v1);
-            uvAttr.setXY(base + 1, u1, v1);
-            uvAttr.setXY(base + 2, u0, v0);
-            uvAttr.setXY(base + 3, u1, v0);
+          const setBoxUv = (mesh: THREE.Mesh, vScale = 1, uScale = 1) => {
+            const uvAttr = mesh.geometry.getAttribute('uv') as THREE.BufferAttribute;
+            const mu1 = u0 + (u1 - u0) * uScale;
+            const mv0 = v1 - (v1 - v0) * vScale;
+            for (let f = 0; f < 6; f++) {
+              const base = f * 4;
+              uvAttr.setXY(base + 0, u0, v1);
+              uvAttr.setXY(base + 1, mu1, v1);
+              uvAttr.setXY(base + 2, u0, mv0);
+              uvAttr.setXY(base + 3, mu1, mv0);
+            }
+            uvAttr.needsUpdate = true;
+          };
+          if (isLadder) {
+            setBoxUv(this.heldLadderMesh);
+            this.heldLadderMat.map = atlas.albedoTexture;
+            this.heldLadderMat.normalMap = atlas.normalTexture;
+            this.heldLadderMat.roughnessMap = atlas.roughnessTexture;
+            this.heldLadderMat.normalScale.set(0.55, 0.55);
+            this.heldLadderMat.needsUpdate = true;
+          } else {
+            if (isStair) {
+              setBoxUv(this.heldStairMeshes[0], 0.5, 1);
+              setBoxUv(this.heldStairMeshes[1], 0.5, 0.5);
+            } else {
+              setBoxUv(this.heldBlock);
+            }
+            bm.color.setHex(0xffffff);
+            bm.map = atlas.albedoTexture;
+            bm.normalMap = atlas.normalTexture;
+            bm.roughnessMap = atlas.roughnessTexture;
+            bm.normalScale.set(0.65, 0.65);
+            bm.transparent = isGlass;
+            bm.opacity = isGlass ? 0.72 : 1.0;
+            bm.needsUpdate = true;
           }
-          uvAttr.needsUpdate = true;
-          const transparencyChanged = bm.transparent !== isGlass;
-          bm.color.setHex(0xffffff);
-          bm.map = atlas.albedoTexture;
-          bm.normalMap = atlas.normalTexture;
-          bm.roughnessMap = atlas.roughnessTexture;
-          bm.normalScale.set(0.65, 0.65);
-          bm.transparent = isGlass;
-          bm.opacity = isGlass ? 0.72 : 1.0;
-          if (transparencyChanged || !bm.map) bm.needsUpdate = true;
-          else bm.needsUpdate = true;
         }
       } else if (bm) {
         const hue = ((bid * 47) % 360) / 360;
@@ -1512,19 +1623,24 @@ export class PlayerRig {
       obj.rotation.z += (target - obj.rotation.z) * k;
     };
 
-    if (!alive) {
+    if (!alive || opts.anim === 'dead') {
       this.muzzleFlash.sprite.visible = false;
-      this.bodyGroup.position.y += (0.22 - this.bodyGroup.position.y) * smoothSlow;
-      dampX(this.bodyGroup, Math.PI * 0.5, smoothSlow);
-      dampZ(this.bodyGroup, 0, smoothSlow);
-      dampX(this.headPivot, 0.1, smoothSlow);
-      dampX(this.leftArm, 0.2, smoothSlow);
-      dampX(this.leftElbow, -0.35, smoothSlow);
-      dampX(this.rightArm, -0.3, smoothSlow);
-      dampX(this.rightElbow, -0.25, smoothSlow);
-      dampX(this.leftLeg, 0, smoothSlow);
-      dampX(this.leftKnee, 0.18, smoothSlow);
-      dampX(this.rightLeg, 0, smoothSlow);
+      this.bodyGroup.position.y += (0.19 - this.bodyGroup.position.y) * smoothSlow;
+      dampX(this.bodyGroup, -Math.PI * 0.49, smoothSlow);
+      dampZ(this.bodyGroup, 0.22, smoothSlow);
+      dampX(this.headPivot, -0.18, smoothSlow);
+      dampY(this.headPivot, 0.28, smoothSlow);
+      dampX(this.leftArm, 0.28, smoothSlow);
+      dampZ(this.leftArm, -0.45, smoothSlow);
+      dampX(this.leftElbow, -0.42, smoothSlow);
+      dampX(this.rightArm, -0.18, smoothSlow);
+      dampZ(this.rightArm, 0.55, smoothSlow);
+      dampX(this.rightElbow, -0.22, smoothSlow);
+      dampX(this.leftLeg, -0.06, smoothSlow);
+      dampZ(this.leftLeg, -0.14, smoothSlow);
+      dampX(this.leftKnee, 0.22, smoothSlow);
+      dampX(this.rightLeg, 0.08, smoothSlow);
+      dampZ(this.rightLeg, 0.16, smoothSlow);
       dampX(this.rightKnee, 0.12, smoothSlow);
       return;
     }
@@ -2143,6 +2259,10 @@ export class PlayerRig {
     for (const g of this.staticGeos) g.dispose();
     for (const m of this.staticMats) m.dispose();
     for (const t of this.staticTexs) t.dispose();
+    if (this.teamArmbandTex) {
+      this.teamArmbandTex.dispose();
+      this.teamArmbandTex = null;
+    }
     this.staticGeos.length = 0;
     this.staticMats.length = 0;
     this.staticTexs.length = 0;

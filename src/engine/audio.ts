@@ -88,6 +88,15 @@ export class HighlineAudio {
   private titleDroneTimeoutId: number | null = null;
   private readonly pendingCleanupTimers = new Set<number>();
   private titleGestureDetach: (() => void) | null = null;
+  private listenerUpSet = false;
+  private lastListenerX = NaN;
+  private lastListenerY = NaN;
+  private lastListenerZ = NaN;
+  private lastListenerFx = NaN;
+  private lastListenerFy = NaN;
+  private lastListenerFz = NaN;
+  private lastWindTargetFreq = NaN;
+  private lastAmbienceTargetGain = NaN;
   private masterVolume = 0.85;
   muted = false;
 
@@ -103,13 +112,18 @@ export class HighlineAudio {
     const slapSample = Math.floor(slapDelaySec * rate);
     for (let ch = 0; ch < 2; ch++) {
       const data = buf.getChannelData(ch);
+      let lp = 0;
       for (let i = 0; i < len; i++) {
         const t = i / len;
         let env = Math.pow(1 - t, decay);
-        if (slapSample > 0 && Math.abs(i - slapSample) < rate * 0.035) {
-          env += 0.35 * (1 - Math.abs(i - slapSample) / (rate * 0.035));
+        if (slapSample > 0 && Math.abs(i - slapSample) < rate * 0.04) {
+          env += 0.24 * (1 - Math.abs(i - slapSample) / (rate * 0.04));
         }
-        data[i] = (Math.random() * 2 - 1) * env * 0.65;
+        // Subtle air-absorption lowpass so reflections get darker naturally over time
+        const coef = 0.28 + 0.42 * t;
+        const raw = (Math.random() * 2 - 1) * env * 0.58;
+        lp += (raw - lp) * (1 - coef * 0.65);
+        data[i] = lp;
       }
     }
     return buf;
@@ -140,11 +154,11 @@ export class HighlineAudio {
           bData[i] = Math.max(-1, Math.min(1, bLast * 3.1 + white * 0.22));
         }
 
-        // Warm analog tape/tube soft-clip saturation curve for visceral gritty transients
+        // Gentle warm tape saturation curve (no harsh digital clipping)
         const curve = new Float32Array(new ArrayBuffer(512 * 4));
         for (let i = 0; i < 512; i++) {
           const x = (i * 2) / 511 - 1;
-          curve[i] = Math.tanh(x * 2.8);
+          curve[i] = Math.tanh(x * 1.45) / Math.tanh(1.45);
         }
         this.gritCurve = curve;
         this.gritShaper = null;
@@ -156,16 +170,21 @@ export class HighlineAudio {
         });
         this.gritShaperCursor = 0;
 
+        // Organic pink/textured noise (replaces harsh aliased sample-and-hold bitcrusher)
         this.crunchBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const cData = this.crunchBuffer.getChannelData(0);
-        const holdStep = Math.max(2, Math.round(this.ctx.sampleRate / 11500));
-        let held = 0;
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
         for (let i = 0; i < len; i++) {
-          if (i % holdStep === 0) {
-            const raw = Math.random() * 2 - 1;
-            held = Math.round(raw * 18) / 18;
-          }
-          cData[i] = held;
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + w * 0.0555179;
+          b1 = 0.99332 * b1 + w * 0.0750759;
+          b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856;
+          b4 = 0.55000 * b4 + w * 0.5329522;
+          b5 = -0.7616 * b5 - w * 0.0168980;
+          const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.095;
+          b6 = w * 0.115926;
+          cData[i] = Math.max(-1, Math.min(1, pink * 1.15));
         }
 
         this.masterGain = this.ctx.createGain();
@@ -225,14 +244,14 @@ export class HighlineAudio {
         this.updateReverbRouting(false, false);
 
         this.windSrc = this.ctx.createBufferSource();
-        this.windSrc.buffer = this.noiseBuffer;
+        this.windSrc.buffer = this.brownNoiseBuffer ?? this.noiseBuffer;
         this.windSrc.loop = true;
         this.windFilter = this.ctx.createBiquadFilter();
         this.windFilter.type = 'bandpass';
-        this.windFilter.frequency.value = 320;
-        this.windFilter.Q.value = 1.9;
+        this.windFilter.frequency.value = 260;
+        this.windFilter.Q.value = 0.85;
         this.windGain = this.ctx.createGain();
-        this.windGain.gain.value = 0.015;
+        this.windGain.gain.value = 0.018;
         this.windSrc.connect(this.windFilter).connect(this.windGain).connect(this.ambienceBus ?? this.masterGain);
         this.windSrc.start();
 
@@ -463,6 +482,10 @@ export class HighlineAudio {
       window.clearTimeout(id);
     }
     this.pendingCleanupTimers.clear();
+    if (this.titleGestureDetach) {
+      this.titleGestureDetach();
+      this.titleGestureDetach = null;
+    }
     try {
       this.windSrc?.stop();
       this.windSrc?.disconnect();
@@ -471,16 +494,38 @@ export class HighlineAudio {
       this.riverSrc?.stop();
       this.riverSrc?.disconnect();
     } catch { /* already stopped */ }
-    try {
-      this.gritShaper?.disconnect();
-      for (const ws of this.gritShaperPool) ws.disconnect();
-    } catch { /* already disconnected */ }
+    const nodesToDisconnect: Array<AudioNode | null> = [
+      this.windFilter,
+      this.windGain,
+      this.riverFilter,
+      this.riverGain,
+      this.gritShaper,
+      this.masterGain,
+      this.sfxBus,
+      this.ambienceBus,
+      this.weaponsBus,
+      this.uiBus,
+      this.gasMaskFilter,
+      this.dryBus,
+      this.outdoorReverb,
+      this.indoorReverb,
+      this.caveReverb,
+      this.outdoorWetGain,
+      this.indoorWetGain,
+      this.caveWetGain,
+      ...this.reverbSendBuses,
+      ...this.gritShaperPool,
+    ];
+    for (let i = 0; i < nodesToDisconnect.length; i++) {
+      try { nodesToDisconnect[i]?.disconnect(); } catch { /* already disconnected */ }
+    }
     if (this.ctx) {
       void this.ctx.close();
     }
-    try {
-      this.riverFilter?.disconnect();
-    } catch { /* already disconnected */ }
+    this.listenerUpSet = false;
+    this.lastListenerX = NaN;
+    this.lastWindTargetFreq = NaN;
+    this.lastAmbienceTargetGain = NaN;
     this.windSrc = null;
     this.windFilter = null;
     this.windGain = null;
@@ -3230,11 +3275,28 @@ export class HighlineAudio {
    */
   updateListener(x: number, y: number, z: number, yaw: number, pitch = 0): void {
     if (!this.ctx) return;
-    const l = this.ctx.listener;
-    const t = this.ctx.currentTime;
     const fx = -Math.sin(yaw) * Math.cos(pitch);
     const fy = Math.sin(pitch);
     const fz = -Math.cos(yaw) * Math.cos(pitch);
+    const eps = 1e-4;
+    if (
+      Math.abs(x - this.lastListenerX) <= eps &&
+      Math.abs(y - this.lastListenerY) <= eps &&
+      Math.abs(z - this.lastListenerZ) <= eps &&
+      Math.abs(fx - this.lastListenerFx) <= eps &&
+      Math.abs(fy - this.lastListenerFy) <= eps &&
+      Math.abs(fz - this.lastListenerFz) <= eps
+    ) {
+      return;
+    }
+    this.lastListenerX = x;
+    this.lastListenerY = y;
+    this.lastListenerZ = z;
+    this.lastListenerFx = fx;
+    this.lastListenerFy = fy;
+    this.lastListenerFz = fz;
+    const l = this.ctx.listener;
+    const t = this.ctx.currentTime;
     if (l.positionX && l.forwardX) {
       l.positionX.setValueAtTime(x, t);
       l.positionY.setValueAtTime(y, t);
@@ -3242,9 +3304,12 @@ export class HighlineAudio {
       l.forwardX.setValueAtTime(fx, t);
       l.forwardY.setValueAtTime(fy, t);
       l.forwardZ.setValueAtTime(fz, t);
-      l.upX.setValueAtTime(0, t);
-      l.upY.setValueAtTime(1, t);
-      l.upZ.setValueAtTime(0, t);
+      if (!this.listenerUpSet) {
+        l.upX.setValueAtTime(0, t);
+        l.upY.setValueAtTime(1, t);
+        l.upZ.setValueAtTime(0, t);
+        this.listenerUpSet = true;
+      }
     } else if (typeof l.setPosition === 'function') {
       l.setPosition(x, y, z);
       l.setOrientation?.(fx, fy, fz, 0, 1, 0);
@@ -3394,8 +3459,16 @@ export class HighlineAudio {
               ? 360
               : 320;
     const occScale = this.isInCave ? 0.42 : this.isIndoors ? 0.62 : 1.0;
-    this.windFilter.frequency.setTargetAtTime(baseFreq * occScale + rainIntensity01 * 220, t, 0.45);
-    this.ambienceBus.gain.setTargetAtTime(this.muted ? 0 : 0.92 * (this.isInCave ? 0.45 : 1), t, 0.35);
+    const targetFreq = baseFreq * occScale + rainIntensity01 * 220;
+    const targetGain = this.muted ? 0 : 0.92 * (this.isInCave ? 0.45 : 1);
+    if (Math.abs(targetFreq - this.lastWindTargetFreq) > 1e-4) {
+      this.lastWindTargetFreq = targetFreq;
+      this.windFilter.frequency.setTargetAtTime(targetFreq, t, 0.45);
+    }
+    if (Math.abs(targetGain - this.lastAmbienceTargetGain) > 1e-4) {
+      this.lastAmbienceTargetGain = targetGain;
+      this.ambienceBus.gain.setTargetAtTime(targetGain, t, 0.35);
+    }
     void this.currentBiomeId;
   }
 
@@ -4297,5 +4370,27 @@ export class HighlineAudio {
     this.routeSfx(sg, 0.65 * vol, snap);
     snap.start(now);
     snap.stop(now + (subtle ? 0.085 : 0.13));
+  }
+
+  /** Soft warm medical chime played when a Town Doctor treats wounds. */
+  playDoctorHeal(): void {
+    if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const notes = [392.0, 493.88, 587.33];
+    notes.forEach((freq, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      const lp = this.ctx!.createBiquadFilter();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.08);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1600, t + idx * 0.08);
+      gain.gain.setValueAtTime(0.0001, t + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.06, t + idx * 0.08 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.08 + 0.45);
+      osc.connect(lp).connect(gain).connect(this.uiBus ?? this.masterGain!);
+      osc.start(t + idx * 0.08);
+      osc.stop(t + idx * 0.08 + 0.48);
+    });
   }
 }

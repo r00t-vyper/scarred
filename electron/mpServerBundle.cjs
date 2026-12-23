@@ -27625,7 +27625,16 @@ var BLOCK_IDS = {
   REISHI_MUSHROOM: 426,
   AMANITA_MUSHROOM: 427,
   SAGUARO_CACTUS: 428,
-  TREE_FUNGUS: 429
+  TREE_FUNGUS: 429,
+  // Plank barricade (wall-hugging, breakable, non-climbable), rusted steel ladder variant & water tower blocks
+  PLANK_BARRICADE: 430,
+  RUSTED_METAL_LADDER: 431,
+  WATER_TOWER_TANK_PANEL: 432,
+  WATER_TOWER_RUST_PANEL: 433,
+  WATER_TOWER_STRUT: 434,
+  WATER_TOWER_CATWALK: 435,
+  WATER_TOWER_ROOF_PANEL: 436,
+  WATER_TOWER_PIPE: 437
 };
 var WYTEX_TILES = {
   GRANITE: 0,
@@ -27745,7 +27754,15 @@ var WYTEX_TILES = {
   AMANITA_MUSHROOM: 114,
   SAGUARO_CACTUS: 115,
   PRICKLY_PEAR_CACTUS: 116,
-  TREE_FUNGUS: 117
+  TREE_FUNGUS: 117,
+  PLANK_BARRICADE: 118,
+  RUSTED_METAL_LADDER: 119,
+  WATER_TOWER_TANK_PANEL: 120,
+  WATER_TOWER_RUST_PANEL: 121,
+  WATER_TOWER_STRUT: 122,
+  WATER_TOWER_CATWALK: 123,
+  WATER_TOWER_ROOF_PANEL: 124,
+  WATER_TOWER_PIPE: 125
 };
 function keJoules(massGrams, velocityMs) {
   const mKg = massGrams / 1e3;
@@ -28402,7 +28419,7 @@ function buildMasterCatalog() {
   const heroFirearms = [
     {
       code: "wpn_ranch_3006_bolt",
-      name: "Basin M70 .30-06 Bolt Rifle",
+      name: "Basin .30-06 Bolt Rifle",
       category: "weapons_ammo",
       subcategory: "Bolt-Action Rifles",
       massKg: 3.65,
@@ -28577,7 +28594,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_9mm_pistol",
-      name: "Marshal P9 9mm Service Pistol",
+      name: "Marshal 9mm Service Pistol",
       category: "weapons_ammo",
       subcategory: "Revolvers & Sidearms",
       massKg: 0.96,
@@ -28606,7 +28623,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_mp5_smg",
-      name: "Bunker K9 9mm Submachine Gun",
+      name: "Bunker 9mm Submachine Gun",
       category: "weapons_ammo",
       subcategory: "Submachine Guns",
       massKg: 2.85,
@@ -28782,7 +28799,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_m24_sniper_308",
-      name: "M24 7.62mm Sniper Rifle",
+      name: "Longshot 7.62mm Bolt Sniper",
       category: "weapons_ammo",
       subcategory: "Sniper Rifles",
       massKg: 5.4,
@@ -28811,7 +28828,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_barrett_50_amr",
-      name: "M82 .50 Anti-Materiel Rifle",
+      name: "Anvil .50 Anti-Materiel Rifle",
       category: "weapons_ammo",
       subcategory: "Sniper Rifles",
       massKg: 12.9,
@@ -28840,7 +28857,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_svd_dragunov_762",
-      name: "SVD 7.62\xD754R Marksman Rifle",
+      name: "Steppe 7.62\xD754R Marksman Rifle",
       category: "weapons_ammo",
       subcategory: "Marksman Rifles",
       massKg: 4.3,
@@ -28869,7 +28886,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_mk14_ebr_762",
-      name: "Mk14 EBR 7.62mm Battle Rifle",
+      name: "Chassis 7.62mm Battle Rifle",
       category: "weapons_ammo",
       subcategory: "Marksman Rifles",
       massKg: 5.1,
@@ -28898,7 +28915,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_scar_h_308",
-      name: "SCAR-H .308 Battle Rifle",
+      name: "Modular .308 Battle Rifle",
       category: "weapons_ammo",
       subcategory: "Military Carbines",
       massKg: 3.58,
@@ -28927,7 +28944,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_aug_a3_556",
-      name: "AUG A3 5.56mm Bullpup",
+      name: "Alpine 5.56mm Bullpup",
       category: "weapons_ammo",
       subcategory: "Military Carbines",
       massKg: 3.3,
@@ -28956,7 +28973,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_famas_f1_556",
-      name: "FAMAS F1 5.56mm Bullpup",
+      name: "Burst 5.56mm Bullpup",
       category: "weapons_ammo",
       subcategory: "Military Carbines",
       massKg: 3.61,
@@ -28985,7 +29002,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_galil_ace_762",
-      name: "Galil ACE 7.62\xD739mm Rifle",
+      name: "Frontier 7.62\xD739mm Carbine",
       category: "weapons_ammo",
       subcategory: "Military Carbines",
       massKg: 3.5,
@@ -28994,7 +29011,7 @@ function buildMasterCatalog() {
       thermalInsulationClo: 0,
       hardness: 8.4,
       acousticLossDb: 0,
-      summary: "Modernized milled-receiver AK descendant with full Picatinny rails and tight tolerances.",
+      summary: "Modernized milled-receiver frontier rifle with full mounting rails and tight tolerances.",
       firearm: {
         action: "semi",
         caliber: "7.62\xD739mm",
@@ -29014,7 +29031,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_sks_classic_762",
-      name: "SKS 7.62\xD739mm Surplus Carbine",
+      name: "Surplus 7.62\xD739mm Carbine",
       category: "weapons_ammo",
       subcategory: "Military Carbines",
       massKg: 3.85,
@@ -29043,7 +29060,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_p90_pdw_57",
-      name: "P90 5.7mm Personal Defense",
+      name: "Top-Fed 5.7mm Personal Defense",
       category: "weapons_ammo",
       subcategory: "Submachine Guns",
       massKg: 2.6,
@@ -29072,7 +29089,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_vector_45_smg",
-      name: "KRISS Vector .45 ACP SMG",
+      name: "Recoil-Drop .45 ACP SMG",
       category: "weapons_ammo",
       subcategory: "Submachine Guns",
       massKg: 2.7,
@@ -29101,7 +29118,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_ump45_smg",
-      name: "UMP-45 .45 ACP Tactical SMG",
+      name: "Heavy .45 ACP Tactical SMG",
       category: "weapons_ammo",
       subcategory: "Submachine Guns",
       massKg: 2.5,
@@ -29130,7 +29147,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_uzi_micro_9mm",
-      name: "UZI 9mm Micro Submachine Gun",
+      name: "Compact 9mm Micro SMG",
       category: "weapons_ammo",
       subcategory: "Submachine Guns",
       massKg: 2.2,
@@ -29159,7 +29176,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_saiga_12ga_auto",
-      name: "Saiga-12 Semi-Auto Shotgun",
+      name: "Box-Fed 12ga Auto Shotgun",
       category: "weapons_ammo",
       subcategory: "Shotguns",
       massKg: 3.7,
@@ -29189,7 +29206,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_benelli_m4_12ga",
-      name: "M4 Tactical Semi-Auto 12ga",
+      name: "Tactical Semi-Auto 12ga",
       category: "weapons_ammo",
       subcategory: "Shotguns",
       massKg: 3.82,
@@ -29219,7 +29236,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_ksg_12ga_bullpup",
-      name: "KSG 12ga Twin-Tube Bullpup",
+      name: "Twin-Tube 12ga Bullpup",
       category: "weapons_ammo",
       subcategory: "Shotguns",
       massKg: 3.1,
@@ -29249,7 +29266,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_1911_45_acp",
-      name: "M1911 .45 ACP Service Pistol",
+      name: "Classic .45 ACP Service Pistol",
       category: "weapons_ammo",
       subcategory: "Sidearms",
       massKg: 1.1,
@@ -29278,7 +29295,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_deagle_50_ae",
-      name: "Desert Eagle .50 AE Pistol",
+      name: "Magnum .50 AE Heavy Pistol",
       category: "weapons_ammo",
       subcategory: "Sidearms",
       massKg: 2,
@@ -29307,7 +29324,7 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_mac10_9mm_machine",
-      name: "MAC-10 9mm Machine Pistol",
+      name: "Boxy 9mm Machine Pistol",
       category: "weapons_ammo",
       subcategory: "Sidearms",
       massKg: 2.1,
@@ -29745,20 +29762,20 @@ function buildMasterCatalog() {
   ];
   for (const w of heroFirearms) push(w);
   const firearmArchetypes = [
-    ["Ridgeback 700 .270", "bolt", ".270 Frontier", 4, 890, 8.4, 3.55, false],
+    ["Ridgeback .270 Bolt", "bolt", ".270 Frontier", 4, 890, 8.4, 3.55, false],
     ["Creekline .243 Bolt", "bolt", ".243 Frontier", 4, 902, 6.5, 2.95, false],
     ["Apex T3 .308 Bolt", "bolt", ".308 Frontier", 5, 845, 9.7, 3.25, false],
     ["Summit Mk5 .300 Mag", "bolt", ".300 Mag", 3, 930, 11.7, 3.9, false],
     ["Timber 110 6.5mm", "bolt", "6.5mm Frontier", 4, 835, 9.1, 3.4, false],
     ["Ironwood .45-70 Lever", "lever", ".45-70 Frontier", 4, 575, 19.4, 3.3, false],
     ["Ranch Boss .44 Mag", "lever", ".44 Magnum", 10, 520, 15.6, 3.4, false],
-    ["Drifter 1873 .357", "lever", ".357 Magnum", 10, 510, 10.2, 3.2, false],
+    ["Drifter .357 Lever", "lever", ".357 Magnum", 10, 510, 10.2, 3.2, false],
     ["Fieldmaster 12ga Pump", "pump", "12ga Buckshot", 5, 400, 3.5, 3.3, false],
     ["Upland 20ga Pump", "pump", "20ga #4 Buck", 4, 385, 2.5, 3, false],
     ["Stage Coach 12ga SxS", "pump", "12ga Slug", 2, 475, 28.4, 2.95, false],
     ["Timberline .22 LR Ranch", "semi", ".22 LR", 10, 330, 2.6, 2.25, false],
     ["Ranch Carbine .223", "semi", ".223 Frontier", 20, 920, 3.6, 3.05, false],
-    ["Scout M14 .308", "semi", ".308 Frontier", 10, 810, 9.7, 4.05, false],
+    ["Scout .308 Battle", "semi", ".308 Frontier", 10, 810, 9.7, 4.05, false],
     ["Marshal 12ga Riot", "pump", "12ga 00 Buck", 7, 410, 3.5, 3.5, false],
     ["Deputy P17 9mm", "semi", "9\xD719mm Parabellum", 17, 360, 8, 0.91, false],
     ["Sheriff P22 .40 Cal", "semi", ".40 Frontier", 12, 335, 11.7, 0.96, false],
@@ -29922,7 +29939,7 @@ function buildMasterCatalog() {
   const attachNames = [
     "3-9x40 Hunting Scope",
     "1-6x24 LPVO Optic",
-    "4x32 ACOG Prism",
+    "4x32 Combat Prism",
     "Reflex Red Dot Sight",
     "Iron Peep Aperture",
     "Direct-Thread Titanium Suppressor",
@@ -29934,7 +29951,7 @@ function buildMasterCatalog() {
     "20rd Steel Mag",
     "30rd Polymer Mag",
     "Leather Rifle Sling",
-    "Harris Folding Bipod",
+    "Folding Field Bipod",
     "Weapon-Mounted LED Light",
     "Cold-Weather Bolt Handle",
     "Cheek Riser Pad",
@@ -30575,6 +30592,142 @@ var EXTRA_BLOCK_TRAITS = /* @__PURE__ */ new Map([
     maxHp: 14,
     penetrationResistanceJ: 12,
     ricochetFactor: 0
+  }],
+  [BLOCK_IDS.PLANK_BARRICADE, {
+    densityKgM3: 480,
+    compressiveLimitKpa: 14e3,
+    shearLimitKpa: 3600,
+    tensileTransferRatio: 0.42,
+    frictionMu: 0.65,
+    thermalConductivity: 0.09,
+    ignitionTempK: 530,
+    fuelEnergyKj: 6200,
+    radiationMu: 0.05,
+    isSolid: false,
+    isWalkThrough: false,
+    isCutout: true,
+    isBarricade: true,
+    isLadder: false,
+    wytexTileId: WYTEX_TILES.PLANK_BARRICADE,
+    maxHp: 120,
+    penetrationResistanceJ: 340,
+    ricochetFactor: 0.02
+  }],
+  [BLOCK_IDS.RUSTED_METAL_LADDER, {
+    densityKgM3: 2450,
+    compressiveLimitKpa: 76e3,
+    shearLimitKpa: 28e3,
+    tensileTransferRatio: 0.72,
+    frictionMu: 0.74,
+    thermalConductivity: 0.28,
+    ignitionTempK: 1750,
+    fuelEnergyKj: 0,
+    radiationMu: 0.22,
+    isSolid: false,
+    isWalkThrough: true,
+    isCutout: true,
+    isLadder: true,
+    wytexTileId: WYTEX_TILES.RUSTED_METAL_LADDER,
+    maxHp: 2100,
+    penetrationResistanceJ: 1100,
+    ricochetFactor: 0.22
+  }],
+  [BLOCK_IDS.WATER_TOWER_TANK_PANEL, {
+    densityKgM3: 6800,
+    compressiveLimitKpa: 185e3,
+    shearLimitKpa: 82e3,
+    tensileTransferRatio: 0.84,
+    frictionMu: 0.58,
+    thermalConductivity: 0.72,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.75,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_TANK_PANEL,
+    maxHp: 3200,
+    penetrationResistanceJ: 4800,
+    ricochetFactor: 0.35
+  }],
+  [BLOCK_IDS.WATER_TOWER_RUST_PANEL, {
+    densityKgM3: 6200,
+    compressiveLimitKpa: 162e3,
+    shearLimitKpa: 72e3,
+    tensileTransferRatio: 0.78,
+    frictionMu: 0.68,
+    thermalConductivity: 0.66,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.68,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_RUST_PANEL,
+    maxHp: 2600,
+    penetrationResistanceJ: 4200,
+    ricochetFactor: 0.28
+  }],
+  [BLOCK_IDS.WATER_TOWER_STRUT, {
+    densityKgM3: 7200,
+    compressiveLimitKpa: 198e3,
+    shearLimitKpa: 88e3,
+    tensileTransferRatio: 0.88,
+    frictionMu: 0.62,
+    thermalConductivity: 0.82,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.72,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_STRUT,
+    maxHp: 3600,
+    penetrationResistanceJ: 5200,
+    ricochetFactor: 0.36
+  }],
+  [BLOCK_IDS.WATER_TOWER_CATWALK, {
+    densityKgM3: 4800,
+    compressiveLimitKpa: 132e3,
+    shearLimitKpa: 58e3,
+    tensileTransferRatio: 0.74,
+    frictionMu: 0.78,
+    thermalConductivity: 0.54,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.48,
+    isSolid: true,
+    isCutout: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_CATWALK,
+    maxHp: 1900,
+    penetrationResistanceJ: 2600,
+    ricochetFactor: 0.2
+  }],
+  [BLOCK_IDS.WATER_TOWER_ROOF_PANEL, {
+    densityKgM3: 5400,
+    compressiveLimitKpa: 145e3,
+    shearLimitKpa: 64e3,
+    tensileTransferRatio: 0.76,
+    frictionMu: 0.64,
+    thermalConductivity: 0.62,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.56,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_ROOF_PANEL,
+    maxHp: 2200,
+    penetrationResistanceJ: 3200,
+    ricochetFactor: 0.26
+  }],
+  [BLOCK_IDS.WATER_TOWER_PIPE, {
+    densityKgM3: 6400,
+    compressiveLimitKpa: 174e3,
+    shearLimitKpa: 76e3,
+    tensileTransferRatio: 0.82,
+    frictionMu: 0.62,
+    thermalConductivity: 0.74,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.66,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.WATER_TOWER_PIPE,
+    maxHp: 2800,
+    penetrationResistanceJ: 4100,
+    ricochetFactor: 0.3
   }]
 ]);
 var EXTRA_BLOCK_NAMES = /* @__PURE__ */ new Map([
@@ -30600,7 +30753,15 @@ var EXTRA_BLOCK_NAMES = /* @__PURE__ */ new Map([
   [BLOCK_IDS.REISHI_MUSHROOM, "Reishi Shelf Fungus"],
   [BLOCK_IDS.AMANITA_MUSHROOM, "Amanita Fly Agaric"],
   [BLOCK_IDS.SAGUARO_CACTUS, "Saguaro Cactus"],
-  [BLOCK_IDS.TREE_FUNGUS, "Shelf Bracket Fungus"]
+  [BLOCK_IDS.TREE_FUNGUS, "Shelf Bracket Fungus"],
+  [BLOCK_IDS.PLANK_BARRICADE, "Nailed Plank Barricade"],
+  [BLOCK_IDS.RUSTED_METAL_LADDER, "Rusted Steel Tower Ladder"],
+  [BLOCK_IDS.WATER_TOWER_TANK_PANEL, "Water Tower Tank Plate"],
+  [BLOCK_IDS.WATER_TOWER_RUST_PANEL, "Rusted Water Tower Plate"],
+  [BLOCK_IDS.WATER_TOWER_STRUT, "Water Tower Steel Strut"],
+  [BLOCK_IDS.WATER_TOWER_CATWALK, "Water Tower Grate Catwalk"],
+  [BLOCK_IDS.WATER_TOWER_ROOF_PANEL, "Water Tower Roof Sheet"],
+  [BLOCK_IDS.WATER_TOWER_PIPE, "Water Tower Riser Pipe"]
 ]);
 function getBlockCatalogItem(blockId) {
   const existing = blockByBlockId.get(blockId);
@@ -30979,6 +31140,7 @@ var HalfVoxelWorld = class {
     /** Multi-part solid AABB colliders for world props (HL-482 plane) and furniture/crates */
     this.extraColliders = [];
     this.extraColliderCols = /* @__PURE__ */ new Map();
+    this.ladderZones = [];
     this.surfaceYCache = /* @__PURE__ */ new Map();
     this.radiationIndexMap = /* @__PURE__ */ new Map();
     this.waterFlowQueue = [];
@@ -31807,6 +31969,12 @@ var HalfVoxelWorld = class {
         if (tr?.isLadder) return true;
       }
     }
+    for (let i = 0; i < this.ladderZones.length; i++) {
+      const lz = this.ladderZones[i];
+      if (x >= lz.minX && x <= lz.maxX && z >= lz.minZ && z <= lz.maxZ && y + 1.48 >= lz.minY && y - 0.08 <= lz.maxY) {
+        return true;
+      }
+    }
     return false;
   }
   /**
@@ -32054,6 +32222,15 @@ var HalfVoxelWorld = class {
   getExtraColliders() {
     return this.extraColliders;
   }
+  setLadderZones(zones) {
+    this.ladderZones = zones.slice();
+  }
+  addLadderZones(zones) {
+    for (let i = 0; i < zones.length; i++) this.ladderZones.push(zones[i]);
+  }
+  getLadderZones() {
+    return this.ladderZones;
+  }
   /**
    * Returns top water surface elevation (meters) if there is water at (worldX, worldZ)
    * around currentY, or -1 if dry. Never detects overhead rivers through solid ceilings!
@@ -32149,6 +32326,16 @@ var HalfVoxelWorld = class {
               const fMinZ = nZ && !nX ? vz * VOXEL_SIZE : cz - halfThick;
               const fMaxZ = nZ && !nX ? (vz + 1) * VOXEL_SIZE : cz + halfThick;
               if (pMaxX > fMinX && pMinX < fMaxX && pMaxZ > fMinZ && pMinZ < fMaxZ) {
+                return true;
+              }
+            } else if (tr?.isBarricade) {
+              const bn = this.getBarricadeWallNormal(vx, vy, vz);
+              const thick = 0.14;
+              const bMinX = vx * VOXEL_SIZE + (bn.nx < 0 ? VOXEL_SIZE - thick : 0);
+              const bMaxX = vx * VOXEL_SIZE + (bn.nx > 0 ? thick : VOXEL_SIZE);
+              const bMinZ = vz * VOXEL_SIZE + (bn.nz < 0 ? VOXEL_SIZE - thick : 0);
+              const bMaxZ = vz * VOXEL_SIZE + (bn.nz > 0 ? thick : VOXEL_SIZE);
+              if (pMaxX > bMinX && pMinX < bMaxX && pMaxZ > bMinZ && pMinZ < bMaxZ) {
                 return true;
               }
             } else if (this.isSolid(vx, vy, vz)) {
@@ -32263,8 +32450,66 @@ var HalfVoxelWorld = class {
         const blockId = this.getBlock(vx, vy, vz);
         if (blockId !== BLOCK_IDS.AIR) {
           const trait = getBlockTrait(blockId);
-          const hitMatch = trait && !trait.isLiquid && (trait.isSolid || includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap) || includeOpenDoors && (trait.isDoor || trait.isTrapdoor || trait.isLadder));
+          const hitMatch = trait && !trait.isLiquid && (trait.isSolid || trait.isBarricade || includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap) || includeOpenDoors && (trait.isDoor || trait.isTrapdoor || trait.isLadder));
           if (hitMatch) {
+            if (trait.isLadder && includeOpenDoors || trait.isBarricade) {
+              const ln = trait.isBarricade ? this.getBarricadeWallNormal(vx, vy, vz) : this.getLadderWallNormal(vx, vy, vz);
+              if (ln) {
+                const thick = trait.isBarricade ? 0.14 : 0.12;
+                const minX = vx * VOXEL_SIZE + (ln.nx < 0 ? VOXEL_SIZE - thick : 0);
+                const maxX = vx * VOXEL_SIZE + (ln.nx > 0 ? thick : VOXEL_SIZE);
+                const minY = vy * VOXEL_SIZE;
+                const maxY = (vy + 1) * VOXEL_SIZE;
+                const minZ = vz * VOXEL_SIZE + (ln.nz < 0 ? VOXEL_SIZE - thick : 0);
+                const maxZ = vz * VOXEL_SIZE + (ln.nz > 0 ? thick : VOXEL_SIZE);
+                const tX1 = Math.abs(ndx) < 1e-8 ? -Infinity : (minX - ox) / ndx;
+                const tX2 = Math.abs(ndx) < 1e-8 ? Infinity : (maxX - ox) / ndx;
+                const tY1 = Math.abs(ndy) < 1e-8 ? -Infinity : (minY - oy) / ndy;
+                const tY2 = Math.abs(ndy) < 1e-8 ? Infinity : (maxY - oy) / ndy;
+                const tZ1 = Math.abs(ndz) < 1e-8 ? -Infinity : (minZ - oz) / ndz;
+                const tZ2 = Math.abs(ndz) < 1e-8 ? Infinity : (maxZ - oz) / ndz;
+                const tEnter = Math.max(Math.min(tX1, tX2), Math.min(tY1, tY2), Math.min(tZ1, tZ2), 0);
+                const tExit = Math.min(Math.max(tX1, tX2), Math.max(tY1, tY2), Math.max(tZ1, tZ2));
+                if (tEnter > tExit || tEnter > maxDistM) {
+                  if (tMaxX < tMaxY && tMaxX < tMaxZ) {
+                    t = tMaxX;
+                    tMaxX += tDeltaX;
+                    vx += stepX;
+                    nx = -stepX;
+                    ny = 0;
+                    nz = 0;
+                  } else if (tMaxY < tMaxZ) {
+                    t = tMaxY;
+                    tMaxY += tDeltaY;
+                    vy += stepY;
+                    nx = 0;
+                    ny = -stepY;
+                    nz = 0;
+                  } else {
+                    t = tMaxZ;
+                    tMaxZ += tDeltaZ;
+                    vz += stepZ;
+                    nx = 0;
+                    ny = 0;
+                    nz = -stepZ;
+                  }
+                  continue;
+                }
+                return {
+                  vx,
+                  vy,
+                  vz,
+                  nx: ln.nx,
+                  ny: 0,
+                  nz: ln.nz,
+                  blockId,
+                  distanceM: tEnter,
+                  hitX: ox + ndx * tEnter,
+                  hitY: oy + ndy * tEnter,
+                  hitZ: oz + ndz * tEnter
+                };
+              }
+            }
             const distM = t * VOXEL_SIZE;
             return {
               vx,
@@ -32306,6 +32551,63 @@ var HalfVoxelWorld = class {
       }
     }
     return null;
+  }
+  /**
+   * Returns the outward normal (pointing away from the attached wall) for a ladder voxel.
+   * Respects explicit facing set by Minecraft-style placement first, then falls back to column-majority wall scan.
+   */
+  getLadderWallNormal(vx, vy, vz) {
+    const blockId = this.getBlock(vx, vy, vz);
+    const tr = getBlockTrait(blockId);
+    if (!tr?.isLadder) return null;
+    const explicit = this.getBlockFacing(vx, vy, vz);
+    if (explicit !== void 0) {
+      if (explicit === 0) return { nx: 0, nz: 1 };
+      if (explicit === 1) return { nx: 0, nz: -1 };
+      if (explicit === 2) return { nx: -1, nz: 0 };
+      return { nx: 1, nz: 0 };
+    }
+    let cntN = 0;
+    let cntS = 0;
+    let cntW = 0;
+    let cntE = 0;
+    for (let dy = -6; dy <= 6; dy++) {
+      const cy = vy + dy;
+      if (cy < 0 || cy >= this.sizeY) continue;
+      const cb = dy === 0 ? blockId : this.getBlock(vx, cy, vz);
+      if (cb !== blockId) {
+        if (dy > 1) break;
+        continue;
+      }
+      if (this.isSolid(vx, cy, vz - 1)) cntN++;
+      if (this.isSolid(vx, cy, vz + 1)) cntS++;
+      if (this.isSolid(vx - 1, cy, vz)) cntW++;
+      if (this.isSolid(vx + 1, cy, vz)) cntE++;
+    }
+    const best = Math.max(cntN, cntS, cntW, cntE);
+    if (best <= 0) return { nx: 0, nz: 1 };
+    if (cntN === best) return { nx: 0, nz: 1 };
+    if (cntS === best) return { nx: 0, nz: -1 };
+    if (cntW === best) return { nx: 1, nz: 0 };
+    return { nx: -1, nz: 0 };
+  }
+  /**
+   * Returns the outward normal (away from the attached wall/frame) for a plank barricade voxel.
+   * Barricades are strictly non-climbable; this is solely for thin rendering, blocking, and raycasting.
+   */
+  getBarricadeWallNormal(vx, vy, vz) {
+    const explicit = this.getBlockFacing(vx, vy, vz);
+    if (explicit !== void 0) {
+      if (explicit === 0) return { nx: 0, nz: 1 };
+      if (explicit === 1) return { nx: 0, nz: -1 };
+      if (explicit === 2) return { nx: -1, nz: 0 };
+      return { nx: 1, nz: 0 };
+    }
+    if (this.isSolid(vx, vy, vz - 1)) return { nx: 0, nz: 1 };
+    if (this.isSolid(vx, vy, vz + 1)) return { nx: 0, nz: -1 };
+    if (this.isSolid(vx - 1, vy, vz)) return { nx: 1, nz: 0 };
+    if (this.isSolid(vx + 1, vy, vz)) return { nx: -1, nz: 0 };
+    return { nx: 0, nz: 1 };
   }
   getCompressionStats() {
     let homogeneousCount = 0;
@@ -32874,6 +33176,16 @@ function sanitizeCookingStationState(raw) {
   };
 }
 
+// src/sim/respawn.ts
+var MP_PARACHUTE_DROP_HEIGHT = 52;
+function isBedSupportedByBlock(bed, vx, vy, vz, voxelSize) {
+  if (!bed) return false;
+  const bx = (vx + 0.5) * voxelSize;
+  const topY = (vy + 1) * voxelSize;
+  const bz = (vz + 0.5) * voxelSize;
+  return Math.abs(bed.x - bx) <= voxelSize * 1.15 && Math.abs(bed.z - bz) <= voxelSize * 1.15 && bed.y >= topY - 0.35 && bed.y <= topY + 0.55;
+}
+
 // src/sim/buildHistory.ts
 function areSameJoinedTeam(teamA, teamB) {
   const norm = (t) => {
@@ -32935,6 +33247,28 @@ function sealDoorTopGaps(world, x0, y0, z0, x1, y1, z1, lookup) {
   }
   return filled;
 }
+
+// src/sim/waterTowerStyle.ts
+var WATER_TOWER_DIMS = {
+  /** Height from ground pad to catwalk grating deck (meters) */
+  catwalkHeightM: 12,
+  /** Height of cylindrical tank wall above catwalk (meters) */
+  tankHeightM: 5.2,
+  /** Tank outer radius (meters) */
+  tankRadiusM: 3.3,
+  /** Catwalk outer radius (meters) */
+  catwalkRadiusM: 3.95,
+  /** Conical roof peak height above tank top (meters) */
+  roofHeightM: 2.35,
+  /** Bottom bowl depth hanging below catwalk deck (meters) */
+  bowlDepthM: 2.3,
+  /** Central riser pipe radius (meters) */
+  riserRadiusM: 0.58,
+  /** Leg base spread radius from tower center (meters) */
+  legBaseSpreadM: 4.15,
+  /** Access ladder horizontal offset from tower center on +Z side (meters) */
+  ladderOffsetZM: 3.65
+};
 
 // src/sim/prefabs.ts
 var containerSeq = 1;
@@ -33083,6 +33417,50 @@ function stampBackyardShed(world, x0, z0, floorY, callbacks, hideVaultHatch = fa
     )
   );
   return { hatchVx, hatchVz };
+}
+
+// src/sim/truckSpawner.ts
+function isVehiclePoseClearOfBuildings(world, cx, groundY, cz, yaw, kind) {
+  const halfLen = kind === "moving_truck" ? 2.95 : kind === "broken_ambulance" ? 2.25 : kind === "broken_pickup" ? 2.1 : 1.95;
+  const halfWid = kind === "moving_truck" ? 1.28 : kind === "broken_ambulance" ? 1.05 : 0.98;
+  const bodyH = kind === "moving_truck" ? 2.65 : kind === "broken_ambulance" ? 2.25 : 1.65;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const baseVy = Math.floor((groundY + 0.12) / VOXEL_SIZE);
+  const maxBodyVy = Math.min(world.sizeY - 1, Math.floor((groundY + bodyH) / VOXEL_SIZE));
+  const roofCheckMaxVy = Math.min(world.sizeY - 1, baseVy + 13);
+  const xSamples = [-halfLen, -halfLen * 0.45, 0, halfLen * 0.45, halfLen];
+  const zSamples = [-halfWid, 0, halfWid];
+  for (let xi = 0; xi < xSamples.length; xi++) {
+    const lx = xSamples[xi];
+    for (let zi = 0; zi < zSamples.length; zi++) {
+      const lz = zSamples[zi];
+      const wx = cx + lx * cosY + lz * sinY;
+      const wz = cz - lx * sinY + lz * cosY;
+      const vx = Math.floor(wx / VOXEL_SIZE);
+      const vz = Math.floor(wz / VOXEL_SIZE);
+      for (let vy = baseVy + 1; vy <= maxBodyVy; vy++) {
+        const id = world.getBlock(vx, vy, vz);
+        if (id === BLOCK_IDS.AIR) continue;
+        const tr = getBlockTrait(id);
+        if (!tr) continue;
+        if (tr.isFoliage || tr.isLiquid) continue;
+        if (tr.isSolid || tr.isDoor || tr.isFence || tr.isTreeLog) {
+          return false;
+        }
+      }
+      if (xi >= 1 && xi <= 3 && zi === 1) {
+        for (let vy = maxBodyVy + 1; vy <= roofCheckMaxVy; vy++) {
+          const id = world.getBlock(vx, vy, vz);
+          if (id === BLOCK_IDS.AIR) continue;
+          const tr = getBlockTrait(id);
+          if (!tr || tr.isFoliage || tr.isLiquid) continue;
+          if (tr.isSolid) return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 // src/sim/gearRegistry.ts
@@ -33731,6 +34109,56 @@ var GEAR_REGISTRY = {
     storageBonus: 2,
     modifiers: { bleedResist: 0.08, coldResist: 0.1 },
     summary: "Ripstop field trousers with bellows thigh pockets (+2 grid slots)."
+  },
+  canvas_trousers: {
+    id: "canvas_trousers",
+    name: "Slate Canvas Trousers",
+    shortTag: "CNVS",
+    slot: "pants",
+    layer: 1,
+    offset: 0.025,
+    affectedParts: ["legL", "legR"],
+    texture: {
+      pattern: "cargo_pants",
+      baseHex: "#3f454c",
+      accentHex: "#2c3036",
+      detailHex: "#6c737c"
+    },
+    tintColor: "#3f454c",
+    armor: 0.04,
+    radProtection: 0,
+    cloBonus: 0.28,
+    durability: 100,
+    maxDurability: 100,
+    weight: 0.72,
+    storageBonus: 0,
+    modifiers: {},
+    summary: "Heavy slate duck-canvas utility pants worn by rail crews."
+  },
+  work_khakis: {
+    id: "work_khakis",
+    name: "Ranch Khaki Work Pants",
+    shortTag: "KHKI",
+    slot: "pants",
+    layer: 1,
+    offset: 0.025,
+    affectedParts: ["legL", "legR"],
+    texture: {
+      pattern: "denim_jeans",
+      baseHex: "#7c6a4d",
+      accentHex: "#5c4d36",
+      detailHex: "#a38d68"
+    },
+    tintColor: "#7c6a4d",
+    armor: 0.03,
+    radProtection: 0,
+    cloBonus: 0.24,
+    durability: 92,
+    maxDurability: 92,
+    weight: 0.68,
+    storageBonus: 0,
+    modifiers: {},
+    summary: "Sun-faded tan field trousers suited for dry plains and scrub."
   },
   trail_boots: {
     id: "trail_boots",
@@ -34666,6 +35094,26 @@ var GEAR_REGISTRY = {
     modifiers: { infectionResist: 0.85, bleedResist: 0.06 },
     requiresFilter: true,
     summary: "Sealed subterranean CBRN gas mask with dual scrubbers (-88% rad)."
+  },
+  nvg_goggles: {
+    id: "nvg_goggles",
+    name: "PVS-31 Night Vision Goggles",
+    shortTag: "NVG",
+    slot: "face",
+    layer: 2,
+    offset: 0.036,
+    affectedParts: ["head"],
+    texture: { pattern: "helmet_shell", baseHex: "#1f2622", accentHex: "#3f4a43", detailHex: "#46ff87" },
+    tintColor: "#23382a",
+    armor: 0.05,
+    radProtection: 0,
+    cloBonus: 0.12,
+    durability: 180,
+    maxDurability: 180,
+    weight: 0.55,
+    storageBonus: 0,
+    modifiers: { stealthMult: 0.94 },
+    summary: "Dual-tube Gen-3 phosphor NVGs. Press [N] or hold [Y] to toggle."
   },
   hiking_boots: {
     id: "hiking_boots",
@@ -35993,8 +36441,8 @@ var ATTACHMENT_REGISTRY = {
   },
   opt_reflex_rmr: {
     id: "opt_reflex_rmr",
-    name: "Micro RMR Reflex Sight",
-    shortTag: "RMR",
+    name: "Micro Open Reflex Sight",
+    shortTag: "MRD",
     slot: "optic",
     rarity: "uncommon",
     weightKg: 0.08,
@@ -36124,8 +36572,8 @@ var ATTACHMENT_REGISTRY = {
   },
   rail_thermal_peq: {
     id: "rail_thermal_peq",
-    name: "PEQ-15 Dual Laser Illuminator",
-    shortTag: "PEQ",
+    name: "Dual Laser & Flood Module",
+    shortTag: "DLF",
     slot: "rail",
     rarity: "military",
     weightKg: 0.21,
@@ -36170,7 +36618,7 @@ var ATTACHMENT_REGISTRY = {
   // ── 20 NEW TACTICAL & FRONTIER UNIVERSAL ATTACHMENTS ──
   opt_thermal_flir: {
     id: "opt_thermal_flir",
-    name: "FLIR Thermal Imaging Scope",
+    name: "Thermal Imaging Scope",
     shortTag: "THR",
     slot: "optic",
     rarity: "military",
@@ -37614,34 +38062,34 @@ var LOOTABLE_FIREARM_CODES = [
   "wpn_crossbow_tactical"
 ];
 var FIREARM_DISPLAY_LABELS = {
-  wpn_ranch_3006_bolt: "Model 70 .30-06 Bolt Rifle",
+  wpn_ranch_3006_bolt: "Basin .30-06 Bolt Rifle",
   wpn_300blk_suppressed: "Suppressed .300 BLK Carbine",
-  wpn_12ga_pump: "870 12ga Pump Shotgun",
-  wpn_3030_lever: "Model 94 .30-30 Lever Carbine",
-  wpn_357_revolver: "Security-Six .357 Revolver",
+  wpn_12ga_pump: "Ranchhand 12ga Pump Shotgun",
+  wpn_3030_lever: "Saddleline .30-30 Lever Carbine",
+  wpn_357_revolver: "Trailwatch .357 Revolver",
   wpn_ar15_556: "Guardline 5.56mm Carbine",
-  wpn_9mm_pistol: "M9 9mm Field Pistol",
-  wpn_mp5_smg: "MP5A3 9mm Submachine Gun",
+  wpn_9mm_pistol: "Marshal 9mm Service Pistol",
+  wpn_mp5_smg: "Bunker 9mm Submachine Gun",
   wpn_dbl_12ga: "Coach 12ga Double-Barrel",
   wpn_22lr_trail: ".22 LR Trail Carbine",
-  wpn_trench_1897: "Model 1897 Trench 12ga",
-  wpn_akm_762: "AKM 7.62\xD739mm Rifle",
+  wpn_trench_1897: "Ironline Trench 12ga",
+  wpn_akm_762: "Redrock 7.62\xD739mm Rifle",
   wpn_hunting_bow: "Compound Hunting Bow",
   wpn_slingshot: "Frontier Pocket Slingshot",
-  wpn_ridgeback_700_270_std: "Ridgeback 700 .270 Bolt",
+  wpn_ridgeback_700_270_std: "Ridgeback .270 Bolt",
   wpn_creekline_243_bolt_std: "Creekline .243 Bolt Rifle",
   wpn_apex_t3_308_bolt_std: "Apex T3 .308 Bolt Rifle",
   wpn_summit_mk5_300_mag_std: "Summit Mk5 .300 Mag Rifle",
   wpn_timber_110_6_5mm_std: "Timber 110 6.5mm Bolt",
   wpn_ironwood_45_70_lever_std: "Ironwood .45-70 Lever Rifle",
   wpn_ranch_boss_44_mag_std: "Ranch Boss .44 Mag Lever",
-  wpn_drifter_1873_357_std: "Drifter 1873 .357 Lever",
+  wpn_drifter_1873_357_std: "Drifter .357 Lever",
   wpn_fieldmaster_12ga_pump_std: "Fieldmaster 12ga Pump",
   wpn_upland_20ga_pump_std: "Upland 20ga Pump Shotgun",
   wpn_stage_coach_12ga_sxs_std: "Stage Coach 12ga SxS",
   wpn_timberline_22_lr_ranch_std: "Timberline .22 LR Ranch",
   wpn_ranch_carbine_223_std: "Ranch Carbine .223",
-  wpn_scout_m14_308_std: "Scout M14 .308 Rifle",
+  wpn_scout_m14_308_std: "Scout .308 Battle Rifle",
   wpn_marshal_12ga_riot_std: "Marshal 12ga Riot Shotgun",
   wpn_deputy_p17_9mm_std: "Deputy P17 9mm Pistol",
   wpn_sheriff_p22_40_cal_std: "Sheriff P22 .40 Pistol",
@@ -37650,25 +38098,25 @@ var FIREARM_DISPLAY_LABELS = {
   wpn_trail_kit_22_revolver_std: "Trail Kit .22 Revolver",
   wpn_guard_dmr_7_62_std: "Guard DMR 7.62\xD751 Rifle",
   wpn_guard_sidearm_9mm_std: "Guard Sidearm 9mm",
-  wpn_m24_sniper_308: "M24 7.62mm Sniper Rifle",
-  wpn_barrett_50_amr: "M82 .50 Anti-Materiel Rifle",
-  wpn_svd_dragunov_762: "SVD 7.62\xD754R Marksman Rifle",
-  wpn_mk14_ebr_762: "Mk14 EBR 7.62mm Battle Rifle",
-  wpn_scar_h_308: "SCAR-H .308 Battle Rifle",
-  wpn_aug_a3_556: "AUG A3 5.56mm Bullpup",
-  wpn_famas_f1_556: "FAMAS F1 5.56mm Bullpup",
-  wpn_galil_ace_762: "Galil ACE 7.62\xD739mm Rifle",
-  wpn_sks_classic_762: "SKS 7.62\xD739mm Surplus Carbine",
-  wpn_p90_pdw_57: "P90 5.7mm Personal Defense",
-  wpn_vector_45_smg: "KRISS Vector .45 ACP SMG",
-  wpn_ump45_smg: "UMP-45 .45 ACP Tactical SMG",
-  wpn_uzi_micro_9mm: "UZI 9mm Micro Submachine Gun",
-  wpn_saiga_12ga_auto: "Saiga-12 Semi-Auto Shotgun",
-  wpn_benelli_m4_12ga: "M4 Tactical Semi-Auto 12ga",
-  wpn_ksg_12ga_bullpup: "KSG 12ga Twin-Tube Bullpup",
-  wpn_1911_45_acp: "M1911 .45 ACP Service Pistol",
-  wpn_deagle_50_ae: "Desert Eagle .50 AE Pistol",
-  wpn_mac10_9mm_machine: "MAC-10 9mm Machine Pistol",
+  wpn_m24_sniper_308: "Longshot 7.62mm Bolt Sniper",
+  wpn_barrett_50_amr: "Anvil .50 Anti-Materiel Rifle",
+  wpn_svd_dragunov_762: "Steppe 7.62\xD754R Marksman Rifle",
+  wpn_mk14_ebr_762: "Chassis 7.62mm Battle Rifle",
+  wpn_scar_h_308: "Modular .308 Battle Rifle",
+  wpn_aug_a3_556: "Alpine 5.56mm Bullpup",
+  wpn_famas_f1_556: "Burst 5.56mm Bullpup",
+  wpn_galil_ace_762: "Frontier 7.62\xD739mm Carbine",
+  wpn_sks_classic_762: "Surplus 7.62\xD739mm Carbine",
+  wpn_p90_pdw_57: "Top-Fed 5.7mm Personal Defense",
+  wpn_vector_45_smg: "Recoil-Drop .45 ACP SMG",
+  wpn_ump45_smg: "Heavy .45 ACP Tactical SMG",
+  wpn_uzi_micro_9mm: "Compact 9mm Micro SMG",
+  wpn_saiga_12ga_auto: "Box-Fed 12ga Auto Shotgun",
+  wpn_benelli_m4_12ga: "Tactical Semi-Auto 12ga",
+  wpn_ksg_12ga_bullpup: "Twin-Tube 12ga Bullpup",
+  wpn_1911_45_acp: "Classic .45 ACP Service Pistol",
+  wpn_deagle_50_ae: "Magnum .50 AE Heavy Pistol",
+  wpn_mac10_9mm_machine: "Boxy 9mm Machine Pistol",
   wpn_crossbow_tactical: "Compound Tactical Crossbow",
   wpn_pipe_shotgun: "Scrap 12ga Pipe Shotgun",
   wpn_pipe_smg: "Scrap 9mm Pipe SMG",
@@ -37830,6 +38278,536 @@ function rollExpansionLootForContainer(biomeId, seed, maxItems = 3) {
     if (it) out.push(it);
   }
   return out;
+}
+
+// src/sim/townLayout.ts
+function boxesOverlap2D(a, b, margin = 0) {
+  return a.minX - margin < b.maxX && a.maxX + margin > b.minX && a.minZ - margin < b.maxZ && a.maxZ + margin > b.minZ;
+}
+function getContainerFootprint(kind) {
+  switch (kind) {
+    case "bed":
+      return { hx: 0.65, hz: 1.05, h: 0.72 };
+    case "bedroll":
+      return { hx: 0.5, hz: 0.95, h: 0.25 };
+    case "couch":
+      return { hx: 1.05, hz: 0.52, h: 0.85 };
+    case "table":
+      return { hx: 0.82, hz: 0.55, h: 0.78 };
+    case "coffee_table":
+      return { hx: 0.65, hz: 0.42, h: 0.46 };
+    case "grocery_shelf":
+      return { hx: 0.95, hz: 0.36, h: 1.75 };
+    case "gun_case":
+      return { hx: 0.9, hz: 0.36, h: 1.15 };
+    case "ambulance_med":
+      return { hx: 0.58, hz: 0.36, h: 1.5 };
+    case "dresser":
+      return { hx: 0.62, hz: 0.36, h: 1.05 };
+    case "footlocker":
+      return { hx: 0.55, hz: 0.36, h: 0.48 };
+    case "crate":
+      return { hx: 0.48, hz: 0.48, h: 0.62 };
+    case "vault_locker":
+      return { hx: 0.48, hz: 0.36, h: 1.75 };
+    case "rad_barrel":
+      return { hx: 0.38, hz: 0.38, h: 0.9 };
+    default:
+      return { hx: 0.42, hz: 0.42, h: 0.5 };
+  }
+}
+function rotatedExtents(hx, hz, yaw) {
+  const c = Math.abs(Math.cos(yaw));
+  const s = Math.abs(Math.sin(yaw));
+  return { ex: hx * c + hz * s, ez: hx * s + hz * c };
+}
+var InteriorPlacementGuard = class {
+  constructor(x0Vx, z0Vx, x1Vx, z1Vx, floorVy, wallInsetVx = 1.08) {
+    this.placed = [];
+    this.keepOuts = [];
+    this.floorVy = floorVy;
+    this.innerBoundsM = {
+      minX: (x0Vx + wallInsetVx) * VOXEL_SIZE,
+      maxX: (x1Vx + 1 - wallInsetVx) * VOXEL_SIZE,
+      minZ: (z0Vx + wallInsetVx) * VOXEL_SIZE,
+      maxZ: (z1Vx + 1 - wallInsetVx) * VOXEL_SIZE
+    };
+  }
+  addKeepOutVoxels(x0Vx, z0Vx, x1Vx, z1Vx) {
+    this.keepOuts.push({
+      minX: x0Vx * VOXEL_SIZE,
+      maxX: (x1Vx + 1) * VOXEL_SIZE,
+      minZ: z0Vx * VOXEL_SIZE,
+      maxZ: (z1Vx + 1) * VOXEL_SIZE
+    });
+  }
+  addKeepOutMeters(minX, minZ, maxX, maxZ) {
+    this.keepOuts.push({ minX, maxX, minZ, maxZ });
+  }
+  getPlacedCount() {
+    return this.placed.length;
+  }
+  getPlacedBoxes() {
+    return this.placed;
+  }
+  canPlace(world, kind, wx, wz, yaw, extraGapM = 0.08) {
+    const fp = getContainerFootprint(kind);
+    const { ex, ez } = rotatedExtents(fp.hx, fp.hz, yaw);
+    const box = {
+      minX: wx - ex,
+      maxX: wx + ex,
+      minZ: wz - ez,
+      maxZ: wz + ez
+    };
+    if (box.minX < this.innerBoundsM.minX || box.maxX > this.innerBoundsM.maxX || box.minZ < this.innerBoundsM.minZ || box.maxZ > this.innerBoundsM.maxZ) {
+      return false;
+    }
+    for (let i = 0; i < this.keepOuts.length; i++) {
+      if (boxesOverlap2D(box, this.keepOuts[i], 0.04)) return false;
+    }
+    for (let i = 0; i < this.placed.length; i++) {
+      if (boxesOverlap2D(box, this.placed[i], extraGapM)) return false;
+    }
+    if (world) {
+      const vx0 = Math.floor((box.minX + 0.04) / VOXEL_SIZE);
+      const vx1 = Math.floor((box.maxX - 0.04) / VOXEL_SIZE);
+      const vz0 = Math.floor((box.minZ + 0.04) / VOXEL_SIZE);
+      const vz1 = Math.floor((box.maxZ - 0.04) / VOXEL_SIZE);
+      const vyTop = this.floorVy + Math.max(0, Math.floor((fp.h - 0.05) / VOXEL_SIZE));
+      for (let vy = this.floorVy; vy <= vyTop; vy++) {
+        for (let vz = vz0; vz <= vz1; vz++) {
+          for (let vx = vx0; vx <= vx1; vx++) {
+            const bid = world.getBlock(vx, vy, vz);
+            if (bid !== 0 && world.isSolid(vx, vy, vz)) return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+  /**
+   * Attempts to place a container at (wx, wz). If blocked, nudges cleanly along a small ring
+   * inside the room bounds so furniture never disappears unnecessarily AND never clips!
+   */
+  tryRegister(world, container, registerFn, allowNudge = true) {
+    if (this.canPlace(world, container.kind, container.x, container.z, container.yaw)) {
+      const fp = getContainerFootprint(container.kind);
+      const { ex, ez } = rotatedExtents(fp.hx, fp.hz, container.yaw);
+      this.placed.push({
+        minX: container.x - ex,
+        maxX: container.x + ex,
+        minZ: container.z - ez,
+        maxZ: container.z + ez
+      });
+      registerFn(container);
+      return true;
+    }
+    if (!allowNudge) return false;
+    const offsets = [
+      [0.5, 0],
+      [-0.5, 0],
+      [0, 0.5],
+      [0, -0.5],
+      [0.75, 0.5],
+      [-0.75, 0.5],
+      [0.75, -0.5],
+      [-0.75, -0.5],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+    for (const [dx, dz] of offsets) {
+      const tx = container.x + dx;
+      const tz = container.z + dz;
+      if (this.canPlace(world, container.kind, tx, tz, container.yaw)) {
+        container.x = tx;
+        container.z = tz;
+        const fp = getContainerFootprint(container.kind);
+        const { ex, ez } = rotatedExtents(fp.hx, fp.hz, container.yaw);
+        this.placed.push({ minX: tx - ex, maxX: tx + ex, minZ: tz - ez, maxZ: tz + ez });
+        registerFn(container);
+        return true;
+      }
+    }
+    return false;
+  }
+};
+function hash2(a, b, seed) {
+  let n = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(seed | 0, 1442695041);
+  n = (n ^ n >>> 13) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ n >>> 16) >>> 0) / 4294967295;
+}
+function isTownAbandoned(cx, cz, seed, forceAbandoned) {
+  if (typeof forceAbandoned === "boolean") return forceAbandoned;
+  return hash2(cx + 31, cz + 47, seed + 5119) < 0.48;
+}
+var TOWN_HALF_SPAN_X = 68;
+var TOWN_HALF_SPAN_Z = 52;
+function getRoadSegmentBox(seg, extraPad = 0) {
+  const hw = seg.halfW + extraPad;
+  return {
+    minX: Math.min(seg.x0, seg.x1) - hw,
+    maxX: Math.max(seg.x0, seg.x1) + hw,
+    minZ: Math.min(seg.z0, seg.z1) - hw,
+    maxZ: Math.max(seg.z0, seg.z1) + hw
+  };
+}
+function generateProceduralTownPlan(cx, cz, seed, name, floorVy, forceAbandoned) {
+  const tSeed = seed + cx * 43 + cz * 59;
+  const styles = [
+    "bent_loop_deadend",
+    "t_turn_spur",
+    "zig_crossroads",
+    "main_culdesac"
+  ];
+  const layoutStyle = styles[Math.floor(hash2(cx, cz, tSeed + 19) * styles.length) % styles.length];
+  const abandoned = isTownAbandoned(cx, cz, seed, forceAbandoned);
+  const roads = [];
+  if (layoutStyle === "bent_loop_deadend") {
+    roads.push({ x0: cx - 60, z0: cz, x1: cx + 18, z1: cz, halfW: 5, isMain: true });
+    roads.push({ x0: cx + 18, z0: cz, x1: cx + 18, z1: cz - 14, halfW: 5, isMain: true });
+    roads.push({ x0: cx + 18, z0: cz - 14, x1: cx + 58, z1: cz - 14, halfW: 5, isMain: true });
+    roads.push({ x0: cx - 18, z0: cz, x1: cx - 18, z1: cz + 38, halfW: 4, isMain: false, isDeadEnd: true, isCulDeSac: true });
+    roads.push({ x0: cx - 44, z0: cz, x1: cx - 44, z1: cz - 38, halfW: 4, isMain: false, isDeadEnd: true });
+  } else if (layoutStyle === "t_turn_spur") {
+    roads.push({ x0: cx - 58, z0: cz - 4, x1: cx + 58, z1: cz - 4, halfW: 5, isMain: true });
+    roads.push({ x0: cx, z0: cz - 4, x1: cx, z1: cz + 38, halfW: 5, isMain: true });
+    roads.push({ x0: cx, z0: cz + 38, x1: cx + 38, z1: cz + 38, halfW: 4, isMain: false, isDeadEnd: true, isCulDeSac: true });
+    roads.push({ x0: cx - 34, z0: cz - 4, x1: cx - 34, z1: cz - 40, halfW: 4, isMain: false, isDeadEnd: true });
+  } else if (layoutStyle === "zig_crossroads") {
+    roads.push({ x0: cx - 60, z0: cz - 2, x1: cx + 60, z1: cz - 2, halfW: 5, isMain: true });
+    roads.push({ x0: cx - 10, z0: cz - 42, x1: cx - 10, z1: cz - 2, halfW: 4, isMain: false });
+    roads.push({ x0: cx + 10, z0: cz - 2, x1: cx + 10, z1: cz + 42, halfW: 4, isMain: false, isDeadEnd: true, isCulDeSac: true });
+    roads.push({ x0: cx - 10, z0: cz - 42, x1: cx - 36, z1: cz - 42, halfW: 4, isMain: false, isDeadEnd: true });
+  } else {
+    roads.push({ x0: cx - 60, z0: cz, x1: cx + 54, z1: cz, halfW: 5, isMain: true, isDeadEnd: true, isCulDeSac: true });
+    roads.push({ x0: cx + 22, z0: cz, x1: cx + 22, z1: cz - 38, halfW: 4, isMain: false, isDeadEnd: true });
+    roads.push({ x0: cx - 26, z0: cz, x1: cx - 26, z1: cz + 38, halfW: 4, isMain: false });
+    roads.push({ x0: cx - 26, z0: cz + 38, x1: cx + 14, z1: cz + 38, halfW: 4, isMain: false, isDeadEnd: true, isCulDeSac: true });
+  }
+  const requiredKinds = [
+    "police_station",
+    "medical_center",
+    "grocery_store",
+    "essential_store"
+  ];
+  const extraCommercial = [
+    "gas_station",
+    "diner",
+    "motel",
+    "auto_garage",
+    "fire_station",
+    "gun_tackle",
+    "hardware_store"
+  ];
+  for (let i = extraCommercial.length - 1; i > 0; i--) {
+    const j = Math.floor(hash2(i + 7, cx + cz, tSeed + 71) * (i + 1));
+    const tmp = extraCommercial[i];
+    extraCommercial[i] = extraCommercial[j];
+    extraCommercial[j] = tmp;
+  }
+  const buildingBoxes = [];
+  const buildings = [];
+  const isLotFree = (x0, z0, x1, z1, roadPad = 2, bldPad = 2) => {
+    const box = { minX: x0, maxX: x1, minZ: z0, maxZ: z1 };
+    if (x0 < cx - TOWN_HALF_SPAN_X + 4 || x1 > cx + TOWN_HALF_SPAN_X - 4 || z0 < cz - TOWN_HALF_SPAN_Z + 4 || z1 > cz + TOWN_HALF_SPAN_Z - 4) {
+      return false;
+    }
+    for (const seg of roads) {
+      if (boxesOverlap2D(box, getRoadSegmentBox(seg, roadPad))) return false;
+      if (seg.isCulDeSac) {
+        const tx = seg.x1;
+        const tz = seg.z1;
+        const r = seg.halfW + 4;
+        if (boxesOverlap2D(box, { minX: tx - r, maxX: tx + r, minZ: tz - r, maxZ: tz + r })) return false;
+      }
+    }
+    for (const b of buildingBoxes) {
+      if (boxesOverlap2D(box, b, bldPad)) return false;
+    }
+    return true;
+  };
+  const dimsFor = (kind) => {
+    switch (kind) {
+      case "grocery_store":
+        return { w: 20, d: 14 };
+      case "medical_center":
+        return { w: 18, d: 13 };
+      case "police_station":
+        return { w: 17, d: 13 };
+      case "essential_store":
+        return { w: 16, d: 12 };
+      case "fire_station":
+      case "auto_garage":
+      case "gas_station":
+        return { w: 16, d: 12 };
+      case "motel":
+        return { w: 18, d: 11 };
+      case "residential_house":
+        return { w: 14, d: 11 };
+      case "backyard_shed":
+        return { w: 8, d: 7 };
+      default:
+        return { w: 15, d: 12 };
+    }
+  };
+  const tryPlaceOnRoad = (kind, seg, alongFrac, side) => {
+    const { w, d } = dimsFor(kind);
+    const isHoriz = Math.abs(seg.x1 - seg.x0) >= Math.abs(seg.z1 - seg.z0);
+    const px = Math.round(seg.x0 + (seg.x1 - seg.x0) * alongFrac);
+    const pz = Math.round(seg.z0 + (seg.z1 - seg.z0) * alongFrac);
+    const setback = seg.halfW + 3;
+    let x0 = 0;
+    let z0 = 0;
+    let x1 = 0;
+    let z1 = 0;
+    let doorFacing = "south";
+    let doorX = 0;
+    let doorZ = 0;
+    if (isHoriz) {
+      x0 = px - Math.floor(w * 0.5);
+      x1 = x0 + w;
+      if (side < 0) {
+        z1 = pz - setback;
+        z0 = z1 - d;
+        doorFacing = "south";
+        doorZ = z1;
+      } else {
+        z0 = pz + setback;
+        z1 = z0 + d;
+        doorFacing = "north";
+        doorZ = z0;
+      }
+      doorX = Math.floor((x0 + x1) * 0.5) - 1;
+    } else {
+      const bx0 = side < 0 ? px - setback - d : px + setback;
+      const bx1 = bx0 + d;
+      const bz0 = pz - Math.floor(w * 0.5);
+      const bz1 = bz0 + w;
+      x0 = bx0;
+      x1 = bx1;
+      z0 = bz0;
+      z1 = bz1;
+      doorFacing = side < 0 ? "east" : "west";
+      doorX = side < 0 ? x1 : x0;
+      doorZ = Math.floor((z0 + z1) * 0.5) - 1;
+    }
+    if (!isLotFree(x0, z0, x1, z1, 2, 2)) return false;
+    buildingBoxes.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+    buildings.push({ kind, x0, z0, x1, z1, doorFacing, doorX, doorZ });
+    return true;
+  };
+  const horizRoads = roads.filter((r) => Math.abs(r.x1 - r.x0) >= Math.abs(r.z1 - r.z0));
+  const candidateFracs = [0.22, 0.52, 0.8, 0.36, 0.66, 0.14, 0.88];
+  const tryOrder = [
+    ...requiredKinds,
+    ...extraCommercial.slice(0, 4),
+    "residential_house",
+    "residential_house",
+    "residential_house",
+    "backyard_shed"
+  ];
+  for (const kind of tryOrder) {
+    let placed = false;
+    const preferNorth = kind === "police_station" || kind === "medical_center" || kind === "grocery_store";
+    const sides = preferNorth ? [-1, 1] : [1, -1];
+    for (const seg of horizRoads) {
+      for (const side of sides) {
+        for (const f of candidateFracs) {
+          if (tryPlaceOnRoad(kind, seg, f, side)) {
+            placed = true;
+            break;
+          }
+        }
+        if (placed) break;
+      }
+      if (placed) break;
+    }
+    if (!placed && horizRoads.length > 0) {
+      const { w, d } = dimsFor(kind);
+      for (const seg of horizRoads) {
+        const minX = Math.min(seg.x0, seg.x1);
+        const maxX = Math.max(seg.x0, seg.x1);
+        for (const side of sides) {
+          for (let tx = minX + 8; tx <= maxX - 8; tx += 4) {
+            const setback = seg.halfW + 3;
+            const x0 = tx - Math.floor(w * 0.5);
+            const x1 = x0 + w;
+            const z0 = side < 0 ? seg.z0 - setback - d : seg.z0 + setback;
+            const z1 = z0 + d;
+            if (isLotFree(x0, z0, x1, z1, 2, 2)) {
+              buildingBoxes.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+              buildings.push({
+                kind,
+                x0,
+                z0,
+                x1,
+                z1,
+                doorFacing: side < 0 ? "south" : "north",
+                doorX: Math.floor((x0 + x1) * 0.5) - 1,
+                doorZ: side < 0 ? z1 : z0
+              });
+              placed = true;
+              break;
+            }
+          }
+          if (placed) break;
+        }
+        if (placed) break;
+      }
+    }
+    if (!placed) {
+      const { w, d } = dimsFor(kind);
+      outerSweep: for (let tz = cz - TOWN_HALF_SPAN_Z + 8; tz <= cz + TOWN_HALF_SPAN_Z - d - 8; tz += 6) {
+        for (let tx = cx - TOWN_HALF_SPAN_X + 8; tx <= cx + TOWN_HALF_SPAN_X - w - 8; tx += 6) {
+          if (isLotFree(tx, tz, tx + w, tz + d, 2, 2)) {
+            const faceSouth = tz <= cz;
+            buildingBoxes.push({ minX: tx, maxX: tx + w, minZ: tz, maxZ: tz + d });
+            buildings.push({
+              kind,
+              x0: tx,
+              z0: tz,
+              x1: tx + w,
+              z1: tz + d,
+              doorFacing: faceSouth ? "south" : "north",
+              doorX: Math.floor((tx + tx + w) * 0.5) - 1,
+              doorZ: faceSouth ? tz + d : tz
+            });
+            placed = true;
+            break outerSweep;
+          }
+        }
+      }
+    }
+  }
+  let wtVx = cx + TOWN_HALF_SPAN_X - 15;
+  let wtVz = cz - TOWN_HALF_SPAN_Z + 15;
+  const wtCandidates = [
+    [cx + TOWN_HALF_SPAN_X - 14, cz - TOWN_HALF_SPAN_Z + 14],
+    [cx - TOWN_HALF_SPAN_X + 14, cz - TOWN_HALF_SPAN_Z + 14],
+    [cx + TOWN_HALF_SPAN_X - 14, cz + TOWN_HALF_SPAN_Z - 14],
+    [cx - TOWN_HALF_SPAN_X + 14, cz + TOWN_HALF_SPAN_Z - 14],
+    [cx + 42, cz - 34],
+    [cx - 42, cz - 34],
+    [cx + 42, cz + 34],
+    [cx - 42, cz + 34]
+  ];
+  for (const [wx, wz] of wtCandidates) {
+    if (isLotFree(wx - 8, wz - 8, wx + 8, wz + 8, 2, 2)) {
+      wtVx = wx;
+      wtVz = wz;
+      buildingBoxes.push({ minX: wx - 8, maxX: wx + 8, minZ: wz - 8, maxZ: wz + 8 });
+      break;
+    }
+  }
+  const vehicles = [];
+  const vehPool = [
+    "broken_pickup",
+    "broken_sedan",
+    "broken_ambulance",
+    "moving_truck"
+  ];
+  const vehFootprints = [];
+  const targetVehCount = abandoned ? 5 : 4;
+  for (let sIdx = 0; sIdx < roads.length && vehicles.length < targetVehCount; sIdx++) {
+    const seg = roads[sIdx];
+    const isHoriz = Math.abs(seg.x1 - seg.x0) >= Math.abs(seg.z1 - seg.z0);
+    const len = Math.hypot(seg.x1 - seg.x0, seg.z1 - seg.z0);
+    if (len < 22) continue;
+    const tries = seg.isMain ? [0.24, 0.56, 0.78] : [0.45, 0.68];
+    for (let tIdx = 0; tIdx < tries.length && vehicles.length < targetVehCount; tIdx++) {
+      const f = tries[tIdx];
+      const laneSide = (sIdx + tIdx) % 2 === 0 ? 1 : -1;
+      const vx = isHoriz ? Math.round(seg.x0 + (seg.x1 - seg.x0) * f) : seg.x0 + laneSide * 2;
+      const vz = isHoriz ? seg.z0 + laneSide * 2 : Math.round(seg.z0 + (seg.z1 - seg.z0) * f);
+      const yaw = isHoriz ? laneSide > 0 ? 0 : Math.PI : laneSide > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      const kind = vehPool[(sIdx + tIdx + Math.floor(hash2(vx, vz, tSeed) * vehPool.length)) % vehPool.length];
+      const hx = isHoriz ? 6.5 : 3.2;
+      const hz = isHoriz ? 3.2 : 6.5;
+      const vBox = { minX: vx - hx, maxX: vx + hx, minZ: vz - hz, maxZ: vz + hz };
+      let blocked = false;
+      for (const bb of buildingBoxes) {
+        if (boxesOverlap2D(vBox, bb, 3.5)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        for (const vb of vehFootprints) {
+          if (boxesOverlap2D(vBox, vb, 3)) {
+            blocked = true;
+            break;
+          }
+        }
+      }
+      if (blocked) continue;
+      vehFootprints.push(vBox);
+      const roll = hash2(vx + 3, vz + 7, tSeed + 901);
+      vehicles.push({
+        kind,
+        vx,
+        vz,
+        yaw: yaw + (roll - 0.5) * 0.08,
+        // Abandoned towns spawn already-exploded charred wrecks + heavily rusted cars!
+        charred: abandoned && roll < 0.42,
+        rusted: abandoned ? roll >= 0.42 : roll > 0.55
+      });
+    }
+  }
+  const doorways = buildings.filter((b) => b.kind !== "backyard_shed").map((b) => {
+    const outDx = b.doorFacing === "east" ? 1 : b.doorFacing === "west" ? -1 : 0;
+    const outDz = b.doorFacing === "south" ? 1 : b.doorFacing === "north" ? -1 : 0;
+    return {
+      x: (b.doorX + 0.5) * VOXEL_SIZE,
+      y: floorVy * VOXEL_SIZE,
+      z: (b.doorZ + 0.5) * VOXEL_SIZE,
+      outDx,
+      outDz,
+      buildingKind: b.kind
+    };
+  });
+  const raiderPatrolPoints = [];
+  if (abandoned) {
+    for (const seg of roads) {
+      const mx = (seg.x0 + seg.x1) * 0.5;
+      const mz = (seg.z0 + seg.z1) * 0.5;
+      raiderPatrolPoints.push({ x: mx * VOXEL_SIZE, y: floorVy * VOXEL_SIZE, z: mz * VOXEL_SIZE });
+      if (seg.isDeadEnd) {
+        raiderPatrolPoints.push({ x: seg.x1 * VOXEL_SIZE, y: floorVy * VOXEL_SIZE, z: seg.z1 * VOXEL_SIZE });
+      }
+    }
+  }
+  return {
+    id: `town_${cx}_${cz}`,
+    name,
+    cxVx: cx,
+    czVx: cz,
+    floorVy,
+    isAbandoned: abandoned,
+    layoutStyle,
+    bounds: {
+      minX: cx - TOWN_HALF_SPAN_X,
+      maxX: cx + TOWN_HALF_SPAN_X,
+      minZ: cz - TOWN_HALF_SPAN_Z,
+      maxZ: cz + TOWN_HALF_SPAN_Z
+    },
+    roads,
+    buildings,
+    vehicles,
+    doorways,
+    waterTower: {
+      vx: wtVx,
+      vz: wtVz,
+      x: (wtVx + 0.5) * VOXEL_SIZE,
+      y: floorVy * VOXEL_SIZE,
+      z: (wtVz + 0.5) * VOXEL_SIZE,
+      catwalkVy: floorVy + 24
+      // 24 half-voxels = 12.0m matching WATER_TOWER_DIMS.catwalkHeightM
+    },
+    raiderPatrolPoints
+  };
 }
 
 // src/sim/americanBuildings.ts
@@ -38112,7 +39090,7 @@ function pickHouseArchetype(biome, seed, variant) {
   ];
   return pool[Math.floor(r * pool.length) % pool.length];
 }
-function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchetype, groundBlockOverride) {
+function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchetype, groundBlockOverride, isAbandoned = false) {
   const { world } = ctx;
   const theme = getRegionalTheme(biome);
   const hSeed = ctx.seed + variant * 131 + Math.floor(x0) * 17 + Math.floor(z0) * 31;
@@ -38242,7 +39220,7 @@ function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchety
       }
       for (let s = 0; s < 5; s++) {
         world.setBlock(x0 + 2, fY + s, z0 + 6 - s, BLOCK_IDS.PINE_STAIRS, false);
-        world.setBlockFacing(x0 + 2, fY + s, z0 + 6 - s, 1);
+        world.setBlockFacing(x0 + 2, fY + s, z0 + 6 - s, 0);
       }
       world.setBlock(x0 + 6, fY + 4, z0 + 5, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
       world.setBlock(x0 + 6, fY + 9, z0 + 5, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
@@ -38322,30 +39300,74 @@ function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchety
       world.setBlock(fx, floorY, z1 + 4, theme.fence, false);
     }
   }
+  const houseGuard = new InteriorPlacementGuard(x0, z0, x1, z1, fY, archetype === "a_frame_cabin" ? 1.8 : 1.15);
+  houseGuard.addKeepOutVoxels(doorX - 1, z1 - 3, doorX + 2, z1);
+  if (archetype === "colonial_two_story") {
+    houseGuard.addKeepOutVoxels(x0 + 1, z0 + 1, x0 + 3, z0 + 7);
+  } else if (archetype === "a_frame_cabin") {
+    houseGuard.addKeepOutVoxels(x0 + 2, z0 + 4, x0 + 4, z0 + 6);
+  }
   const furnPick = Math.floor(detHash(x0, z0, hSeed + 19) * 3);
-  ctx.registerContainer(
+  houseGuard.tryRegister(
+    world,
     makeContainer(
       furnPick === 0 ? "bed" : "bedroll",
       furnPick === 0 ? "Residential Bed" : "Camped Floor Bedroll",
-      (x1 - 2.2) * VOXEL_SIZE,
+      (x1 - 2.3) * VOXEL_SIZE,
       fY * VOXEL_SIZE,
-      (z0 + 2.4) * VOXEL_SIZE,
+      (z0 + 3) * VOXEL_SIZE,
       0,
       "civilian",
       false
-    )
+    ),
+    ctx.registerContainer
   );
   if (furnPick !== 2) {
-    ctx.registerContainer(
-      makeContainer("dresser", "Bedroom Dresser", (x1 - 1.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 1.8) * VOXEL_SIZE, -Math.PI * 0.5, "civilian")
+    houseGuard.tryRegister(
+      world,
+      makeContainer("dresser", "Bedroom Dresser", (x1 - 2.1) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 2.3) * VOXEL_SIZE, -Math.PI * 0.5, "civilian"),
+      ctx.registerContainer
     );
   }
-  ctx.registerContainer(
-    makeContainer(furnPick === 2 ? "footlocker" : "crate", "Home Supply Box", (x0 + 2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 2.6) * VOXEL_SIZE, 0.2, furnPick === 1 ? "grocery" : "civilian")
+  houseGuard.tryRegister(
+    world,
+    makeContainer(furnPick === 2 ? "footlocker" : "crate", "Home Supply Box", (x0 + 2.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 2.8) * VOXEL_SIZE, 0, furnPick === 1 ? "grocery" : "civilian"),
+    ctx.registerContainer
   );
-  ctx.registerContainer(
-    makeContainer("couch", "Living Room Sofa", (x0 + 3.2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 5.8) * VOXEL_SIZE, 0, "civilian", false)
+  houseGuard.tryRegister(
+    world,
+    makeContainer("couch", "Living Room Sofa", (x0 + 3.8) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 2.5) * VOXEL_SIZE, Math.PI, "civilian", false),
+    ctx.registerContainer
   );
+  if (isAbandoned) {
+    for (let by = 0; by <= 2; by++) {
+      world.setBlock(doorX, fY + by, z1 + 1, BLOCK_IDS.PLANK_BARRICADE, false);
+      world.setBlockFacing(doorX, fY + by, z1 + 1, 0);
+      world.setBlock(doorX + 1, fY + by, z1 + 1, BLOCK_IDS.PLANK_BARRICADE, false);
+      world.setBlockFacing(doorX + 1, fY + by, z1 + 1, 0);
+    }
+    for (const wx of [x0 + 2, x0 + 3, x1 - 3, x1 - 2]) {
+      for (let wy = 2; wy <= 3; wy++) {
+        if (world.getBlock(wx, fY + wy, z1) === theme.glass) {
+          world.setBlock(wx, fY + wy, z1 + 1, BLOCK_IDS.PLANK_BARRICADE, false);
+          world.setBlockFacing(wx, fY + wy, z1 + 1, 0);
+        }
+      }
+    }
+    if (detHash(x0 + 7, z0 + 11, hSeed) > 0.45) {
+      ctx.registerProp(
+        makeProp(
+          detHash(x0, z0, hSeed + 51) > 0.72 ? "skeleton" : "corpse_survivor",
+          (x0 + 2.5) * VOXEL_SIZE,
+          fY * VOXEL_SIZE,
+          (z0 + 1.9) * VOXEL_SIZE,
+          0,
+          void 0,
+          "slumped_wall"
+        )
+      );
+    }
+  }
   const lHash = (salt) => detHash(x0 + salt * 7, z0 + salt * 13, hSeed);
   if (lHash(1) > 0.32) {
     ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (x0 + 2.2) * VOXEL_SIZE, y: fY * VOXEL_SIZE, z: (z1 - 2.2) * VOXEL_SIZE, yaw: lHash(2) * Math.PI, label: "Canned Trail Ration" }));
@@ -38572,45 +39594,109 @@ function stampProceduralFarm(ctx, cx, cz, title, biome, padY) {
     kind: "farm"
   });
 }
-function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, groundBlock) {
+function barricadeBuildingExterior(ctx, slot, y0, glassIds) {
   const { world } = ctx;
+  const { x0, z0, x1, z1, doorFacing } = slot;
+  const isHorizDoor = doorFacing === "north" || doorFacing === "south";
+  if (isHorizDoor) {
+    const wallZ = doorFacing === "south" ? z1 : z0;
+    const outZ = doorFacing === "south" ? wallZ + 1 : wallZ - 1;
+    const facing = doorFacing === "south" ? 0 : 1;
+    for (let dx = slot.doorX; dx <= slot.doorX + 1; dx++) {
+      for (let by = 0; by <= 2; by++) {
+        world.setBlock(dx, y0 + by, outZ, BLOCK_IDS.PLANK_BARRICADE, false);
+        world.setBlockFacing(dx, y0 + by, outZ, facing);
+      }
+    }
+    for (let x = x0 + 1; x <= x1 - 1; x++) {
+      for (let by = 2; by <= 3; by++) {
+        const b = world.getBlock(x, y0 + by, wallZ);
+        if (glassIds.includes(b)) {
+          world.setBlock(x, y0 + by, outZ, BLOCK_IDS.PLANK_BARRICADE, false);
+          world.setBlockFacing(x, y0 + by, outZ, facing);
+        }
+      }
+    }
+  } else {
+    const wallX = doorFacing === "east" ? x1 : x0;
+    const outX = doorFacing === "east" ? wallX + 1 : wallX - 1;
+    const facing = doorFacing === "east" ? 3 : 2;
+    for (let dz = slot.doorZ; dz <= slot.doorZ + 1; dz++) {
+      for (let by = 0; by <= 2; by++) {
+        world.setBlock(outX, y0 + by, dz, BLOCK_IDS.PLANK_BARRICADE, false);
+        world.setBlockFacing(outX, y0 + by, dz, facing);
+      }
+    }
+    for (let z = z0 + 1; z <= z1 - 1; z++) {
+      for (let by = 2; by <= 3; by++) {
+        const b = world.getBlock(wallX, y0 + by, z);
+        if (glassIds.includes(b)) {
+          world.setBlock(outX, y0 + by, z, BLOCK_IDS.PLANK_BARRICADE, false);
+          world.setBlockFacing(outX, y0 + by, z, facing);
+        }
+      }
+    }
+  }
+}
+function stampTownBuilding(ctx, slot, y0, theme, isAbandoned) {
+  const { world } = ctx;
+  const { kind, x0, z0, x1, z1 } = slot;
+  const doorFaceSouth = slot.doorFacing !== "north";
   const doorZ = doorFaceSouth ? z1 : z0;
   const doorX = Math.floor((x0 + x1) * 0.5) - 1;
   const outDir = doorFaceSouth ? 1 : -1;
-  const isConcreteFloor = kind === "gas_station" || kind === "auto_garage" || kind === "fire_station" || kind === "sheriff_pd" || kind === "clinic_pharmacy";
+  const backZ = doorFaceSouth ? z0 : z1;
+  const inDir = doorFaceSouth ? 1 : -1;
+  const isConcreteFloor = kind === "gas_station" || kind === "auto_garage" || kind === "fire_station" || kind === "police_station" || kind === "medical_center" || kind === "grocery_store";
+  pourFooting(ctx, x0, z0, x1, z1, y0, theme.foundation);
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
-      world.setBlock(x, y0 - 1, z, isConcreteFloor ? BLOCK_IDS.POURED_CONCRETE : BLOCK_IDS.PINE_FLOOR_PLANK, false);
+      world.setBlock(
+        x,
+        y0 - 1,
+        z,
+        isConcreteFloor ? BLOCK_IDS.POURED_CONCRETE : BLOCK_IDS.PINE_FLOOR_PLANK,
+        false
+      );
     }
   }
-  clearBoxAir(ctx, x0, y0, z0, x1, y0 + 10, z1);
-  const wallBlock = kind === "fire_station" || kind === "sheriff_pd" ? BLOCK_IDS.TOWN_BRICK_WALL : kind === "auto_garage" ? BLOCK_IDS.CINDERBLOCK_WALL : kind === "diner" ? BLOCK_IDS.HOUSE_SIDING_CREAM : kind === "gas_station" ? BLOCK_IDS.HOUSE_SIDING_SLATE : kind === "motel" ? BLOCK_IDS.HOUSE_SIDING_SAND : kind === "clinic_pharmacy" ? BLOCK_IDS.HOUSE_SIDING_SAGE : kind === "hardware_store" ? BLOCK_IDS.WEATHERED_SHIPLAP : theme.wallPrimary[0];
-  const wallH = kind === "fire_station" ? 6 : 5;
+  clearBoxAir(ctx, x0, y0, z0, x1, y0 + 11, z1);
+  const wallBlock = kind === "fire_station" || kind === "police_station" ? BLOCK_IDS.TOWN_BRICK_WALL : kind === "auto_garage" || kind === "grocery_store" ? BLOCK_IDS.CINDERBLOCK_WALL : kind === "diner" ? BLOCK_IDS.HOUSE_SIDING_CREAM : kind === "gas_station" ? BLOCK_IDS.HOUSE_SIDING_SLATE : kind === "motel" ? BLOCK_IDS.HOUSE_SIDING_SAND : kind === "medical_center" ? BLOCK_IDS.HOUSE_SIDING_SAGE : kind === "essential_store" || kind === "hardware_store" ? BLOCK_IDS.WEATHERED_SHIPLAP : theme.wallPrimary[0];
+  const wallH = kind === "fire_station" || kind === "grocery_store" ? 6 : 5;
   for (let y = 0; y <= wallH; y++) {
     for (let x = x0; x <= x1; x++) {
       for (let z = z0; z <= z1; z++) {
         const onWall = x === x0 || x === x1 || z === z0 || z === z1;
         if (!onWall) continue;
-        if ((kind === "auto_garage" || kind === "fire_station") && z === doorZ && x >= x0 + 2 && x <= x0 + 6 && y <= 4) {
+        if ((kind === "auto_garage" || kind === "fire_station") && z === doorZ && x >= x0 + 2 && x <= Math.min(doorX - 2, x0 + 6) && y <= 4) {
           continue;
         }
         if (z === doorZ && (x === doorX || x === doorX + 1) && y <= 3) continue;
-        const isGlassFront = z === doorZ && y >= 2 && y <= 3 && (kind === "diner" || kind === "gas_station" || kind === "clinic_pharmacy" || kind === "general_store") && Math.abs(x - doorX - 0.5) >= 2.2 && x > x0 + 1 && x < x1 - 1;
+        const isGlassFront = z === doorZ && y >= 2 && y <= 3 && (kind === "diner" || kind === "gas_station" || kind === "medical_center" || kind === "grocery_store" || kind === "essential_store") && Math.abs(x - doorX - 0.5) >= 2.2 && x > x0 + 1 && x < x1 - 1;
+        const isSideWin = y >= 2 && y <= 3 && (x === x0 || x === x1) && (z === Math.floor((z0 + z1) * 0.5) || z === Math.floor((z0 + z1) * 0.5) + 1);
         const isWin = y >= 2 && y <= 3 && z === doorZ && (x === x0 + 3 || x === x1 - 3);
-        const wId = isGlassFront ? kind === "clinic_pharmacy" ? BLOCK_IDS.GLASS_SAGE : kind === "general_store" ? BLOCK_IDS.GLASS_COBALT : BLOCK_IDS.GLASS_CLEAR : isWin ? kind === "sheriff_pd" ? BLOCK_IDS.GLASS_SMOKED : theme.glass : kind === "diner" && y <= 1 ? BLOCK_IDS.TOWN_BRICK_WALL : wallBlock;
+        const wId = isGlassFront || isSideWin ? kind === "medical_center" ? BLOCK_IDS.GLASS_SAGE : kind === "grocery_store" ? BLOCK_IDS.GLASS_COBALT : BLOCK_IDS.GLASS_CLEAR : isWin ? kind === "police_station" ? BLOCK_IDS.GLASS_SMOKED : theme.glass : (kind === "diner" || kind === "grocery_store") && y <= 1 ? BLOCK_IDS.TOWN_BRICK_WALL : wallBlock;
         world.setBlock(x, y0 + y, z, wId, false);
       }
     }
   }
-  const doorBlock = kind === "sheriff_pd" ? BLOCK_IDS.IRON_DOOR_CLOSED : BLOCK_IDS.PINE_DOOR_PANEL;
+  const doorBlock = kind === "police_station" ? BLOCK_IDS.IRON_DOOR_CLOSED : BLOCK_IDS.PINE_DOOR_PANEL;
   buildDoubleDoorZ(ctx, doorX, y0, doorZ, doorBlock, theme.trimPost);
-  const useFlat = kind === "gas_station" || kind === "diner" || kind === "auto_garage" || kind === "fire_station" || kind === "clinic_pharmacy" || kind === "motel";
+  const useFlat = kind === "gas_station" || kind === "diner" || kind === "auto_garage" || kind === "fire_station" || kind === "police_station" || kind === "medical_center" || kind === "grocery_store" || kind === "motel";
   if (useFlat) {
     for (let x = x0 - 1; x <= x1 + 1; x++) {
       for (let z = z0 - 1; z <= z1 + 1; z++) {
         world.setBlock(x, y0 + wallH + 1, z, theme.roofFlat, false);
         const onRim = x === x0 - 1 || x === x1 + 1 || z === z0 - 1 || z === z1 + 1;
-        if (onRim) world.setBlock(x, y0 + wallH + 2, z, wallBlock, false);
+        if (onRim) {
+          world.setBlock(
+            x,
+            y0 + wallH + 2,
+            z,
+            kind === "police_station" ? BLOCK_IDS.VAULT_STEEL_WALL : kind === "medical_center" ? BLOCK_IDS.HOUSE_SIDING_CREAM : wallBlock,
+            false
+          );
+        }
       }
     }
   } else {
@@ -38634,8 +39720,73 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
     }
   }
   world.setBlock(doorX, y0 + wallH, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-  const inZ = doorFaceSouth ? z0 + 2 : z1 - 2;
-  if (kind === "gas_station") {
+  if (x1 - x0 >= 16) {
+    world.setBlock(x0 + 4, y0 + wallH, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(x1 - 4, y0 + wallH, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  }
+  const guard = new InteriorPlacementGuard(x0, z0, x1, z1, y0, 1.12);
+  guard.addKeepOutVoxels(
+    doorX - 1,
+    doorFaceSouth ? doorZ - 3 : doorZ,
+    doorX + 2,
+    doorFaceSouth ? doorZ : doorZ + 3
+  );
+  const place = (c) => guard.tryRegister(world, c, ctx.registerContainer);
+  const counterZ = backZ + inDir * 3;
+  const midZ = (z0 + z1) * 0.5;
+  const nearFrontZ = doorZ - outDir * 3;
+  const backRowZ = backZ + inDir * 1.9;
+  const bHash = (s) => detHash(x0 + s * 11, z0 + s * 17, ctx.seed + 881);
+  if (kind === "police_station") {
+    for (let x = x0 + 2; x <= doorX + 1; x++) {
+      world.setBlock(x, y0, counterZ, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    const cellX = x1 - 5;
+    for (let z = Math.min(backZ, backZ + inDir * 5); z <= Math.max(backZ, backZ + inDir * 5); z++) {
+      for (let y = 0; y <= 3; y++) {
+        if (z === backZ + inDir * 2 && y <= 2) {
+          world.setBlock(cellX, y0 + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
+        } else if (z !== backZ) {
+          world.setBlock(cellX, y0 + y, z, y === 1 || y === 2 ? BLOCK_IDS.WHITE_PICKET_FENCE : BLOCK_IDS.VAULT_STEEL_WALL, false);
+        }
+      }
+    }
+    world.setBlock(x0 + 2, y0, backZ + inDir * 1, BLOCK_IDS.RELOADING_BENCH, false);
+    place(makeContainer("gun_case", "PD Armory Case", (x0 + 5.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "gunshop"));
+    place(makeContainer("footlocker", "Evidence Locker", (x0 + 2.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, nearFrontZ * VOXEL_SIZE, 0, "military"));
+    place(makeContainer("bed", "Holding Cell Cot", (x1 - 2.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, Math.PI * 0.5, "civilian", false));
+    ctx.registerLoot(createWorldLootItem({ kind: "gun", x: (x0 + 6.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: midZ * VOXEL_SIZE, yaw: 0.4, label: FIREARM_DISPLAY_LABELS.wpn_9mm_pistol, weaponCode: "wpn_9mm_pistol" }));
+  } else if (kind === "medical_center") {
+    for (let x = x0 + 2; x <= x0 + 6; x++) {
+      world.setBlock(x, y0, nearFrontZ > midZ ? Math.floor(midZ + 1) : Math.ceil(midZ - 1), BLOCK_IDS.STORE_COUNTER, false);
+    }
+    place(makeContainer("ambulance_med", "Pharmacy Med Cabinet", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "medical"));
+    place(makeContainer("ambulance_med", "Triage Supply Cabinet", (x0 + 6.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "medical"));
+    place(makeContainer("bed", "Exam Bed A", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "medical", false));
+    place(makeContainer("bed", "Exam Bed B", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ + inDir * 1.4) * VOXEL_SIZE, 0, "medical", false));
+    place(makeContainer("crate", "Surgical Reserve Box", (x1 - 7.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "medical"));
+  } else if (kind === "grocery_store") {
+    const checkZ = doorZ - outDir * 3;
+    for (let x = x0 + 2; x <= x0 + 6; x++) {
+      world.setBlock(x, y0, checkZ, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    for (let x = x1 - 6; x <= x1 - 2; x++) {
+      world.setBlock(x, y0, checkZ, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    place(makeContainer("grocery_shelf", "Grocery Aisle 1", (x0 + 4.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ - 0.5) * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("grocery_shelf", "Grocery Aisle 2", (x0 + 9.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ - 0.5) * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("grocery_shelf", "Grocery Aisle 3", (x1 - 4.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ - 0.5) * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("crate", "Backroom Bulk Foods", (x0 + 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("crate", "Water Pallet Crate", (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "grocery"));
+  } else if (kind === "essential_store") {
+    for (let x = x0 + 2; x <= x1 - 2; x++) {
+      if (Math.abs(x - doorX) > 2) world.setBlock(x, y0, backZ + inDir * 2, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    place(makeContainer("grocery_shelf", "Essentials Shelf A", (x0 + 3.8) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("grocery_shelf", "Essentials Shelf B", (x1 - 3.8) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "civilian"));
+    place(makeContainer("crate", "Utility Gear Crate", (x0 + 2.8) * VOXEL_SIZE, y0 * VOXEL_SIZE, nearFrontZ * VOXEL_SIZE, 0, "civilian"));
+    world.setBlock(x1 - 2, y0, backZ + inDir * 1, BLOCK_IDS.CARPENTRY_BENCH, false);
+  } else if (kind === "gas_station") {
     const cz0 = doorFaceSouth ? z1 + 2 : z0 - 6;
     const cz1 = doorFaceSouth ? z1 + 6 : z0 - 2;
     for (let x = x0 + 1; x <= x1 - 1; x++) {
@@ -38649,26 +39800,27 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
     }
     world.setBlock(x0 + 5, y0, midCz, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
     world.setBlock(x1 - 5, y0, midCz, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
-    ctx.registerContainer(makeContainer("grocery_shelf", "Mart Snack Rack", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "grocery"));
-    ctx.registerContainer(makeContainer("crate", "Gas Station Backroom Crate", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "civilian"));
+    place(makeContainer("grocery_shelf", "Mart Snack Rack", (x0 + 3.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("crate", "Gas Station Backroom Crate", (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "civilian"));
   } else if (kind === "diner") {
     for (let x = x0 + 2; x <= x1 - 2; x++) {
-      world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
+      world.setBlock(x, y0, backZ + inDir * 2, BLOCK_IDS.STORE_COUNTER, false);
     }
-    const shelfZ = (z0 + z1) * 0.5;
-    ctx.registerContainer(makeContainer("grocery_shelf", "Diner Pantry Shelf", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, "grocery"));
-    ctx.registerContainer(makeContainer("couch", "Vinyl Diner Booth", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, "civilian", false));
+    place(makeContainer("grocery_shelf", "Diner Pantry Shelf", (x0 + 3.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "grocery"));
+    place(makeContainer("couch", "Vinyl Diner Booth", (x1 - 3.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, Math.PI, "civilian", false));
+    place(makeContainer("table", "Diner Table", (x0 + 7.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "civilian", false));
   } else if (kind === "motel") {
     for (let x = x0; x <= x1; x++) {
       world.setBlock(x, y0 + 4, doorZ + outDir, theme.roofFlat, false);
       world.setBlock(x, y0 + 4, doorZ + outDir * 2, theme.roofFlat, false);
     }
-    ctx.registerContainer(makeContainer("bed", "Motel Room Bed", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "civilian", false));
-    ctx.registerContainer(makeContainer("dresser", "Motel Nightstand", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "civilian"));
+    place(makeContainer("bed", "Motel Room Bed A", (x0 + 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "civilian", false));
+    place(makeContainer("dresser", "Motel Nightstand", (x0 + 6.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "civilian"));
+    place(makeContainer("bed", "Motel Room Bed B", (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "civilian", false));
   } else if (kind === "auto_garage") {
-    world.setBlock(x1 - 2, y0, inZ, BLOCK_IDS.SMITHING_FORGE, false);
-    world.setBlock(x1 - 4, y0, inZ, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
-    ctx.registerContainer(makeContainer("crate", "Mechanic Tool Chest", (x1 - 2.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, (z0 + z1) * 0.5 * VOXEL_SIZE, 0, "military"));
+    world.setBlock(x1 - 2, y0, backZ + inDir * 1, BLOCK_IDS.SMITHING_FORGE, false);
+    world.setBlock(x1 - 4, y0, backZ + inDir * 1, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+    place(makeContainer("crate", "Mechanic Tool Chest", (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "military"));
   } else if (kind === "fire_station") {
     for (let hy = wallH + 1; hy <= wallH + 5; hy++) {
       for (let tx = x1 - 3; tx <= x1; tx++) {
@@ -38678,41 +39830,26 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
         }
       }
     }
-    ctx.registerContainer(makeContainer("ambulance_med", "Firehouse EMS Cabinet", (x1 - 2.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "medical"));
-    ctx.registerContainer(makeContainer("footlocker", "Turnout Gear Locker", (x0 + 2.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "military"));
-  } else if (kind === "sheriff_pd") {
-    world.setBlock(x0 + 2, y0, inZ, BLOCK_IDS.RELOADING_BENCH, false);
-    ctx.registerContainer(makeContainer("gun_case", "Sheriff Armory Case", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "gunshop"));
-    ctx.registerLoot(createWorldLootItem({ kind: "gun", x: (x0 + 5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (z0 + z1) * 0.5 * VOXEL_SIZE, yaw: 0.4, label: FIREARM_DISPLAY_LABELS.wpn_9mm_pistol, weaponCode: "wpn_9mm_pistol" }));
-  } else if (kind === "clinic_pharmacy") {
-    ctx.registerContainer(makeContainer("ambulance_med", "Pharmacy Med Cabinet", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "medical"));
-    ctx.registerContainer(makeContainer("bed", "Clinic Exam Bed", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "medical", false));
+    place(makeContainer("ambulance_med", "Firehouse EMS Cabinet", (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "medical"));
+    place(makeContainer("footlocker", "Turnout Gear Locker", (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "military"));
   } else if (kind === "hardware_store") {
-    world.setBlock(x0 + 2, y0, inZ, BLOCK_IDS.CARPENTRY_BENCH, false);
-    ctx.registerContainer(makeContainer("crate", "Hardware Surplus Crate", (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, "civilian"));
+    world.setBlock(x0 + 2, y0, backZ + inDir * 1, BLOCK_IDS.CARPENTRY_BENCH, false);
+    place(makeContainer("crate", "Hardware Surplus Crate", (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, "civilian"));
+    place(makeContainer("grocery_shelf", "Tool Display Rack", (x0 + 4.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "civilian"));
   } else if (kind === "gun_tackle") {
-    for (let x = x0 + 2; x <= x1 - 2; x++) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
-    const aisleZ = (z0 + z1) * 0.5;
-    ctx.registerContainer(makeContainer("gun_case", "Rifle Display Case", (x0 + 4) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, "gunshop"));
-    ctx.registerLoot(createWorldLootItem({ kind: "gun", x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: aisleZ * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: "wpn_ar15_556" }));
-  } else {
-    for (let x = x0 + 2; x <= x1 - 2; x++) {
-      if (Math.abs(x - doorX) > 1) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
-    }
-    const aisleZ = (z0 + z1) * 0.5;
-    ctx.registerContainer(makeContainer("grocery_shelf", "General Store Shelf", (x0 + 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, "grocery"));
-    ctx.registerContainer(makeContainer("grocery_shelf", "Canned Goods Shelf", (x1 - 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, "grocery"));
+    for (let x = x0 + 2; x <= x1 - 2; x++) world.setBlock(x, y0, backZ + inDir * 2, BLOCK_IDS.STORE_COUNTER, false);
+    place(makeContainer("gun_case", "Rifle Display Case", (x0 + 4.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "gunshop"));
+    place(makeContainer("footlocker", "Ammo Vault Crate", (x1 - 3.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, "gunshop"));
+    ctx.registerLoot(createWorldLootItem({ kind: "gun", x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + inDir * 1.8) * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: "wpn_ar15_556" }));
   }
-  const midZ = (z0 + z1) * 0.5;
-  const bHash = (s) => detHash(x0 + s * 11, z0 + s * 17, ctx.seed + 881);
-  if (kind === "clinic_pharmacy") {
+  if (kind === "medical_center") {
     ctx.registerLoot(createWorldLootItem({ kind: "medkit", x: (x0 + 5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: midZ * VOXEL_SIZE, yaw: 0.4, label: "Trauma Medkit" }));
     ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.4) * VOXEL_SIZE, yaw: 1.1, label: "Sterile Gauze Roll" }));
     ctx.registerLoot(createWorldLootItem({ kind: "drink", x: (x0 + 6.4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ - 1.2) * VOXEL_SIZE, yaw: 0.2, label: "Purified Water Bottle" }));
-  } else if (kind === "sheriff_pd" || kind === "gun_tackle") {
+  } else if (kind === "police_station" || kind === "gun_tackle") {
     ctx.registerLoot(createWorldLootItem({ kind: "ammo", x: (x0 + 6.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1) * VOXEL_SIZE, yaw: 0.5, label: "9mm Ammo Box (+20)", ammoKey: "pistol9mm", ammoAmount: 20 }));
     ctx.registerLoot(createWorldLootItem({ kind: "ammo", x: (x1 - 5.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ - 1.2) * VOXEL_SIZE, yaw: -0.4, label: "12ga Buckshot Box (+8)", ammoKey: "shotgun12ga", ammoAmount: 8 }));
-  } else if (kind === "diner" || kind === "general_store" || kind === "gas_station") {
+  } else if (kind === "diner" || kind === "grocery_store" || kind === "essential_store" || kind === "gas_station") {
     ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (x0 + 5.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.2) * VOXEL_SIZE, yaw: 0.6, label: "Canned Chili Ration" }));
     ctx.registerLoot(createWorldLootItem({ kind: "drink", x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 0.8) * VOXEL_SIZE, yaw: -0.5, label: "Bottled Drinking Water" }));
     if (bHash(1) > 0.35) ctx.registerLoot(createWorldLootItem({ kind: "cookware", cookwareId: "canteen", x: (x0 + 4.8) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ - 1.4) * VOXEL_SIZE, yaw: 0.9, label: "Field Canteen" }));
@@ -38726,13 +39863,16 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
   }
   const signMetaMap = {
     gun_tackle: "GUNS",
-    clinic_pharmacy: "MED",
+    medical_center: "MED",
     hardware_store: "GEAR",
-    general_store: "GEN",
+    grocery_store: "GROC",
+    essential_store: "ESS",
     diner: "DINER",
     gas_station: "FUEL",
-    sheriff_pd: "PD",
-    fire_station: "FIRE"
+    police_station: "PD",
+    fire_station: "FIRE",
+    motel: "MOTEL",
+    auto_garage: "AUTO"
   };
   const signText = signMetaMap[kind];
   if (signText) {
@@ -38748,7 +39888,42 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
       )
     );
   }
-  if (bHash(7) > 0.58) {
+  if (isAbandoned) {
+    barricadeBuildingExterior(
+      ctx,
+      { ...slot, doorFacing: doorFaceSouth ? "south" : "north", doorX, doorZ },
+      y0,
+      [BLOCK_IDS.GLASS_CLEAR, BLOCK_IDS.GLASS_SAGE, BLOCK_IDS.GLASS_COBALT, BLOCK_IDS.GLASS_SMOKED, BLOCK_IDS.GLASS_AMBER, theme.glass]
+    );
+    const poseRoll = bHash(13);
+    const bodyKind = poseRoll > 0.72 ? "skeleton" : poseRoll > 0.36 ? "corpse_survivor" : "corpse_worker";
+    const poseMeta = bHash(14) > 0.45 ? "sitting_wall" : "slumped_wall";
+    ctx.registerProp(
+      makeProp(
+        bodyKind,
+        (x0 + 2.2) * VOXEL_SIZE,
+        y0 * VOXEL_SIZE,
+        (backZ + inDir * 1.45) * VOXEL_SIZE,
+        doorFaceSouth ? 0 : Math.PI,
+        void 0,
+        poseMeta
+      )
+    );
+    if (bHash(15) > 0.45) {
+      ctx.registerProp(
+        makeProp(
+          "corpse_survivor",
+          (x1 - 2) * VOXEL_SIZE,
+          y0 * VOXEL_SIZE,
+          (doorZ + outDir * 1.55) * VOXEL_SIZE,
+          doorFaceSouth ? 0 : Math.PI,
+          void 0,
+          bHash(16) > 0.5 ? "slumped_wall" : "bloody"
+        )
+      );
+    }
+  }
+  if (bHash(7) > 0.62) {
     const isBag = bHash(8) > 0.5;
     const bagVar = isBag ? ["woodland_camo", "od_green", "black_tac", "crimson_gym", "desert_tan"][Math.floor(bHash(9) * 5) % 5] : ["woodland_camo", "flannel_red", "coyote_tac", "navy_hike", "orange_rescue"][Math.floor(bHash(9) * 5) % 5];
     ctx.registerContainer(
@@ -38757,7 +39932,7 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
         isBag ? "Abandoned Duffle Bag" : "Stashed Daypack",
         (x0 + 1.4) * VOXEL_SIZE,
         y0 * VOXEL_SIZE,
-        (doorZ + outDir * 1.6) * VOXEL_SIZE,
+        (doorZ + outDir * 1.8) * VOXEL_SIZE,
         bHash(10) * 3.14,
         "civilian",
         true,
@@ -38767,109 +39942,186 @@ function stampTownBuilding(ctx, kind, x0, z0, x1, z1, y0, doorFaceSouth, theme, 
   }
   clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.ASPHALT_HIGHWAY);
 }
-function stampProceduralTown(ctx, cx, cz, title, biome, townY) {
+function stampTownWaterTower(ctx, wtVx, wtVz, townY, townName, texSeed) {
+  const { world } = ctx;
+  const wx = (wtVx + 0.5) * VOXEL_SIZE;
+  const wy = townY * VOXEL_SIZE;
+  const wz = (wtVz + 0.5) * VOXEL_SIZE;
+  for (let dx = -6; dx <= 6; dx++) {
+    for (let dz = -6; dz <= 6; dz++) {
+      if (dx * dx + dz * dz <= 42) {
+        world.setBlock(wtVx + dx, townY - 1, wtVz + dz, BLOCK_IDS.CREEK_GRAVEL, false);
+      }
+    }
+  }
+  const spreadVx = Math.round(WATER_TOWER_DIMS.legBaseSpreadM * Math.SQRT1_2 / VOXEL_SIZE);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const px = wtVx + sx * spreadVx;
+    const pz = wtVz + sz * spreadVx;
+    world.setBlock(px, townY - 1, pz, BLOCK_IDS.POURED_CONCRETE, false);
+    world.setBlock(px, townY, pz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    world.setBlock(px, townY + 1, pz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  }
+  world.setBlock(wtVx, townY - 1, wtVz, BLOCK_IDS.POURED_CONCRETE, false);
+  world.setBlock(wtVx, townY, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  world.setBlock(wtVx, townY + 1, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  ctx.registerProp(
+    makeProp(
+      "water_tower",
+      wx,
+      wy,
+      wz,
+      0,
+      townName.replace(/\s+Town$/i, ""),
+      String(texSeed)
+    )
+  );
+}
+function stampProceduralTown(ctx, cx, cz, title, biome, townY, forceAbandoned) {
   const { world } = ctx;
   const theme = getRegionalTheme(biome);
   const tSeed = ctx.seed + cx * 43 + cz * 59;
   const groundBlock = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : theme.groundFallback;
-  ctx.levelPad(cx - 40, cz - 26, cx + 40, cz + 26, townY, 20, groundBlock);
-  const layouts = ["main_strip", "t_junction", "crossroads_plaza", "l_corner_town"];
-  const layout = layouts[Math.floor(detHash(cx, cz, tSeed + 13) * layouts.length) % layouts.length];
-  for (let x = cx - 39; x <= cx + 39; x++) {
-    for (let z = cz - 5; z <= cz + 5; z++) {
-      const isLine = z === cz && Math.abs(x) % 8 < 3;
-      world.setBlock(
-        x,
-        townY - 1,
-        z,
-        isLine ? BLOCK_IDS.POURED_CONCRETE : (x + z) % 7 === 0 ? BLOCK_IDS.CRACKED_ASPHALT : BLOCK_IDS.ASPHALT_HIGHWAY,
-        false
-      );
+  ctx.levelPad(
+    cx - TOWN_HALF_SPAN_X,
+    cz - TOWN_HALF_SPAN_Z,
+    cx + TOWN_HALF_SPAN_X,
+    cz + TOWN_HALF_SPAN_Z,
+    townY,
+    24,
+    groundBlock,
+    18
+  );
+  const plan = generateProceduralTownPlan(cx, cz, ctx.seed, title, townY, forceAbandoned);
+  for (const seg of plan.roads) {
+    const xMin = Math.min(seg.x0, seg.x1);
+    const xMax = Math.max(seg.x0, seg.x1);
+    const zMin = Math.min(seg.z0, seg.z1);
+    const zMax = Math.max(seg.z0, seg.z1);
+    const sw = seg.halfW + 1;
+    for (let x = xMin - sw; x <= xMax + sw; x++) {
+      for (let z = zMin - sw; z <= zMax + sw; z++) {
+        world.setBlock(x, townY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+      }
     }
-  }
-  if (layout === "crossroads_plaza" || layout === "t_junction") {
-    const zMin = layout === "t_junction" ? cz : cz - 24;
-    for (let z = zMin; z <= cz + 24; z++) {
-      for (let x = cx - 5; x <= cx + 5; x++) {
-        world.setBlock(x, townY - 1, z, BLOCK_IDS.ASPHALT_HIGHWAY, false);
+    if (seg.isCulDeSac) {
+      const r = seg.halfW + 3;
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        for (let dz = -r - 1; dz <= r + 1; dz++) {
+          if (dx * dx + dz * dz <= (r + 1) * (r + 1)) {
+            world.setBlock(seg.x1 + dx, townY - 1, seg.z1 + dz, BLOCK_IDS.POURED_CONCRETE, false);
+          }
+        }
       }
     }
   }
-  for (let x = cx - 38; x <= cx + 38; x++) {
-    world.setBlock(x, townY - 1, cz - 6, BLOCK_IDS.POURED_CONCRETE, false);
-    world.setBlock(x, townY - 1, cz + 6, BLOCK_IDS.POURED_CONCRETE, false);
+  for (const seg of plan.roads) {
+    const isHoriz = Math.abs(seg.x1 - seg.x0) >= Math.abs(seg.z1 - seg.z0);
+    const xMin = Math.min(seg.x0, seg.x1);
+    const xMax = Math.max(seg.x0, seg.x1);
+    const zMin = Math.min(seg.z0, seg.z1);
+    const zMax = Math.max(seg.z0, seg.z1);
+    for (let x = xMin - seg.halfW; x <= xMax + seg.halfW; x++) {
+      for (let z = zMin - seg.halfW; z <= zMax + seg.halfW; z++) {
+        const onCenter = isHoriz ? z === seg.z0 && Math.abs(x) % 8 < 3 : x === seg.x0 && Math.abs(z) % 8 < 3;
+        const block = onCenter && seg.isMain ? BLOCK_IDS.POURED_CONCRETE : (x + z) % 7 === 0 ? BLOCK_IDS.CRACKED_ASPHALT : BLOCK_IDS.ASPHALT_HIGHWAY;
+        world.setBlock(x, townY - 1, z, block, false);
+      }
+    }
+    if (seg.isCulDeSac) {
+      const r = seg.halfW + 2;
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          if (dx * dx + dz * dz <= r * r) {
+            const isIsland = dx * dx + dz * dz <= 4;
+            world.setBlock(
+              seg.x1 + dx,
+              townY - 1,
+              seg.z1 + dz,
+              isIsland ? groundBlock : BLOCK_IDS.ASPHALT_HIGHWAY,
+              false
+            );
+          }
+        }
+      }
+    }
   }
-  const coreShops = ["general_store", "clinic_pharmacy", "gun_tackle"];
-  const extraBuildings = [
-    "gas_station",
-    "diner",
-    "motel",
-    "auto_garage",
-    "fire_station",
-    "sheriff_pd",
-    "hardware_store"
-  ];
-  for (let i = coreShops.length - 1; i > 0; i--) {
-    const j = Math.floor(detHash(i + 3, cx + cz, tSeed + 37) * (i + 1));
-    const tmp = coreShops[i];
-    coreShops[i] = coreShops[j];
-    coreShops[j] = tmp;
+  for (let i = 0; i < plan.buildings.length; i++) {
+    const slot = plan.buildings[i];
+    if (slot.kind === "residential_house") {
+      stampProceduralHouse(
+        ctx,
+        slot.x0,
+        slot.z0,
+        townY,
+        Math.abs(cx + cz) + i * 7,
+        biome,
+        void 0,
+        groundBlock,
+        plan.isAbandoned
+      );
+    } else if (slot.kind === "backyard_shed") {
+      stampBackyardShed(world, slot.x0 + 1, slot.z0 + 1, townY, ctx, false, groundBlock);
+    } else {
+      stampTownBuilding(ctx, slot, townY, theme, plan.isAbandoned);
+    }
   }
-  for (let i = extraBuildings.length - 1; i > 0; i--) {
-    const j = Math.floor(detHash(i, cx + cz, tSeed + 71) * (i + 1));
-    const tmp = extraBuildings[i];
-    extraBuildings[i] = extraBuildings[j];
-    extraBuildings[j] = tmp;
+  stampTownWaterTower(ctx, plan.waterTower.vx, plan.waterTower.vz, townY, title, Math.abs(tSeed));
+  const mainSeg = plan.roads[0];
+  if (mainSeg) {
+    const lxMin = Math.min(mainSeg.x0, mainSeg.x1) + 4;
+    const lxMax = Math.max(mainSeg.x0, mainSeg.x1) - 4;
+    let toggle = true;
+    for (let lx = lxMin; lx <= lxMax; lx += 22) {
+      const lz = toggle ? mainSeg.z0 - mainSeg.halfW - 0.6 : mainSeg.z0 + mainSeg.halfW + 0.6;
+      const yaw = toggle ? -Math.PI * 0.5 : Math.PI * 0.5;
+      ctx.registerProp(makeProp("street_lamp", lx * VOXEL_SIZE, townY * VOXEL_SIZE, lz * VOXEL_SIZE, yaw, void 0, plan.isAbandoned ? "abandoned_town" : "npc_town"));
+      toggle = !toggle;
+    }
+    ctx.registerProp(makeProp("street_sign", (lxMin - 2) * VOXEL_SIZE, townY * VOXEL_SIZE, (mainSeg.z0 + mainSeg.halfW + 1) * VOXEL_SIZE, 0, title.split(" ")[0].toUpperCase()));
   }
-  const roster = [...coreShops, ...extraBuildings];
-  if (layout === "crossroads_plaza") {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 10, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx + 10, cz - 22, cx + 34, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx - 34, cz + 8, cx - 10, cz + 21, townY, false, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx + 10, cz + 8, cx + 34, cz + 21, townY, false, theme, groundBlock);
-  } else if (layout === "t_junction") {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 18, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx - 13, cz - 22, cx + 3, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx + 9, cz - 22, cx + 26, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx - 34, cz + 8, cx - 10, cz + 21, townY, false, theme, groundBlock);
-    stampTownBuilding(ctx, roster[4], cx + 10, cz + 8, cx + 32, cz + 21, townY, false, theme, groundBlock);
-  } else if (layout === "l_corner_town") {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 16, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx - 10, cz - 22, cx + 8, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx + 14, cz - 22, cx + 32, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx - 22, cz + 8, cx - 2, cz + 21, townY, false, theme, groundBlock);
-    stampBackyardShed(world, cx + 18, cz + 11, townY, ctx, false, groundBlock);
-  } else {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 18, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx - 13, cz - 22, cx + 3, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx + 9, cz - 22, cx + 26, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx - 32, cz + 8, cx - 14, cz + 21, townY, false, theme, groundBlock);
-    stampTownBuilding(ctx, roster[4], cx + 9, cz + 8, cx + 27, cz + 21, townY, false, theme, groundBlock);
-    stampBackyardShed(world, cx + 30, cz + 11, townY, ctx, false, groundBlock);
+  for (const veh of plan.vehicles) {
+    const meta = veh.charred ? "charred" : veh.rusted ? "rusted" : void 0;
+    const label = veh.charred ? "Charred Wrecked Vehicle" : veh.rusted ? "Rusted Abandoned Vehicle" : "Parked Town Vehicle";
+    ctx.registerProp(
+      makeProp(veh.kind, (veh.vx + 0.5) * VOXEL_SIZE, townY * VOXEL_SIZE, (veh.vz + 0.5) * VOXEL_SIZE, veh.yaw, label, meta)
+    );
   }
-  const lampXs = layout === "crossroads_plaza" ? [[cx - 36, true], [cx - 8, false], [cx + 8, true], [cx + 36, false]] : layout === "t_junction" ? [[cx - 36, true], [cx - 15.5, false], [cx + 6, true], [cx + 28, false]] : [[cx - 36, true], [cx - 15.5, false], [cx + 6, true], [cx + 28, false], [cx - 35, false], [cx + 34, true]];
-  for (const [lx, isNorth] of lampXs) {
-    const lz = isNorth ? cz - 5.4 : cz + 5.4;
-    const yaw = isNorth ? -Math.PI * 0.5 : Math.PI * 0.5;
-    ctx.registerProp(makeProp("street_lamp", lx * VOXEL_SIZE, townY * VOXEL_SIZE, lz * VOXEL_SIZE, yaw, void 0, "npc_town"));
+  if (plan.isAbandoned) {
+    for (let i = 0; i < plan.roads.length; i++) {
+      const seg = plan.roads[i];
+      const mx = (seg.x0 + seg.x1) * 0.5;
+      const mz = (seg.z0 + seg.z1) * 0.5;
+      const bRoll = detHash(mx, mz, tSeed + 409 + i * 13);
+      ctx.registerProp(
+        makeProp(
+          bRoll > 0.7 ? "skeleton" : bRoll > 0.35 ? "corpse_survivor" : "corpse_worker",
+          (mx + (bRoll - 0.5) * 3) * VOXEL_SIZE,
+          townY * VOXEL_SIZE,
+          (mz + (seg.halfW - 1.5)) * VOXEL_SIZE,
+          bRoll * Math.PI * 2,
+          void 0,
+          "bloody"
+        )
+      );
+      if (seg.isDeadEnd) {
+        world.setBlock(seg.x1 - 2, townY, seg.z1, BLOCK_IDS.SANDBAG_BARRICADE, false);
+        world.setBlock(seg.x1 - 1, townY, seg.z1, BLOCK_IDS.SANDBAG_BARRICADE, false);
+        world.setBlock(seg.x1 + 2, townY, seg.z1, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+      }
+    }
+  } else if (mainSeg) {
+    const wx = Math.min(mainSeg.x0, mainSeg.x1) + 2;
+    world.setBlock(wx, townY, mainSeg.z0 - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
+    world.setBlock(wx, townY, mainSeg.z0 - 1, BLOCK_IDS.SANDBAG_BARRICADE, false);
   }
-  ctx.registerProp(makeProp("street_sign", (cx - 37) * VOXEL_SIZE, townY * VOXEL_SIZE, (cz + 6) * VOXEL_SIZE, 0, title.split(" ")[0].toUpperCase()));
-  const vehA = roster[0] === "fire_station" ? "broken_ambulance" : "broken_pickup";
-  ctx.registerProp(
-    makeProp(vehA, (cx - 14) * VOXEL_SIZE, townY * VOXEL_SIZE, (cz + 2.4) * VOXEL_SIZE, 0.04, "Parked Town Vehicle")
-  );
-  ctx.registerProp(
-    makeProp("broken_sedan", (cx + 16) * VOXEL_SIZE, townY * VOXEL_SIZE, (cz - 2.4) * VOXEL_SIZE, Math.PI - 0.05, "Abandoned Sedan")
-  );
-  world.setBlock(cx - 37, townY, cz - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx - 37, townY, cz - 1, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx - 37, townY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  ctx.registerTownMetadata?.(plan);
   ctx.registerPoi({
-    name: title,
+    name: plan.isAbandoned ? `${title} (Abandoned)` : title,
     x: cx * VOXEL_SIZE,
     y: townY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: `American Town (${layout.replace(/_/g, " ")}) \u2014 ${roster.slice(0, 3).map((s) => s.replace(/_/g, " ")).join(", ")}`,
+    role: `${plan.isAbandoned ? "Abandoned" : "Lived-In"} Town (${plan.layoutStyle.replace(/_/g, " ")}) \u2014 Police, Medical, Grocery, Essentials & Water Tower`,
     kind: "town"
   });
 }
@@ -39130,25 +40382,79 @@ function generateProceduralCampLayout(cx, cz, kind) {
 // src/sim/structures.ts
 function stampPlaneCrashSite(ctx, cx, cz) {
   const { world } = ctx;
-  const baseY = ctx.sampleHeight(cx, cz) + 1;
+  const sampleHeights = [];
+  for (let gx = -10; gx <= 10; gx += 5) {
+    for (let gz = -8; gz <= 8; gz += 4) {
+      sampleHeights.push(ctx.sampleHeight(cx + gx, cz + gz));
+    }
+  }
+  sampleHeights.sort((a, b) => a - b);
+  const baseY = sampleHeights[Math.floor(sampleHeights.length * 0.5)] + 1;
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
-  ctx.levelPad(cx - 12, cz - 10, cx + 10, cz + 10, baseY, 16, naturalGround);
-  for (let i = -18; i <= 5; i++) {
+  const innerRx = 9.5;
+  const innerRz = 7.5;
+  const outerRx = 18;
+  const outerRz = 14.5;
+  for (let dz = -Math.ceil(outerRz); dz <= Math.ceil(outerRz); dz++) {
+    for (let dx = -Math.ceil(outerRx); dx <= Math.ceil(outerRx); dx++) {
+      const ex = dx / outerRx;
+      const ez = dz / outerRz;
+      const dOuter = Math.hypot(ex, ez);
+      if (dOuter > 1) continue;
+      const dInner = Math.hypot(dx / innerRx, dz / innerRz);
+      const wx = cx + dx;
+      const wz = cz + dz;
+      const natH = ctx.sampleHeight(wx, wz) + 1;
+      let targetY = baseY;
+      if (dInner > 1) {
+        const t = Math.max(0, Math.min(1, (dOuter - innerRx / outerRx) / (1 - innerRx / outerRx)));
+        const smooth = t * t * (3 - 2 * t);
+        targetY = Math.round(baseY + (natH - baseY) * smooth);
+      }
+      const surfBlk = dInner <= 1 ? naturalGround : ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(wx, wz) : naturalGround;
+      if (targetY > natH) {
+        for (let y = natH - 1; y < targetY - 1; y++) {
+          world.setBlock(wx, y, wz, BLOCK_IDS.DRY_BENTONITE_CLAY, false);
+        }
+        world.setBlock(wx, targetY - 1, wz, surfBlk, false);
+      } else if (targetY < natH) {
+        world.setBlock(wx, targetY - 1, wz, surfBlk, false);
+      }
+      const clearMax = dInner <= 1 ? 12 : 6;
+      for (let y = targetY; y < targetY + clearMax; y++) {
+        world.setBlock(wx, y, wz, BLOCK_IDS.AIR, false);
+      }
+    }
+  }
+  const getGroundYAtWorld = (wx, wz) => {
+    const vx = Math.round(wx / VOXEL_SIZE);
+    const vz = Math.round(wz / VOXEL_SIZE);
+    const dInner = Math.hypot((vx - cx) / innerRx, (vz - cz) / innerRz);
+    if (dInner <= 1) return baseY * VOXEL_SIZE;
+    const dOuter = Math.hypot((vx - cx) / outerRx, (vz - cz) / outerRz);
+    const natH = ctx.sampleHeight(vx, vz) + 1;
+    if (dOuter >= 1) return natH * VOXEL_SIZE;
+    const t = Math.max(0, Math.min(1, (dOuter - innerRx / outerRx) / (1 - innerRx / outerRx)));
+    const smooth = t * t * (3 - 2 * t);
+    return Math.round(baseY + (natH - baseY) * smooth) * VOXEL_SIZE;
+  };
+  for (let i = -16; i <= 5; i++) {
     const halfW = i < -10 ? 2 : 3;
+    const localBaseY = Math.round(getGroundYAtWorld((cx + i) * VOXEL_SIZE, cz * VOXEL_SIZE) / VOXEL_SIZE);
     for (let w = -halfW; w <= halfW; w++) {
       const distEdge = Math.abs(w);
-      if (distEdge <= 1 && i >= -16 && i <= 3) {
-        world.setBlock(cx + i, baseY - 1, cz + w, BLOCK_IDS.AIR, false);
-        world.setBlock(cx + i, baseY - 2, cz + w, i > -8 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.PACKED_RANCH_DIRT, false);
+      if (distEdge <= 1 && i >= -14 && i <= 3) {
+        world.setBlock(cx + i, localBaseY - 1, cz + w, BLOCK_IDS.AIR, false);
+        world.setBlock(cx + i, localBaseY - 2, cz + w, i > -8 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.PACKED_RANCH_DIRT, false);
       } else {
         world.setBlock(
           cx + i,
-          baseY - 1,
+          localBaseY - 1,
           cz + w,
           i > -6 && distEdge <= 2 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.PACKED_RANCH_DIRT,
           false
         );
-        world.setBlock(cx + i, baseY, cz + w, BLOCK_IDS.AIR, false);
+        world.setBlock(cx + i, localBaseY, cz + w, BLOCK_IDS.AIR, false);
       }
     }
   }
@@ -39158,43 +40464,59 @@ function stampPlaneCrashSite(ctx, cx, cz) {
     [-9, -5, 2]
   ];
   for (const [tx, tz, stumpH] of snappedTrees) {
+    const ty = Math.round(getGroundYAtWorld((cx + tx) * VOXEL_SIZE, (cz + tz) * VOXEL_SIZE) / VOXEL_SIZE);
     for (let y = 0; y < stumpH; y++) {
-      world.setBlock(cx + tx, baseY + y, cz + tz, BLOCK_IDS.LODGEPOLE_LOG, false);
+      world.setBlock(cx + tx, ty + y, cz + tz, BLOCK_IDS.LODGEPOLE_LOG, false);
     }
-    world.setBlock(cx + tx + 1, baseY, cz + tz + (tz < 0 ? 1 : -1), BLOCK_IDS.FALLEN_BRANCH_NODE, false);
+    const btz = tz + (tz < 0 ? 1 : -1);
+    const bty = Math.round(getGroundYAtWorld((cx + tx + 1) * VOXEL_SIZE, (cz + btz) * VOXEL_SIZE) / VOXEL_SIZE);
+    world.setBlock(cx + tx + 1, bty, cz + btz, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
   }
-  world.setBlock(cx - 5, baseY, cz + 5, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
-  world.setBlock(cx + 4, baseY, cz - 6, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx - 7, baseY, cz - 4, BLOCK_IDS.RUBBLE_DEBRIS, false);
-  world.setBlock(cx - 11, baseY, cz + 2, BLOCK_IDS.RUBBLE_DEBRIS, false);
-  world.setBlock(cx - 13, baseY, cz - 2, BLOCK_IDS.RUBBLE_DEBRIS, false);
-  world.setBlock(cx - 14, baseY, cz + 3, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
-  world.setBlock(cx - 9, baseY, cz + 8, BLOCK_IDS.LODGEPOLE_LOG, false);
-  world.setBlock(cx - 8, baseY, cz + 9, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx - 6, baseY, cz + 9, BLOCK_IDS.GROUND_ROCK_NODE, false);
-  world.setBlock(cx - 8, baseY, cz + 7, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
+  const placeOnBlend = (dx, dz, blk) => {
+    const py = Math.round(getGroundYAtWorld((cx + dx) * VOXEL_SIZE, (cz + dz) * VOXEL_SIZE) / VOXEL_SIZE);
+    world.setBlock(cx + dx, py, cz + dz, blk, false);
+  };
+  placeOnBlend(-5, 5, BLOCK_IDS.FALLEN_BRANCH_NODE);
+  placeOnBlend(4, -6, BLOCK_IDS.GROUND_ROCK_NODE);
+  placeOnBlend(-7, -4, BLOCK_IDS.RUBBLE_DEBRIS);
+  placeOnBlend(-11, 2, BLOCK_IDS.RUBBLE_DEBRIS);
+  placeOnBlend(-13, -2, BLOCK_IDS.RUBBLE_DEBRIS);
+  placeOnBlend(-14, 3, BLOCK_IDS.FALLEN_BRANCH_NODE);
+  placeOnBlend(-9, 8, BLOCK_IDS.LODGEPOLE_LOG);
+  placeOnBlend(-8, 9, BLOCK_IDS.GROUND_ROCK_NODE);
+  placeOnBlend(-6, 9, BLOCK_IDS.GROUND_ROCK_NODE);
+  placeOnBlend(-8, 7, BLOCK_IDS.MILITARY_SUPPLY_CRATE);
   for (const [rx, rz] of [
-    [cx + 6, cz - 7],
-    [cx + 7, cz - 6],
-    [cx + 8, cz - 7],
-    [cx + 7, cz - 5]
+    [6, -7],
+    [7, -6],
+    [8, -7],
+    [7, -5]
   ]) {
-    world.setBlock(rx, baseY, rz, BLOCK_IDS.GROUND_ROCK_NODE, false);
+    placeOnBlend(rx, rz, BLOCK_IDS.GROUND_ROCK_NODE);
   }
   const planeX = cx * VOXEL_SIZE;
   const planeY = baseY * VOXEL_SIZE;
   const planeZ = cz * VOXEL_SIZE;
   ctx.registerProp(makeProp("crashed_plane", planeX, planeY, planeZ, 0.25, "Crashed Bush Plane SC-482"));
-  ctx.registerProp(makeProp("skeleton", planeX - 4.2, planeY, planeZ + 2.8, 0.8));
-  ctx.registerProp(makeProp("skeleton", planeX + 3.6, planeY, planeZ - 3.6, 2.3));
-  ctx.registerProp(makeProp("skeleton", planeX - 1.8, planeY, planeZ - 4.4, -1.1));
+  const skelPositions = [
+    [-4.2, 2.8, 0.8],
+    [3.6, -3.6, 2.3],
+    [-1.8, -4.4, -1.1]
+  ];
+  for (const [sdx, sdz, syaw] of skelPositions) {
+    const sx = planeX + sdx;
+    const sz = planeZ + sdz;
+    ctx.registerProp(makeProp("skeleton", sx, getGroundYAtWorld(sx, sz), sz, syaw));
+  }
+  const boxX = planeX + 2.6;
+  const boxZ = planeZ + 1.5;
   ctx.registerContainer(
     makeContainer(
       "footlocker",
       "SC-482 Cockpit Black Box & Flight Kit",
-      planeX + 2.6,
-      planeY,
-      planeZ + 1.5,
+      boxX,
+      getGroundYAtWorld(boxX, boxZ),
+      boxZ,
       0.25,
       "crash"
     )
@@ -39213,7 +40535,7 @@ function stampPlaneCrashSite(ctx, cx, cz) {
     const [dx, dz, label, variant, kind] = luggageOffsets[i];
     const lx = planeX + dx;
     const lz = planeZ + dz;
-    const ly = baseY * VOXEL_SIZE;
+    const ly = getGroundYAtWorld(lx, lz);
     ctx.registerContainer(makeContainer(kind, label, lx, ly, lz, i * 1.15, "crash", true, variant));
   }
   const crashPickups = [
@@ -39580,21 +40902,166 @@ function stampGrainSilo(ctx, cx, cz, title) {
     kind: "silo"
   });
 }
-function stampTrailerPark(ctx, cx, cz, title) {
-  const { world } = ctx;
-  const baseY = ctx.sampleHeight(cx, cz) + 1;
-  const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.PACKED_RANCH_DIRT;
-  ctx.levelPad(cx - 20, cz - 16, cx + 20, cz + 16, baseY, 14, naturalGround);
-  for (let x = cx - 19; x <= cx + 19; x++) {
-    for (let z = cz - 2; z <= cz + 2; z++) {
-      world.setBlock(x, baseY - 1, z, BLOCK_IDS.CRACKED_ASPHALT, false);
+function parkDetHash(a, b, seed) {
+  let n = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(seed | 0, 1442695041);
+  n = (n ^ n >>> 13) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ n >>> 16) >>> 0) / 4294967295;
+}
+function stampClearLotParkTree(world, tx, baseY, tz, species, height) {
+  const logId = species === "spruce" ? BLOCK_IDS.ENGELMANN_SPRUCE_LOG : species === "aspen" ? BLOCK_IDS.QUAKING_ASPEN_LOG : BLOCK_IDS.PONDEROSA_LOG;
+  const leafId = species === "spruce" ? BLOCK_IDS.ENGELMANN_SPRUCE_NEEDLES : species === "aspen" ? BLOCK_IDS.QUAKING_ASPEN_LEAVES : BLOCK_IDS.PONDEROSA_NEEDLES;
+  for (const [rx, rz] of [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1]
+  ]) {
+    if (world.getBlock(tx + rx, baseY - 1, tz + rz) !== BLOCK_IDS.AIR) {
+      world.setBlock(tx + rx, baseY, tz + rz, logId, false);
     }
   }
-  const trailerCoords = [
-    [cx - 17, cz - 14],
-    [cx + 4, cz - 14],
-    [cx - 7, cz + 7]
-  ];
+  for (let y = 0; y < height; y++) {
+    world.setBlock(tx, baseY + y, tz, logId, false);
+  }
+  if (species === "aspen") {
+    const crownBase = Math.max(4, height - 4);
+    for (let dy = 0; dy <= 5; dy++) {
+      const r = dy === 0 ? 2 : dy <= 3 ? 3 : dy === 4 ? 2 : 1;
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx === 0 && dz === 0 && dy < 4) continue;
+          const dist2 = dx * dx + dz * dz;
+          if (dist2 > r * r + (dy === 1 || dy === 2 ? 0 : -1)) continue;
+          if (Math.abs(dx) === r && Math.abs(dz) === r && (dx + dz + dy) % 2 === 0) continue;
+          world.setBlock(tx + dx, baseY + crownBase + dy, tz + dz, leafId, false);
+        }
+      }
+    }
+  } else {
+    const startY = Math.max(4, Math.floor(height * 0.34));
+    const topY = height + 1;
+    for (let y = startY; y <= topY; y++) {
+      const t = (y - startY) / Math.max(1, topY - startY);
+      const layerMod = (y - startY) % 2 === 0 ? 0.5 : -0.35;
+      const r = y === topY ? 0 : Math.max(1, Math.min(3, Math.round((1 - t) * 2.8 + layerMod * 0.6)));
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx === 0 && dz === 0 && y < height) continue;
+          if (Math.abs(dx) + Math.abs(dz) > r + (r >= 3 ? 1 : 0)) continue;
+          world.setBlock(tx + dx, baseY + y, tz + dz, leafId, false);
+        }
+      }
+    }
+  }
+}
+function stampTrailerPark(ctx, cx, cz, title, forceAbandoned) {
+  const { world } = ctx;
+  const seed = ctx.seed;
+  const baseY = ctx.sampleHeight(cx, cz) + 1;
+  const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.PACKED_RANCH_DIRT;
+  const abandoned = typeof forceAbandoned === "boolean" ? forceAbandoned : parkDetHash(cx + 19, cz + 29, seed + 6221) < 0.42;
+  const layoutVariant = Math.floor(parkDetHash(cx + 7, cz + 13, seed + 3011) * 2);
+  ctx.levelPad(cx - 40, cz - 32, cx + 40, cz + 32, baseY, 22, naturalGround, 14);
+  const roadBoxes = [];
+  const buildingBoxes = [];
+  const vehicleBoxes = [];
+  const placedTreeBoxes = [];
+  const paintRoadRect = (x0, z0, x1, z1, isGravel = false) => {
+    const minX = Math.min(x0, x1);
+    const maxX = Math.max(x0, x1);
+    const minZ = Math.min(z0, z1);
+    const maxZ = Math.max(z0, z1);
+    roadBoxes.push({ minX, maxX, minZ, maxZ });
+    for (let x = minX; x <= maxX; x++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        const edge = x === minX || x === maxX || z === minZ || z === maxZ;
+        const r = parkDetHash(x, z, seed + 911);
+        const id = isGravel ? r > 0.35 ? BLOCK_IDS.CREEK_GRAVEL : BLOCK_IDS.PACKED_RANCH_DIRT : edge && r > 0.55 ? BLOCK_IDS.CREEK_GRAVEL : r > 0.18 ? BLOCK_IDS.CRACKED_ASPHALT : BLOCK_IDS.PACKED_RANCH_DIRT;
+        world.setBlock(x, baseY - 1, z, id, false);
+        world.setBlock(x, baseY, z, BLOCK_IDS.AIR, false);
+      }
+    }
+  };
+  const trailerSpecs = [];
+  let officeSpec;
+  let signPos;
+  let lampPositions = [];
+  let mailboxPos;
+  let dumpsterPos;
+  let campfirePos;
+  let treeCandidates = [];
+  if (layoutVariant === 0) {
+    paintRoadRect(cx - 3, cz + 12, cx + 3, cz + 30, false);
+    paintRoadRect(cx - 28, cz + 6, cx + 26, cz + 12, false);
+    paintRoadRect(cx - 28, cz - 14, cx - 22, cz + 12, true);
+    paintRoadRect(cx - 28, cz - 14, cx + 20, cz - 8, true);
+    paintRoadRect(cx + 20, cz - 16, cx + 32, cz - 6, true);
+    officeSpec = { x0: cx + 7, z0: cz + 15, w: 12, d: 8, doorSide: "north" };
+    trailerSpecs.push(
+      { x0: cx - 18, z0: cz - 27, w: 14, d: 9, doorSide: "south", doubleWide: true, hasPorch: true, drivewayX: 16, drivewaySide: "east" },
+      { x0: cx + 5, z0: cz - 26, w: 13, d: 6, doorSide: "south", doubleWide: false, hasPorch: true, drivewayX: 15, drivewaySide: "east" },
+      { x0: cx - 16, z0: cz - 4, w: 13, d: 6, doorSide: "south", doubleWide: false, hasPorch: false, drivewayX: -5, drivewaySide: "west" },
+      { x0: cx + 4, z0: cz - 4, w: 14, d: 6, doorSide: "north", doubleWide: false, hasPorch: true, drivewayX: 16, drivewaySide: "east" },
+      { x0: cx - 22, z0: cz + 16, w: 14, d: 8, doorSide: "north", doubleWide: true, hasPorch: true, drivewayX: -6, drivewaySide: "west" },
+      { x0: cx + 23, z0: cz + 15, w: 13, d: 6, doorSide: "north", doubleWide: false, hasPorch: false, drivewayX: 0, drivewaySide: "none" }
+    );
+    signPos = [cx - 5, cz + 27];
+    mailboxPos = [cx + 5, cz + 14];
+    dumpsterPos = [cx + 33, cz - 12];
+    campfirePos = [cx - 33, cz + 1];
+    lampPositions = [
+      [cx - 4.2, cz + 13.5, Math.PI * 0.5],
+      [cx - 21, cz + 4.8, -Math.PI * 0.5],
+      [cx + 12, cz + 4.8, -Math.PI * 0.5],
+      [cx - 10, cz - 7, Math.PI * 0.5],
+      [cx + 21, cz - 7, -Math.PI * 0.5]
+    ];
+    treeCandidates = [
+      [cx - 33, cz - 23],
+      [cx - 33, cz + 23],
+      [cx + 33, cz + 3],
+      [cx + 33, cz - 24],
+      [cx + 1, cz - 24],
+      [cx - 12, cz + 29],
+      [cx + 18, cz + 28],
+      [cx - 34, cz - 7]
+    ];
+  } else {
+    paintRoadRect(cx - 28, cz - 3, cx + 24, cz + 3, false);
+    paintRoadRect(cx - 36, cz - 8, cx - 26, cz + 8, true);
+    paintRoadRect(cx - 4, cz - 26, cx + 2, cz + 3, true);
+    paintRoadRect(cx + 18, cz - 3, cx + 24, cz + 29, false);
+    officeSpec = { x0: cx + 27, z0: cz + 10, w: 10, d: 8, doorSide: "north" };
+    trailerSpecs.push(
+      { x0: cx - 23, z0: cz - 19, w: 14, d: 9, doorSide: "south", doubleWide: true, hasPorch: true, drivewayX: -5, drivewaySide: "west" },
+      { x0: cx + 7, z0: cz - 20, w: 13, d: 6, doorSide: "south", doubleWide: false, hasPorch: true, drivewayX: 15, drivewaySide: "east" },
+      { x0: cx + 25, z0: cz - 19, w: 12, d: 6, doorSide: "south", doubleWide: false, hasPorch: false, drivewayX: 0, drivewaySide: "none" },
+      { x0: cx - 22, z0: cz + 10, w: 13, d: 6, doorSide: "north", doubleWide: false, hasPorch: true, drivewayX: -5, drivewaySide: "west" },
+      { x0: cx - 2, z0: cz + 10, w: 14, d: 9, doorSide: "north", doubleWide: true, hasPorch: true, drivewayX: -5, drivewaySide: "west" }
+    );
+    signPos = [cx + 16, cz + 26];
+    mailboxPos = [cx + 16, cz + 12];
+    dumpsterPos = [cx - 34, cz - 11];
+    campfirePos = [cx - 32, cz + 18];
+    lampPositions = [
+      [cx + 16.8, cz + 18, -Math.PI * 0.5],
+      [cx - 10, cz - 4.2, -Math.PI * 0.5],
+      [cx + 12, cz - 4.2, -Math.PI * 0.5],
+      [cx - 5.2, cz - 18, 0],
+      [cx - 25, cz + 4.2, Math.PI * 0.5]
+    ];
+    treeCandidates = [
+      [cx - 33, cz - 23],
+      [cx - 13, cz - 27],
+      [cx + 13, cz - 27],
+      [cx + 33, cz - 27],
+      [cx - 33, cz + 25],
+      [cx - 14, cz + 25],
+      [cx + 8, cz + 26],
+      [cx + 33, cz + 25]
+    ];
+  }
   const trailerSidingVariants = [
     BLOCK_IDS.TRAILER_SIDING,
     BLOCK_IDS.HOUSE_SIDING_CREAM,
@@ -39602,75 +41069,316 @@ function stampTrailerPark(ctx, cx, cz, title) {
     BLOCK_IDS.HOUSE_SIDING_SAND,
     BLOCK_IDS.HOUSE_SIDING_SLATE
   ];
-  for (let t = 0; t < trailerCoords.length; t++) {
-    const [tx0, tz0] = trailerCoords[t];
-    const tx1 = tx0 + 12;
-    const tz1 = tz0 + 5;
-    const sidingBlock = trailerSidingVariants[(cx + cz + t * 3 >>> 0) % trailerSidingVariants.length];
+  const barricadeOpening = (vx, vy, vz, facing) => {
+    world.setBlock(vx, vy, vz, BLOCK_IDS.PLANK_BARRICADE, false);
+    world.setBlockFacing(vx, vy, vz, facing);
+  };
+  {
+    const { x0, z0, w, d, doorSide } = officeSpec;
+    const x1 = x0 + w - 1;
+    const z1 = z0 + d - 1;
+    buildingBoxes.push({ minX: x0 - 1, maxX: x1 + 1, minZ: z0 - 2, maxZ: z1 + 2 });
+    const doorZ = doorSide === "south" ? z1 : z0;
+    const doorOut = doorSide === "south" ? 1 : -1;
+    const doorX = Math.floor((x0 + x1) * 0.5);
+    const guard = new InteriorPlacementGuard(x0, z0, x1, z1, baseY, 1.05);
+    guard.addKeepOutVoxels(doorX - 1, Math.min(doorZ, doorZ - doorOut * 2), doorX + 2, Math.max(doorZ, doorZ - doorOut * 2));
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+        for (let y = 0; y <= 5; y++) {
+          const onWall = x === x0 || x === x1 || z === z0 || z === z1;
+          if (y === 5) {
+            if (z === z0) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+              world.setBlockFacing(x, baseY + y, z, 1);
+            } else if (z === z1) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+              world.setBlockFacing(x, baseY + y, z, 0);
+            } else {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+            }
+          } else if (onWall) {
+            const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
+            const isDoor = z === doorZ && (x === doorX || x === doorX + 1) && y <= 3;
+            const isWindow = y === 2 && (z === z0 || z === z1) && (x === x0 + 2 || x === x0 + 3 || x === x1 - 3 || x === x1 - 2);
+            if (isDoor) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
+            } else if (isWindow) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
+            } else if (isCorner) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            } else {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+            }
+          } else {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+          }
+        }
+      }
+    }
+    world.setBlock(doorX, baseY + 4, doorZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(doorX, baseY + 4, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    clearDoorApproach(world, doorX, baseY, doorZ, 0, doorOut, 2, 4, BLOCK_IDS.CREEK_GRAVEL);
+    world.setBlock(x0 + 2, baseY + 6, z0 + 2, BLOCK_IDS.WATER_TOWER_PIPE, false);
+    const backZ = doorSide === "south" ? z0 + 1.8 : z1 - 1.8;
+    const offItems = [
+      makeContainer("dresser", "Park Office Counter", (x0 + 2.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, backZ * VOXEL_SIZE, 0, "civilian"),
+      makeContainer("grocery_shelf", "Laundromat Supply Rack", (x1 - 2.6) * VOXEL_SIZE, baseY * VOXEL_SIZE, backZ * VOXEL_SIZE, 0, "grocery"),
+      makeContainer("ambulance_med", "Park First-Aid Cabinet", (x0 + 5.2) * VOXEL_SIZE, baseY * VOXEL_SIZE, backZ * VOXEL_SIZE, 0, "medical"),
+      makeContainer("crate", "Maintenance Crate", (x0 + 2.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (z0 + z1) * 0.5 * VOXEL_SIZE, 0, "civilian")
+    ];
+    for (const c of offItems) {
+      guard.tryRegister(world, c, ctx.registerContainer);
+    }
+    if (abandoned) {
+      const outZ = doorZ + doorOut;
+      const bFace = doorOut > 0 ? 0 : 1;
+      for (let by = 0; by <= 2; by++) {
+        barricadeOpening(doorX, baseY + by, outZ, bFace);
+        barricadeOpening(doorX + 1, baseY + by, outZ, bFace);
+      }
+      barricadeOpening(x0 + 2, baseY + 2, outZ, bFace);
+      barricadeOpening(x1 - 2, baseY + 2, outZ, bFace);
+      ctx.registerProp(
+        makeProp(
+          parkDetHash(x0, z0, seed + 88) > 0.68 ? "skeleton" : "corpse_survivor",
+          (x0 + 2.4) * VOXEL_SIZE,
+          baseY * VOXEL_SIZE,
+          (doorSide === "south" ? z0 + 1.6 : z1 - 1.6) * VOXEL_SIZE,
+          doorSide === "south" ? 0 : Math.PI,
+          void 0,
+          "slumped_wall"
+        )
+      );
+    }
+    ctx.registerProp(makeProp("street_sign", doorX * VOXEL_SIZE, baseY * VOXEL_SIZE, (doorZ + doorOut * 2) * VOXEL_SIZE, 0, "OFFICE"));
+  }
+  const vehicleChoices = ["broken_pickup", "broken_sedan"];
+  for (let t = 0; t < trailerSpecs.length; t++) {
+    const spec = trailerSpecs[t];
+    const tx0 = spec.x0;
+    const tz0 = spec.z0;
+    const tx1 = tx0 + spec.w - 1;
+    const tz1 = tz0 + spec.d - 1;
+    const doorZ = spec.doorSide === "south" ? tz1 : tz0;
+    const doorOut = spec.doorSide === "south" ? 1 : -1;
+    const stairFacing = spec.doorSide === "south" ? 0 : 1;
+    const doorX = tx0 + Math.floor(spec.w * 0.42);
+    const sidingBlock = trailerSidingVariants[(Math.abs(tx0 * 7 + tz0 * 13) + t * 3 + seed >>> 0) % trailerSidingVariants.length];
+    const wallTopY = spec.doubleWide ? 5 : 4;
+    buildingBoxes.push({
+      minX: tx0 - 1,
+      maxX: tx1 + 1,
+      minZ: tz0 - (spec.doorSide === "north" && spec.hasPorch ? 3 : 2),
+      maxZ: tz1 + (spec.doorSide === "south" && spec.hasPorch ? 3 : 2)
+    });
+    const guard = new InteriorPlacementGuard(tx0, tz0, tx1, tz1, baseY + 1, 1.05);
+    guard.addKeepOutVoxels(doorX - 1, Math.min(doorZ, doorZ - doorOut * 2), doorX + 2, Math.max(doorZ, doorZ - doorOut * 2));
     for (let x = tx0; x <= tx1; x++) {
       for (let z = tz0; z <= tz1; z++) {
         world.setBlock(x, baseY, z, BLOCK_IDS.CINDERBLOCK_WALL, false);
-        for (let y = 1; y <= 5; y++) {
+        for (let y = 1; y <= wallTopY; y++) {
           const onWall = x === tx0 || x === tx1 || z === tz0 || z === tz1;
-          if (!onWall) continue;
-          const doorSide = t < 2 ? tz1 : tz0;
-          const isDoor = z === doorSide && (x === tx0 + 5 || x === tx0 + 6) && y <= 4;
+          if (!onWall) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+            continue;
+          }
+          const isCorner = (x === tx0 || x === tx1) && (z === tz0 || z === tz1);
+          const isDoor = z === doorZ && (x === doorX || x === doorX + 1) && y <= 4;
+          const isWinFrontBack = y === 3 && (z === tz0 || z === tz1) && (x === tx0 + 2 || x === tx1 - 2 || spec.doubleWide && x === tx1 - 3);
+          const isWinEnd = y === 3 && (x === tx0 || x === tx1) && z === Math.floor((tz0 + tz1) * 0.5);
           if (isDoor) {
             world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
-          } else if (y === 3 && (x === tx0 + 2 || x === tx1 - 2) && (z === tz0 || z === tz1)) {
-            world.setBlock(x, baseY + y, z, t === 1 ? BLOCK_IDS.BOARDED_WINDOW : BLOCK_IDS.GLASS_CLEAR, false);
+          } else if (isWinFrontBack || isWinEnd) {
+            const boarded = abandoned || t === 1 && parkDetHash(x, z, seed + 55) > 0.5;
+            world.setBlock(x, baseY + y, z, boarded ? BLOCK_IDS.BOARDED_WINDOW : BLOCK_IDS.GLASS_CLEAR, false);
+          } else if (isCorner && spec.doubleWide) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
           } else {
             world.setBlock(x, baseY + y, z, sidingBlock, false);
           }
         }
+        const roofY = baseY + wallTopY + 1;
         if (z === tz0) {
-          world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, baseY + 6, z, 1);
+          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+          world.setBlockFacing(x, roofY, z, 1);
         } else if (z === tz1) {
-          world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, baseY + 6, z, 0);
+          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+          world.setBlockFacing(x, roofY, z, 0);
+        } else if (spec.doubleWide && Math.abs(z - (tz0 + tz1) * 0.5) <= 1.1) {
+          world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+          world.setBlock(x, roofY + 1, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
         } else {
-          world.setBlock(x, baseY + 6, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+          world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
         }
       }
     }
-    world.setBlock(tx0 + 6, baseY + 5, tz0 + 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-    const stairZ = t < 2 ? tz1 + 1 : tz0 - 1;
-    const stairFacing = t < 2 ? 0 : 1;
-    world.setBlock(tx0 + 5, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
-    world.setBlockFacing(tx0 + 5, baseY, stairZ, stairFacing);
-    world.setBlock(tx0 + 6, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
-    world.setBlockFacing(tx0 + 6, baseY, stairZ, stairFacing);
-    clearDoorApproach(world, tx0 + 5, baseY + 1, t < 2 ? tz1 : tz0, 0, t < 2 ? 1 : -1, 2, 5, naturalGround);
-    ctx.registerContainer(
-      makeContainer("dresser", `Trailer #${t + 1} Dresser`, (tx0 + 2) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2) * VOXEL_SIZE, 0, "civilian")
-    );
-    ctx.registerContainer(
-      makeContainer("bed", "Trailer Bunk", (tx1 - 2.2) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.8) * VOXEL_SIZE, 0, "civilian", false)
-    );
+    world.setBlock(tx0 + 3, baseY + wallTopY + 2, Math.floor((tz0 + tz1) * 0.5), BLOCK_IDS.CINDERBLOCK_WALL, false);
+    world.setBlock(doorX, baseY + wallTopY, Math.floor((tz0 + tz1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    if (spec.hasPorch) {
+      const porchZ = doorZ + doorOut;
+      const stairZ = doorZ + doorOut * 2;
+      for (let px = doorX - 1; px <= doorX + 2; px++) {
+        world.setBlock(px, baseY, porchZ, BLOCK_IDS.PINE_FLOOR_PLANK, false);
+        world.setBlock(px, baseY + wallTopY, porchZ, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+      }
+      world.setBlock(doorX - 1, baseY + 1, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX - 1, baseY + 2, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX - 1, baseY + 3, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX + 2, baseY + 1, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX + 2, baseY + 2, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX + 2, baseY + 3, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX, baseY, stairZ, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(doorX, baseY, stairZ, stairFacing);
+      world.setBlock(doorX + 1, baseY, stairZ, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(doorX + 1, baseY, stairZ, stairFacing);
+      clearDoorApproach(world, doorX, baseY + 1, porchZ, 0, doorOut, 2, 5, BLOCK_IDS.CREEK_GRAVEL);
+    } else {
+      const stairZ = doorZ + doorOut;
+      world.setBlock(doorX, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
+      world.setBlockFacing(doorX, baseY, stairZ, stairFacing);
+      world.setBlock(doorX + 1, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
+      world.setBlockFacing(doorX + 1, baseY, stairZ, stairFacing);
+      clearDoorApproach(world, doorX, baseY + 1, doorZ, 0, doorOut, 2, 4, BLOCK_IDS.CREEK_GRAVEL);
+    }
+    const tankZ = spec.doorSide === "south" ? tz0 - 1 : tz1 + 1;
+    world.setBlock(tx0 + 1, baseY, tankZ, BLOCK_IDS.WATER_TOWER_PIPE, false);
+    const fY = (baseY + 1) * VOXEL_SIZE;
+    const midZ = (tz0 + tz1) * 0.5;
+    const candidatesFurn = [
+      makeContainer("dresser", `Trailer #${t + 1} Dresser`, (tx0 + 2.1) * VOXEL_SIZE, fY, (midZ - (spec.doubleWide ? 1.2 : 0.2)) * VOXEL_SIZE, 0, "civilian"),
+      makeContainer("bed", `Trailer #${t + 1} Bunk`, (tx1 - 2.3) * VOXEL_SIZE, fY, midZ * VOXEL_SIZE, 0, "civilian", false)
+    ];
+    if (spec.doubleWide) {
+      candidatesFurn.push(
+        makeContainer("couch", `Trailer #${t + 1} Sofa`, (tx0 + 3.4) * VOXEL_SIZE, fY, (midZ + 1.8) * VOXEL_SIZE, spec.doorSide === "south" ? Math.PI : 0, "civilian", false),
+        makeContainer("crate", `Trailer #${t + 1} Supply Crate`, (tx1 - 5.2) * VOXEL_SIZE, fY, (midZ - 1.6) * VOXEL_SIZE, 0, "grocery")
+      );
+    }
+    for (const c of candidatesFurn) {
+      guard.tryRegister(world, c, ctx.registerContainer);
+    }
+    if (abandoned) {
+      const bOutZ = doorZ + doorOut;
+      if (!spec.hasPorch) {
+        for (let by = 1; by <= 3; by++) {
+          barricadeOpening(doorX, baseY + by, bOutZ, stairFacing);
+          barricadeOpening(doorX + 1, baseY + by, bOutZ, stairFacing);
+        }
+      }
+      if (parkDetHash(tx0, tz0, seed + 412) > 0.52) {
+        ctx.registerProp(
+          makeProp(
+            parkDetHash(tx0 + 3, tz0, seed + 99) > 0.72 ? "skeleton" : "corpse_survivor",
+            (tx0 + 2.4) * VOXEL_SIZE,
+            fY,
+            (spec.doorSide === "south" ? tz0 + 1.6 : tz1 - 1.6) * VOXEL_SIZE,
+            spec.doorSide === "south" ? 0 : Math.PI,
+            void 0,
+            "slumped_wall"
+          )
+        );
+      }
+    }
+    if (spec.drivewaySide !== "none") {
+      const vx = spec.drivewaySide === "east" ? tx1 + 4 : tx0 - 4;
+      const vz = Math.floor((tz0 + tz1) * 0.5);
+      const vehBox = { minX: vx - 2.4, maxX: vx + 2.4, minZ: vz - 3.6, maxZ: vz + 3.6 };
+      const hitsRoad = roadBoxes.some((r) => boxesOverlap2D(vehBox, r, 0));
+      const hitsBldg = buildingBoxes.some((b) => boxesOverlap2D(vehBox, b, 0));
+      const hitsVeh = vehicleBoxes.some((v) => boxesOverlap2D(vehBox, v, 0.5));
+      if (!hitsRoad && !hitsBldg && !hitsVeh) {
+        vehicleBoxes.push(vehBox);
+        for (let px = Math.floor(vx - 2); px <= Math.ceil(vx + 2); px++) {
+          for (let pz = Math.floor(vz - 3); pz <= Math.ceil(vz + 3); pz++) {
+            world.setBlock(px, baseY - 1, pz, BLOCK_IDS.CREEK_GRAVEL, false);
+          }
+        }
+        const vKind = vehicleChoices[t % vehicleChoices.length];
+        const charred = abandoned && t % 3 === 1;
+        const rusted = !charred && (abandoned || t % 2 === 0);
+        ctx.registerProp(
+          makeProp(
+            vKind,
+            vx * VOXEL_SIZE,
+            baseY * VOXEL_SIZE,
+            vz * VOXEL_SIZE,
+            spec.doorSide === "south" ? 0.04 : Math.PI - 0.04,
+            charred ? "Burned-Out Wreck" : rusted ? "Rusted Park Vehicle" : "Parked Compact",
+            charred ? "charred" : rusted ? "rusted" : void 0
+          )
+        );
+      }
+    }
   }
-  world.setBlock(cx - 12, baseY, cz + 7, BLOCK_IDS.CAMPFIRE_HEARTH, false);
-  world.setBlock(cx - 14, baseY, cz + 7, BLOCK_IDS.PINE_TIMBER_POST, false);
-  world.setBlock(cx - 14, baseY, cz + 8, BLOCK_IDS.PINE_TIMBER_POST, false);
-  world.setBlock(cx - 1, baseY, cz - 9, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
-  world.setBlock(cx - 1, baseY, cz - 10, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
-  world.setBlock(cx + 18, baseY, cz - 9, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
-  ctx.registerProp(makeProp("broken_pickup", (cx + 12) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 6) * VOXEL_SIZE, 0.08, "Rusted Ranch Pickup"));
-  ctx.registerProp(makeProp("broken_sedan", (cx - 1.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 5.2) * VOXEL_SIZE, Math.PI - 0.08, "Abandoned Compact Sedan"));
-  ctx.registerProp(makeProp("street_sign", (cx - 17) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3) * VOXEL_SIZE, 0, "TRAILER CT"));
-  ctx.registerProp(makeProp("street_lamp", (cx - 4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 3.6) * VOXEL_SIZE, -Math.PI * 0.5));
-  ctx.registerProp(makeProp("street_lamp", (cx + 10) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3.6) * VOXEL_SIZE, Math.PI * 0.5));
-  world.setBlock(cx + 14, baseY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
-  ctx.registerLoot(createWorldLootItem({ kind: "ration", x: (cx - 10) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 8) * VOXEL_SIZE, yaw: 0.4, label: "Canned Trail Ration" }));
-  ctx.registerLoot(createWorldLootItem({ kind: "drink", x: (cx - 11.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 6.5) * VOXEL_SIZE, yaw: 1.2, label: "Purified Water Bottle" }));
-  ctx.registerLoot(createWorldLootItem({ kind: "bandage", x: (cx + 2.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz - 6) * VOXEL_SIZE, yaw: 0.3, label: "Gauze Bandage" }));
+  ctx.registerProp(makeProp("street_sign", signPos[0] * VOXEL_SIZE, baseY * VOXEL_SIZE, signPos[1] * VOXEL_SIZE, 0, "TRAILER CT"));
+  for (const [lx, lz, yaw] of lampPositions) {
+    ctx.registerProp(makeProp("street_lamp", lx * VOXEL_SIZE, baseY * VOXEL_SIZE, lz * VOXEL_SIZE, yaw));
+  }
+  world.setBlock(mailboxPos[0], baseY, mailboxPos[1], BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(mailboxPos[0] + 1, baseY, mailboxPos[1], BLOCK_IDS.CINDERBLOCK_WALL, false);
+  world.setBlock(dumpsterPos[0], baseY, dumpsterPos[1], BLOCK_IDS.STRUCTURAL_STEEL_BEAM, false);
+  world.setBlock(dumpsterPos[0] + 1, baseY, dumpsterPos[1], BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
+  world.setBlock(dumpsterPos[0] + 1, baseY, dumpsterPos[1] + 1, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  world.setBlock(campfirePos[0], baseY, campfirePos[1], BLOCK_IDS.CAMPFIRE_HEARTH, false);
+  world.setBlock(campfirePos[0] - 2, baseY, campfirePos[1], BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(campfirePos[0] - 2, baseY, campfirePos[1] + 1, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(campfirePos[0] + 2, baseY, campfirePos[1], BLOCK_IDS.PINE_TIMBER_POST, false);
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: "ration",
+      x: (campfirePos[0] + 1.4) * VOXEL_SIZE,
+      y: baseY * VOXEL_SIZE,
+      z: (campfirePos[1] + 1.6) * VOXEL_SIZE,
+      yaw: 0.4,
+      label: "Canned Trail Ration"
+    })
+  );
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: "drink",
+      x: (campfirePos[0] - 1.2) * VOXEL_SIZE,
+      y: baseY * VOXEL_SIZE,
+      z: (campfirePos[1] + 1.8) * VOXEL_SIZE,
+      yaw: 1.2,
+      label: "Purified Water Bottle"
+    })
+  );
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: "bandage",
+      x: (officeSpec.x0 + 3) * VOXEL_SIZE,
+      y: baseY * VOXEL_SIZE,
+      z: (officeSpec.z0 + 3) * VOXEL_SIZE,
+      yaw: 0.3,
+      label: "Gauze Bandage"
+    })
+  );
+  const speciesOrder = ["ponderosa", "aspen", "spruce"];
+  let treesPlaced = 0;
+  for (let i = 0; i < treeCandidates.length && treesPlaced < 6; i++) {
+    const [tx, tz] = treeCandidates[i];
+    const clearBox = { minX: tx - 4, maxX: tx + 4, minZ: tz - 4, maxZ: tz + 4 };
+    if (roadBoxes.some((r) => boxesOverlap2D(clearBox, r, 1))) continue;
+    if (buildingBoxes.some((b) => boxesOverlap2D(clearBox, b, 1))) continue;
+    if (vehicleBoxes.some((v) => boxesOverlap2D(clearBox, v, 1))) continue;
+    if (placedTreeBoxes.some((prev) => boxesOverlap2D(clearBox, prev, 1))) continue;
+    if (Math.hypot(tx - campfirePos[0], tz - campfirePos[1]) < 6) continue;
+    if (Math.hypot(tx - dumpsterPos[0], tz - dumpsterPos[1]) < 5) continue;
+    placedTreeBoxes.push(clearBox);
+    const sp = speciesOrder[(i + layoutVariant + Math.abs(cx + cz) >>> 0) % speciesOrder.length];
+    const h = 9 + Math.floor(parkDetHash(tx, tz, seed + 4441) * 4);
+    stampClearLotParkTree(world, tx, baseY, tz, sp, h);
+    treesPlaced++;
+  }
   ctx.registerSuburbZone(cx * VOXEL_SIZE, baseY * VOXEL_SIZE, cz * VOXEL_SIZE);
   ctx.registerPoi({
     name: title,
     x: cx * VOXEL_SIZE,
     y: baseY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: "Weathered Mobile-Home Park & Salvage",
+    role: abandoned ? "Abandoned Mobile-Home Park (Barricaded Trailers & Salvage)" : "Weathered Mobile-Home Park & Laundromat",
     kind: "trailer_park"
   });
 }
@@ -40066,9 +41774,10 @@ function stampUraniumSludgeCave(ctx, mX, mZ, mY) {
         world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.AIR, false);
       }
       if (dx === -2 || dx === 2) {
-        for (let dy = 0; dy <= 4; dy++) {
+        for (let dy = -1; dy <= 4; dy++) {
           world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.VAULT_STEEL_WALL, false);
         }
+        continue;
       }
       world.setBlock(mX + dx, ty - 1, tz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
       world.setBlockFacing(mX + dx, ty - 1, tz, 1);
@@ -40166,69 +41875,257 @@ function stampRoadsideAmbulance(ctx, ax, az) {
     kind: "ambulance"
   });
 }
-function stampWeatherStation(ctx, cx, cz, title = "Abandoned Weather Station") {
+function stampWeatherStation(ctx, cx, cz, title = "Ridge Weather Station") {
   const { world } = ctx;
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const ground = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.ALPINE_SCREE;
-  ctx.levelPad(cx - 9, cz - 8, cx + 9, cz + 8, baseY, 12, ground);
-  for (let x = cx - 7; x <= cx + 7; x++) {
-    for (let z = cz - 6; z <= cz + 6; z++) {
+  ctx.levelPad(cx - 14, cz - 12, cx + 14, cz + 12, baseY, 24, ground, 12);
+  for (let x = cx - 12; x <= cx + 12; x++) {
+    for (let z = cz - 10; z <= cz + 10; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.CREEK_GRAVEL, false);
+    }
+  }
+  for (let x = cx - 11; x <= cx - 1; x++) {
+    for (let z = cz - 8; z <= cz + 5; z++) {
       world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
     }
   }
-  for (let y = 0; y <= 5; y++) {
-    for (let x = cx - 6; x <= cx; x++) {
-      for (let z = cz - 4; z <= cz + 2; z++) {
-        const isWall = x === cx - 6 || x === cx || z === cz - 4 || z === cz + 2;
-        if (y === 5) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
-        } else if (isWall) {
-          if (z === cz + 2 && x >= cx - 4 && x <= cx - 3 && y <= 3) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
-          } else if (z === cz - 4 && x >= cx - 4 && x <= cx - 2 && y === 2) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
-          } else {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CHARCOAL, false);
-          }
-        } else {
+  for (let x = cx + 2; x <= cx + 10; x++) {
+    for (let z = cz - 8; z <= cz; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+  for (let x = cx - 6; x <= cx + 2; x++) {
+    for (let z = cz + 3; z <= cz + 10; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+  for (let x = cx - 1; x <= cx + 5; x++) {
+    for (let z = cz - 2; z <= cz + 3; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+  const fMinX = cx - 12;
+  const fMaxX = cx + 12;
+  const fMinZ = cz - 10;
+  const fMaxZ = cz + 10;
+  for (let x = fMinX; x <= fMaxX; x++) {
+    for (let y = 0; y <= 1; y++) {
+      world.setBlock(x, baseY + y, fMinZ, BLOCK_IDS.CHAINLINK_FENCE, false);
+      if (x < cx - 2 || x > cx + 2) {
+        world.setBlock(x, baseY + y, fMaxZ, BLOCK_IDS.CHAINLINK_FENCE, false);
+      }
+    }
+  }
+  for (let z = fMinZ; z <= fMaxZ; z++) {
+    for (let y = 0; y <= 1; y++) {
+      world.setBlock(fMinX, baseY + y, z, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(fMaxX, baseY + y, z, BLOCK_IDS.CHAINLINK_FENCE, false);
+    }
+  }
+  for (const [px, pz] of [
+    [fMinX, fMinZ],
+    [fMaxX, fMinZ],
+    [fMinX, fMaxZ],
+    [fMaxX, fMaxZ],
+    [cx - 3, fMaxZ],
+    [cx + 3, fMaxZ]
+  ]) {
+    for (let y = 0; y <= 2; y++) {
+      world.setBlock(px, baseY + y, pz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    }
+  }
+  const hx0 = cx - 10;
+  const hx1 = cx - 2;
+  const hz0 = cz - 7;
+  const hz1 = cz + 3;
+  const doorX = cx - 6;
+  const guard = new InteriorPlacementGuard(hx0, hz0, hx1, hz1, baseY + 1, 1.05);
+  guard.addKeepOutVoxels(doorX - 1, hz1 - 2, doorX + 2, hz1);
+  for (let x = hx0; x <= hx1; x++) {
+    for (let z = hz0; z <= hz1; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+      world.setBlock(x, baseY, z, BLOCK_IDS.CINDERBLOCK_WALL, false);
+      for (let y = 1; y <= 5; y++) {
+        const isWall = x === hx0 || x === hx1 || z === hz0 || z === hz1;
+        if (!isWall) {
           world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+          continue;
+        }
+        const isCorner = (x === hx0 || x === hx1) && (z === hz0 || z === hz1);
+        const isDoor = z === hz1 && (x === doorX || x === doorX + 1) && y <= 3;
+        const isWinN = z === hz0 && x >= cx - 8 && x <= cx - 4 && y === 3;
+        const isWinW = x === hx0 && z >= cz - 4 && z <= cz - 1 && y === 3;
+        const isWinE = x === hx1 && z >= cz - 4 && z <= cz - 2 && y === 3;
+        if (isDoor) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
+        } else if (isWinN || isWinW || isWinE) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
+        } else if (isCorner) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        } else if (y === 1) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.CINDERBLOCK_WALL, false);
+        } else {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_SLATE, false);
         }
       }
-    }
-  }
-  const tx = cx + 4;
-  const tz = cz - 2;
-  for (let y = 0; y <= 14; y++) {
-    world.setBlock(tx, baseY + y, tz, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    if (y === 12) {
-      for (let d = -2; d <= 2; d++) {
-        world.setBlock(tx + d, baseY + y, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+      if (z === hz0) {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+        world.setBlockFacing(x, baseY + 6, z, 1);
+      } else if (z === hz1) {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+        world.setBlockFacing(x, baseY + 6, z, 0);
+      } else if (z >= cz - 4 && z <= cz) {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+        if (z === cz - 2) {
+          world.setBlock(x, baseY + 7, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+        }
+      } else {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
       }
     }
-    if (y === 14) {
-      world.setBlock(tx, baseY + y + 1, tz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  }
+  for (let ax = doorX - 1; ax <= doorX + 2; ax++) {
+    world.setBlock(ax, baseY + 4, hz1 + 1, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+  }
+  world.setBlock(doorX, baseY, hz1 + 1, BLOCK_IDS.CONCRETE_STAIRS, false);
+  world.setBlockFacing(doorX, baseY, hz1 + 1, 0);
+  world.setBlock(doorX + 1, baseY, hz1 + 1, BLOCK_IDS.CONCRETE_STAIRS, false);
+  world.setBlockFacing(doorX + 1, baseY, hz1 + 1, 0);
+  clearDoorApproach(world, doorX, baseY + 1, hz1, 0, 1, 2, 5, BLOCK_IDS.POURED_CONCRETE);
+  world.setBlock(hx0 + 2, baseY + 7, hz0 + 2, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  world.setBlock(hx0 + 2, baseY + 8, hz0 + 2, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  world.setBlock(hx1 - 1, baseY + 7, hz0 + 2, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  world.setBlock(hx1 - 1, baseY + 8, hz0 + 2, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  world.setBlock(hx1 - 1, baseY + 9, hz0 + 2, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+  world.setBlock(hx1, baseY + 9, hz0 + 2, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+  world.setBlock(doorX, baseY + 5, cz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  const tx = cx + 6;
+  const tz = cz - 4;
+  for (const [dx, dz] of [
+    [-2, -2],
+    [2, -2],
+    [-2, 2],
+    [2, 2]
+  ]) {
+    world.setBlock(tx + dx, baseY, tz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+  }
+  for (let y = 1; y <= 7; y++) {
+    for (const [dx, dz] of [
+      [-2, -2],
+      [2, -2],
+      [-2, 2],
+      [2, 2]
+    ]) {
+      world.setBlock(tx + dx, baseY + y, tz + dz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    }
+    if (y === 4 || y === 7) {
+      for (let d = -1; d <= 1; d++) {
+        world.setBlock(tx + d, baseY + y, tz - 2, BLOCK_IDS.CHAINLINK_FENCE, false);
+        world.setBlock(tx + d, baseY + y, tz + 2, BLOCK_IDS.CHAINLINK_FENCE, false);
+        world.setBlock(tx - 2, baseY + y, tz + d, BLOCK_IDS.CHAINLINK_FENCE, false);
+        world.setBlock(tx + 2, baseY + y, tz + d, BLOCK_IDS.CHAINLINK_FENCE, false);
+      }
     }
   }
-  for (let x = cx - 7; x <= cx + 7; x++) {
-    world.setBlock(x, baseY, cz - 6, BLOCK_IDS.CHAINLINK_FENCE, false);
-    world.setBlock(x, baseY + 1, cz - 6, BLOCK_IDS.CHAINLINK_FENCE, false);
+  for (let y = 8; y <= 13; y++) {
+    for (const [dx, dz] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1]
+    ]) {
+      world.setBlock(tx + dx, baseY + y, tz + dz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    }
+    if (y === 10) {
+      world.setBlock(tx, baseY + y, tz - 1, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(tx, baseY + y, tz + 1, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(tx - 1, baseY + y, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(tx + 1, baseY + y, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+    }
   }
-  clearDoorApproach(world, cx - 3, baseY, cz + 2, 0, 1, 2, 4, BLOCK_IDS.POURED_CONCRETE);
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      if (dx === 0 && dz === 2) continue;
+      world.setBlock(tx + dx, baseY + 12, tz + dz, BLOCK_IDS.WATER_TOWER_CATWALK, false);
+      const onRail = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+      if (onRail && !(dx === 0 && dz === 2)) {
+        world.setBlock(tx + dx, baseY + 13, tz + dz, BLOCK_IDS.CHAINLINK_FENCE, false);
+      }
+    }
+  }
+  for (let y = 0; y <= 12; y++) {
+    world.setBlock(tx, baseY + y, tz + 2, BLOCK_IDS.RUSTED_METAL_LADDER, false);
+    world.setBlockFacing(tx, baseY + y, tz + 2, 0);
+  }
+  for (let y = 13; y <= 17; y++) {
+    world.setBlock(tx, baseY + y, tz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  }
+  for (let d = -2; d <= 2; d++) {
+    if (d === 0) continue;
+    world.setBlock(tx + d, baseY + 16, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+    world.setBlock(tx, baseY + 15, tz + d, BLOCK_IDS.CHAINLINK_FENCE, false);
+  }
+  world.setBlock(tx, baseY + 18, tz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  const sx = cx + 4;
+  const sz = cz + 5;
+  world.setBlock(sx, baseY, sz, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(sx + 1, baseY, sz, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(sx, baseY + 1, sz, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+  world.setBlock(sx + 1, baseY + 1, sz, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+  world.setBlock(sx, baseY + 2, sz, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+  world.setBlockFacing(sx, baseY + 2, sz, 0);
+  world.setBlock(sx + 1, baseY + 2, sz, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+  world.setBlockFacing(sx + 1, baseY + 2, sz, 0);
+  world.setBlock(cx + 2, baseY, cz + 7, BLOCK_IDS.CINDERBLOCK_WALL, false);
+  world.setBlock(cx + 2, baseY + 1, cz + 7, BLOCK_IDS.GLASS_CLEAR, false);
+  for (let px = cx + 7; px <= cx + 10; px++) {
+    world.setBlock(px, baseY, cz + 4, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    world.setBlock(px, baseY + 1, cz + 4, BLOCK_IDS.GLASS_COBALT, false);
+    world.setBlock(px, baseY, cz + 5, BLOCK_IDS.GLASS_COBALT, false);
+  }
+  world.setBlock(cx - 11, baseY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  ctx.registerProp(makeProp("street_sign", (cx - 3.6) * VOXEL_SIZE, baseY * VOXEL_SIZE, (fMaxZ + 1) * VOXEL_SIZE, 0, "NOAA STA"));
+  ctx.registerProp(makeProp("street_lamp", (cx + 3.6) * VOXEL_SIZE, baseY * VOXEL_SIZE, (fMaxZ - 1.2) * VOXEL_SIZE, Math.PI * 0.5));
+  const floorY = (baseY + 1) * VOXEL_SIZE;
+  const interiorItems = [
+    makeContainer("vault_locker", "NOAA Telemetry Locker", (hx0 + 2.2) * VOXEL_SIZE, floorY, (hz0 + 2.2) * VOXEL_SIZE, 0, "military"),
+    makeContainer("ambulance_med", "Station First-Aid Box", (hx1 - 2) * VOXEL_SIZE, floorY, (hz0 + 2.2) * VOXEL_SIZE, 0, "medical"),
+    makeContainer("table", "Weather Radio Desk", (cx - 6) * VOXEL_SIZE, floorY, (hz0 + 3) * VOXEL_SIZE, 0, "civilian", false),
+    makeContainer("footlocker", "Field Logbook Case", (hx0 + 2.2) * VOXEL_SIZE, floorY, (hz1 - 2.4) * VOXEL_SIZE, 0, "civilian")
+  ];
+  for (const c of interiorItems) {
+    guard.tryRegister(world, c, ctx.registerContainer);
+  }
   ctx.registerContainer(
-    makeContainer("vault_locker", "NOAA Telemetry Locker", (cx - 4.8) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.6) * VOXEL_SIZE, 0, "military")
+    makeContainer("crate", "Weather Instrument Crate", (cx + 8.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 7.5) * VOXEL_SIZE, 0.15, "civilian")
   );
-  ctx.registerContainer(
-    makeContainer("crate", "Weather Instrument Crate", (cx + 2.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3) * VOXEL_SIZE, 0.2, "civilian")
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: "drink",
+      x: (cx - 5.2) * VOXEL_SIZE,
+      y: floorY,
+      z: (cz - 2) * VOXEL_SIZE,
+      yaw: 0.6,
+      label: "Purified Water Bottle"
+    })
   );
-  ctx.registerContainer(
-    makeContainer("ambulance_med", "Station First-Aid Box", (cx - 1.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.8) * VOXEL_SIZE, 0, "medical")
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: "bandage",
+      x: (cx - 3.8) * VOXEL_SIZE,
+      y: floorY,
+      z: (cz - 1.5) * VOXEL_SIZE,
+      yaw: 1.4,
+      label: "Gauze Bandage"
+    })
   );
   ctx.registerPoi({
     name: title,
     x: cx * VOXEL_SIZE,
     y: baseY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: "Abandoned Weather Station (Optics, Meds & Tools)",
+    role: "Meteorological Weather Station (Optics, Meds & Telemetry)",
     kind: "checkpoint"
   });
 }
@@ -40527,7 +42424,9 @@ function stampPrairieChapel(ctx, cx, cz, title = "Old Prairie Chapel") {
   for (const pz of [cz - 3, cz - 1, cz + 1, cz + 3]) {
     for (let dx = 2; dx <= 4; dx++) {
       world.setBlock(cx - dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(cx - dx, baseY, pz, 1);
       world.setBlock(cx + dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(cx + dx, baseY, pz, 1);
     }
   }
   for (let x = cx - 1; x <= cx + 1; x++) {
@@ -40617,6 +42516,10 @@ function stampWeighStation(ctx, cx, cz, title = "Highway Weigh Station") {
 // src/sim/worldGen.ts
 var PURE_WEATHER_PRESETS = [
   "clear",
+  "sunny",
+  "cloudy",
+  "rain",
+  "thunder",
   "fog",
   "chinook",
   "squall",
@@ -40778,6 +42681,50 @@ function applyWeatherPreset(climate, preset, immediate = false, preserveTime = f
       climate.surfaceWetness = 0.04;
       climate.surfaceSnowDust = 0;
     }
+  } else if (preset === "sunny") {
+    if (!preserveTime) climate.timeOfDayHours = 13.8;
+    targetTemp = 21;
+    targetWindMs = 3.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 265;
+    if (immediate) {
+      climate.surfaceWetness = 0;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === "cloudy") {
+    if (!preserveTime) climate.timeOfDayHours = 14;
+    targetTemp = 11.5;
+    targetWindMs = 6.2;
+    targetRain = 0;
+    targetSnow = 0;
+    targetVis = 185;
+    if (immediate) {
+      climate.surfaceWetness = 0.14;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === "rain") {
+    if (!preserveTime) climate.timeOfDayHours = 14.8;
+    targetTemp = 7.5;
+    targetWindMs = 8.4;
+    targetRain = 0.72;
+    targetSnow = 0;
+    targetVis = 112;
+    if (immediate) {
+      climate.surfaceWetness = 0.88;
+      climate.surfaceSnowDust = 0;
+    }
+  } else if (preset === "thunder") {
+    if (!preserveTime) climate.timeOfDayHours = 15.6;
+    targetTemp = 5.5;
+    targetWindMs = 15.2;
+    targetRain = 1;
+    targetSnow = 0;
+    targetVis = 78;
+    if (immediate) {
+      climate.surfaceWetness = 0.98;
+      climate.surfaceSnowDust = 0;
+    }
   } else if (preset === "dawn") {
     if (!preserveTime) climate.timeOfDayHours = 6.2;
     targetTemp = 3.5;
@@ -40882,7 +42829,7 @@ function applyWeatherPreset(climate, preset, immediate = false, preserveTime = f
     climate.snowIntensity = targetSnow;
     climate.visibilityM = targetVis;
   }
-  climate.weatherHoldTimer = 180 + Math.random() * 140;
+  climate.weatherHoldTimer = preset === "rain" || preset === "thunder" || preset === "squall" ? 320 + Math.random() * 240 : 180 + Math.random() * 140;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
 }
@@ -40898,12 +42845,13 @@ function stepClimate(climate, dt) {
   climate.weatherHoldTimer -= dt;
   if (climate.weatherHoldTimer <= 0) {
     const roll = Math.random();
-    const nextWeather = roll < 0.42 ? "clear" : roll < 0.6 ? "fog" : roll < 0.76 ? "chinook" : roll < 0.9 ? "squall" : "blizzard";
+    const nextWeather = roll < 0.38 ? "clear" : roll < 0.52 ? "cloudy" : roll < 0.64 ? "fog" : roll < 0.74 ? "chinook" : roll < 0.87 ? "rain" : roll < 0.93 ? "squall" : roll < 0.975 ? "thunder" : "blizzard";
     applyWeatherPreset(climate, nextWeather, false, true);
-    climate.weatherHoldTimer = 150 + Math.random() * 160;
+    climate.weatherHoldTimer = nextWeather === "rain" || nextWeather === "thunder" || nextWeather === "squall" ? 340 + Math.random() * 240 : 180 + Math.random() * 180;
   }
-  const lerpK = Math.min(1, dt * 0.08);
-  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * lerpK;
+  const lerpK = Math.min(1, dt * 0.06);
+  const rainLerpK = Math.min(1, dt * 0.028);
+  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * rainLerpK;
   if (climate.targetSnow !== void 0) climate.snowIntensity += (climate.targetSnow - climate.snowIntensity) * lerpK;
   if (climate.targetWindMs !== void 0) climate.windSpeedMs += (climate.targetWindMs - climate.windSpeedMs) * lerpK;
   if (climate.targetVisibilityM !== void 0) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
@@ -40912,10 +42860,11 @@ function stepClimate(climate, dt) {
   const effWind = Math.max(1.2, climate.windSpeedMs + gust);
   climate.windX = Math.cos(climate.windDirRad) * effWind;
   climate.windZ = Math.sin(climate.windDirRad) * effWind;
-  const targetWet = climate.rainIntensity > 0.1 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0.04;
-  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * 0.12);
+  const targetWet = climate.rainIntensity > 0.08 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0;
+  const wetRate = targetWet > climate.surfaceWetness ? 0.045 : 0.014;
+  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * wetRate);
   const targetSnow = climate.snowIntensity > 0.1 ? 0.9 : climate.ambientTempC < -2 ? 0.45 : 0;
-  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.08);
+  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.06);
 }
 function sampleRiverFactor(vx, vz, seed = activeWorldSeed) {
   const warpX = (fbm2D(vx * 42e-4, vz * 42e-4, seed + 51, 3) - 0.5) * 58;
@@ -41175,7 +43124,12 @@ function getStructureFootprintBounds(kind) {
     case "ranch_farm":
       return { minX: -42, maxX: 30, minZ: -18, maxZ: 16 };
     case "frontier_town":
-      return { minX: -44, maxX: 44, minZ: -30, maxZ: 30 };
+      return {
+        minX: -(TOWN_HALF_SPAN_X + 6),
+        maxX: TOWN_HALF_SPAN_X + 6,
+        minZ: -(TOWN_HALF_SPAN_Z + 6),
+        maxZ: TOWN_HALF_SPAN_Z + 6
+      };
     case "ranger_cabin":
       return { minX: -11, maxX: 11, minZ: -11, maxZ: 14 };
     case "uranium_mine":
@@ -41187,7 +43141,7 @@ function getStructureFootprintBounds(kind) {
     case "grain_silo":
       return { minX: -11, maxX: 11, minZ: -11, maxZ: 11 };
     case "trailer_park":
-      return { minX: -24, maxX: 24, minZ: -20, maxZ: 20 };
+      return { minX: -46, maxX: 46, minZ: -38, maxZ: 38 };
     case "suburb":
       return { minX: -36, maxX: 36, minZ: -30, maxZ: 30 };
     case "raider_camp":
@@ -41197,7 +43151,7 @@ function getStructureFootprintBounds(kind) {
     case "ambulance":
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case "weather_station":
-      return { minX: -11, maxX: 11, minZ: -10, maxZ: 10 };
+      return { minX: -16, maxX: 16, minZ: -14, maxZ: 14 };
     case "outfitter_lodge":
       return { minX: -12, maxX: 12, minZ: -11, maxZ: 11 };
     case "mine_adit":
@@ -41260,7 +43214,20 @@ function computeCellLandmarks(cellX, cellZ, seed) {
     const suburbPrefix = ["Pineview", "Oak Hollow", "Aspen Ridge", "Mesa Crest", "Redrock"][Math.floor(hashInt(2, 5, seed + 1031) * 5)];
     const parkPrefix = ["Sagebrush", "Coyote Flats", "Badlands", "Prairie Wind", "Sunburst"][Math.floor(hashInt(4, 3, seed + 1033) * 5)];
     const vaultNum = 7 + Math.floor(hashInt(9, 2, seed + 1039) * 32);
+    const townAngle = hashInt(7, 13, seed + 2029) * Math.PI * 2;
+    const townDist = 320 + hashInt(17, 19, seed + 2039) * 860;
+    const townTargetVx = Math.round(CRASH_BASE_VX + Math.cos(townAngle) * townDist);
+    const townTargetVz = Math.round(CRASH_BASE_VZ + Math.sin(townAngle) * townDist);
     const candidates = [
+      {
+        key: "0,0:town",
+        kind: "frontier_town",
+        vx: townTargetVx,
+        vz: townTargetVz,
+        radiusVx: 66,
+        title: `${townName0} Town`,
+        forceAbandoned: false
+      },
       {
         key: "0,0:ranch",
         kind: "ranch_farm",
@@ -41268,14 +43235,6 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         vz: CRASH_BASE_VZ - 58 + Math.round((hashInt(0, 1, seed) - 0.5) * 14),
         radiusVx: 38,
         title: ranchName0
-      },
-      {
-        key: "0,0:town",
-        kind: "frontier_town",
-        vx: CRASH_BASE_VX + 52 + Math.round((hashInt(3, 1, seed) - 0.5) * 14),
-        vz: CRASH_BASE_VZ + 228 + Math.round((hashInt(1, 3, seed) - 0.5) * 14),
-        radiusVx: 42,
-        title: `${townName0} Town`
       },
       {
         key: "0,0:tower_nw",
@@ -41322,7 +43281,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         kind: "trailer_park",
         vx: CRASH_BASE_VX - 208,
         vz: CRASH_BASE_VZ + 226,
-        radiusVx: 24,
+        radiusVx: 44,
         title: `${parkPrefix} Trailer Park`
       },
       {
@@ -41351,24 +43310,43 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         title: "Continuity Vault Reactor Shelter"
       }
     ];
-    const fitsCleanly = (vx, vz, radiusVx, kind) => {
-      if (Math.hypot(vx - CRASH_BASE_VX, vz - CRASH_BASE_VZ) < MIN_CRASH_SEPARATION_VX) return false;
+    const fitsCleanly = (vx, vz, radiusVx, kind, maxCrashDist = Infinity) => {
+      const dCrash = Math.hypot(vx - CRASH_BASE_VX, vz - CRASH_BASE_VZ);
+      if (dCrash < MIN_CRASH_SEPARATION_VX || dCrash > maxCrashDist) return false;
       for (const prev of out) {
         if (Math.hypot(vx - prev.vx, vz - prev.vz) < radiusVx + prev.radiusVx + 28) return false;
       }
       return isDrySite(vx, vz, kind);
     };
     for (const c of candidates) {
+      const isGuaranteedTown = c.key === "0,0:town";
+      const maxCrashDist = isGuaranteedTown ? 1450 : Infinity;
       let chosenVx = c.vx;
       let chosenVz = c.vz;
-      let found = fitsCleanly(chosenVx, chosenVz, c.radiusVx, c.kind);
+      let found = fitsCleanly(chosenVx, chosenVz, c.radiusVx, c.kind, maxCrashDist);
       if (!found) {
-        for (let ring = 14; ring <= 520 && !found; ring += 14) {
+        const maxRing = isGuaranteedTown ? 620 : 520;
+        for (let ring = 14; ring <= maxRing && !found; ring += 14) {
           for (let a = 0; a < 24; a++) {
             const ang = a / 24 * Math.PI * 2;
             const tx = Math.round(c.vx + Math.cos(ang) * ring);
             const tz = Math.round(c.vz + Math.sin(ang) * ring);
-            if (fitsCleanly(tx, tz, c.radiusVx, c.kind)) {
+            if (fitsCleanly(tx, tz, c.radiusVx, c.kind, maxCrashDist)) {
+              chosenVx = tx;
+              chosenVz = tz;
+              found = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!found && isGuaranteedTown) {
+        for (let d = 260; d <= 1420 && !found; d += 36) {
+          for (let a = 0; a < 32; a++) {
+            const ang = townAngle + a / 32 * Math.PI * 2;
+            const tx = Math.round(CRASH_BASE_VX + Math.cos(ang) * d);
+            const tz = Math.round(CRASH_BASE_VZ + Math.sin(ang) * d);
+            if (fitsCleanly(tx, tz, c.radiusVx, c.kind, 1450)) {
               chosenVx = tx;
               chosenVz = tz;
               found = true;
@@ -41387,7 +43365,8 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         cellX,
         cellZ,
         title: c.title,
-        variant: c.variant
+        variant: c.variant,
+        forceAbandoned: c.forceAbandoned
       });
     }
     return out;
@@ -41398,7 +43377,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
   const baseVx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 709) - 0.5) * 112);
   const baseVz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 719) - 0.5) * 112);
   if (Math.hypot(baseVx - CRASH_BASE_VX, baseVz - CRASH_BASE_VZ) < MIN_CRASH_SEPARATION_VX + 36) return out;
-  const nearCore = Math.abs(cellX) <= 2 && Math.abs(cellZ) <= 2;
+  const nearCore = Math.abs(cellX) <= 6 && Math.abs(cellZ) <= 6;
   const coreLandmarks = nearCore ? getCachedCoreLandmarks(seed) : [];
   const clearsCoreLandmarks = (vx, vz, radiusVx) => {
     if (!nearCore) return true;
@@ -41454,7 +43433,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
       chosen = {
         key: `${cellX},${cellZ}:trailer`,
         kind: "trailer_park",
-        radiusVx: 22,
+        radiusVx: 44,
         title: `Badlands Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`
       };
     } else if (subRoll > 0.1) {
@@ -41582,7 +43561,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
       chosen = {
         key: `${cellX},${cellZ}:weather`,
         kind: "weather_station",
-        radiusVx: 11,
+        radiusVx: 16,
         title: `Ridge Weather Station`
       };
     } else if (subRoll > 0.24) {
@@ -41596,7 +43575,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
       chosen = {
         key: `${cellX},${cellZ}:trailer`,
         kind: "trailer_park",
-        radiusVx: 22,
+        radiusVx: 44,
         title: `Basin Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`
       };
     } else if (subRoll > 0.06) {
@@ -41655,12 +43634,14 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   const raiderCamps = [];
   const suburbZones = [];
   const ghoulCaves = [];
+  const towns = [];
   const placedLandmarks = /* @__PURE__ */ new Set();
   const reservedFootprints = [];
   const pendingNewDecals = [];
   const pendingNewLoot = [];
   const pendingNewContainers = [];
   const pendingNewProps = [];
+  const pendingNewTowns = [];
   const landmarkCache = /* @__PURE__ */ new Map();
   const spawnedRoadCars = /* @__PURE__ */ new Set();
   let activeColLandmarks = null;
@@ -41728,7 +43709,22 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     pendingNewContainers.push(finalC);
   };
   const registerProp = (p) => {
-    const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "street_sign" || p.kind === "street_lamp";
+    const isVehicle = p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "moving_truck";
+    if (isVehicle) {
+      if (!isVehiclePoseClearOfBuildings(world, p.x, p.y, p.z, p.yaw, p.kind)) {
+        return;
+      }
+      const overlapVeh = props.some((o) => {
+        if (o.kind !== "broken_pickup" && o.kind !== "broken_sedan" && o.kind !== "broken_ambulance" && o.kind !== "moving_truck") {
+          return false;
+        }
+        const dx = o.x - p.x;
+        const dz = o.z - p.z;
+        return dx * dx + dz * dz < 19.36;
+      });
+      if (overlapVeh) return;
+    }
+    const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || isVehicle || p.kind === "street_sign" || p.kind === "street_lamp";
     if (!isExempt) {
       const clashContainer = containers.some((c) => {
         if (Math.abs(c.y - p.y) >= 1.1) return false;
@@ -41738,7 +43734,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       });
       const clashProp = props.some(
         (o) => {
-          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || Math.abs(o.y - p.y) >= 1.1) {
+          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || o.kind === "moving_truck" || Math.abs(o.y - p.y) >= 1.1) {
             return false;
           }
           const dx = o.x - p.x;
@@ -41774,23 +43770,48 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         for (let i = 0; i < cell.length; i++) res.push(cell[i]);
       }
     }
+    const cell0InRange = Math.abs(cX) <= 1 && Math.abs(cZ) <= 1;
+    if (!cell0InRange && Math.abs(cX) <= 6 && Math.abs(cZ) <= 6) {
+      const core = getLandmarksForCell(0, 0);
+      for (let i = 0; i < core.length; i++) res.push(core[i]);
+    }
     return res;
   };
   let crashClearVx = 120;
   let crashClearVz = 120;
-  if (!isStructureFootprintDry(crashClearVx, crashClearVz, "crash", effSeed, STRUCTURE_SHORE_BUFFER_VX)) {
+  const scoreCrashFlatness = (vx, vz) => {
+    let minH = Infinity;
+    let maxH = -Infinity;
+    for (let dx = -12; dx <= 12; dx += 6) {
+      for (let dz = -10; dz <= 10; dz += 5) {
+        const h = sampleInfiniteTerrainHeightVy(vx + dx, vz + dz, effSeed);
+        if (h < minH) minH = h;
+        if (h > maxH) maxH = h;
+      }
+    }
+    return maxH - minH;
+  };
+  const isCrashDryAndFlat = isStructureFootprintDry(crashClearVx, crashClearVz, "crash", effSeed, STRUCTURE_SHORE_BUFFER_VX) && scoreCrashFlatness(crashClearVx, crashClearVz) <= 3;
+  if (!isCrashDryAndFlat) {
+    let bestSpread = Infinity;
+    let bestX = crashClearVx;
+    let bestZ = crashClearVz;
     let foundDry = false;
-    for (let r = 8; r <= 440 && !foundDry; r += 8) {
+    for (let r = 8; r <= 440; r += 8) {
       for (let a = 0; a < 16; a++) {
         const tx = Math.round(120 + Math.cos(a / 16 * Math.PI * 2) * r);
         const tz = Math.round(120 + Math.sin(a / 16 * Math.PI * 2) * r);
-        if (isStructureFootprintDry(tx, tz, "crash", effSeed, STRUCTURE_SHORE_BUFFER_VX)) {
-          crashClearVx = tx;
-          crashClearVz = tz;
+        if (!isStructureFootprintDry(tx, tz, "crash", effSeed, STRUCTURE_SHORE_BUFFER_VX)) continue;
+        const spread = scoreCrashFlatness(tx, tz);
+        if (!foundDry || spread < bestSpread) {
+          bestSpread = spread;
+          bestX = tx;
+          bestZ = tz;
           foundDry = true;
-          break;
         }
+        if (spread <= 2) break;
       }
+      if (foundDry && bestSpread <= 2) break;
     }
     if (!foundDry) {
       for (let ring = 460; ring <= 1200 && !foundDry; ring += 20) {
@@ -41798,14 +43819,16 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           const tx = Math.round(120 + Math.cos(a / 24 * Math.PI * 2) * ring);
           const tz = Math.round(120 + Math.sin(a / 24 * Math.PI * 2) * ring);
           if (isStructureFootprintDry(tx, tz, "crash", effSeed, STRUCTURE_SHORE_BUFFER_VX)) {
-            crashClearVx = tx;
-            crashClearVz = tz;
+            bestX = tx;
+            bestZ = tz;
             foundDry = true;
             break;
           }
         }
       }
     }
+    crashClearVx = bestX;
+    crashClearVz = bestZ;
   }
   reservedFootprints.push({
     x0: crashClearVx - 24,
@@ -41827,7 +43850,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           return true;
         }
       } else if (lm.kind === "frontier_town") {
-        if (Math.abs(vx - lm.vx) <= 44 + extraPad && Math.abs(vz - lm.vz) <= 30 + extraPad) return true;
+        const pad = 8 + extraPad;
+        if (Math.abs(vx - lm.vx) <= TOWN_HALF_SPAN_X + pad && Math.abs(vz - lm.vz) <= TOWN_HALF_SPAN_Z + pad) {
+          return true;
+        }
       } else if (lm.kind === "uranium_mine") {
         if (vx >= lm.vx - 12 - extraPad && vx <= lm.vx + 12 + extraPad && vz >= lm.vz - 28 - extraPad && vz <= lm.vz + 10 + extraPad) {
           return true;
@@ -41891,7 +43917,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     if (b === "flooded_quarry_flats") return BLOCK_IDS.MADISON_LIMESTONE;
     return BLOCK_IDS.HIGH_PLAINS_LOAM;
   };
-  const levelFoundationPad = (x0, z0, x1, z1, floorY, clearHeight = 22, surfaceBlock) => {
+  const levelFoundationPad = (x0, z0, x1, z1, floorY, clearHeight = 22, surfaceBlock, apronOverride) => {
     const subFillBlock = surfaceBlock === BLOCK_IDS.RED_DESERT_SANDSTONE || surfaceBlock === BLOCK_IDS.RED_DESERT_SAND ? BLOCK_IDS.RED_DESERT_SANDSTONE : BLOCK_IDS.DRY_BENTONITE_CLAY;
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
@@ -41907,16 +43933,18 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         }
       }
     }
-    const apron = 4;
+    const padSpan = Math.max(x1 - x0, z1 - z0);
+    const apron = apronOverride ?? (padSpan >= 90 ? 18 : padSpan >= 40 ? 12 : 10);
     for (let z = z0 - apron; z <= z1 + apron; z++) {
       for (let x = x0 - apron; x <= x1 + apron; x++) {
         if (x >= x0 && x <= x1 && z >= z0 && z <= z1) continue;
         const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
         const dz = z < z0 ? z0 - z : z > z1 ? z - z1 : 0;
-        const dist = Math.max(dx, dz);
+        const dist = Math.hypot(dx, dz);
+        if (dist > apron + 0.5) continue;
         const gy = sampleInfiniteTerrainHeightVy(x, z, effSeed);
-        const t = dist / (apron + 1);
-        const smoothT = t * t * (3 - 2 * t);
+        const t = Math.max(0, Math.min(1, dist / (apron + 1)));
+        const smoothT = t * t * t * (t * (t * 6 - 15) + 10);
         const targetY = Math.round(floorY - 1 + (gy - (floorY - 1)) * smoothT);
         const topBlock = getApronTopBlock(x, z, targetY);
         const apronClearTop = Math.min(WORLD_VY - 2, Math.max(floorY + clearHeight, gy + 26));
@@ -42127,8 +44155,13 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   };
   const stampFrontierTown = (lm) => {
     const townBiome = getBiomeAt(lm.vx, lm.vz, effSeed);
-    const townY = samplePadBaseY(lm.vx - 34, lm.vz - 22, lm.vx + 36, lm.vz + 22);
-    stampProceduralTown(structCtx, lm.vx, lm.vz, lm.title, townBiome, townY);
+    const townY = samplePadBaseY(
+      lm.vx - TOWN_HALF_SPAN_X + 6,
+      lm.vz - TOWN_HALF_SPAN_Z + 6,
+      lm.vx + TOWN_HALF_SPAN_X - 6,
+      lm.vz + TOWN_HALF_SPAN_Z - 6
+    );
+    stampProceduralTown(structCtx, lm.vx, lm.vz, lm.title, townBiome, townY, lm.forceAbandoned);
   };
   const stampRangerCabin = (lm) => {
     const x0 = lm.vx - 5;
@@ -42268,7 +44301,16 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     registerPoi: registerPoiUnique,
     registerRaiderCamp: (x, y, z, label) => raiderCamps.push({ x, y, z, label }),
     registerSuburbZone: (x, y, z) => suburbZones.push({ x, y, z }),
-    registerGhoulCave: (x, y, z) => ghoulCaves.push({ x, y, z })
+    registerGhoulCave: (x, y, z) => ghoulCaves.push({ x, y, z }),
+    registerTownMetadata: (town) => {
+      const idx = towns.findIndex((t) => t.id === town.id);
+      if (idx >= 0) {
+        towns[idx] = town;
+      } else {
+        towns.push(town);
+        pendingNewTowns.push(town);
+      }
+    }
   };
   const stampUraniumMine = (lm) => {
     const mX = lm.vx;
@@ -43415,13 +45457,18 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         kind: "watchtower"
       });
     } else if (lm.kind === "frontier_town") {
-      const townY = samplePadBaseY(lm.vx - 34, lm.vz - 22, lm.vx + 36, lm.vz + 22);
+      const townY = samplePadBaseY(
+        lm.vx - TOWN_HALF_SPAN_X + 6,
+        lm.vz - TOWN_HALF_SPAN_Z + 6,
+        lm.vx + TOWN_HALF_SPAN_X - 6,
+        lm.vz + TOWN_HALF_SPAN_Z - 6
+      );
       registerPoiUnique({
         name: lm.title,
         x: lm.vx * VOXEL_SIZE,
         y: townY * VOXEL_SIZE,
         z: lm.vz * VOXEL_SIZE,
-        role: "Frontier Town: Sheriff, Grocery, Gun Shop & NPCs",
+        role: "Town: Police, Medical, Grocery, Essentials & Water Tower",
         kind: "town"
       });
     } else if (lm.kind === "uranium_mine") {
@@ -43478,6 +45525,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   pendingNewLoot.length = 0;
   pendingNewContainers.length = 0;
   pendingNewProps.length = 0;
+  pendingNewTowns.length = 0;
   allowAsyncLandmarkQueue = true;
   const streamAround = (worldX, worldZ, loadRadiusChunks, unloadRadiusChunks, maxColsPerTick = 3, lookDirX = 0, lookDirZ = 0) => {
     const centerCx = Math.floor(worldX / (SUBCHUNK_SIZE * VOXEL_SIZE));
@@ -43548,7 +45596,8 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     const newLoot = pendingNewLoot.splice(0, pendingNewLoot.length);
     const newContainers = pendingNewContainers.splice(0, pendingNewContainers.length);
     const newProps = pendingNewProps.splice(0, pendingNewProps.length);
-    return { generatedCols, newWallDecals, newLoot, newContainers, newProps, evictedChunkKeys };
+    const newTowns = pendingNewTowns.splice(0, pendingNewTowns.length);
+    return { generatedCols, newWallDecals, newLoot, newContainers, newProps, newTowns, evictedChunkKeys };
   };
   return {
     seed: effSeed,
@@ -43563,6 +45612,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     raiderCamps,
     suburbZones,
     ghoulCaves,
+    towns,
     climate: createInitialClimate(weather),
     sampleTerrainHeightVy: (vx, vz) => sampleInfiniteTerrainHeightVy(vx, vz, effSeed),
     sampleBiome: (vx, vz) => getBiomeAt(vx, vz, effSeed),
@@ -43688,10 +45738,17 @@ var TERRACOTTA_RIDGE_CAP_ID = 177;
 var STANDING_SEAM_TIN_ROOF_ID = 178;
 var DARK_PINE_SHINGLE_ROOF_ID = 179;
 function xyzKey(vx, vz, y) {
-  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 1.5) + 16));
+  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 0.75) + 32));
   const ix = Math.max(0, Math.min(131071, vx + 65536));
   const iz = Math.max(0, Math.min(131071, vz + 65536));
   return (ix * 131072 + iz) * 256 + yBucket;
+}
+function octileDist(dx, dz) {
+  const ax = Math.abs(dx);
+  const az = Math.abs(dz);
+  const mn = ax < az ? ax : az;
+  const mx = ax < az ? az : ax;
+  return mx + 0.41421356 * mn;
 }
 function isRoofBlockId(id) {
   return id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === TERRACOTTA_RIDGE_CAP_ID || id === STANDING_SEAM_TIN_ROOF_ID || id === DARK_PINE_SHINGLE_ROOF_ID;
@@ -43764,6 +45821,13 @@ function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
     }
     return null;
   }
+  const wallVy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((surfaceY + 0.65) / VOXEL_SIZE)));
+  let wallAdj = 0;
+  if (getBlockTrait(world.getBlock(vx + 1, wallVy, vz))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx - 1, wallVy, vz))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx, wallVy, vz + 1))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx, wallVy, vz - 1))?.isSolid) wallAdj++;
+  extraCost += wallAdj * 0.16;
   _sampleTrOut.y = surfaceY;
   _sampleTrOut.extraCost = extraCost;
   _sampleTrOut.inWater = inWater;
@@ -43898,15 +45962,15 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   closed.clear();
   const open = _astarOpen;
   open.length = 0;
-  const heuristic = (vx, vz) => Math.hypot(gVx - vx, gVz - vz);
   const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
+  const startH = octileDist(gVx - sVx, gVz - sVz);
   nodes.push({
     vx: sVx,
     vz: sVz,
     y: startY,
     g: 0,
-    f: heuristic(sVx, sVz),
+    f: startH,
     parent: -1,
     key: startKey,
     inWater: startInWater,
@@ -43915,7 +45979,7 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   bestG.set(startKey, 0);
   heapPush(open, nodes, 0);
   let bestNodeIdx = 0;
-  let bestNodeH = heuristic(sVx, sVz);
+  let bestNodeH = startH;
   let expansions = 0;
   const cardOk = _cardOk;
   while (open.length > 0 && expansions < opts.maxExpansions) {
@@ -43924,12 +45988,12 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
     if (closed.has(cur.key)) continue;
     closed.set(cur.key, cur.passable);
     expansions++;
-    const curH = heuristic(cur.vx, cur.vz);
+    const curH = octileDist(gVx - cur.vx, gVz - cur.vz);
     if (curH < bestNodeH) {
       bestNodeH = curH;
       bestNodeIdx = curIdx;
     }
-    if (curH <= 1.15) {
+    if (curH <= 1.25) {
       bestNodeIdx = curIdx;
       break;
     }
@@ -43958,9 +46022,9 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
       const prevG = bestG.get(nk);
       if (prevG === void 0 || ng < prevG) {
         bestG.set(nk, ng);
-        const h = heuristic(nvx, nvz);
+        const h = octileDist(gVx - nvx, gVz - nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable });
         heapPush(open, nodes, idx);
       }
     }
@@ -43980,9 +46044,9 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
       const prevG = bestG.get(nk);
       if (prevG === void 0 || ng < prevG) {
         bestG.set(nk, ng);
-        const h = heuristic(nvx, nvz);
+        const h = octileDist(gVx - nvx, gVz - nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6 });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6 });
         heapPush(open, nodes, idx);
       }
     }
@@ -44004,7 +46068,7 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   let i = 0;
   while (i < raw.length) {
     let furthest = i;
-    const maxLook = Math.min(raw.length - 1, i + 8);
+    const maxLook = Math.min(raw.length - 1, i + 16);
     for (let j = maxLook; j > i; j--) {
       if (hasWalkableLine(world, curX, curY, curZ, raw[j].x, raw[j].z, opts)) {
         furthest = j;
@@ -44048,13 +46112,30 @@ var AiPathCache = class {
       }
     }
     let entry = this.entries.get(id);
+    let stuckRecompute = false;
     if (entry) {
       entry.lastUsedSec = this.simTimeSec;
       entry.ttlSec = Math.max(0, entry.ttlSec - dt);
       entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
+      const movedSq = (x - entry.lastProgressX) ** 2 + (z - entry.lastProgressZ) ** 2;
+      if (movedSq > 0.14 * 0.14) {
+        entry.lastProgressX = x;
+        entry.lastProgressZ = z;
+        entry.stuckTimerSec = 0;
+      } else {
+        entry.stuckTimerSec += dt;
+        if (entry.stuckTimerSec >= 0.6 && entry.failCooldownSec <= 0) {
+          stuckRecompute = true;
+          entry.stuckTimerSec = 0;
+          entry.lastProgressX = x;
+          entry.lastProgressZ = z;
+        }
+      }
       while (entry.wpIndex < entry.waypoints.length) {
         const wp = entry.waypoints[entry.wpIndex];
-        if (Math.hypot(wp.x - x, wp.z - z) < 0.34) {
+        const wdx = wp.x - x;
+        const wdz = wp.z - z;
+        if (wdx * wdx + wdz * wdz < 0.48 * 0.48) {
           entry.wpIndex++;
         } else {
           break;
@@ -44062,21 +46143,31 @@ var AiPathCache = class {
       }
     }
     const remaining = entry ? entry.waypoints.length - entry.wpIndex : 0;
-    const goalMoved = entry ? Math.hypot(goalX - entry.goalX, goalZ - entry.goalZ) : Infinity;
-    const needPath = forceRecompute || !entry || entry.failCooldownSec <= 0 && (goalMoved > 1.35 || entry.ttlSec <= 0 || remaining <= 0);
+    const gdx = entry ? goalX - entry.goalX : 0;
+    const gdz = entry ? goalZ - entry.goalZ : 0;
+    const goalMovedSq = entry ? gdx * gdx + gdz * gdz : Infinity;
+    const needPath = forceRecompute || stuckRecompute || !entry || entry.failCooldownSec <= 0 && (goalMovedSq > 1.35 * 1.35 || entry.ttlSec <= 0 || remaining <= 0);
     if (needPath) {
-      const dist = Math.hypot(goalX - x, goalZ - z);
-      if (dist > 0.65) {
+      const dxGoal = goalX - x;
+      const dzGoal = goalZ - z;
+      if (dxGoal * dxGoal + dzGoal * dzGoal > 0.65 * 0.65) {
         const waypoints = findLocalPath(world, x, y, z, goalX, goalZ, options);
         entry = {
           waypoints,
           wpIndex: 0,
           goalX,
           goalZ,
-          ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
+          ttlSec: waypoints.length > 0 ? 0.68 : 0.45,
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
-          lastUsedSec: this.simTimeSec
+          lastUsedSec: this.simTimeSec,
+          lastProgressX: x,
+          lastProgressZ: z,
+          stuckTimerSec: 0
         };
+        if (this.entries.size >= 256 && !this.entries.has(id)) {
+          const firstKey = this.entries.keys().next().value;
+          if (firstKey !== void 0) this.entries.delete(firstKey);
+        }
         this.entries.set(id, entry);
       } else if (entry) {
         entry.waypoints = [];
@@ -44084,6 +46175,9 @@ var AiPathCache = class {
         entry.goalX = goalX;
         entry.goalZ = goalZ;
         entry.lastUsedSec = this.simTimeSec;
+        entry.lastProgressX = x;
+        entry.lastProgressZ = z;
+        entry.stuckTimerSec = 0;
       }
     }
     if (entry && entry.wpIndex < entry.waypoints.length) {
@@ -44321,6 +46415,86 @@ var ZOMBIE_OUTFITS = {
     pantsColor: 2367776,
     gearAccentColor: 11028516,
     pattern: "plain"
+  },
+  flannel_blue: {
+    id: "flannel_blue",
+    label: "Slate Blue Plaid Flannel",
+    summary: "Faded mountain-blue plaid flannel stiff with dust and dried grime.",
+    armorTier: "flannel",
+    shirtColor: 3889269,
+    pantsColor: 4932667,
+    gearAccentColor: 2373706,
+    pattern: "flannel"
+  },
+  denim_trucker: {
+    id: "denim_trucker",
+    label: "Worn Denim Trucker Jacket",
+    summary: "Stiff indigo ranch denim jacket with brass rivets and frayed cuffs.",
+    armorTier: "flannel",
+    shirtColor: 4084845,
+    pantsColor: 2896957,
+    gearAccentColor: 9402196,
+    pattern: "denim"
+  },
+  emt_bloodied: {
+    id: "emt_bloodied",
+    label: "Stained Paramedic Shirt",
+    summary: "Torn white-and-navy emergency responder shirt marked with dark stains.",
+    armorTier: "hemp_tunic",
+    shirtColor: 12104358,
+    pantsColor: 2502459,
+    gearAccentColor: 9382952,
+    pattern: "uniform"
+  },
+  mechanic_grease: {
+    id: "mechanic_grease",
+    label: "Grease-Stained Shop Coveralls",
+    summary: "Heavy slate-blue garage jumpsuit caked in motor oil and road grit.",
+    armorTier: "flannel",
+    shirtColor: 3754834,
+    pantsColor: 3293511,
+    gearAccentColor: 9196850,
+    pattern: "mechanic"
+  },
+  ranger_green: {
+    id: "ranger_green",
+    label: "Park Service Field Shirt",
+    summary: "Olive-drab ranger uniform shirt with faded shoulder patches.",
+    armorTier: "flannel",
+    shirtColor: 5202242,
+    pantsColor: 3946544,
+    gearAccentColor: 9073734,
+    pattern: "uniform"
+  },
+  hoodie_charcoal: {
+    id: "hoodie_charcoal",
+    label: "Frayed Charcoal Hoodie",
+    summary: "Heavy cotton pullover hoodie with tattered pockets and damp sleeves.",
+    armorTier: "hemp_tunic",
+    shirtColor: 4277320,
+    pantsColor: 3357514,
+    gearAccentColor: 6448747,
+    pattern: "hoodie"
+  },
+  overalls_tan: {
+    id: "overalls_tan",
+    label: "Canvas Ranch Overalls",
+    summary: "Duck-canvas work overalls strapped over a faded cotton undershirt.",
+    armorTier: "flannel",
+    shirtColor: 9269836,
+    pantsColor: 7165753,
+    gearAccentColor: 10787208,
+    pattern: "overalls"
+  },
+  sweater_rust: {
+    id: "sweater_rust",
+    label: "Ribbed Rust Wool Sweater",
+    summary: "Coarse knit rust-orange frontier sweater frayed at the elbows.",
+    armorTier: "flannel",
+    shirtColor: 9129008,
+    pantsColor: 3487547,
+    gearAccentColor: 6041887,
+    pattern: "sweater"
   }
 };
 var INFECTED_ARCHETYPES = {
@@ -44872,9 +47046,25 @@ function pickOutfitForArchetype(arch, id) {
   if (arch === "logger_brute") return "logger_flannel";
   if (arch === "ash_walker") return "ash_burnt";
   if (arch === "winter_trapper") return "trapper_parka";
-  if (arch === "ranch_heavy") return id % 2 === 0 ? "ranch_duster" : "red_flannel";
+  if (arch === "ranch_heavy") {
+    const heavyPool = ["ranch_duster", "red_flannel", "overalls_tan", "denim_trucker", "mechanic_grease"];
+    return heavyPool[Math.abs(id) % heavyPool.length];
+  }
   if (arch === "uranium_ghoul") return "vault_hazmat";
-  const civilianPool = ["red_flannel", "forest_flannel", "work_tunic", "ranch_duster"];
+  const civilianPool = [
+    "red_flannel",
+    "forest_flannel",
+    "flannel_blue",
+    "work_tunic",
+    "ranch_duster",
+    "denim_trucker",
+    "emt_bloodied",
+    "mechanic_grease",
+    "ranger_green",
+    "hoodie_charcoal",
+    "overalls_tan",
+    "sweater_rust"
+  ];
   return civilianPool[Math.abs(id) % civilianPool.length];
 }
 function makeInfectedEntity(arch, x, y, z, yaw, hpMult = 1, isSubterranean = false) {
@@ -45326,6 +47516,12 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     if (inf.stumbleTimer && inf.stumbleTimer > 0) inf.stumbleTimer = Math.max(0, inf.stumbleTimer - dt);
     if (inf.attackCooldown > 0) inf.attackCooldown = Math.max(0, inf.attackCooldown - dt);
     if (inf.breachCooldown > 0) inf.breachCooldown = Math.max(0, inf.breachCooldown - dt);
+    if (inf.bangingDoorTimer && inf.bangingDoorTimer > 0) {
+      inf.bangingDoorTimer = Math.max(0, inf.bangingDoorTimer - dt);
+      if (inf.bangingDoorTimer <= 0) inf.bangingDoor = false;
+    } else if (inf.bangingDoor) {
+      inf.bangingDoor = false;
+    }
     let activePlayer = player;
     if (allCandidatePlayers.length > 1) {
       let bestPScore2 = Infinity;
@@ -45589,16 +47785,15 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           }
         }
       }
-      if (!perceived && activePlayer.underRoof && distP < 18 && Math.abs(activePlayer.y - inf.y) < 5.5) {
-        const indoorDetectRange = activePlayer.stance === "crouch" ? 9.5 : activePlayer.stance === "prone" ? 6.5 : 15;
-        if (distP < indoorDetectRange * Math.max(0.85, detectMult)) {
-          perceived = true;
-          chaseTargetKind = "player";
+      if (!perceived && activePlayer.underRoof && distP < 8.5 && Math.abs(activePlayer.y - inf.y) < 3.5) {
+        const isMovingAudibly = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.36;
+        const indoorDetectRange = activePlayer.stance === "prone" ? 0 : activePlayer.stance === "crouch" ? isMovingAudibly ? 4.2 : 0 : isMovingAudibly ? 7.8 : 2.8;
+        if (indoorDetectRange > 0 && distP < indoorDetectRange * Math.max(0.8, detectMult)) {
           inf.targetX = activePlayer.x;
           inf.targetZ = activePlayer.z;
-          inf.alertTimer = Math.max(inf.alertTimer, 14);
-          if (inf.state === "idle" || inf.state === "investigate") {
-            inf.state = "chase";
+          inf.alertTimer = Math.max(inf.alertTimer, 6.5);
+          if (inf.state === "idle") {
+            inf.state = "investigate";
           }
         }
       }
@@ -45654,7 +47849,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       const lockedWild = tgtKind === "wildlife" ? wCand && wCand.alive ? wCand : nearestWildlife : null;
       const strikeX = lockedRaider ? lockedRaider.x : lockedNpc ? lockedNpc.x : lockedWild ? lockedWild.x : activePlayer.x;
       const strikeZ = lockedRaider ? lockedRaider.z : lockedNpc ? lockedNpc.z : lockedWild ? lockedWild.z : activePlayer.z;
-      inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      const strikeYaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      const strikeDy = Math.atan2(Math.sin(strikeYaw - inf.yaw), Math.cos(strikeYaw - inf.yaw));
+      const windupTurnRate = inf.archetype === "fresh_sprinter" ? 11.5 : inf.archetype === "ranch_heavy" ? 6.2 : 8.5;
+      inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + strikeDy * (1 - Math.exp(-windupTurnRate * dt));
       if (inf.attackWindupTimer <= 0) {
         let enteredEat = false;
         const vReach = isCrawlingNow ? 0.95 : 1.35;
@@ -45809,10 +48007,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           const leader = hordeLeaders.get(inf.hordeId);
           const anchorX = leader ? leader.x : inf.homeX;
           const anchorZ = leader ? leader.z : inf.homeZ;
-          const ang = Math.random() * Math.PI * 2;
-          const r = 1.8 + Math.random() * 4;
-          inf.targetX = anchorX + Math.cos(ang) * r;
-          inf.targetZ = anchorZ + Math.sin(ang) * r;
+          const driftAng = leader && leader.id !== inf.id ? leader.yaw + (Math.random() - 0.5) * 1.4 : Math.random() * Math.PI * 2;
+          const r = 1.6 + Math.random() * 3.8;
+          inf.targetX = anchorX + Math.sin(driftAng) * r;
+          inf.targetZ = anchorZ + Math.cos(driftAng) * r;
         } else {
           const ang = Math.random() * Math.PI * 2;
           const r = 2 + Math.random() * 5;
@@ -45892,7 +48090,34 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       let blockedDoorInfo = null;
       const lastChunkX = Math.floor(inf.x / (16 * VOXEL_SIZE));
       const lastChunkZ = Math.floor(inf.z / (16 * VOXEL_SIZE));
-      for (let sIdx = 0; sIdx < steerAngles.length; sIdx++) {
+      if ((inf.state === "chase" || inf.state === "investigate") && toDist > 0.2) {
+        const directDirX = toTx / toDist;
+        const directDirZ = toTz / toDist;
+        const footVyDirect = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
+        for (const probeDist of [npcRadius + 0.22, npcRadius + 0.48]) {
+          const dvx = Math.floor((inf.x + directDirX * probeDist) / VOXEL_SIZE);
+          const dvz = Math.floor((inf.z + directDirZ * probeDist) / VOXEL_SIZE);
+          for (let ci = 0; ci < 2; ci++) {
+            const dvy = ci === 0 ? footVyDirect + 1 : footVyDirect;
+            const dId = world.getBlock(dvx, dvy, dvz);
+            const dTr = getBlockTrait(dId);
+            if (dTr?.isDoor && !dTr.doorOpen) {
+              blockedDoorInfo = {
+                vx: dvx,
+                vy: dvy,
+                vz: dvz,
+                reinforced: Boolean(dTr.doorReinforced),
+                isBreachable: false,
+                isClosedDoor: true
+              };
+              break;
+            }
+          }
+          if (blockedDoorInfo) break;
+        }
+      }
+      const skipSteerForClosedDoor = Boolean(blockedDoorInfo?.isClosedDoor);
+      for (let sIdx = 0; sIdx < (skipSteerForClosedDoor ? 0 : steerAngles.length); sIdx++) {
         const offsetAng = steerAngles[sIdx];
         const ang = activeBaseAngle + offsetAng;
         const dirX = Math.sin(ang);
@@ -45915,8 +48140,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             if (world.isSolid(nextVx, checkVy, nextVz)) {
               const checkId = world.getBlock(nextVx, checkVy, nextVz);
               const tr = getBlockTrait(checkId);
+              const isClosedDoor = Boolean(tr?.isDoor && !tr.doorOpen);
               const isDoorOrBarricade = Boolean(
-                tr?.isDoor && !tr.doorOpen || checkId === BLOCK_IDS.BOARDED_WINDOW || checkId === BLOCK_IDS.WHITE_PICKET_FENCE || checkId === BLOCK_IDS.SPLIT_RAIL_FENCE
+                isClosedDoor || checkId === BLOCK_IDS.PLANK_BARRICADE || checkId === BLOCK_IDS.BOARDED_WINDOW || checkId === BLOCK_IDS.WHITE_PICKET_FENCE || checkId === BLOCK_IDS.SPLIT_RAIL_FENCE
               );
               if (tr && isDoorOrBarricade) {
                 blockedDoorInfo = {
@@ -45924,7 +48150,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
                   vy: checkVy,
                   vz: nextVz,
                   reinforced: Boolean(tr.doorReinforced),
-                  isBreachable: !tr.doorReinforced
+                  // Zombies bang and claw at closed doors but NEVER open or break them; barricades/fences remain breakable.
+                  isBreachable: !isClosedDoor && !tr.doorReinforced,
+                  isClosedDoor
                 };
                 break;
               }
@@ -45985,7 +48213,8 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
             const rawDyaw = moveAng - inf.yaw;
             const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
+            const turnRate = inf.archetype === "fresh_sprinter" ? 9.5 : inf.archetype === "brisk_jogger" ? 7.8 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 4.6 : 6.2;
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-turnRate * dt));
             inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
             moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
             break;
@@ -46004,10 +48233,23 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         }
         applySimpleGravity(inf, npcRadius);
       }
+      const bangingClosedDoorNow = Boolean(
+        blockedDoorInfo && blockedDoorInfo.isClosedDoor && (inf.state === "chase" || inf.state === "investigate")
+      );
       const breachingWoodNow = Boolean(
         blockedDoorInfo && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced && spec.breachesWood && inf.state === "chase"
       );
-      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
+      if (bangingClosedDoorNow && blockedDoorInfo) {
+        inf.bangingDoor = true;
+        inf.bangingDoorTimer = 0.85;
+        const dcx = (blockedDoorInfo.vx + 0.5) * VOXEL_SIZE;
+        const dcz = (blockedDoorInfo.vz + 0.5) * VOXEL_SIZE;
+        const faceAng = Math.atan2(dcx - inf.x, dcz - inf.z);
+        const fdy = Math.atan2(Math.sin(faceAng - inf.yaw), Math.cos(faceAng - inf.yaw));
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + fdy * (1 - Math.exp(-10 * dt));
+        inf.stridePhase += dt * 4.5;
+      }
+      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !bangingClosedDoorNow && !isRelaxingTrapped, moved, dt, 4.1);
       if (isCrawlingNow) {
         const fwdX2 = inf.x + Math.sin(inf.yaw) * 0.42;
         const fwdZ2 = inf.z + Math.cos(inf.yaw) * 0.42;
@@ -46020,11 +48262,11 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       } else {
         inf.groundPitch = 0;
       }
-      if (blockedDoorInfo && (inf.state === "chase" || inf.state === "investigate" && activePlayer.underRoof) && inf.breachCooldown <= 0) {
-        inf.breachCooldown = inf.archetype === "feral_runner" || inf.archetype === "fresh_sprinter" ? 1.15 : spec.breachesWood ? 1.35 : 1.75;
-        const doorDmg = spec.breachesWood ? 38 : blockedDoorInfo.reinforced ? 6 : 14;
+      if (blockedDoorInfo && (inf.state === "chase" || inf.state === "investigate" && (activePlayer.underRoof || blockedDoorInfo.isClosedDoor)) && inf.breachCooldown <= 0) {
+        inf.breachCooldown = inf.archetype === "feral_runner" || inf.archetype === "fresh_sprinter" ? 0.95 : spec.breachesWood ? 1.15 : 1.45;
         let broken = false;
-        if (blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
+        if (!blockedDoorInfo.isClosedDoor && blockedDoorInfo.isBreachable && !blockedDoorInfo.reinforced) {
+          const doorDmg = spec.breachesWood ? 38 : 14;
           const res = world.damageBlock(blockedDoorInfo.vx, blockedDoorInfo.vy, blockedDoorInfo.vz, doorDmg);
           broken = res.broken;
           if (res.broken) {
@@ -46049,7 +48291,12 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       inf.vx *= Math.exp(-10 * dt);
       inf.vz *= Math.exp(-10 * dt);
       applySimpleGravity(inf, npcRadius);
-      if (toDist > 0.08) {
+      if (inf.state === "investigate" && !perceived) {
+        const sweepRate = inf.archetype === "fresh_sprinter" ? 2.4 : 1.45;
+        const sweepAmp = 1.25;
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + Math.sin(infectedAiTick * 0.08 * sweepRate + inf.id * 1.7) * sweepAmp * dt;
+        inf.alertTimer = Math.max(0, inf.alertTimer - dt * 0.35);
+      } else if (toDist > 0.08) {
         const targetYaw = Math.atan2(toTx, toTz);
         const rawDyaw = targetYaw - inf.yaw;
         const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
@@ -46087,6 +48334,452 @@ function sanitizeTeamId(raw) {
   const trimmed = raw.trim().toLowerCase();
   if (!trimmed || trimmed === "none" || trimmed === "unassigned") return null;
   return TEAM_IDS.has(trimmed) ? trimmed : null;
+}
+var EMBLEM_SIZE = 16;
+var EMBLEM_PIXEL_COUNT = EMBLEM_SIZE * EMBLEM_SIZE;
+function createBlankEmblem16x16(fillHex = "") {
+  return Array.from({ length: EMBLEM_PIXEL_COUNT }, () => fillHex);
+}
+function sanitizeEmblemPixels(raw) {
+  if (!Array.isArray(raw) || raw.length !== EMBLEM_PIXEL_COUNT) {
+    return createBlankEmblem16x16("");
+  }
+  return raw.map((p) => {
+    if (typeof p !== "string") return "";
+    const trimmed = p.trim();
+    if (!trimmed) return "";
+    return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : "";
+  });
+}
+function sanitizeCustomTeam(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw;
+  const id = typeof o.id === "string" ? o.id.trim().slice(0, 40) : "";
+  const name = typeof o.name === "string" ? o.name.trim().slice(0, 24) : "";
+  if (!id || !name) return null;
+  const leaderId = typeof o.leaderId === "string" ? o.leaderId.slice(0, 64) : "local";
+  const leaderName = typeof o.leaderName === "string" ? o.leaderName.slice(0, 24) : "Survivor";
+  const primaryHex = typeof o.primaryHex === "number" && Number.isFinite(o.primaryHex) ? o.primaryHex & 16777215 : 13130792;
+  const secondaryHex = typeof o.secondaryHex === "number" && Number.isFinite(o.secondaryHex) ? o.secondaryHex & 16777215 : 15919317;
+  const emblemPixels = sanitizeEmblemPixels(o.emblemPixels);
+  const createdAtMs = typeof o.createdAtMs === "number" && Number.isFinite(o.createdAtMs) ? o.createdAtMs : Date.now();
+  return { id, name, leaderId, leaderName, primaryHex, secondaryHex, emblemPixels, createdAtMs };
+}
+function formatTerrariaDeathMessage(playerName, cause, detail) {
+  const name = (playerName || "Survivor").trim();
+  const c = String(cause || "unknown").toLowerCase();
+  if (c === "horde" || c === "infected" || c.includes("zombie")) {
+    return `${name} was eaten by the horde.`;
+  }
+  if (c === "raider") {
+    return detail ? `${name} was gunned down by ${detail}.` : `${name} was cut down by raiders.`;
+  }
+  if (c === "predator" || c.includes("wolf") || c.includes("bear") || c.includes("snake")) {
+    return detail ? `${name} was mauled by a ${detail}.` : `${name} was torn apart by wildlife.`;
+  }
+  if (c === "fall") return `${name} fell too high.`;
+  if (c === "illness" || c === "infection") return `${name} fell to their illness.`;
+  if (c === "poison") return `${name} succumbed to poison.`;
+  if (c === "radiation") return `${name} dissolved in fallout.`;
+  if (c === "bleed") return `${name} bled out in the dust.`;
+  if (c === "starvation") return `${name} starved to death.`;
+  if (c === "dehydration") return `${name} dried up in the wastes.`;
+  if (c === "hypothermia") return `${name} froze solid.`;
+  if (c === "drowning") return `${name} ran out of air.`;
+  if (c === "explosion") return `${name} was blown to bits.`;
+  if (c === "fire") return `${name} went up in flames.`;
+  if (c === "pvp") return detail ? `${name} was eliminated by ${detail}.` : `${name} lost a gunfight.`;
+  return detail ? `${name} fell to ${detail}.` : `${name} was claimed by the wastes.`;
+}
+
+// src/sim/appearance.ts
+var NATURAL_HAIR_COLORS = [
+  { id: "black", label: "Jet Black", hex: 1906710, css: "#1d1816" },
+  { id: "espresso", label: "Espresso", hex: 3351321, css: "#332319" },
+  { id: "chestnut", label: "Chestnut", hex: 5518884, css: "#543624" },
+  { id: "auburn", label: "Auburn", hex: 7682596, css: "#753a24" },
+  { id: "dirty_blonde", label: "Dirty Blonde", hex: 9203789, css: "#8c704d" },
+  { id: "honey_blonde", label: "Honey Blonde", hex: 12097117, css: "#b8965d" },
+  { id: "ash_gray", label: "Ash Gray", hex: 7893869, css: "#78736d" },
+  { id: "silver", label: "Silver", hex: 11906984, css: "#b5afa8" }
+];
+var HAIR_STYLE_OPTIONS = [
+  { id: "short_crop", label: "Short Crop", genderHint: "unisex" },
+  { id: "frontier_part", label: "Side Part", genderHint: "unisex" },
+  { id: "slicked_back", label: "Slicked", genderHint: "male" },
+  { id: "shaggy", label: "Shaggy", genderHint: "unisex" },
+  { id: "buzz", label: "Buzz", genderHint: "male" },
+  { id: "ponytail", label: "Ponytail", genderHint: "female" },
+  { id: "bob_cut", label: "Bob Cut", genderHint: "female" },
+  { id: "braid_back", label: "Braid", genderHint: "female" },
+  { id: "wild_long", label: "Long Loose", genderHint: "female" },
+  { id: "bald", label: "Shaved", genderHint: "unisex" }
+];
+var FACE_PRESETS = [
+  // 10 Male Presets
+  {
+    id: "m_drifter",
+    name: "Caleb",
+    gender: "male",
+    skinHex: 14463372,
+    skinShadowHex: 11962724,
+    skinHighlightHex: 15386018,
+    eyeHex: 4544572,
+    lipHex: 10183766,
+    hasStubble: true,
+    thickBrows: true,
+    cheekMark: "crease",
+    defaultHairStyle: "short_crop",
+    defaultHairColorId: "espresso",
+    seedOffset: 101
+  },
+  {
+    id: "m_ranger",
+    name: "Hank",
+    gender: "male",
+    skinHex: 15057571,
+    skinShadowHex: 12424564,
+    skinHighlightHex: 15914426,
+    eyeHex: 3889264,
+    lipHex: 10118488,
+    hasBeard: true,
+    hasScar: true,
+    thickBrows: true,
+    defaultHairStyle: "frontier_part",
+    defaultHairColorId: "chestnut",
+    seedOffset: 202
+  },
+  {
+    id: "m_scout",
+    name: "Mateo",
+    gender: "male",
+    skinHex: 13013096,
+    skinShadowHex: 10053958,
+    skinHighlightHex: 14460799,
+    eyeHex: 3810842,
+    lipHex: 8539200,
+    hasGoatee: true,
+    thickBrows: true,
+    defaultHairStyle: "slicked_back",
+    defaultHairColorId: "black",
+    seedOffset: 303
+  },
+  {
+    id: "m_homesteader",
+    name: "Marcus",
+    gender: "male",
+    skinHex: 8213048,
+    skinShadowHex: 5846818,
+    skinHighlightHex: 10053706,
+    eyeHex: 2759700,
+    lipHex: 6437676,
+    hasBeard: true,
+    thickBrows: true,
+    cheekMark: "crease",
+    defaultHairStyle: "buzz",
+    defaultHairColorId: "black",
+    seedOffset: 404
+  },
+  {
+    id: "m_medic",
+    name: "Kenji",
+    gender: "male",
+    skinHex: 14728857,
+    skinShadowHex: 12030830,
+    skinHighlightHex: 15717298,
+    eyeHex: 2892317,
+    lipHex: 10578526,
+    cheekMark: "none",
+    defaultHairStyle: "shaggy",
+    defaultHairColorId: "black",
+    seedOffset: 505
+  },
+  // 5 Additional Scarred Male Presets (player-only scars)
+  {
+    id: "m_bounty",
+    name: "Wyatt",
+    gender: "male",
+    skinHex: 14661523,
+    skinShadowHex: 11963752,
+    skinHighlightHex: 15585458,
+    eyeHex: 4939628,
+    lipHex: 9723985,
+    hasStubble: true,
+    hasScar: true,
+    scarVariant: "brow",
+    thickBrows: true,
+    cheekMark: "crease",
+    defaultHairStyle: "slicked_back",
+    defaultHairColorId: "espresso",
+    seedOffset: 1111
+  },
+  {
+    id: "m_blacksmith",
+    name: "Dante",
+    gender: "male",
+    skinHex: 10120008,
+    skinShadowHex: 7555886,
+    skinHighlightHex: 11829853,
+    eyeHex: 3482648,
+    lipHex: 7620408,
+    hasBeard: true,
+    hasScar: true,
+    scarVariant: "bridge",
+    thickBrows: true,
+    cheekMark: "smudge",
+    defaultHairStyle: "buzz",
+    defaultHairColorId: "black",
+    seedOffset: 1212
+  },
+  {
+    id: "m_stalker",
+    name: "Viktor",
+    gender: "male",
+    skinHex: 15125426,
+    skinShadowHex: 12558468,
+    skinHighlightHex: 16047817,
+    eyeHex: 5661808,
+    lipHex: 10579041,
+    hasGoatee: true,
+    hasScar: true,
+    scarVariant: "jaw",
+    thickBrows: true,
+    defaultHairStyle: "short_crop",
+    defaultHairColorId: "ash_gray",
+    seedOffset: 1313
+  },
+  {
+    id: "m_trapper",
+    name: "Boone",
+    gender: "male",
+    skinHex: 13211246,
+    skinShadowHex: 10383178,
+    skinHighlightHex: 14658950,
+    eyeHex: 4938814,
+    lipHex: 8999750,
+    hasBeard: true,
+    hasScar: true,
+    scarVariant: "cheek",
+    thickBrows: true,
+    cheekMark: "crease",
+    defaultHairStyle: "shaggy",
+    defaultHairColorId: "auburn",
+    seedOffset: 1414
+  },
+  {
+    id: "m_outlaw",
+    name: "Ramon",
+    gender: "male",
+    skinHex: 11894873,
+    skinShadowHex: 9198649,
+    skinHighlightHex: 13408112,
+    eyeHex: 2956821,
+    lipHex: 8145468,
+    hasStubble: true,
+    hasScar: true,
+    scarVariant: "lip",
+    thickBrows: true,
+    defaultHairStyle: "frontier_part",
+    defaultHairColorId: "black",
+    seedOffset: 1515
+  },
+  // 10 Female Presets
+  {
+    id: "f_wrangler",
+    name: "Tess",
+    gender: "female",
+    skinHex: 15255210,
+    skinShadowHex: 12753532,
+    skinHighlightHex: 16178114,
+    eyeHex: 4154440,
+    lipHex: 11822947,
+    blushHex: 14457483,
+    hasFreckles: true,
+    hasLashes: true,
+    defaultHairStyle: "ponytail",
+    defaultHairColorId: "auburn",
+    seedOffset: 606
+  },
+  {
+    id: "f_trapper",
+    name: "Maya",
+    gender: "female",
+    skinHex: 13737846,
+    skinShadowHex: 11040850,
+    skinHighlightHex: 14988943,
+    eyeHex: 4993822,
+    lipHex: 10639954,
+    blushHex: 12943723,
+    hasLashes: true,
+    cheekMark: "none",
+    defaultHairStyle: "braid_back",
+    defaultHairColorId: "chestnut",
+    seedOffset: 707
+  },
+  {
+    id: "f_mechanic",
+    name: "Elena",
+    gender: "female",
+    skinHex: 12881510,
+    skinShadowHex: 9988165,
+    skinHighlightHex: 14198142,
+    eyeHex: 4737841,
+    lipHex: 10048332,
+    blushHex: 12023135,
+    hasLashes: true,
+    hasScar: true,
+    cheekMark: "smudge",
+    defaultHairStyle: "bob_cut",
+    defaultHairColorId: "espresso",
+    seedOffset: 808
+  },
+  {
+    id: "f_warden",
+    name: "Amara",
+    gender: "female",
+    skinHex: 7227184,
+    skinShadowHex: 5123869,
+    skinHighlightHex: 9002307,
+    eyeHex: 2497042,
+    lipHex: 7093557,
+    blushHex: 8407865,
+    hasLashes: true,
+    defaultHairStyle: "wild_long",
+    defaultHairColorId: "black",
+    seedOffset: 909
+  },
+  {
+    id: "f_nomad",
+    name: "Hana",
+    gender: "female",
+    skinHex: 15519928,
+    skinShadowHex: 13018249,
+    skinHighlightHex: 16310991,
+    eyeHex: 4348526,
+    lipHex: 12349548,
+    blushHex: 14852760,
+    hasFreckles: true,
+    hasLashes: true,
+    defaultHairStyle: "shaggy",
+    defaultHairColorId: "honey_blonde",
+    seedOffset: 1010
+  },
+  // 5 Additional Scarred Female Presets (player-only scars)
+  {
+    id: "f_sheriff",
+    name: "Cora",
+    gender: "female",
+    skinHex: 14925728,
+    skinShadowHex: 12293236,
+    skinHighlightHex: 15848634,
+    eyeHex: 3890029,
+    lipHex: 11034715,
+    blushHex: 13864576,
+    hasLashes: true,
+    hasScar: true,
+    scarVariant: "brow",
+    cheekMark: "none",
+    defaultHairStyle: "ponytail",
+    defaultHairColorId: "chestnut",
+    seedOffset: 1616
+  },
+  {
+    id: "f_hunter",
+    name: "Sora",
+    gender: "female",
+    skinHex: 14333072,
+    skinShadowHex: 11700838,
+    skinHighlightHex: 15518375,
+    eyeHex: 3089694,
+    lipHex: 10444118,
+    blushHex: 13208184,
+    hasLashes: true,
+    hasScar: true,
+    scarVariant: "bridge",
+    defaultHairStyle: "bob_cut",
+    defaultHairColorId: "black",
+    seedOffset: 1717
+  },
+  {
+    id: "f_drifter",
+    name: "Nadia",
+    gender: "female",
+    skinHex: 9067326,
+    skinShadowHex: 6569511,
+    skinHighlightHex: 10711377,
+    eyeHex: 3219477,
+    lipHex: 7750715,
+    blushHex: 9591110,
+    hasLashes: true,
+    hasScar: true,
+    scarVariant: "jaw",
+    cheekMark: "crease",
+    defaultHairStyle: "braid_back",
+    defaultHairColorId: "espresso",
+    seedOffset: 1818
+  },
+  {
+    id: "f_medic",
+    name: "Freya",
+    gender: "female",
+    skinHex: 15322033,
+    skinShadowHex: 12821126,
+    skinHighlightHex: 16179146,
+    eyeHex: 4548690,
+    lipHex: 11954533,
+    blushHex: 14261134,
+    hasFreckles: true,
+    hasLashes: true,
+    hasScar: true,
+    scarVariant: "cheek",
+    defaultHairStyle: "wild_long",
+    defaultHairColorId: "auburn",
+    seedOffset: 1919
+  },
+  {
+    id: "f_raider",
+    name: "Vesper",
+    gender: "female",
+    skinHex: 12486754,
+    skinShadowHex: 9724480,
+    skinHighlightHex: 13868921,
+    eyeHex: 4608314,
+    lipHex: 9785931,
+    blushHex: 11759965,
+    hasLashes: true,
+    hasScar: true,
+    scarVariant: "lip",
+    cheekMark: "smudge",
+    defaultHairStyle: "shaggy",
+    defaultHairColorId: "silver",
+    seedOffset: 2020
+  }
+];
+var DEFAULT_APPEARANCE = {
+  facePresetId: FACE_PRESETS[0].id,
+  hairStyleId: FACE_PRESETS[0].defaultHairStyle,
+  hairColorHex: NATURAL_HAIR_COLORS.find((c) => c.id === FACE_PRESETS[0].defaultHairColorId)?.hex ?? 3351321
+};
+function getFacePreset(facePresetId) {
+  if (facePresetId) {
+    const found = FACE_PRESETS.find((p) => p.id === facePresetId);
+    if (found) return found;
+  }
+  return FACE_PRESETS[0];
+}
+function getHairColorHexById(colorId) {
+  const found = NATURAL_HAIR_COLORS.find((c) => c.id === colorId);
+  return found ? found.hex : NATURAL_HAIR_COLORS[1].hex;
+}
+function sanitizeAppearance(raw) {
+  const preset = getFacePreset(raw?.facePresetId);
+  const validStyle = HAIR_STYLE_OPTIONS.some((s) => s.id === raw?.hairStyleId) ? raw.hairStyleId : preset.defaultHairStyle;
+  const hairHex = typeof raw?.hairColorHex === "number" && Number.isFinite(raw.hairColorHex) ? raw.hairColorHex & 16777215 : getHairColorHexById(preset.defaultHairColorId);
+  return {
+    facePresetId: preset.id,
+    hairStyleId: validStyle,
+    hairColorHex: hairHex
+  };
 }
 
 // src/sim/netProtocol.ts
@@ -46403,7 +49096,9 @@ function validateClientMessage(raw) {
         protocolVersion: clampFinite(obj.protocolVersion, 0, 999, 0),
         name: sanitizePlayerName(obj.name),
         outfitHex: sanitizeOutfitHex(obj.outfitHex),
+        appearance: obj.appearance ? sanitizeAppearance(obj.appearance) : void 0,
         team: sanitizeTeamId(obj.team),
+        customTeamId: typeof obj.customTeamId === "string" && SAFE_ID_REGEX.test(obj.customTeamId) ? obj.customTeamId : null,
         playMode: obj.playMode === "creative" ? "creative" : "survival",
         gear: sanitizeNetGearSignature(obj.gear),
         passwordProof: typeof obj.passwordProof === "string" && /^[0-9a-fA-F]{32,128}$/.test(obj.passwordProof) ? obj.passwordProof.toLowerCase() : void 0
@@ -46435,10 +49130,13 @@ function validateClientMessage(raw) {
         heldItem: heldItem || "empty_hand",
         attachments: sanitizeNetWeaponAttachments(obj.attachments, heldItem.startsWith("wpn_") ? heldItem : void 0),
         lightOn: Boolean(obj.lightOn),
+        nvgOn: Boolean(obj.nvgOn),
         hp: clampFinite(obj.hp, 0, 100, 100),
         alive: Boolean(obj.alive),
         gear: sanitizeNetGearSignature(obj.gear),
+        appearance: obj.appearance ? sanitizeAppearance(obj.appearance) : void 0,
         team: obj.team === void 0 ? void 0 : sanitizeTeamId(obj.team),
+        customTeamId: obj.customTeamId === void 0 ? void 0 : typeof obj.customTeamId === "string" && SAFE_ID_REGEX.test(obj.customTeamId) ? obj.customTeamId : null,
         lean: typeof obj.lean === "number" && Number.isFinite(obj.lean) ? Math.max(-1, Math.min(1, obj.lean)) : 0,
         vehicle: obj.vehicle === "bike" || obj.vehicle === "moped" || obj.vehicle === "kayak" || obj.vehicle === "couch" ? obj.vehicle : "none",
         vehicleSeat: obj.vehicleSeat === 1 ? 1 : 0,
@@ -46675,6 +49373,22 @@ function validateClientMessage(raw) {
     }
     case "sleep_set":
       return { type: "sleep_set", sleeping: Boolean(obj.sleeping) };
+    case "set_respawn_bed": {
+      const bedId = typeof obj.bedId === "string" && SAFE_ID_REGEX.test(obj.bedId) ? obj.bedId : "";
+      if (!bedId) return null;
+      const label = (sanitizeChatText(obj.label) || "Bed").slice(0, 48);
+      return {
+        type: "set_respawn_bed",
+        bedId,
+        label,
+        x: clampFinite(obj.x, -5e3, 5e3, 0),
+        y: clampFinite(obj.y, -20, 260, 10),
+        z: clampFinite(obj.z, -5e3, 5e3, 0),
+        yaw: clampFinite(obj.yaw, -Math.PI * 4, Math.PI * 4, 0)
+      };
+    }
+    case "clear_respawn_bed":
+      return { type: "clear_respawn_bed" };
     case "respawn":
       return { type: "respawn" };
     case "chat": {
@@ -46694,6 +49408,40 @@ function validateClientMessage(raw) {
         enabled: typeof obj.enabled === "boolean" ? obj.enabled : void 0
       };
     }
+    case "team_create": {
+      const team = sanitizeCustomTeam(obj.team);
+      if (!team) return null;
+      return { type: "team_create", team };
+    }
+    case "team_join": {
+      if (obj.teamId === null || obj.teamId === "") {
+        return { type: "team_join", teamId: null };
+      }
+      if (typeof obj.teamId !== "string" || !SAFE_ID_REGEX.test(obj.teamId)) return null;
+      return { type: "team_join", teamId: obj.teamId };
+    }
+    case "flag_claim": {
+      if (typeof obj.teamId !== "string" || !SAFE_ID_REGEX.test(obj.teamId)) return null;
+      const teamName = (sanitizeChatText(obj.teamName) || "Team").slice(0, 24);
+      const primaryHex = typeof obj.primaryHex === "number" && Number.isFinite(obj.primaryHex) ? obj.primaryHex & 16777215 : 13130792;
+      return {
+        type: "flag_claim",
+        q: Math.floor(clampFinite(obj.q, -1e4, 1e4, 0)),
+        r: Math.floor(clampFinite(obj.r, -1e4, 1e4, 0)),
+        x: clampFinite(obj.x, -5e4, 5e4, 0),
+        y: clampFinite(obj.y, -20, 260, 10),
+        z: clampFinite(obj.z, -5e4, 5e4, 0),
+        teamId: obj.teamId,
+        teamName,
+        primaryHex,
+        emblemPixels: Array.isArray(obj.emblemPixels) && obj.emblemPixels.length === 256 ? obj.emblemPixels.map((px) => typeof px === "string" && /^#[0-9a-fA-F]{6}$/.test(px) ? px.toLowerCase() : "") : void 0
+      };
+    }
+    case "player_died": {
+      const cause = typeof obj.cause === "string" ? obj.cause.replace(/[^a-zA-Z0-9_ -]/g, "").slice(0, 32) : "unknown";
+      const detail = typeof obj.detail === "string" ? sanitizeChatText(obj.detail).slice(0, 48) : void 0;
+      return { type: "player_died", cause: cause || "unknown", detail };
+    }
     default:
       return null;
   }
@@ -46703,7 +49451,9 @@ function quantizePlayerState(p) {
     id: p.id,
     name: p.name,
     outfitHex: p.outfitHex,
+    ...p.appearance ? { appearance: p.appearance } : {},
     ...p.team ? { team: p.team } : {},
+    ...p.customTeamId ? { customTeamId: p.customTeamId } : {},
     x: round2(p.x),
     y: round2(p.y),
     z: round2(p.z),
@@ -46717,6 +49467,7 @@ function quantizePlayerState(p) {
     heldItem: p.heldItem,
     ...p.attachments && hasOwnEntries(p.attachments) ? { attachments: p.attachments } : {},
     ...p.lightOn ? { lightOn: true } : {},
+    ...p.nvgOn ? { nvgOn: true } : {},
     hp: Math.round(p.hp),
     alive: p.alive,
     sleeping: p.sleeping,
@@ -47894,6 +50645,8 @@ var _anchoredNodes = [];
 var _relaxQueue = [];
 var _detachedIndices = [];
 var _sortIdx = [];
+var _vyBucketCounts = [];
+var _vyBucketOffsets = [];
 var _supportBuf = new Float32Array(768);
 var _loadBuf = new Float32Array(768);
 var _inQueueBuf = new Uint8Array(768);
@@ -47940,7 +50693,7 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
       const [x, y, z] = queue[qHead++];
       const blockId = world.getBlock(x, y, z);
       const nodeIdx = islandNodes.length;
-      islandNodes.push({ vx: x, vy: y, vz: z, blockId });
+      islandNodes.push({ vx: x, vy: y, vz: z, blockId, trait: getBlockTrait(blockId) });
       if (isAnchorBlock(world, x, y - 1, z)) {
         anchoredNodes.push(nodeIdx);
       }
@@ -47999,7 +50752,7 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
       const curNode = islandNodes[curIdx];
       const curSup = support[curIdx];
       if (curSup <= 0.08) continue;
-      const curTrait = getBlockTrait(curNode.blockId);
+      const curTrait = curNode.trait;
       const latDecay = curTrait ? 0.14 + (1 - curTrait.tensileTransferRatio) * 0.24 : 0.25;
       for (const [dx, dy, dz] of DIRS) {
         const nIdx = keyToIdx.get(key3(curNode.vx + dx, curNode.vy + dy, curNode.vz + dz));
@@ -48014,15 +50767,40 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
         }
       }
     }
-    _sortIdx.length = islandNodes.length;
-    for (let i = 0; i < islandNodes.length; i++) _sortIdx[i] = i;
-    _sortIdx.sort((a, b) => islandNodes[b].vy - islandNodes[a].vy);
-    const loadN = _loadBuf.subarray(0, islandNodes.length);
+    const nodeCount = islandNodes.length;
+    let minVy = islandNodes[0].vy;
+    let maxVy = minVy;
+    for (let i = 1; i < nodeCount; i++) {
+      const y = islandNodes[i].vy;
+      if (y < minVy) minVy = y;
+      if (y > maxVy) maxVy = y;
+    }
+    const vySpan = maxVy - minVy + 1;
+    _sortIdx.length = nodeCount;
+    if (vySpan <= 512) {
+      if (_vyBucketCounts.length < vySpan) _vyBucketCounts.length = vySpan;
+      if (_vyBucketOffsets.length < vySpan) _vyBucketOffsets.length = vySpan;
+      for (let b = 0; b < vySpan; b++) _vyBucketCounts[b] = 0;
+      for (let i = 0; i < nodeCount; i++) _vyBucketCounts[maxVy - islandNodes[i].vy]++;
+      let runOff = 0;
+      for (let b = 0; b < vySpan; b++) {
+        _vyBucketOffsets[b] = runOff;
+        runOff += _vyBucketCounts[b];
+      }
+      for (let i = 0; i < nodeCount; i++) {
+        const b = maxVy - islandNodes[i].vy;
+        _sortIdx[_vyBucketOffsets[b]++] = i;
+      }
+    } else {
+      for (let i = 0; i < nodeCount; i++) _sortIdx[i] = i;
+      _sortIdx.sort((a, b) => islandNodes[b].vy - islandNodes[a].vy);
+    }
+    const loadN = _loadBuf.subarray(0, nodeCount);
     loadN.fill(0);
-    for (let s = 0; s < _sortIdx.length; s++) {
+    for (let s = 0; s < nodeCount; s++) {
       const i = _sortIdx[s];
       const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
+      const tr = n.trait;
       const selfWeightN = (tr ? tr.densityKgM3 : 500) * 0.125 * GRAVITY;
       loadN[i] += selfWeightN;
       const belowIdx = keyToIdx.get(key3(n.vx, n.vy - 1, n.vz));
@@ -48032,10 +50810,9 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
     }
     _detachedIndices.length = 0;
     const detachedIndices = _detachedIndices;
-    for (let i = 0; i < islandNodes.length; i++) {
-      const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
-      const areaM2 = VOXEL_SIZE * VOXEL_SIZE;
+    const areaM2 = VOXEL_SIZE * VOXEL_SIZE;
+    for (let i = 0; i < nodeCount; i++) {
+      const tr = islandNodes[i].trait;
       const stressKpa = loadN[i] / areaM2 / 1e3;
       const crushed = tr ? stressKpa > tr.compressiveLimitKpa : false;
       if (support[i] < 0.09 || crushed) {
@@ -48049,7 +50826,7 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
     let sumZ = 0;
     for (const i of detachedIndices) {
       const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
+      const tr = n.trait;
       const m = (tr ? tr.densityKgM3 : 500) * 0.125;
       totalMass += m;
       sumX += (n.vx + 0.5) * VOXEL_SIZE * m;
@@ -48072,6 +50849,12 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
       fracturedVoxels++;
     }
     const baseSeed = Math.round(cx * 2) * 73856093 ^ Math.round(cy * 2) * 19349663 ^ Math.round(cz * 2) * 83492791 ^ detachedBodies.length * 49979687;
+    let maxExt = 0.25;
+    for (let c = 0; c < cells.length; c++) {
+      const ext = Math.abs(cells[c].ry) + VOXEL_SIZE * 0.5;
+      if (ext > maxExt) maxExt = ext;
+    }
+    const contactOffset = Math.min(2, maxExt * 0.65 + 0.12);
     detachedBodies.push({
       id: nextBodyId++,
       cx,
@@ -48089,7 +50872,8 @@ function solveStructuralCollapse(world, dirtySeeds, maxIslandNodes = 700) {
       totalMassKg: totalMass,
       cells,
       age: 0,
-      impacted: false
+      impacted: false,
+      contactOffset
     });
   }
   return { detachedBodies, fracturedVoxels };
@@ -49048,8 +51832,26 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         }
       }
     }
+    if (a.state === "alert") {
+      const lookYaw = a.alertLookYaw ?? Math.atan2((a.alertThreatX ?? a.x) - a.x, (a.alertThreatZ ?? a.z) - a.z);
+      let dYaw = lookYaw - a.yaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      a.yaw += dYaw * Math.min(1, dt * 8.5);
+    }
     if (a.stateTimer <= 0) {
-      if (a.state === "flee" || a.state === "wander" || a.state === "hunt") {
+      if (a.state === "alert") {
+        const tx = a.alertThreatX ?? player.x;
+        const tz = a.alertThreatZ ?? player.z;
+        const dx = a.x - tx;
+        const dz = a.z - tz;
+        const len = Math.max(0.1, Math.hypot(dx, dz));
+        a.state = "flee";
+        a.stateTimer = 7 + Math.random() * 4;
+        a.targetX = a.x + dx / len * 28;
+        a.targetZ = a.z + dz / len * 28;
+        a.alertLookYaw = void 0;
+      } else if (a.state === "flee" || a.state === "wander" || a.state === "hunt") {
         a.state = "graze";
         a.stateTimer = 6 + Math.random() * 8.5;
       } else {
@@ -49074,7 +51876,8 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
       }
     }
     let speed = 0;
-    if (a.state === "wander") speed = spec.walkSpeedMs;
+    if (a.state === "alert") speed = 0;
+    else if (a.state === "wander") speed = spec.walkSpeedMs;
     else if (a.state === "flee") speed = spec.fleeSpeedMs;
     else if (a.state === "hunt") {
       speed = isWolf ? isFullMoon ? 5.2 : 4.5 : isBear ? 4.25 : isCoyote ? 4.4 : 3.15;
@@ -49442,6 +52245,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
   const pickedLootIds = /* @__PURE__ */ new Set();
   const worldDrops = /* @__PURE__ */ new Map();
   const cookingStations = /* @__PURE__ */ new Map();
+  const customTeams = /* @__PURE__ */ new Map();
   const cookingStationPositions = /* @__PURE__ */ new Map();
   const containerStates = /* @__PURE__ */ new Map();
   const containerPositions = /* @__PURE__ */ new Map();
@@ -49511,7 +52315,12 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       }
     }
   };
-  const getSleepStatus = () => computeSleepConsensus(joinedClients.map((c) => c.state));
+  const sleepStatesScratch = [];
+  const getSleepStatus = () => {
+    sleepStatesScratch.length = 0;
+    for (let i = 0; i < joinedClients.length; i++) sleepStatesScratch.push(joinedClients[i].state);
+    return computeSleepConsensus(sleepStatesScratch);
+  };
   const canDoAction = (client, action, minIntervalMs) => {
     const now = Date.now();
     const last = client.lastActionMs[action] ?? 0;
@@ -49547,6 +52356,12 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     }
     if (client.joined) {
       broadcast({ type: "player_leave", playerId: client.id, name: client.state.name });
+      broadcast({
+        type: "chat",
+        speaker: "SERVER",
+        text: `${client.state.name} left the valley.`,
+        colorHex: 10134702
+      });
       if (wasOwner && joinedClients.length > 0) {
         let nextOwner = joinedClients[0];
         for (let i = 1; i < joinedClients.length; i++) {
@@ -49628,6 +52443,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       lastActionMs: {},
       recentShots: [],
       activeLockedContainerId: null,
+      respawnBed: null,
       visiblePlayerIds: /* @__PURE__ */ new Set(),
       authSalt: generateSaltHex(16),
       failedAuthAttempts: 0,
@@ -49683,7 +52499,11 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           const joinedCount = joinedClients.length;
           client.state.name = sanitizePlayerName(curMsg.name);
           client.state.outfitHex = sanitizeOutfitHex(curMsg.outfitHex);
+          if (curMsg.appearance) client.state.appearance = curMsg.appearance;
           client.state.team = sanitizeTeamId(curMsg.team);
+          if (curMsg.customTeamId && customTeams.has(curMsg.customTeamId)) {
+            client.state.customTeamId = curMsg.customTeamId;
+          }
           client.state.playMode = config.playMode;
           client.state.godMode = false;
           client.state.invisible = false;
@@ -49724,7 +52544,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             cookingStations: Array.from(cookingStations.values()),
             containerStates: Array.from(containerStates.entries()).map(([containerId, slots]) => ({ containerId, slots })),
             lockedContainers: lockManager.entries(),
-            sleepStatus: getSleepStatus()
+            sleepStatus: getSleepStatus(),
+            customTeams: Array.from(customTeams.values())
           });
           broadcast({ type: "player_join", player: quantizePlayerState(client.state) }, id);
           broadcast({
@@ -49827,6 +52648,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             client.state.heldItem = msg.heldItem;
             client.state.attachments = msg.attachments;
             client.state.lightOn = msg.lightOn;
+            client.state.nvgOn = Boolean(msg.nvgOn);
             client.state.lean = msg.lean ?? 0;
             client.state.vehicle = vehicleKind;
             client.state.vehicleSeat = msg.vehicleSeat === 1 ? 1 : 0;
@@ -49851,6 +52673,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               client.state.alive = true;
             }
             if (msg.gear) client.state.gear = msg.gear;
+            if (msg.appearance) client.state.appearance = msg.appearance;
             client.state.lastSeq = msg.seq;
             client.simChar.x = client.state.x;
             client.simChar.y = client.state.y;
@@ -49906,6 +52729,20 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               }
               if (removedVoxels.length > 0) {
                 broadcast({ type: "collapse", event: { sourceVx: msg.vx, sourceVy: msg.vy, sourceVz: msg.vz, removedVoxels } });
+                for (const rv of removedVoxels) {
+                  for (const other of clients.values()) {
+                    if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, rv.vx, rv.vy, rv.vz, VOXEL_SIZE)) {
+                      other.respawnBed = null;
+                    }
+                  }
+                }
+              }
+            }
+            if (msg.blockId === BLOCK_IDS.AIR) {
+              for (const other of clients.values()) {
+                if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, msg.vx, msg.vy, msg.vz, VOXEL_SIZE)) {
+                  other.respawnBed = null;
+                }
               }
             }
             break;
@@ -49959,6 +52796,20 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               if (removedVoxels.length > 0) {
                 const src = airSources[0];
                 broadcast({ type: "collapse", event: { sourceVx: src.vx, sourceVy: src.vy, sourceVz: src.vz, removedVoxels } });
+                for (const rv of removedVoxels) {
+                  for (const other of clients.values()) {
+                    if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, rv.vx, rv.vy, rv.vz, VOXEL_SIZE)) {
+                      other.respawnBed = null;
+                    }
+                  }
+                }
+              }
+            }
+            for (const src of airSources) {
+              for (const other of clients.values()) {
+                if (other.respawnBed && isBedSupportedByBlock(other.respawnBed, src.vx, src.vy, src.vz, VOXEL_SIZE)) {
+                  other.respawnBed = null;
+                }
               }
             }
             break;
@@ -50251,17 +53102,66 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             }
             break;
           }
+          case "set_respawn_bed": {
+            client.respawnBed = {
+              bedId: msg.bedId,
+              label: msg.label,
+              x: msg.x,
+              y: msg.y,
+              z: msg.z,
+              yaw: msg.yaw
+            };
+            break;
+          }
+          case "clear_respawn_bed": {
+            client.respawnBed = null;
+            break;
+          }
           case "respawn": {
             if (client.state.alive) return;
+            const bed = client.respawnBed;
+            if (bed) {
+              const bx = bed.x;
+              const by = bed.y + 0.08;
+              const bz = bed.z;
+              const byaw = bed.yaw;
+              client.state.x = bx;
+              client.state.y = by;
+              client.state.z = bz;
+              client.state.vx = 0;
+              client.state.vy = 0;
+              client.state.vz = 0;
+              client.state.hp = 100;
+              client.state.alive = true;
+              client.state.sleeping = false;
+              client.state.anim = "idle";
+              client.simChar.x = bx;
+              client.simChar.y = by;
+              client.simChar.z = bz;
+              client.simChar.bio.alive = true;
+              broadcast({
+                type: "player_respawn",
+                playerId: id,
+                x: bx,
+                y: by,
+                z: bz,
+                yaw: byaw,
+                hp: 100,
+                parachute: false,
+                usedBed: true
+              });
+              break;
+            }
             const ox = genWorld.spawn.x + (Math.random() - 0.5) * 3;
             const oz = genWorld.spawn.z + (Math.random() - 0.5) * 3;
             const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
-            const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : genWorld.spawn.y;
+            const groundY = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : genWorld.spawn.y;
+            const oy = groundY + MP_PARACHUTE_DROP_HEIGHT;
             client.state.x = ox;
             client.state.y = oy;
             client.state.z = oz;
             client.state.vx = 0;
-            client.state.vy = 0;
+            client.state.vy = -2.2;
             client.state.vz = 0;
             client.state.hp = 100;
             client.state.alive = true;
@@ -50271,12 +53171,93 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             client.simChar.y = oy;
             client.simChar.z = oz;
             client.simChar.bio.alive = true;
-            broadcast({ type: "player_respawn", playerId: id, x: ox, y: oy, z: oz, yaw: genWorld.spawn.yaw, hp: 100 });
+            broadcast({
+              type: "player_respawn",
+              playerId: id,
+              x: ox,
+              y: oy,
+              z: oz,
+              yaw: genWorld.spawn.yaw,
+              hp: 100,
+              parachute: true,
+              usedBed: false
+            });
             break;
           }
           case "chat": {
             if (!canDoAction(client, "chat", 400)) return;
             broadcast({ type: "chat", speaker: client.state.name, text: msg.text, colorHex: client.state.outfitHex });
+            break;
+          }
+          case "team_create": {
+            const safe = sanitizeCustomTeam({
+              ...msg.team,
+              leaderId: client.id,
+              leaderName: client.state.name
+            });
+            if (!safe) break;
+            if (customTeams.size >= 24 && !customTeams.has(safe.id)) break;
+            customTeams.set(safe.id, safe);
+            client.state.customTeamId = safe.id;
+            broadcast({ type: "teams_sync", teams: Array.from(customTeams.values()) });
+            broadcast({
+              type: "chat",
+              speaker: "SERVER",
+              text: `${client.state.name} formed team "${safe.name}".`,
+              colorHex: safe.primaryHex
+            });
+            break;
+          }
+          case "team_join": {
+            if (!msg.teamId) {
+              client.state.customTeamId = null;
+              break;
+            }
+            const targetTeam = customTeams.get(msg.teamId);
+            if (!targetTeam) break;
+            client.state.customTeamId = targetTeam.id;
+            broadcast({
+              type: "chat",
+              speaker: "SERVER",
+              text: `${client.state.name} joined "${targetTeam.name}".`,
+              colorHex: targetTeam.primaryHex
+            });
+            break;
+          }
+          case "flag_claim": {
+            broadcast({
+              type: "flag_claimed",
+              q: msg.q,
+              r: msg.r,
+              x: msg.x,
+              y: msg.y,
+              z: msg.z,
+              teamId: msg.teamId,
+              teamName: msg.teamName,
+              primaryHex: msg.primaryHex,
+              emblemPixels: msg.emblemPixels,
+              byPlayerId: client.id
+            });
+            broadcast({
+              type: "chat",
+              speaker: "TERRITORY",
+              text: `${msg.teamName} planted their banner!`,
+              colorHex: msg.primaryHex
+            });
+            break;
+          }
+          case "player_died": {
+            if (!canDoAction(client, "player_died", 1500)) break;
+            client.state.alive = false;
+            client.state.anim = "dead";
+            client.state.hp = 0;
+            const deathMsg = formatTerrariaDeathMessage(client.state.name, msg.cause, msg.detail);
+            broadcast({
+              type: "chat",
+              speaker: "DEATH",
+              text: deathMsg,
+              colorHex: 14703950
+            });
             break;
           }
           case "admin_cmd": {
@@ -50328,6 +53309,31 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
                   y: client.state.y,
                   z: client.state.z
                 });
+              }
+            } else if (msg.cmd === "set_playmode" && (msg.playMode === "creative" || msg.playMode === "survival")) {
+              if (!client.isOwner) return;
+              const targetId = msg.targetId || id;
+              const target = clients.get(targetId);
+              if (target && target.joined) {
+                target.state.playMode = msg.playMode;
+                broadcast({ type: "admin_effect", cmd: "set_playmode", targetId: target.state.id, playMode: msg.playMode });
+              }
+            } else if (msg.cmd === "heal_player") {
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
+              if (target && target.joined) {
+                target.state.hp = 100;
+                target.state.alive = true;
+                target.simChar.bio.alive = true;
+                broadcast({ type: "admin_effect", cmd: "heal_player", targetId: target.state.id });
+              }
+            } else if (msg.cmd === "clear_inv") {
+              const targetId = msg.targetId || id;
+              if (targetId !== id && !client.isOwner) return;
+              const target = clients.get(targetId);
+              if (target && target.joined) {
+                broadcast({ type: "admin_effect", cmd: "clear_inv", targetId: target.state.id });
               }
             } else if (msg.cmd === "tp_player_to_me" && msg.targetId) {
               if (!client.isOwner) return;
@@ -50590,14 +53596,24 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           });
         }
       }
+      const sharedTimeOfDayHours = round3(climate.timeOfDayHours);
+      const sharedRainIntensity = round2(climate.rainIntensity);
+      const sharedSnowIntensity = round2(climate.snowIntensity);
+      const sharedWindSpeedMs = round2(climate.windSpeedMs);
+      const sharedVisibilityM = Math.round(climate.visibilityM);
+      const sharedAmbientTempC = round2(climate.ambientTempC);
+      const sharedHeaderPrefix = `{"type":"snapshot","tick":${tick},"serverTimeMs":${now},"timeOfDayHours":${sharedTimeOfDayHours},"dayCount":${climate.dayCount},"weatherPreset":${JSON.stringify(climate.preset)},"rainIntensity":${sharedRainIntensity},"snowIntensity":${sharedSnowIntensity},"windSpeedMs":${sharedWindSpeedMs},"visibilityM":${sharedVisibilityM},"ambientTempC":${sharedAmbientTempC},"sleepStatus":${JSON.stringify(sleepStatus)}`;
+      const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
+      const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
+      const playersOutScratch = [];
+      const removedIdsScratch = [];
+      const aiOutScratch = [];
       for (let ri = 0; ri < activeClients.length; ri++) {
         const recipient = activeClients[ri];
         if (recipient.ws.readyState !== import_websocket.default.OPEN) continue;
         const rx = recipient.state.x;
         const rz = recipient.state.z;
-        const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
-        const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
-        const playersOut = [];
+        playersOutScratch.length = 0;
         const nextVisible = recipient._scratchVisibleIds ?? (recipient._scratchVisibleIds = /* @__PURE__ */ new Set());
         nextVisible.clear();
         for (let pi = 0; pi < activeClients.length; pi++) {
@@ -50607,44 +53623,31 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           const dz = p.state.z - rz;
           if (dx * dx + dz * dz <= rSq) {
             nextVisible.add(p.id);
-            playersOut.push(quantizedPlayers[pi]);
+            playersOutScratch.push(quantizedPlayers[pi]);
           }
         }
-        const removedPlayerIds = [];
+        removedIdsScratch.length = 0;
         for (const prevId of recipient.visiblePlayerIds) {
-          if (!nextVisible.has(prevId)) removedPlayerIds.push(prevId);
+          if (!nextVisible.has(prevId)) removedIdsScratch.push(prevId);
         }
         recipient._scratchVisibleIds = recipient.visiblePlayerIds;
         recipient.visiblePlayerIds = nextVisible;
-        const aiOut = [];
+        aiOutScratch.length = 0;
         if (quantizedAi) {
           for (let i = 0; i < quantizedAi.length; i++) {
             const q = quantizedAi[i];
             const dx = q.x - rx;
             const dz = q.z - rz;
             if (dx * dx + dz * dz <= aiRSq) {
-              aiOut.push(q.snap);
+              aiOutScratch.push(q.snap);
             }
           }
         }
-        sendJson(recipient.ws, {
-          type: "snapshot",
-          tick,
-          serverTimeMs: now,
-          timeOfDayHours: round3(climate.timeOfDayHours),
-          dayCount: climate.dayCount,
-          weatherPreset: climate.preset,
-          rainIntensity: round2(climate.rainIntensity),
-          snowIntensity: round2(climate.snowIntensity),
-          windSpeedMs: round2(climate.windSpeedMs),
-          visibilityM: Math.round(climate.visibilityM),
-          ambientTempC: round2(climate.ambientTempC),
-          players: playersOut,
-          removedPlayerIds,
-          ai: aiOut,
-          sleepStatus,
-          localAckSeq: recipient.state.lastSeq
-        });
+        const encoded = `${sharedHeaderPrefix},"players":${JSON.stringify(playersOutScratch)},"removedPlayerIds":${JSON.stringify(removedIdsScratch)},"ai":${JSON.stringify(aiOutScratch)},"localAckSeq":${recipient.state.lastSeq}}`;
+        try {
+          recipient.ws.send(encoded);
+        } catch {
+        }
       }
     } catch (err) {
       console.error("[MP tick]", err instanceof Error ? err.message : err);

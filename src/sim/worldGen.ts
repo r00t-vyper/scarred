@@ -23,6 +23,7 @@ import {
   resetPrefabIds,
   stampBackyardShed,
 } from './prefabs';
+import { isVehiclePoseClearOfBuildings } from './truckSpawner';
 import {
   StructureContext,
   stampCampsite,
@@ -49,6 +50,7 @@ import {
   stampProceduralFarm,
   stampProceduralTown,
 } from './americanBuildings';
+import { TOWN_HALF_SPAN_X, TOWN_HALF_SPAN_Z, type TownMetadata } from './townLayout';
 export { isBridgeAllowedAt, sampleRoadAt };
 import {
   CHUNKS_Y,
@@ -270,6 +272,7 @@ export interface GeneratedWyomingWorld {
   raiderCamps: Array<{ x: number; y: number; z: number; label: string }>;
   suburbZones: Array<{ x: number; y: number; z: number }>;
   ghoulCaves: Array<{ x: number; y: number; z: number }>;
+  towns: TownMetadata[];
   climate: ClimateState;
   /** Samples deterministic terrain surface height (in half-voxels) at ANY (vx, vz) in the infinite world */
   sampleTerrainHeightVy: (vx: number, vz: number) => number;
@@ -290,6 +293,7 @@ export interface GeneratedWyomingWorld {
     newLoot: WorldLootItem[];
     newContainers: WorldContainer[];
     newProps: WorldPropPlacement[];
+    newTowns: TownMetadata[];
     evictedChunkKeys: number[];
   };
 }
@@ -532,7 +536,10 @@ export function applyWeatherPreset(
     climate.snowIntensity = targetSnow;
     climate.visibilityM = targetVis;
   }
-  climate.weatherHoldTimer = 180 + Math.random() * 140;
+  climate.weatherHoldTimer =
+    preset === 'rain' || preset === 'thunder' || preset === 'squall'
+      ? 320 + Math.random() * 240
+      : 180 + Math.random() * 140;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
 }
@@ -553,22 +560,32 @@ export function stepClimate(climate: ClimateState, dt: number): void {
   if (climate.weatherHoldTimer <= 0) {
     const roll = Math.random();
     const nextWeather: PureWeatherPreset =
-      roll < 0.42
+      roll < 0.38
         ? 'clear'
-        : roll < 0.60
-          ? 'fog'
-          : roll < 0.76
-            ? 'chinook'
-            : roll < 0.90
-              ? 'squall'
-              : 'blizzard';
+        : roll < 0.52
+          ? 'cloudy'
+          : roll < 0.64
+            ? 'fog'
+            : roll < 0.74
+              ? 'chinook'
+              : roll < 0.87
+                ? 'rain'
+                : roll < 0.93
+                  ? 'squall'
+                  : roll < 0.975
+                    ? 'thunder'
+                    : 'blizzard';
     applyWeatherPreset(climate, nextWeather, false, true);
-    climate.weatherHoldTimer = 150 + Math.random() * 160;
+    climate.weatherHoldTimer =
+      nextWeather === 'rain' || nextWeather === 'thunder' || nextWeather === 'squall'
+        ? 340 + Math.random() * 240
+        : 180 + Math.random() * 180;
   }
 
-  // Smoothly interpolate active weather parameters toward targets
-  const lerpK = Math.min(1, dt * 0.08);
-  if (climate.targetRain !== undefined) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * lerpK;
+  // Smoothly fade active weather parameters in & out (gradual rain build-up and calm fade-out)
+  const lerpK = Math.min(1, dt * 0.06);
+  const rainLerpK = Math.min(1, dt * 0.028);
+  if (climate.targetRain !== undefined) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * rainLerpK;
   if (climate.targetSnow !== undefined) climate.snowIntensity += (climate.targetSnow - climate.snowIntensity) * lerpK;
   if (climate.targetWindMs !== undefined) climate.windSpeedMs += (climate.targetWindMs - climate.windSpeedMs) * lerpK;
   if (climate.targetVisibilityM !== undefined) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
@@ -579,11 +596,12 @@ export function stepClimate(climate: ClimateState, dt: number): void {
   climate.windX = Math.cos(climate.windDirRad) * effWind;
   climate.windZ = Math.sin(climate.windDirRad) * effWind;
 
-  const targetWet = climate.rainIntensity > 0.1 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0.04;
-  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * 0.12);
+  const targetWet = climate.rainIntensity > 0.08 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0.0;
+  const wetRate = targetWet > climate.surfaceWetness ? 0.045 : 0.014;
+  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * wetRate);
 
   const targetSnow = climate.snowIntensity > 0.1 ? 0.9 : climate.ambientTempC < -2 ? 0.45 : 0;
-  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.08);
+  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.06);
 }
 
 /**
@@ -938,21 +956,34 @@ export function sampleLandmarksForLod(
   const minCellZ = Math.floor((centerVz - maxRadiusVx) / MACRO_CELL_VX);
   const maxCellZ = Math.floor((centerVz + maxRadiusVx) / MACRO_CELL_VX);
   const out: LodStructureHint[] = [];
+  const seenKeys = new Set<string>();
+  const pushIfInRange = (lm: LandmarkPlacement): void => {
+    if (seenKeys.has(lm.key)) return;
+    const d = Math.hypot(lm.vx - centerVx, lm.vz - centerVz);
+    if (d <= maxRadiusVx + lm.radiusVx) {
+      seenKeys.add(lm.key);
+      out.push({
+        key: lm.key,
+        kind: lm.kind,
+        vx: lm.vx,
+        vy: sampleInfiniteTerrainHeightVy(lm.vx, lm.vz, seed),
+        vz: lm.vz,
+        radiusVx: lm.radiusVx,
+      });
+    }
+  };
   for (let cz = minCellZ; cz <= maxCellZ; cz++) {
     for (let cx = minCellX; cx <= maxCellX; cx++) {
       for (const lm of computeCellLandmarks(cx, cz, seed)) {
-        const d = Math.hypot(lm.vx - centerVx, lm.vz - centerVz);
-        if (d <= maxRadiusVx) {
-          out.push({
-            key: lm.key,
-            kind: lm.kind,
-            vx: lm.vx,
-            vy: sampleInfiniteTerrainHeightVy(lm.vx, lm.vz, seed),
-            vz: lm.vz,
-            radiusVx: lm.radiusVx,
-          });
-        }
+        pushIfInRange(lm);
       }
+    }
+  }
+  // Cell (0,0)'s guaranteed lived-in town can sit up to 1500 half-voxels away in a random compass direction
+  const cell0InGrid = minCellX <= 0 && maxCellX >= 0 && minCellZ <= 0 && maxCellZ >= 0;
+  if (!cell0InGrid && Math.hypot(centerVx - 120, centerVz - 120) <= maxRadiusVx + 1500) {
+    for (const lm of getCachedCoreLandmarks(seed)) {
+      pushIfInRange(lm);
     }
   }
   return out;
@@ -986,6 +1017,7 @@ interface LandmarkPlacement {
   cellZ: number;
   title: string;
   variant?: number;
+  forceAbandoned?: boolean;
 }
 
 const TOWN_NAMES = [
@@ -1042,7 +1074,12 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
       // Red barn pad [vx-38..vx-21], ranch cabin + shed [vx+2..vx+26], apron +4
       return { minX: -42, maxX: 30, minZ: -18, maxZ: 16 };
     case 'frontier_town':
-      return { minX: -44, maxX: 44, minZ: -30, maxZ: 30 };
+      return {
+        minX: -(TOWN_HALF_SPAN_X + 6),
+        maxX: TOWN_HALF_SPAN_X + 6,
+        minZ: -(TOWN_HALF_SPAN_Z + 6),
+        maxZ: TOWN_HALF_SPAN_Z + 6,
+      };
     case 'ranger_cabin':
       return { minX: -11, maxX: 11, minZ: -11, maxZ: 14 };
     case 'uranium_mine':
@@ -1055,7 +1092,7 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
     case 'grain_silo':
       return { minX: -11, maxX: 11, minZ: -11, maxZ: 11 };
     case 'trailer_park':
-      return { minX: -24, maxX: 24, minZ: -20, maxZ: 20 };
+      return { minX: -46, maxX: 46, minZ: -38, maxZ: 38 };
     case 'suburb':
       return { minX: -36, maxX: 36, minZ: -30, maxZ: 30 };
     case 'raider_camp':
@@ -1066,7 +1103,7 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
     case 'ambulance':
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case 'weather_station':
-      return { minX: -11, maxX: 11, minZ: -10, maxZ: 10 };
+      return { minX: -16, maxX: 16, minZ: -14, maxZ: 14 };
     case 'outfitter_lodge':
       return { minX: -12, maxX: 12, minZ: -11, maxZ: 11 };
     case 'mine_adit':
@@ -1151,8 +1188,14 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
     const parkPrefix = ['Sagebrush', 'Coyote Flats', 'Badlands', 'Prairie Wind', 'Sunburst'][Math.floor(hashInt(4, 3, seed + 1033) * 5)];
     const vaultNum = 7 + Math.floor(hashInt(9, 2, seed + 1039) * 32);
 
-    // Place all 11 iconic Frontier landmarks in a wide exploratory ring (>= 83m..190m from Crash)
-    // with strict river/creek avoidance AND pairwise footprint separation (ZERO overlapping towns/ambulances!).
+    // Guarantee the primary lived-in NPC town within 1500 half-voxels of spawn in a seed-randomized direction!
+    const townAngle = hashInt(7, 13, seed + 2029) * Math.PI * 2;
+    const townDist = 320 + hashInt(17, 19, seed + 2039) * 860; // 320..1180 half-voxels (160m..590m, well inside 1500!)
+    const townTargetVx = Math.round(CRASH_BASE_VX + Math.cos(townAngle) * townDist);
+    const townTargetVz = Math.round(CRASH_BASE_VZ + Math.sin(townAngle) * townDist);
+
+    // Place the guaranteed lived-in town FIRST so other landmarks never crowd it out,
+    // followed by the remaining iconic Frontier landmarks with strict water avoidance & spacing.
     const candidates: Array<{
       key: string;
       kind: LandmarkPlacement['kind'];
@@ -1161,7 +1204,17 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
       radiusVx: number;
       title: string;
       variant?: number;
+      forceAbandoned?: boolean;
     }> = [
+      {
+        key: '0,0:town',
+        kind: 'frontier_town',
+        vx: townTargetVx,
+        vz: townTargetVz,
+        radiusVx: 66,
+        title: `${townName0} Town`,
+        forceAbandoned: false,
+      },
       {
         key: '0,0:ranch',
         kind: 'ranch_farm',
@@ -1169,14 +1222,6 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
         vz: CRASH_BASE_VZ - 58 + Math.round((hashInt(0, 1, seed) - 0.5) * 14),
         radiusVx: 38,
         title: ranchName0,
-      },
-      {
-        key: '0,0:town',
-        kind: 'frontier_town',
-        vx: CRASH_BASE_VX + 52 + Math.round((hashInt(3, 1, seed) - 0.5) * 14),
-        vz: CRASH_BASE_VZ + 228 + Math.round((hashInt(1, 3, seed) - 0.5) * 14),
-        radiusVx: 42,
-        title: `${townName0} Town`,
       },
       {
         key: '0,0:tower_nw',
@@ -1223,7 +1268,7 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
         kind: 'trailer_park',
         vx: CRASH_BASE_VX - 208,
         vz: CRASH_BASE_VZ + 226,
-        radiusVx: 24,
+        radiusVx: 44,
         title: `${parkPrefix} Trailer Park`,
       },
       {
@@ -1253,8 +1298,15 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
       },
     ];
 
-    const fitsCleanly = (vx: number, vz: number, radiusVx: number, kind: LandmarkPlacement['kind']): boolean => {
-      if (Math.hypot(vx - CRASH_BASE_VX, vz - CRASH_BASE_VZ) < MIN_CRASH_SEPARATION_VX) return false;
+    const fitsCleanly = (
+      vx: number,
+      vz: number,
+      radiusVx: number,
+      kind: LandmarkPlacement['kind'],
+      maxCrashDist = Infinity,
+    ): boolean => {
+      const dCrash = Math.hypot(vx - CRASH_BASE_VX, vz - CRASH_BASE_VZ);
+      if (dCrash < MIN_CRASH_SEPARATION_VX || dCrash > maxCrashDist) return false;
       for (const prev of out) {
         if (Math.hypot(vx - prev.vx, vz - prev.vz) < radiusVx + prev.radiusVx + 28) return false;
       }
@@ -1262,17 +1314,36 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
     };
 
     for (const c of candidates) {
+      const isGuaranteedTown = c.key === '0,0:town';
+      const maxCrashDist = isGuaranteedTown ? 1450 : Infinity;
       let chosenVx = c.vx;
       let chosenVz = c.vz;
-      let found = fitsCleanly(chosenVx, chosenVz, c.radiusVx, c.kind);
+      let found = fitsCleanly(chosenVx, chosenVz, c.radiusVx, c.kind, maxCrashDist);
       if (!found) {
-        // Wide spiral search outward for a strictly dry, non-overlapping site
-        for (let ring = 14; ring <= 520 && !found; ring += 14) {
+        // Spiral search outward for a strictly dry, non-overlapping site (capped <= 1450 for guaranteed town)
+        const maxRing = isGuaranteedTown ? 620 : 520;
+        for (let ring = 14; ring <= maxRing && !found; ring += 14) {
           for (let a = 0; a < 24; a++) {
             const ang = (a / 24) * Math.PI * 2;
             const tx = Math.round(c.vx + Math.cos(ang) * ring);
             const tz = Math.round(c.vz + Math.sin(ang) * ring);
-            if (fitsCleanly(tx, tz, c.radiusVx, c.kind)) {
+            if (fitsCleanly(tx, tz, c.radiusVx, c.kind, maxCrashDist)) {
+              chosenVx = tx;
+              chosenVz = tz;
+              found = true;
+              break;
+            }
+          }
+        }
+      }
+      // Last-resort guaranteed-town radial sweep strictly within 1450 half-voxels of spawn
+      if (!found && isGuaranteedTown) {
+        for (let d = 260; d <= 1420 && !found; d += 36) {
+          for (let a = 0; a < 32; a++) {
+            const ang = townAngle + (a / 32) * Math.PI * 2;
+            const tx = Math.round(CRASH_BASE_VX + Math.cos(ang) * d);
+            const tz = Math.round(CRASH_BASE_VZ + Math.sin(ang) * d);
+            if (fitsCleanly(tx, tz, c.radiusVx, c.kind, 1450)) {
               chosenVx = tx;
               chosenVz = tz;
               found = true;
@@ -1292,6 +1363,7 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
         cellZ,
         title: c.title,
         variant: c.variant,
+        forceAbandoned: c.forceAbandoned,
       });
     }
     return out;
@@ -1308,7 +1380,7 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
 
   // Never let an outer-cell landmark encroach upon the opening Plane Crash clearing or any cell (0,0) landmark!
   if (Math.hypot(baseVx - CRASH_BASE_VX, baseVz - CRASH_BASE_VZ) < MIN_CRASH_SEPARATION_VX + 36) return out;
-  const nearCore = Math.abs(cellX) <= 2 && Math.abs(cellZ) <= 2;
+  const nearCore = Math.abs(cellX) <= 6 && Math.abs(cellZ) <= 6;
   const coreLandmarks = nearCore ? getCachedCoreLandmarks(seed) : [];
   const clearsCoreLandmarks = (vx: number, vz: number, radiusVx: number): boolean => {
     if (!nearCore) return true;
@@ -1380,7 +1452,7 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
       chosen = {
         key: `${cellX},${cellZ}:trailer`,
         kind: 'trailer_park',
-        radiusVx: 22,
+        radiusVx: 44,
         title: `Badlands Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`,
       };
     } else if (subRoll > 0.10) {
@@ -1509,7 +1581,7 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
       chosen = {
         key: `${cellX},${cellZ}:weather`,
         kind: 'weather_station',
-        radiusVx: 11,
+        radiusVx: 16,
         title: `Ridge Weather Station`,
       };
     } else if (subRoll > 0.24) {
@@ -1523,7 +1595,7 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
       chosen = {
         key: `${cellX},${cellZ}:trailer`,
         kind: 'trailer_park',
-        radiusVx: 22,
+        radiusVx: 44,
         title: `Basin Trailer Park #${Math.abs(cellX * 5 + cellZ) + 1}`,
       };
     } else if (subRoll > 0.06) {
@@ -1617,6 +1689,7 @@ export function generateWyomingWorld(
   const raiderCamps: Array<{ x: number; y: number; z: number; label: string }> = [];
   const suburbZones: Array<{ x: number; y: number; z: number }> = [];
   const ghoulCaves: Array<{ x: number; y: number; z: number }> = [];
+  const towns: TownMetadata[] = [];
 
   const placedLandmarks = new Set<string>();
   const reservedFootprints: Array<{ x0: number; z0: number; x1: number; z1: number; key: string }> = [];
@@ -1624,6 +1697,7 @@ export function generateWyomingWorld(
   const pendingNewLoot: WorldLootItem[] = [];
   const pendingNewContainers: WorldContainer[] = [];
   const pendingNewProps: WorldPropPlacement[] = [];
+  const pendingNewTowns: TownMetadata[] = [];
   const landmarkCache = new Map<number, LandmarkPlacement[]>();
   const spawnedRoadCars = new Set<number>();
   let activeColLandmarks: LandmarkPlacement[] | null = null;
@@ -1690,14 +1764,38 @@ export function generateWyomingWorld(
   };
 
   const registerProp = (p: WorldPropPlacement): void => {
+    const isVehicle =
+      p.kind === 'broken_pickup' ||
+      p.kind === 'broken_sedan' ||
+      p.kind === 'broken_ambulance' ||
+      p.kind === 'moving_truck';
+    if (isVehicle) {
+      // Strictly reject any vehicle spawning inside a building, wall, door, or under a low roof
+      if (!isVehiclePoseClearOfBuildings(world, p.x, p.y, p.z, p.yaw, p.kind as 'broken_pickup' | 'broken_sedan' | 'broken_ambulance' | 'moving_truck')) {
+        return;
+      }
+      // Also prevent vehicles from spawning directly on top of another vehicle
+      const overlapVeh = props.some((o) => {
+        if (
+          o.kind !== 'broken_pickup' &&
+          o.kind !== 'broken_sedan' &&
+          o.kind !== 'broken_ambulance' &&
+          o.kind !== 'moving_truck'
+        ) {
+          return false;
+        }
+        const dx = o.x - p.x;
+        const dz = o.z - p.z;
+        return dx * dx + dz * dz < 19.36; // 4.4m center separation
+      });
+      if (overlapVeh) return;
+    }
     const isExempt =
       p.kind === 'skeleton' ||
       p.kind === 'corpse_survivor' ||
       p.kind === 'corpse_worker' ||
       p.kind === 'crashed_plane' ||
-      p.kind === 'broken_pickup' ||
-      p.kind === 'broken_sedan' ||
-      p.kind === 'broken_ambulance' ||
+      isVehicle ||
       p.kind === 'street_sign' ||
       p.kind === 'street_lamp';
     if (!isExempt) {
@@ -1713,6 +1811,7 @@ export function generateWyomingWorld(
             o.kind === 'skeleton' ||
             o.kind.startsWith('corpse_') ||
             o.kind.startsWith('broken_') ||
+            o.kind === 'moving_truck' ||
             Math.abs(o.y - p.y) >= 1.1
           ) {
             return false;
@@ -1751,6 +1850,12 @@ export function generateWyomingWorld(
         const cell = getLandmarksForCell(cX + dx, cZ + dz);
         for (let i = 0; i < cell.length; i++) res.push(cell[i]);
       }
+    }
+    // Always include cell (0,0) when within reach so the randomized guaranteed lived-in town streams cleanly!
+    const cell0InRange = Math.abs(cX) <= 1 && Math.abs(cZ) <= 1;
+    if (!cell0InRange && Math.abs(cX) <= 6 && Math.abs(cZ) <= 6) {
+      const core = getLandmarksForCell(0, 0);
+      for (let i = 0; i < core.length; i++) res.push(core[i]);
     }
     return res;
   };
@@ -1839,7 +1944,13 @@ export function generateWyomingWorld(
           return true;
         }
       } else if (lm.kind === 'frontier_town') {
-        if (Math.abs(vx - lm.vx) <= 44 + extraPad && Math.abs(vz - lm.vz) <= 30 + extraPad) return true;
+        const pad = 8 + extraPad;
+        if (
+          Math.abs(vx - lm.vx) <= TOWN_HALF_SPAN_X + pad &&
+          Math.abs(vz - lm.vz) <= TOWN_HALF_SPAN_Z + pad
+        ) {
+          return true;
+        }
       } else if (lm.kind === 'uranium_mine') {
         if (vx >= lm.vx - 12 - extraPad && vx <= lm.vx + 12 + extraPad && vz >= lm.vz - 28 - extraPad && vz <= lm.vz + 10 + extraPad) {
           return true;
@@ -1911,7 +2022,7 @@ export function generateWyomingWorld(
   };
 
   // Solid grounded foundation pad: deep subsurface earth/stone fill + biome-natural yard surface
-  // (NEVER spills bare concrete outside building stairs!) + 4-voxel feathered slope apron.
+  // + smooth wide quintic-eased slope transition apron so surrounding hills ramp organically into flat pads!
   const levelFoundationPad = (
     x0: number,
     z0: number,
@@ -1920,6 +2031,7 @@ export function generateWyomingWorld(
     floorY: number,
     clearHeight = 22,
     surfaceBlock?: number,
+    apronOverride?: number,
   ): void => {
     const subFillBlock =
       surfaceBlock === BLOCK_IDS.RED_DESERT_SANDSTONE || surfaceBlock === BLOCK_IDS.RED_DESERT_SAND
@@ -1939,17 +2051,21 @@ export function generateWyomingWorld(
         }
       }
     }
-    // Feathered 4-voxel slope transition apron around perimeter (natural biome ramps & clean clearance)
-    const apron = 4;
+    // Smooth wide quintic slope apron blending flat pad cleanly into surrounding natural terrain
+    const padSpan = Math.max(x1 - x0, z1 - z0);
+    const apron = apronOverride ?? (padSpan >= 90 ? 18 : padSpan >= 40 ? 12 : 10);
     for (let z = z0 - apron; z <= z1 + apron; z++) {
       for (let x = x0 - apron; x <= x1 + apron; x++) {
         if (x >= x0 && x <= x1 && z >= z0 && z <= z1) continue;
         const dx = x < x0 ? x0 - x : x > x1 ? x - x1 : 0;
         const dz = z < z0 ? z0 - z : z > z1 ? z - z1 : 0;
-        const dist = Math.max(dx, dz);
+        // Euclidean corner distance avoids harsh boxy diamond ridges around town corners
+        const dist = Math.hypot(dx, dz);
+        if (dist > apron + 0.5) continue;
         const gy = sampleInfiniteTerrainHeightVy(x, z, effSeed);
-        const t = dist / (apron + 1);
-        const smoothT = t * t * (3 - 2 * t);
+        const t = Math.max(0, Math.min(1, dist / (apron + 1)));
+        // C2-continuous quintic smootherstep for silky terrain ramping
+        const smoothT = t * t * t * (t * (t * 6 - 15) + 10);
         const targetY = Math.round(floorY - 1 + (gy - (floorY - 1)) * smoothT);
         const topBlock = getApronTopBlock(x, z, targetY);
         const apronClearTop = Math.min(WORLD_VY - 2, Math.max(floorY + clearHeight, gy + 26));
@@ -2197,11 +2313,16 @@ export function generateWyomingWorld(
     stampProceduralFarm(structCtx, lm.vx, lm.vz, lm.title, farmBiome, samplePadBaseY);
   };
 
-  // Helper: Procedural American Town (4 street layouts + 10 modern/frontier buildings + parked cars + night streetlights!)
+  // Helper: Expanded Procedural American Town (turning/dead-end roads, civic/commercial buildings, water tower, abandoned variants)
   const stampFrontierTown = (lm: LandmarkPlacement): void => {
     const townBiome = getBiomeAt(lm.vx, lm.vz, effSeed);
-    const townY = samplePadBaseY(lm.vx - 34, lm.vz - 22, lm.vx + 36, lm.vz + 22);
-    stampProceduralTown(structCtx, lm.vx, lm.vz, lm.title, townBiome, townY);
+    const townY = samplePadBaseY(
+      lm.vx - TOWN_HALF_SPAN_X + 6,
+      lm.vz - TOWN_HALF_SPAN_Z + 6,
+      lm.vx + TOWN_HALF_SPAN_X - 6,
+      lm.vz + TOWN_HALF_SPAN_Z - 6,
+    );
+    stampProceduralTown(structCtx, lm.vx, lm.vz, lm.title, townBiome, townY, lm.forceAbandoned);
   };
 
   // Helper: Backcountry Ranger Cabin (Regional Materials, Slanted Roof, Grounded Campfire & Oriented Steps)
@@ -2350,6 +2471,15 @@ export function generateWyomingWorld(
     registerRaiderCamp: (x, y, z, label) => raiderCamps.push({ x, y, z, label }),
     registerSuburbZone: (x, y, z) => suburbZones.push({ x, y, z }),
     registerGhoulCave: (x, y, z) => ghoulCaves.push({ x, y, z }),
+    registerTownMetadata: (town) => {
+      const idx = towns.findIndex((t) => t.id === town.id);
+      if (idx >= 0) {
+        towns[idx] = town;
+      } else {
+        towns.push(town);
+        pendingNewTowns.push(town);
+      }
+    },
   };
 
   // Helper: Red Desert Uranium Adit + Subterranean Continuity Vault Reactor Shelter!
@@ -3809,13 +3939,18 @@ export function generateWyomingWorld(
         kind: 'watchtower',
       });
     } else if (lm.kind === 'frontier_town') {
-      const townY = samplePadBaseY(lm.vx - 34, lm.vz - 22, lm.vx + 36, lm.vz + 22);
+      const townY = samplePadBaseY(
+        lm.vx - TOWN_HALF_SPAN_X + 6,
+        lm.vz - TOWN_HALF_SPAN_Z + 6,
+        lm.vx + TOWN_HALF_SPAN_X - 6,
+        lm.vz + TOWN_HALF_SPAN_Z - 6,
+      );
       registerPoiUnique({
         name: lm.title,
         x: lm.vx * VOXEL_SIZE,
         y: townY * VOXEL_SIZE,
         z: lm.vz * VOXEL_SIZE,
-        role: 'Frontier Town: Sheriff, Grocery, Gun Shop & NPCs',
+        role: 'Town: Police, Medical, Grocery, Essentials & Water Tower',
         kind: 'town',
       });
     } else if (lm.kind === 'uranium_mine') {
@@ -3881,6 +4016,7 @@ export function generateWyomingWorld(
   pendingNewLoot.length = 0;
   pendingNewContainers.length = 0;
   pendingNewProps.length = 0;
+  pendingNewTowns.length = 0;
 
   allowAsyncLandmarkQueue = true;
 
@@ -3968,7 +4104,8 @@ export function generateWyomingWorld(
     const newLoot = pendingNewLoot.splice(0, pendingNewLoot.length);
     const newContainers = pendingNewContainers.splice(0, pendingNewContainers.length);
     const newProps = pendingNewProps.splice(0, pendingNewProps.length);
-    return { generatedCols, newWallDecals, newLoot, newContainers, newProps, evictedChunkKeys };
+    const newTowns = pendingNewTowns.splice(0, pendingNewTowns.length);
+    return { generatedCols, newWallDecals, newLoot, newContainers, newProps, newTowns, evictedChunkKeys };
   };
 
   return {
@@ -3984,6 +4121,7 @@ export function generateWyomingWorld(
     raiderCamps,
     suburbZones,
     ghoulCaves,
+    towns,
     climate: createInitialClimate(weather),
     sampleTerrainHeightVy: (vx, vz) => sampleInfiniteTerrainHeightVy(vx, vz, effSeed),
     sampleBiome: (vx, vz) => getBiomeAt(vx, vz, effSeed),

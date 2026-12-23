@@ -16,6 +16,7 @@ import { HalfVoxelWorld, VOXEL_SIZE, findSafeTerrainSpawnY } from './voxelWorld'
 import { sharedNpcTrappedRegister } from './aiTrappedRegister';
 import { sharedNpcPathCache, resolveEntityVerticalMove } from './aiPathfinding';
 import { computeStuckBlockJump } from './tacticsRules';
+import { evaluateTownRescueState } from './townLayout';
 import {
   createAiMind,
   provokeAiMind,
@@ -100,6 +101,8 @@ export interface FrontierNpc {
   hitFlashTimer: number;
   isSwimming?: boolean;
   isShopkeeper?: boolean;
+  isDoctor?: boolean;
+  isSeated?: boolean;
   weaponCode?: string;
   isWanderer?: boolean;
   groupId?: string;
@@ -302,16 +305,17 @@ export function spawnFrontierTownNpcs(
     },
     {
       id: 'npc_carol',
-      name: 'Carol',
-      role: 'Frontier Clinic Medic',
+      name: 'Dr. Carol',
+      role: 'Town Doctor',
       ox: 4.5,
       oz: 4.2,
       yaw: -0.9,
-      shirtHex: 0x4a6c7a,
-      pantsHex: 0x363b42,
+      shirtHex: 0xdce6e8,
+      pantsHex: 0x3b4e5a,
       questIds: ['q_carol_ambulance'],
-      greeting: "Thank goodness another steady hand made it into town. If you spot the wrecked county ambulance down the road, grab the Trauma Medcase for me.",
+      greeting: "Sit still a second — that scar across your face still pulls tight when the weather shifts. I run the medical center; if you've got scrip, I'll stitch you back together.",
       idleLines: [
+        "That scar's a clean story compared to the bites I've been sewing shut all week.",
         'Keep KI tablets handy if you go down into the subterranean Continuity Vault reactor shelters.',
         'Hemp CBD oil steadies your pulse better than whiskey ever did.',
       ],
@@ -530,6 +534,8 @@ export function spawnFrontierTownNpcs(
       alive: true,
       hitFlashTimer: 0,
       isShopkeeper: s.id === 'npc_marge' || s.id === 'npc_carol' || s.id === 'npc_dale' || s.id === 'npc_tessa',
+      isDoctor: s.id === 'npc_carol' || s.role.toLowerCase().includes('doctor'),
+      isSeated: s.id === 'npc_carol',
       weaponCode:
         s.id === 'npc_jed'
           ? 'wpn_trench_1897'
@@ -887,7 +893,7 @@ export function areNpcsSameTown(a: FrontierNpc, b: FrontierNpc): boolean {
     b.townCenterX !== undefined &&
     b.townCenterZ !== undefined
   ) {
-    return Math.hypot(a.townCenterX - b.townCenterX, a.townCenterZ - b.townCenterZ) <= 18;
+    return Math.hypot(a.townCenterX - b.townCenterX, a.townCenterZ - b.townCenterZ) <= 96;
   }
   return false;
 }
@@ -1066,7 +1072,7 @@ function getTownDoorways(world: HalfVoxelWorld, centerX: number, centerZ: number
   const baseVy = Math.max(2, Math.floor(refY / VOXEL_SIZE));
   const minVy = Math.max(1, baseVy - 3);
   const maxVy = Math.min(world.sizeY - 3, baseVy + 4);
-  const scanRadVox = 64; // 32m radius around town center
+  const scanRadVox = 144; // 72m radius covers expanded procedural town footprint
   const isDoorAny = (bid: number) =>
     isPineDoorBlock(bid) || bid === BLOCK_IDS.IRON_DOOR_CLOSED || bid === BLOCK_IDS.IRON_DOOR_OPEN;
 
@@ -1118,11 +1124,11 @@ function getTownDoorways(world: HalfVoxelWorld, centerX: number, centerZ: number
           outX: cxM + dx * outSign * 1.65,
           outZ: czM + dz * outSign * 1.65,
         });
-        if (doors.length >= 48) break;
+        if (doors.length >= 96) break;
       }
-      if (doors.length >= 48) break;
+      if (doors.length >= 96) break;
     }
-    if (doors.length >= 48) break;
+    if (doors.length >= 96) break;
   }
 
   townDoorwayCache.set(key, { lastScanTick: npcAiTick, doors });
@@ -1223,6 +1229,51 @@ export function stepTownNpcsCombat(
     if (above === BLOCK_IDS.SNOWMELT_WATER || above === BLOCK_IDS.NUCLEAR_SLUDGE) return false;
     return true;
   };
+
+  // Pre-compute per-town rescue assist targets so free townsfolk rush to save comrades trapped indoors by zombies.
+  const townAssistTargets = new Map<string, { x: number; z: number }>();
+  const npcsByTown = new Map<string, FrontierNpc[]>();
+  for (let i = 0; i < npcs.length; i++) {
+    const n = npcs[i];
+    if (!n.alive || n.isWanderer || n.isTrader || !n.townId) continue;
+    let bucket = npcsByTown.get(n.townId);
+    if (!bucket) {
+      bucket = [];
+      npcsByTown.set(n.townId, bucket);
+    }
+    bucket.push(n);
+  }
+  const zombieRescueSnaps = infected
+    .filter((z) => z.alive)
+    .map((z) => ({
+      id: String(z.id),
+      alive: z.alive,
+      x: z.x,
+      z: z.z,
+      bangingDoor: Boolean(z.bangingDoor),
+    }));
+  for (const [tid, bucket] of npcsByTown.entries()) {
+    const npcSnaps = bucket.map((n) => {
+      const doorX = n.activeDoor ? (n.activeDoor.vx + 0.5) * VOXEL_SIZE : n.x;
+      const doorZ = n.activeDoor ? (n.activeDoor.vz + 0.5) * VOXEL_SIZE : n.z;
+      const trappedInside =
+        n.routineState === 'indoors' &&
+        zombieRescueSnaps.some((z) => Math.hypot(z.x - doorX, z.z - doorZ) <= 13.5);
+      return {
+        id: n.id,
+        alive: n.alive,
+        x: n.x,
+        z: n.z,
+        trappedInside,
+        doorX,
+        doorZ,
+      };
+    });
+    const rescueEval = evaluateTownRescueState(npcSnaps, zombieRescueSnaps, false, 14);
+    if (rescueEval.assistTarget) {
+      townAssistTargets.set(tid, rescueEval.assistTarget);
+    }
+  }
 
   for (let nIdx = 0; nIdx < npcs.length; nIdx++) {
     const npc = npcs[nIdx];
@@ -1746,7 +1797,15 @@ export function stepTownNpcsCombat(
       npc.indoorTimer = (npc.indoorTimer ?? 0) - dt;
       npc.moveSpeed = 0;
       applyNpcGravity(npc);
-      if (npc.indoorTimer <= 0) {
+      // Stay safely hidden indoors while zombies are banging on the door or lurking right outside!
+      const doorCheckX = npc.activeDoor ? (npc.activeDoor.vx + 0.5) * VOXEL_SIZE : npc.x;
+      const doorCheckZ = npc.activeDoor ? (npc.activeDoor.vz + 0.5) * VOXEL_SIZE : npc.z;
+      const zombieRightOutside = infected.some(
+        (z) => z.alive && Math.hypot(z.x - doorCheckX, z.z - doorCheckZ) <= 10.5,
+      );
+      if (zombieRightOutside) {
+        npc.indoorTimer = Math.max(npc.indoorTimer ?? 0, 2.5);
+      } else if (npc.indoorTimer <= 0) {
         if (npc.activeDoor) {
           // Step back out through the doorway and close it behind us!
           npc.routineState = 'exit_house';
@@ -1760,18 +1819,59 @@ export function stepTownNpcsCombat(
         }
       }
       continue;
+    } else if (
+      !npc.isWanderer &&
+      !npc.isTrader &&
+      npc.routineState !== 'visit_house' &&
+      npc.routineState !== 'exit_house' &&
+      (npc.hp / Math.max(1, npc.maxHp) < 0.72 ||
+        infected.filter((z) => z.alive && Math.hypot(z.x - npc.x, z.z - npc.z) <= 14).length >= 2)
+    ) {
+      // Take shelter inside the nearest unlocked building (police/medical/grocery/essential/house) when outnumbered or hurt!
+      const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
+      if (doorways.length > 0) {
+        let bestDoor = doorways[0];
+        let bestDoorDist = Infinity;
+        for (const d of doorways) {
+          const dd = Math.hypot(d.outX - npc.x, d.outZ - npc.z);
+          if (dd < bestDoorDist) {
+            bestDoorDist = dd;
+            bestDoor = d;
+          }
+        }
+        npc.activeDoor = { ...bestDoor, opened: false };
+        npc.routineState = 'visit_house';
+        npc.targetX = bestDoor.outX;
+        npc.targetZ = bestDoor.outZ;
+        npc.patrolTimer = 18.0;
+        npc.houseVisitCooldown = 12 + Math.random() * 10;
+      }
+    } else if (
+      !npc.isWanderer &&
+      !npc.isTrader &&
+      npc.townId &&
+      townAssistTargets.has(npc.townId) &&
+      npc.routineState !== 'visit_house' &&
+      npc.routineState !== 'exit_house'
+    ) {
+      // Free townsfolk rally to kill zombies trapping indoor comrades!
+      const assist = townAssistTargets.get(npc.townId)!;
+      npc.routineState = 'stroll';
+      npc.targetX = assist.x;
+      npc.targetZ = assist.z;
+      npc.patrolTimer = Math.max(npc.patrolTimer, 3.0);
     } else if (npc.patrolTimer <= 0) {
       const prev = npc.routineState;
       npc.chatPartnerId = undefined;
       npc.activeDoor = undefined;
       const roll = Math.random();
-      if (prev === 'stroll' && roll < 0.28) {
+      if (prev === 'stroll' && roll < 0.24) {
         npc.routineState = 'pause';
         npc.patrolTimer = 2.0 + Math.random() * 3.2;
       } else if (
         prev !== 'visit_house' &&
         (!npc.houseVisitCooldown || npc.houseVisitCooldown <= 0) &&
-        roll < 0.72
+        roll < 0.78
       ) {
         const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
         if (doorways.length > 0) {
@@ -1780,13 +1880,13 @@ export function stepTownNpcsCombat(
           npc.routineState = 'visit_house';
           npc.targetX = picked.outX;
           npc.targetZ = picked.outZ;
-          npc.patrolTimer = 18.0;
-          npc.houseVisitCooldown = 14 + Math.random() * 14;
+          npc.patrolTimer = 22.0;
+          npc.houseVisitCooldown = 12 + Math.random() * 12;
         } else {
           npc.routineState = 'stroll';
           npc.patrolTimer = 6.0 + Math.random() * 6.5;
-          npc.targetX = centerX + (Math.random() * 2 - 1) * 16.5;
-          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 5.2;
+          npc.targetX = centerX + (Math.random() * 2 - 1) * 32.0;
+          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 20.0;
         }
       } else if (npc.isTrader && npc.tradeRoute && npc.tradeRoute.length > 0) {
         advanceTraderRouteWaypoint(npc, 5.5);
@@ -1796,11 +1896,11 @@ export function stepTownNpcsCombat(
         npc.routineState = 'stroll';
         npc.patrolTimer = 6.0 + Math.random() * 7.5;
         if (Math.random() < 0.72) {
-          npc.targetX = centerX + (Math.random() * 2 - 1) * 16.5;
-          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 5.2;
+          npc.targetX = centerX + (Math.random() * 2 - 1) * 32.0;
+          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 20.0;
         } else {
           const ang = Math.random() * Math.PI * 2;
-          const rad = 2.5 + Math.random() * 8.0;
+          const rad = 2.5 + Math.random() * 10.0;
           npc.targetX = npc.homeX + Math.cos(ang) * rad;
           npc.targetZ = npc.homeZ + Math.sin(ang) * rad;
         }
@@ -2027,4 +2127,29 @@ export function stepTownNpcsCombat(
 
   return shots;
 }
+
+export const SCAR_DIALOGUE_LINES: ReadonlyArray<string> = [
+  "Whoa — that scar across your face looks like it almost took your eye. You really walked off the wreck?",
+  "Folks around here whisper about the survivor with the scar. Glad you're on our side of the fence.",
+  "Rough scar you're carrying. Dr. Carol at the medical center says old wounds ache right before a blizzard.",
+  "Half the raiders out by the silos would recognize that scar from fifty yards. Keep your hood up if you can.",
+  "That mark on your face? Mine's on my shoulder from a timber wolf. Makes us both hard to kill, I guess.",
+  "Saw your scar catch the lantern light — didn't know if you were a bounty hunter or a ghost.",
+  "Every town's got a story about the scarred stranger who won't stay down. Guess that's you.",
+];
+
+export interface DoctorTreatmentOption {
+  id: 'full_heal' | 'suture_bleed' | 'splint_fracture' | 'detox_cure';
+  label: string;
+  desc: string;
+  costScrip: number;
+}
+
+export const DOCTOR_TREATMENTS: ReadonlyArray<DoctorTreatmentOption> = [
+  { id: 'full_heal', label: 'Full Trauma Patch', desc: 'Restore HP to 100%, stop bleeds & pain', costScrip: 18 },
+  { id: 'suture_bleed', label: 'Suture & Bandage', desc: 'Stop all heavy bleeding & +45 HP', costScrip: 10 },
+  { id: 'splint_fracture', label: 'Set & Splint Bone', desc: 'Clear fractures & restore mobility', costScrip: 14 },
+  { id: 'detox_cure', label: 'Antibiotic & Detox', desc: 'Cure illness, infection & poison', costScrip: 22 },
+];
+
 

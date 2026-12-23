@@ -27,6 +27,11 @@ import {
   STOP_SIGN_GLYPHS,
   STOP_SIGN_PLATE,
 } from '../sim/signMetrics';
+import {
+  WATER_TOWER_DIMS,
+  computeWaterTowerTextLayout,
+  pickWaterTowerStyle,
+} from '../sim/waterTowerStyle';
 
 let sharedBloodPuddlePool: {
   geo: THREE.PlaneGeometry;
@@ -111,7 +116,7 @@ function makePropMat(hex: number, accentHex: number, roughness = 0.72, metalness
   const c = document.createElement('canvas');
   c.width = 16;
   c.height = 16;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     const r = (hex >> 16) & 255;
     const g = (hex >> 8) & 255;
@@ -153,7 +158,7 @@ function makeAutoPaintMat(
   const c = document.createElement('canvas');
   c.width = 16;
   c.height = 16;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     const r = (baseHex >> 16) & 255;
     const g = (baseHex >> 8) & 255;
@@ -186,6 +191,89 @@ function makeAutoPaintMat(
   tex.anisotropy = 4;
   const roughMap = makePixelatedRoughnessMapFromCanvas(c, roughness, Math.max(0.18, (1 - roughness) * 0.56), (baseHex ^ grimeHex) & 255, 5);
   return new THREE.MeshStandardMaterial({ map: tex, roughnessMap: roughMap, roughness: 1.0, metalness });
+}
+
+/** Weathered rusted automotive paint texture (peeling base paint + oxidized orange/brown rust patches, zero stretched UVs). */
+function makeRustedAutoPaintMat(baseHex: number, seedHash: number): THREE.MeshStandardMaterial {
+  const size = 32;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (ctx) {
+    ctx.imageSmoothingEnabled = false;
+    const br = (baseHex >> 16) & 255;
+    const bg = (baseHex >> 8) & 255;
+    const bb = baseHex & 255;
+    const pxHash = (x: number, y: number, s: number) => {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041);
+      n = (n ^ (n >>> 13)) >>> 0;
+      n = Math.imul(n, 1274126177) >>> 0;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    };
+    const rustMask = (x: number, y: number) => {
+      const coarse = pxHash(x >> 2, y >> 2, seedHash + 17);
+      const mid = pxHash(x >> 1, y >> 1, seedHash + 43);
+      const fine = pxHash(x, y, seedHash + 91);
+      const edgeBias = y < 5 ? 0.16 : y > 24 ? 0.22 : 0;
+      return coarse * 0.5 + mid * 0.3 + fine * 0.2 + edgeBias;
+    };
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const rm = rustMask(x, y);
+        const micro = (pxHash(x, y, seedHash + 131) - 0.5) * 18;
+        let r = br * 0.86 + micro;
+        let g = bg * 0.84 + micro;
+        let b = bb * 0.82 + micro;
+        if (rm > 0.66) {
+          // Deep pitted iron rust core
+          r = 92 + micro * 0.8;
+          g = 46 + micro * 0.5;
+          b = 26 + micro * 0.4;
+        } else if (rm > 0.52) {
+          // Bright flaky orange-brown rust halo matching Wytex rust blocks
+          const t = (rm - 0.52) / 0.14;
+          r = r * (1 - t) + (158 + micro) * t;
+          g = g * (1 - t) + (78 + micro * 0.6) * t;
+          b = b * (1 - t) + (38 + micro * 0.5) * t;
+        } else if (y > 26) {
+          // Mud & road dust splash along lower body skirt
+          r = r * 0.72 + 96 * 0.28;
+          g = g * 0.72 + 78 * 0.28;
+          b = b * 0.72 + 62 * 0.28;
+        }
+        ctx.fillStyle = `rgb(${Math.max(0, Math.min(255, Math.round(r)))},${Math.max(0, Math.min(255, Math.round(g)))},${Math.max(0, Math.min(255, Math.round(b)))})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    // Vertical rust drip streaks from trim/bolts
+    for (let i = 0; i < 6; i++) {
+      const sx = Math.floor(pxHash(i, 3, seedHash + 211) * size);
+      const sy = Math.floor(pxHash(i, 7, seedHash + 223) * (size * 0.55));
+      const len = 5 + Math.floor(pxHash(i, 11, seedHash + 227) * 9);
+      for (let dy = 0; dy < len && sy + dy < size; dy++) {
+        ctx.fillStyle = `rgba(116,58,28,${0.48 - dy / (len * 2)})`;
+        ctx.fillRect(sx, sy + dy, 1, 1);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  // Rough matte oxidized rust vs mildly glossy peeling paint patches
+  const roughMap = makePixelatedRoughnessMapFromCanvas(c, 0.88, 0.28, (baseHex ^ seedHash) & 255, 6);
+  return new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex,
+    roughnessMap: roughMap,
+    roughness: 1.0,
+    metalness: 0.24,
+  });
 }
 
 function makeTireMat(): THREE.MeshStandardMaterial {
@@ -341,14 +429,307 @@ export class WorldPropsRenderer {
     return geo;
   }
 
-  private getVehiclePaintMat(propId: string): THREE.MeshStandardMaterial {
+  private getVehiclePaintMat(propId: string, rusted = false): THREE.MeshStandardMaterial {
     const v = pickVehiclePaintVariant(propId);
-    let mat = this.paintMatCache.get(v.id);
+    const key = rusted ? `${v.id}_rusted` : v.id;
+    let mat = this.paintMatCache.get(key);
     if (!mat) {
-      mat = makeAutoPaintMat(v.bodyHex, v.grimeHex, 0.56, 0.34);
-      this.paintMatCache.set(v.id, mat);
+      mat = rusted
+        ? makeRustedAutoPaintMat(v.bodyHex, Math.abs(v.bodyHex ^ propId.length * 97))
+        : makeAutoPaintMat(v.bodyHex, v.grimeHex, 0.56, 0.34);
+      this.paintMatCache.set(key, mat);
     }
     return mat;
+  }
+
+  private waterTowerMatCache = new Map<string, {
+    tankMat: THREE.MeshStandardMaterial;
+    signMat: THREE.MeshStandardMaterial;
+    bowlMat: THREE.MeshStandardMaterial;
+    roofMat: THREE.MeshStandardMaterial;
+    steelMat: THREE.MeshStandardMaterial;
+    pipeMat: THREE.MeshStandardMaterial;
+    catwalkMat: THREE.MeshStandardMaterial;
+    texs: THREE.Texture[];
+  }>();
+
+  private getWaterTowerMaterials(townName: string, texSeed: number) {
+    const key = `${townName}|${texSeed}`;
+    const cached = this.waterTowerMatCache.get(key);
+    if (cached) return cached;
+
+    const style = pickWaterTowerStyle(townName, texSeed);
+    const { palette, font, textColor, outlineColor, rustIntensity } = style;
+    const W = 512;
+    const H = 192;
+
+    const albedoCanvas = document.createElement('canvas');
+    albedoCanvas.width = W;
+    albedoCanvas.height = H;
+    const actx = albedoCanvas.getContext('2d')!;
+    actx.imageSmoothingEnabled = false;
+
+    const roughCanvas = document.createElement('canvas');
+    roughCanvas.width = W;
+    roughCanvas.height = H;
+    const rctx = roughCanvas.getContext('2d')!;
+    rctx.imageSmoothingEnabled = false;
+
+    const metalCanvas = document.createElement('canvas');
+    metalCanvas.width = W;
+    metalCanvas.height = H;
+    const mctx = metalCanvas.getContext('2d')!;
+    mctx.imageSmoothingEnabled = false;
+
+    const h2 = (x: number, y: number, s: number) => {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041);
+      n = (n ^ (n >>> 13)) >>> 0;
+      n = Math.imul(n, 1274126177) >>> 0;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+    };
+
+    // Pixel-block weathered paint & matching pixelated roughness/metalness reflection maps (exact same resolution!)
+    const blk = 4;
+    const cols = W / blk;
+    const rows = H / blk;
+    const baseCol = new THREE.Color(palette.tankBase);
+    const bandCol = new THREE.Color(palette.tankBand);
+    const rustCol = new THREE.Color(palette.rustPrimary);
+    const rustDarkCol = new THREE.Color(palette.rustDark);
+
+    for (let gy = 0; gy < rows; gy++) {
+      const py = gy * blk;
+      const inUpperBand = py >= 28 && py < 40;
+      const inLowerBand = py >= H - 30 && py < H - 16;
+      const isSeamRow = gy % 12 === 0;
+      for (let gx = 0; gx < cols; gx++) {
+        const px = gx * blk;
+        const isSeamCol = gx % 16 === 0;
+        const cNoise = h2(gx >> 2, gy >> 2, style.texSeed + 13);
+        const mNoise = h2(gx >> 1, gy >> 1, style.texSeed + 29);
+        const fNoise = h2(gx, gy, style.texSeed + 53);
+        const lowerBias = Math.max(0, (gy / rows - 0.52) * 0.65);
+        const rustScore = cNoise * 0.48 + mNoise * 0.34 + fNoise * 0.18 + lowerBias + (rustIntensity - 0.5) * 0.45;
+
+        let r = (inUpperBand || inLowerBand ? bandCol.r : baseCol.r);
+        let g = (inUpperBand || inLowerBand ? bandCol.g : baseCol.g);
+        let b = (inUpperBand || inLowerBand ? bandCol.b : baseCol.b);
+        let rough = palette.paintRoughness;
+        let metal = palette.baseMetalness;
+
+        if (rustScore > 0.72) {
+          r = rustDarkCol.r;
+          g = rustDarkCol.g;
+          b = rustDarkCol.b;
+          rough = palette.rustRoughness;
+          metal = 0.12;
+        } else if (rustScore > 0.56) {
+          const t = (rustScore - 0.56) / 0.16;
+          r = r * (1 - t) + rustCol.r * t;
+          g = g * (1 - t) + rustCol.g * t;
+          b = b * (1 - t) + rustCol.b * t;
+          rough = rough * (1 - t) + palette.rustRoughness * t;
+          metal = metal * (1 - t) + 0.18 * t;
+        }
+        // Subtle rivet plate darkening
+        const jitter = (fNoise - 0.5) * 0.09 - (isSeamRow || isSeamCol ? 0.12 : 0);
+        const rr = Math.max(0, Math.min(255, Math.round((r + jitter) * 255)));
+        const gg = Math.max(0, Math.min(255, Math.round((g + jitter) * 255)));
+        const bb = Math.max(0, Math.min(255, Math.round((b + jitter) * 255)));
+        actx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        actx.fillRect(px, py, blk, blk);
+
+        const rg = Math.max(0, Math.min(255, Math.round((rough + (fNoise - 0.5) * 0.08) * 255)));
+        rctx.fillStyle = `rgb(${rg},${rg},${rg})`;
+        rctx.fillRect(px, py, blk, blk);
+
+        const mg = Math.max(0, Math.min(255, Math.round((metal + (isSeamRow || isSeamCol ? -0.06 : 0.02)) * 255)));
+        mctx.fillStyle = `rgb(${mg},${mg},${mg})`;
+        mctx.fillRect(px, py, blk, blk);
+      }
+    }
+
+    // Crisp pixelated auto-scaled town name painted on BOTH front and back arcs of the cylindrical tank!
+    const displayText = style.uppercase ? townName.toUpperCase() : townName;
+    const panelW = W * 0.44;
+    const panelH = H - 76;
+    const layout = computeWaterTowerTextLayout(displayText, panelW, panelH, font.letterSpacingRatio);
+
+    const drawNameAt = (centerX: number) => {
+      actx.save();
+      actx.textAlign = 'center';
+      actx.textBaseline = 'middle';
+      actx.font = `${font.weight} ${layout.fontSizePx}px ${font.family}`;
+      const startY = H * 0.5 - ((layout.lines.length - 1) * layout.lineHeightPx) * 0.5 - (style.subtitle ? 6 : 0);
+      for (let li = 0; li < layout.lines.length; li++) {
+        const line = layout.lines[li];
+        const ly = startY + li * layout.lineHeightPx;
+        const measured = actx.measureText(line).width || 1;
+        // Scale down safely (never stretch > 1!) if canvas font renders wider than monospace estimate
+        const maxW = layout.maxWidthPx;
+        const sx = measured > maxW ? maxW / measured : 1;
+        actx.save();
+        actx.translate(centerX, ly);
+        if (sx < 1) actx.scale(sx, 1);
+        actx.lineWidth = font.outlineWidth * 2;
+        actx.strokeStyle = outlineColor;
+        actx.strokeText(line, 0, 0);
+        actx.fillStyle = textColor;
+        actx.fillText(line, 0, 0);
+        actx.restore();
+      }
+      if (style.subtitle) {
+        const subSize = Math.max(8, Math.floor(layout.fontSizePx * 0.42));
+        actx.font = `bold ${subSize}px monospace`;
+        actx.fillStyle = textColor;
+        actx.fillText(style.subtitle, centerX, startY + layout.lines.length * layout.lineHeightPx + 2);
+      }
+      actx.restore();
+    };
+
+    // Cylinder UV u=0.25 faces +Z front, u=0.75 faces -Z back (both visible from town streets!)
+    drawNameAt(W * 0.25);
+    drawNameAt(W * 0.75);
+
+    const makeTex = (canvas: HTMLCanvasElement, isColor: boolean) => {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.ClampToEdgeWrapping;
+      t.magFilter = THREE.NearestFilter;
+      t.minFilter = THREE.NearestMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 2;
+      return t;
+    };
+
+    const tankMap = makeTex(albedoCanvas, true);
+    const tankRoughMap = makeTex(roughCanvas, false);
+    const tankMetalMap = makeTex(metalCanvas, false);
+
+    // Pixelated steel/rust material for bowl, roof, legs, riser pipe
+    const makeSolidPixelSteel = (hexStr: string, metal: number, rough: number, rustAmt: number) => {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const ctx = c.getContext('2d')!;
+      const col = new THREE.Color(hexStr);
+      const rc = new THREE.Color(palette.rustPrimary);
+      for (let y = 0; y < 64; y += 2) {
+        for (let x = 0; x < 64; x += 2) {
+          const n = h2(x >> 2, y >> 2, style.texSeed + 313) * 0.65 + h2(x, y, style.texSeed + 331) * 0.35;
+          const rt = n > (1 - rustAmt * 0.55) ? (n - (1 - rustAmt * 0.55)) * 1.6 : 0;
+          const rr = Math.max(0, Math.min(255, Math.round((col.r * (1 - rt) + rc.r * rt + (n - 0.5) * 0.08) * 255)));
+          const gg = Math.max(0, Math.min(255, Math.round((col.g * (1 - rt) + rc.g * rt + (n - 0.5) * 0.08) * 255)));
+          const bb = Math.max(0, Math.min(255, Math.round((col.b * (1 - rt) + rc.b * rt + (n - 0.5) * 0.08) * 255)));
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+      const tex = makeTex(c, true);
+      const rMap = makePixelatedRoughnessMapFromCanvas(c, rough, 0.25, style.texSeed & 255, 6);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: tex,
+        roughnessMap: rMap,
+        roughness: 1.0,
+        metalness: metal,
+      });
+      return { mat, tex, rMap };
+    };
+
+    const bowl = makeSolidPixelSteel(palette.bowlColor, 0.42, 0.64, rustIntensity * 0.5);
+    const roof = makeSolidPixelSteel(palette.roofColor, 0.44, 0.74, rustIntensity * 0.85);
+    const steel = makeSolidPixelSteel(palette.steelColor, 0.52, 0.80, rustIntensity * 0.9);
+    const pipe = makeSolidPixelSteel(palette.tankBase, 0.36, 0.78, rustIntensity * 0.95);
+    const catwalkBase = makeSolidPixelSteel(palette.steelColor, 0.56, 0.78, rustIntensity * 0.75);
+    const tankWall = makeSolidPixelSteel(palette.tankBase, palette.baseMetalness, palette.paintRoughness, rustIntensity * 0.7);
+    const tankMat = tankWall.mat;
+
+    // Crisp pixelated flat front/back voxel sign canvas painted with the dynamic town name
+    const SW = 160;
+    const SH = 64;
+    const signCanvas = document.createElement('canvas');
+    signCanvas.width = SW;
+    signCanvas.height = SH;
+    const sctx = signCanvas.getContext('2d')!;
+    sctx.imageSmoothingEnabled = false;
+    const sblk = 4;
+    for (let gy = 0; gy < SH / sblk; gy++) {
+      for (let gx = 0; gx < SW / sblk; gx++) {
+        const isBand = gy <= 1 || gy >= SH / sblk - 2;
+        const cNoise = h2(gx >> 1, gy >> 1, style.texSeed + 419);
+        const fNoise = h2(gx, gy, style.texSeed + 433);
+        const rustScore = cNoise * 0.55 + fNoise * 0.45 + (rustIntensity - 0.5) * 0.4;
+        const src = isBand ? bandCol : baseCol;
+        let rr = src.r;
+        let gg = src.g;
+        let bb = src.b;
+        if (rustScore > 0.74) {
+          rr = rustDarkCol.r * 0.65 + rr * 0.35;
+          gg = rustDarkCol.g * 0.65 + gg * 0.35;
+          bb = rustDarkCol.b * 0.65 + bb * 0.35;
+        } else if (rustScore > 0.60) {
+          rr = rustCol.r * 0.42 + rr * 0.58;
+          gg = rustCol.g * 0.42 + gg * 0.58;
+          bb = rustCol.b * 0.42 + bb * 0.58;
+        }
+        const j = (fNoise - 0.5) * 0.08;
+        sctx.fillStyle = `rgb(${Math.max(0, Math.min(255, Math.round((rr + j) * 255)))},${Math.max(0, Math.min(255, Math.round((gg + j) * 255)))},${Math.max(0, Math.min(255, Math.round((bb + j) * 255)))})`;
+        sctx.fillRect(gx * sblk, gy * sblk, sblk, sblk);
+      }
+    }
+    const signLayout = computeWaterTowerTextLayout(displayText, SW - 12, SH - 18, font.letterSpacingRatio);
+    sctx.save();
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+    sctx.font = `${font.weight} ${Math.max(10, Math.round(signLayout.fontSizePx))}px ${font.family}`;
+    const sStartY = SH * 0.5 - ((signLayout.lines.length - 1) * signLayout.lineHeightPx) * 0.5 - (style.subtitle ? 4 : 0);
+    for (let li = 0; li < signLayout.lines.length; li++) {
+      const line = signLayout.lines[li];
+      const ly = sStartY + li * signLayout.lineHeightPx;
+      const measured = sctx.measureText(line).width || 1;
+      const sx = measured > SW - 14 ? (SW - 14) / measured : 1;
+      sctx.save();
+      sctx.translate(SW * 0.5, ly);
+      if (sx < 1) sctx.scale(sx, 1);
+      sctx.lineWidth = Math.max(2, font.outlineWidth);
+      sctx.strokeStyle = outlineColor;
+      sctx.strokeText(line, 0, 0);
+      sctx.fillStyle = textColor;
+      sctx.fillText(line, 0, 0);
+      sctx.restore();
+    }
+    if (style.subtitle) {
+      sctx.font = 'bold 8px monospace';
+      sctx.fillStyle = textColor;
+      sctx.fillText(style.subtitle, SW * 0.5, SH - 12);
+    }
+    sctx.restore();
+    const signMap = new THREE.CanvasTexture(signCanvas);
+    signMap.colorSpace = THREE.SRGBColorSpace;
+    signMap.magFilter = THREE.NearestFilter;
+    signMap.minFilter = THREE.NearestFilter;
+    signMap.generateMipmaps = false;
+    const signMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: signMap,
+      roughness: palette.paintRoughness,
+      metalness: palette.baseMetalness,
+    });
+
+    const entry = {
+      tankMat,
+      signMat,
+      bowlMat: bowl.mat,
+      roofMat: roof.mat,
+      steelMat: steel.mat,
+      pipeMat: pipe.mat,
+      catwalkMat: catwalkBase.mat,
+      texs: [tankMap, tankRoughMap, tankMetalMap, signMap, tankWall.tex, tankWall.rMap, bowl.tex, bowl.rMap, roof.tex, roof.rMap, steel.tex, steel.rMap, pipe.tex, pipe.rMap, catwalkBase.tex, catwalkBase.rMap],
+    };
+    this.waterTowerMatCache.set(key, entry);
+    return entry;
   }
 
   private getShopSignMat(label: string): THREE.MeshStandardMaterial {
@@ -398,7 +779,7 @@ export class WorldPropsRenderer {
       sedan: makeAutoPaintMat(0x4d5f73, 0x5a4c40, 0.52, 0.38),
       ambulanceWhite: makeAutoPaintMat(0xdcded8, 0x8a877d, 0.48, 0.22),
       ambulanceRed: makeAutoPaintMat(0xb02e26, 0x6b1e1a, 0.50, 0.20),
-      ambulanceBlue: new THREE.MeshStandardMaterial({ color: 0x2a5ea8, emissive: 0x1a3c70, emissiveIntensity: 0.45, roughnessMap: makePixelatedRoughnessMap(16, 0.36, 0.28, 93, 4), roughness: 1.0, metalness: 0.2 }),
+      ambulanceBlue: new THREE.MeshStandardMaterial({ color: 0x2a5ea8, emissive: 0x1a3c70, emissiveIntensity: 0.22, roughnessMap: makePixelatedRoughnessMap(16, 0.36, 0.28, 93, 4), roughness: 1.0, metalness: 0.2 }),
       chrome: new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughnessMap: makePixelatedRoughnessMap(16, 0.36, 0.28, 107, 4), roughness: 1.0, metalness: 0.82 }),
       chassisDark: new THREE.MeshStandardMaterial({ color: 0x222528, roughness: 0.82, metalness: 0.42 }),
       tire: makeTireMat(),
@@ -472,9 +853,9 @@ export class WorldPropsRenderer {
       lampIron: makeAutoPaintMat(0x282d30, 0x3d332a, 0.46, 0.72),
       lampGlow: new THREE.MeshStandardMaterial({
         color: 0xffd996,
-        emissive: 0xffaa44,
-        emissiveIntensity: 1.55,
-        roughness: 0.25,
+        emissive: 0xe69638,
+        emissiveIntensity: 0.68,
+        roughness: 0.3,
       }),
       lampOff: new THREE.MeshStandardMaterial({
         color: 0x3b3d40,
@@ -490,9 +871,9 @@ export class WorldPropsRenderer {
       tentPole: makePropMat(0x684b32, 0x463221, 0.86, 0.05),
       emberBed: new THREE.MeshStandardMaterial({
         color: 0x5c1808,
-        emissive: 0xff5a18,
-        emissiveIntensity: 1.25,
-        roughness: 0.8,
+        emissive: 0xe04e14,
+        emissiveIntensity: 0.62,
+        roughness: 0.85,
       }),
       flameOuter: new THREE.MeshBasicMaterial({
         color: 0xff6b1a,
@@ -672,6 +1053,56 @@ export class WorldPropsRenderer {
         for (const sm of this.smokeParticles) sm.visible = true;
       }
     } else if (p.kind === 'skeleton') {
+      if (p.meta === 'sitting_wall' || p.meta === 'slumped_wall') {
+        const leanZ = p.meta === 'slumped_wall' ? 0.34 : 0.16;
+        const leanX = p.meta === 'slumped_wall' ? 0.18 : 0.04;
+        const sk = new THREE.Group();
+        // Back/pelvis seated upright against -Z wall, legs splayed forward along +Z
+        box(0.28, 0.10, 0.18, 0, 0.08, -0.02, this.mats.bone, 0, 0, 0, sk); // pelvis
+        const torso = new THREE.Group();
+        torso.position.set(0, 0.12, -0.06);
+        torso.rotation.set(leanZ, 0, leanX);
+        // Spine
+        box(0.08, 0.48, 0.06, 0, 0.24, -0.02, this.mats.boneAged, 0, 0, 0, torso);
+        // Ribs
+        for (let r = 0; r < 5; r++) {
+          const ry = 0.14 + r * 0.07;
+          const rw = r === 2 ? 0.30 : r === 4 ? 0.22 : 0.27;
+          box(rw, 0.036, 0.04, 0, ry, 0.03, this.mats.bone, 0, 0, 0, torso);
+          box(0.034, 0.034, 0.12, -rw * 0.5, ry, 0.08, this.mats.boneAged, 0, 0, 0, torso);
+          box(0.034, 0.034, 0.12, rw * 0.5, ry, 0.08, this.mats.boneAged, 0, 0, 0, torso);
+        }
+        box(0.06, 0.28, 0.035, 0, 0.29, 0.12, this.mats.boneAged, 0, 0, 0, torso); // sternum
+        // Clavicles
+        box(0.42, 0.04, 0.04, 0, 0.44, 0.02, this.mats.bone, 0, 0, 0, torso);
+        // Skull drooping sideways/forward
+        const skHead = new THREE.Group();
+        skHead.position.set(p.meta === 'slumped_wall' ? 0.06 : 0.01, 0.58, 0.06);
+        skHead.rotation.set(0.36, p.meta === 'slumped_wall' ? 0.42 : -0.18, p.meta === 'slumped_wall' ? 0.32 : 0.12);
+        box(0.20, 0.19, 0.21, 0, 0.02, 0, this.mats.bone, 0, 0, 0, skHead);
+        box(0.052, 0.046, 0.03, -0.05, 0.02, 0.10, this.mats.boneDark, 0, 0, 0, skHead);
+        box(0.052, 0.046, 0.03, 0.05, 0.02, 0.10, this.mats.boneDark, 0, 0, 0, skHead);
+        box(0.13, 0.045, 0.12, 0, -0.07, 0.05, this.mats.boneAged, 0, 0, 0, skHead);
+        torso.add(skHead);
+        // Arms resting limp at sides
+        box(0.055, 0.30, 0.055, -0.22, 0.28, 0.05, this.mats.bone, 0.25, 0, 0.18, torso);
+        box(0.048, 0.28, 0.048, -0.28, 0.08, 0.18, this.mats.boneAged, 0.85, 0, 0.25, torso);
+        box(0.055, 0.30, 0.055, 0.22, 0.28, 0.05, this.mats.bone, 0.20, 0, -0.16, torso);
+        box(0.048, 0.28, 0.048, 0.27, 0.08, 0.16, this.mats.boneAged, 0.78, 0, -0.22, torso);
+        sk.add(torso);
+        // Legs bent forward on ground
+        box(0.07, 0.068, 0.38, -0.12, 0.08, 0.24, this.mats.bone, -0.08, 0.18, 0, sk);
+        box(0.058, 0.056, 0.36, -0.19, 0.06, 0.56, this.mats.boneAged, 0.08, 0.24, 0, sk);
+        box(0.07, 0.068, 0.38, 0.13, 0.08, 0.24, this.mats.bone, -0.12, -0.22, 0, sk);
+        box(0.058, 0.056, 0.36, 0.22, 0.06, 0.55, this.mats.boneAged, 0.10, -0.28, 0, sk);
+        // Tattered cloth scrap beneath seated skeleton
+        box(0.42, 0.022, 0.36, 0, 0.012, 0.04, this.mats.pilotCloth, 0, 0.12, 0, sk);
+        root.add(sk);
+        root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
+        });
+        return root;
+      }
       // Strictly connected, anatomically joined ground skeleton at 32 texels/m world pixel scale
       // Every bone chain is parented/connected joint-to-joint (zero floating disconnected limbs!).
       const addJointChain = (
@@ -890,8 +1321,9 @@ export class WorldPropsRenderer {
       const hairMat = makeCorpseTexMat(hashSeed % 2 === 0 ? 0x3c2c22 : 0x5d4736, 'gear', 0.95);
       const headMats = [skinMat, skinMat, hairMat, skinMat, faceMat, skinMat];
 
-      // Pixelated blood pool around corpse (~65% chance, cached across all corpses to prevent VRAM leaks)
-      if (hashSeed % 10 < 6 && typeof document !== 'undefined') {
+      // Pixelated blood pool around corpse (~65% chance, or always on bloody/abandoned town corpses)
+      const isSeatedPose = p.meta === 'sitting_wall' || p.meta === 'slumped_wall';
+      if ((p.meta === 'bloody' || isSeatedPose || hashSeed % 10 < 6) && typeof document !== 'undefined') {
         const puddlePool = getSharedBloodPuddlePool();
         const puddleMat = puddlePool.mats[hashSeed % puddlePool.mats.length];
         const puddle = new THREE.Mesh(puddlePool.geo, puddleMat);
@@ -900,15 +1332,19 @@ export class WorldPropsRenderer {
         puddle.scale.set(sX, sZ, 1);
         puddle.rotation.x = -Math.PI / 2;
         puddle.rotation.z = (hashSeed % 12) * 0.52;
-        puddle.position.set(((hashSeed % 5) - 2) * 0.06, 0.015, -0.3 + ((hashSeed % 3) - 1) * 0.12);
+        puddle.position.set(((hashSeed % 5) - 2) * 0.06, 0.015, isSeatedPose ? 0.12 : -0.3 + ((hashSeed % 3) - 1) * 0.12);
         root.add(puddle);
       }
 
-      // Articulated NPR/raider-proportion corpse lying face-up, face-down, or twisted side-slumped!
+      // Articulated NPC/raider-proportion corpse: lying flat OR seated/slumped against walls!
       const poseSide = hashSeed % 2 === 0 ? 1 : -1;
       const faceUp = hashSeed % 3 === 0;
       const bodyGroup = new THREE.Group();
-      if (faceUp) {
+      if (isSeatedPose) {
+        const slumped = p.meta === 'slumped_wall';
+        bodyGroup.position.set(0, 0.16, -0.18);
+        bodyGroup.rotation.set(slumped ? -0.34 : -0.18, slumped ? poseSide * 0.16 : 0, slumped ? poseSide * 0.24 : poseSide * 0.06);
+      } else if (faceUp) {
         bodyGroup.rotation.set(-Math.PI * 0.5 + 0.06, (hashSeed % 5 - 2) * 0.1, poseSide * 0.14);
         bodyGroup.position.set(0, 0.12, 0.14);
       } else {
@@ -931,8 +1367,12 @@ export class WorldPropsRenderer {
       addLimb(0.41, 0.48, 0.23, 0, 0.24, 0, jacketMat, -0.04, -poseSide * 0.1, poseSide * 0.05);
       // Head with world-scaled pixel-art face
       const headMesh = new THREE.Mesh(this.getBoxGeo(0.25, 0.25, 0.25), headMats);
-      headMesh.position.set(0.02 * poseSide, 0.61, 0.01);
-      headMesh.rotation.set(faceUp ? -0.22 : 0.18, poseSide * 0.52, -poseSide * 0.2);
+      headMesh.position.set(0.02 * poseSide, 0.61, isSeatedPose ? 0.06 : 0.01);
+      headMesh.rotation.set(
+        isSeatedPose ? 0.48 : faceUp ? -0.22 : 0.18,
+        poseSide * (isSeatedPose ? 0.28 : 0.52),
+        -poseSide * (isSeatedPose ? 0.34 : 0.2),
+      );
       headMesh.castShadow = false;
       bodyGroup.add(headMesh);
 
@@ -941,26 +1381,37 @@ export class WorldPropsRenderer {
         addLimb(0.29, 0.34, 0.13, 0, 0.24, -0.17, gearMat);
       } else if (variant === 1) {
         addLimb(0.44, 0.38, 0.27, 0, 0.25, 0, gearMat);
-        // Dark helmet rolled nearby
-        box(0.27, 0.14, 0.27, 0.36 * poseSide, 0.07, -0.7, gearMat, 0.14, 0.4, -0.22 * poseSide);
+        box(0.27, 0.14, 0.27, 0.36 * poseSide, 0.07, isSeatedPose ? 0.38 : -0.7, gearMat, 0.14, 0.4, -0.22 * poseSide);
       } else if (variant === 2) {
         const medRed = makeCorpseTexMat(0x9f2826, 'gear', 0.8);
         addLimb(0.22, 0.18, 0.12, 0.2, 0.06, 0.12, medRed);
       } else if (variant === 4) {
-        box(0.26, 0.13, 0.28, 0.34 * poseSide, 0.065, -0.68, gearMat, 0.18, 0.4 * poseSide, -0.22 * poseSide);
+        box(0.26, 0.13, 0.28, 0.34 * poseSide, 0.065, isSeatedPose ? 0.4 : -0.68, gearMat, 0.18, 0.4 * poseSide, -0.22 * poseSide);
       }
 
-      // Sprawled arms & hands
-      addLimb(0.13, 0.48, 0.13, -0.28, 0.26, 0.02, jacketMat, 0.2 * poseSide, 0, -0.58);
-      addLimb(0.11, 0.12, 0.11, -0.42, 0.06, 0.06, skinMat);
-      addLimb(0.13, 0.48, 0.13, 0.28, 0.22, 0.02, jacketMat, -0.18 * poseSide, 0, 0.72);
-      addLimb(0.11, 0.12, 0.11, 0.44, 0.04, 0.04, skinMat);
-
-      // Twisted legs & boots
-      addLimb(0.16, 0.56, 0.16, -0.11, -0.39, 0, pantsMat, 0.06, 0, -0.14);
-      addLimb(0.15, 0.16, 0.2, -0.15, -0.72, 0.04, bootMat);
-      addLimb(0.16, 0.56, 0.16, 0.12, -0.39, 0, pantsMat, -0.1, 0, 0.22);
-      addLimb(0.15, 0.16, 0.2, 0.19, -0.71, 0.05, bootMat);
+      if (isSeatedPose) {
+        // Hanging/resting arms slumped onto knees & ground
+        addLimb(0.13, 0.46, 0.13, -0.25, 0.14, 0.08, jacketMat, -0.35, 0, -0.16);
+        addLimb(0.11, 0.12, 0.11, -0.29, -0.06, 0.22, skinMat);
+        addLimb(0.13, 0.46, 0.13, 0.25, 0.14, 0.07, jacketMat, -0.28, 0, 0.22);
+        addLimb(0.11, 0.12, 0.11, 0.31, -0.06, 0.20, skinMat);
+        // Legs bent forward flat along floor from wall
+        addLimb(0.16, 0.16, 0.56, -0.13, -0.08, 0.30, pantsMat, 0.08, 0.14, 0);
+        addLimb(0.15, 0.18, 0.15, -0.17, -0.06, 0.62, bootMat, 0.18, 0.18, 0);
+        addLimb(0.16, 0.16, 0.56, 0.14, -0.08, 0.30, pantsMat, 0.08, -0.22, 0);
+        addLimb(0.15, 0.18, 0.15, 0.21, -0.06, 0.61, bootMat, 0.18, -0.24, 0);
+      } else {
+        // Sprawled arms & hands
+        addLimb(0.13, 0.48, 0.13, -0.28, 0.26, 0.02, jacketMat, 0.2 * poseSide, 0, -0.58);
+        addLimb(0.11, 0.12, 0.11, -0.42, 0.06, 0.06, skinMat);
+        addLimb(0.13, 0.48, 0.13, 0.28, 0.22, 0.02, jacketMat, -0.18 * poseSide, 0, 0.72);
+        addLimb(0.11, 0.12, 0.11, 0.44, 0.04, 0.04, skinMat);
+        // Twisted legs & boots
+        addLimb(0.16, 0.56, 0.16, -0.11, -0.39, 0, pantsMat, 0.06, 0, -0.14);
+        addLimb(0.15, 0.16, 0.2, -0.15, -0.72, 0.04, bootMat);
+        addLimb(0.16, 0.56, 0.16, 0.12, -0.39, 0, pantsMat, -0.1, 0, 0.22);
+        addLimb(0.15, 0.16, 0.2, 0.19, -0.71, 0.05, bootMat);
+      }
       root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
       });
@@ -1315,12 +1766,23 @@ export class WorldPropsRenderer {
       root.add(wTop);
     } else if (p.kind === 'broken_ambulance') {
       const charred = p.meta === 'charred';
+      const rusted = !charred && p.meta === 'rusted';
       const wRad = 0.34;
       const trackZ = 0.90;
-      const shellWhite = charred ? this.mats.charredSteel : this.mats.ambulanceWhite;
-      const shellRed = charred ? this.mats.charredTrim : this.mats.ambulanceRed;
-      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
-      const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
+      let ambRustedWhite = this.paintMatCache.get('ambulance_white_rusted');
+      if (rusted && !ambRustedWhite) {
+        ambRustedWhite = makeRustedAutoPaintMat(0xd5d4ca, 419);
+        this.paintMatCache.set('ambulance_white_rusted', ambRustedWhite);
+      }
+      let ambRustedRed = this.paintMatCache.get('ambulance_red_rusted');
+      if (rusted && !ambRustedRed) {
+        ambRustedRed = makeRustedAutoPaintMat(0x9e2525, 733);
+        this.paintMatCache.set('ambulance_red_rusted', ambRustedRed);
+      }
+      const shellWhite = charred ? this.mats.charredSteel : rusted ? ambRustedWhite! : this.mats.ambulanceWhite;
+      const shellRed = charred ? this.mats.charredTrim : rusted ? ambRustedRed! : this.mats.ambulanceRed;
+      const trimChrome = charred ? this.mats.charredTrim : rusted ? this.mats.pickupRust : this.mats.chrome;
+      const darkFrame = charred ? this.mats.charredTrim : rusted ? this.mats.pickupRust : this.mats.chassisDark;
       if (charred) {
         root.rotation.z = 0.06;
         root.position.y -= 0.06;
@@ -1382,8 +1844,9 @@ export class WorldPropsRenderer {
       }
     } else if (p.kind === 'broken_pickup') {
       const charred = p.meta === 'charred';
-      const bodyMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id);
-      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const rusted = p.meta === 'rusted';
+      const bodyMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id, rusted);
+      const trimChrome = charred ? this.mats.charredTrim : rusted ? this.mats.pickupRust : this.mats.chrome;
       const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
       if (charred) {
         root.rotation.z = -0.055;
@@ -1445,8 +1908,9 @@ export class WorldPropsRenderer {
       box(0.08, 0.18, 0.16, 0.78, 1.24, 0.94, darkFrame).castShadow = false;
     } else if (p.kind === 'broken_sedan') {
       const charred = p.meta === 'charred';
-      const bodyMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id);
-      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const rusted = p.meta === 'rusted';
+      const bodyMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id, rusted);
+      const trimChrome = charred ? this.mats.charredTrim : rusted ? this.mats.pickupRust : this.mats.chrome;
       const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
       if (charred) {
         root.rotation.z = 0.05;
@@ -1489,12 +1953,13 @@ export class WorldPropsRenderer {
       box(0.08, 0.14, 0.14, 0.56, 1.00, 0.86, darkFrame).castShadow = false;
     } else if (p.kind === 'moving_truck') {
       const charred = p.meta === 'charred';
+      const rusted = p.meta === 'rusted';
       const wRad = 0.36;
       const trackZ = 1.08;
-      const cargoMat = charred ? this.mats.charredSteel : this.mats.ambulanceWhite;
-      const cabMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id);
+      const cargoMat = charred ? this.mats.charredSteel : rusted ? this.getVehiclePaintMat(`${p.id}_cargo`, true) : this.mats.ambulanceWhite;
+      const cabMat = charred ? this.mats.charredSteel : this.getVehiclePaintMat(p.id, rusted);
       const stripeMat = charred ? this.mats.charredTrim : this.mats.ambulanceBlue;
-      const trimChrome = charred ? this.mats.charredTrim : this.mats.chrome;
+      const trimChrome = charred ? this.mats.charredTrim : rusted ? this.mats.pickupRust : this.mats.chrome;
       const darkFrame = charred ? this.mats.charredTrim : this.mats.chassisDark;
       if (charred) {
         root.rotation.z = -0.05;
@@ -1660,6 +2125,206 @@ export class WorldPropsRenderer {
       box(0.40, 0.07, 0.40, 0.62, 3.42, 0, this.mats.lampIron);
       box(0.24, 0.08, 0.24, 0.62, 3.49, 0, this.mats.lampIron);
       box(0.07, 0.12, 0.07, 0.62, 3.58, 0, this.mats.lampIron);
+    } else if (p.kind === 'water_tower') {
+      // Chunky Pixelated Voxel Elevated Water Tower (100% crisp BoxGeometry tiers matching terrain & exact colliders!)
+      const townLabel = p.label || 'TOWN';
+      const texSeed = Math.abs(parseInt(p.meta || '0', 10) || Math.round(p.x * 13 + p.z * 29));
+      const wtMats = this.getWaterTowerMaterials(townLabel, texSeed);
+      const {
+        catwalkHeightM,
+        tankHeightM,
+        tankRadiusM,
+        catwalkRadiusM,
+        roofHeightM,
+        bowlDepthM,
+        riserRadiusM,
+        legBaseSpreadM,
+        ladderOffsetZM,
+      } = WATER_TOWER_DIMS;
+
+      const addBeam = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, mat: THREE.Material) => {
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dy, dz);
+        const geo = this.getBoxGeo(r, r, len);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+        mesh.lookAt(x1, y1, z1);
+        mesh.castShadow = r >= 0.14;
+        mesh.receiveShadow = true;
+        root.add(mesh);
+      };
+
+      // 1. Voxel central square riser pipe with riveted flange collar bands
+      const riserH = catwalkHeightM - bowlDepthM * 0.4;
+      const riserW = riserRadiusM * 2;
+      box(riserW, riserH, riserW, 0, riserH * 0.5, 0, wtMats.pipeMat);
+      for (let fy = 2.0; fy < riserH; fy += 2.6) {
+        box(riserW + 0.22, 0.22, riserW + 0.22, 0, fy, 0, wtMats.steelMat);
+      }
+
+      // 2. Four segmented voxel steel legs with concrete pier blocks & crisp horizontal/X girts
+      const baseSpread = legBaseSpreadM * Math.SQRT1_2;
+      const topSpread = (tankRadiusM + 0.12) * Math.SQRT1_2;
+      const legCorners: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      const legH = catwalkHeightM - 0.30;
+      const legSegs = 8;
+      const legSegH = legH / legSegs;
+      for (const [sx, sz] of legCorners) {
+        // Chunky concrete footing pier
+        box(0.72, 0.95, 0.72, sx * baseSpread, 0.475, sz * baseSpread, wtMats.bowlMat);
+        // Stacked voxel column segments matching getWaterTowerColliderBoxes identically!
+        for (let s = 0; s < legSegs; s++) {
+          const tMid = (s + 0.5) / legSegs;
+          const sp = baseSpread + (topSpread - baseSpread) * tMid;
+          box(0.38, legSegH + 0.04, 0.38, sx * sp, (s + 0.5) * legSegH, sz * sp, wtMats.steelMat);
+        }
+      }
+      // Horizontal voxel girt beams + X tie rods at matching collider tiers
+      const legAt = (sx: number, sz: number, t: number) => {
+        const sp = baseSpread + (topSpread - baseSpread) * t;
+        return { x: sx * sp, y: legH * t, z: sz * sp };
+      };
+      const tierTs = [0.06, 0.34, 0.67, 0.94];
+      for (let ti = 0; ti < tierTs.length - 1; ti++) {
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          const a0 = legAt(legCorners[i][0], legCorners[i][1], tierTs[ti]);
+          const b0 = legAt(legCorners[j][0], legCorners[j][1], tierTs[ti]);
+          const a1 = legAt(legCorners[i][0], legCorners[i][1], tierTs[ti + 1]);
+          const b1 = legAt(legCorners[j][0], legCorners[j][1], tierTs[ti + 1]);
+          if (ti < 2) {
+            // Thick horizontal beam at 0.34 and 0.67
+            addBeam(a1.x, a1.y, a1.z, b1.x, b1.y, b1.z, 0.24, wtMats.steelMat);
+          } else {
+            addBeam(a1.x, a1.y, a1.z, b1.x, b1.y, b1.z, 0.18, wtMats.steelMat);
+          }
+          addBeam(a0.x, a0.y, a0.z, b1.x, b1.y, b1.z, 0.075, wtMats.steelMat);
+          addBeam(b0.x, b0.y, b0.z, a1.x, a1.y, a1.z, 0.075, wtMats.steelMat);
+        }
+      }
+
+      // 3. Stepped voxel underside bowl (4 crisp concentric stacked octagonal tiers matching colliders!)
+      const bowlSteps = 4;
+      const bStepH = bowlDepthM / bowlSteps;
+      for (let i = 0; i < bowlSteps; i++) {
+        const t = (i + 1) / bowlSteps;
+        const r = riserRadiusM + (tankRadiusM * 0.94 - riserRadiusM) * Math.sin(t * Math.PI * 0.5);
+        const by = catwalkHeightM - bowlDepthM + (i + 0.5) * bStepH;
+        const w1 = r * 1.76;
+        const w2 = r * 0.92;
+        box(w1, bStepH, w2, 0, by, 0, wtMats.bowlMat);
+        box(w2, bStepH, w1, 0, by, 0, wtMats.bowlMat);
+        box(r * 1.44, bStepH, r * 1.44, 0, by, 0, wtMats.bowlMat);
+      }
+
+      // 4. Crisp stepped octagonal voxel tank wall + painted iron band strips (matches colliders!)
+      const tankY = catwalkHeightM + tankHeightM * 0.5;
+      const tankFlat = tankRadiusM * 1.92;
+      const tankNarrow = tankRadiusM * 0.92;
+      const tankMid = tankRadiusM * 1.56;
+      box(tankFlat, tankHeightM, tankNarrow, 0, tankY, 0, wtMats.tankMat);
+      box(tankNarrow, tankHeightM, tankFlat, 0, tankY, 0, wtMats.tankMat);
+      box(tankMid, tankHeightM, tankMid, 0, tankY, 0, wtMats.tankMat);
+      // Chunky riveted steel hoop bands around the voxel tank
+      for (const bandY of [catwalkHeightM + 0.36, catwalkHeightM + tankHeightM - 0.36]) {
+        box(tankFlat + 0.14, 0.24, tankNarrow + 0.14, 0, bandY, 0, wtMats.steelMat);
+        box(tankNarrow + 0.14, 0.24, tankFlat + 0.14, 0, bandY, 0, wtMats.steelMat);
+        box(tankMid + 0.14, 0.24, tankMid + 0.14, 0, bandY, 0, wtMats.steelMat);
+      }
+      // Crisp pixelated town-name sign plates mounted cleanly on +Z, -Z, +X, -X tank faces
+      const signW = tankNarrow * 1.25;
+      const signH = tankHeightM * 0.44;
+      const signGeo = new THREE.PlaneGeometry(signW, signH);
+      const signOff = tankRadiusM * 0.96 + 0.04;
+      for (const [sx, sz, ry] of [
+        [0, signOff, 0],
+        [0, -signOff, Math.PI],
+        [signOff, 0, Math.PI * 0.5],
+        [-signOff, 0, -Math.PI * 0.5],
+      ] as Array<[number, number, number]>) {
+        const sm = new THREE.Mesh(signGeo, wtMats.signMat);
+        sm.position.set(sx, tankY + 0.1, sz);
+        sm.rotation.y = ry;
+        sm.receiveShadow = true;
+        root.add(sm);
+      }
+
+      // 5. Walkable blocky voxel catwalk deck & crisp square handrail posts (exact hatch opening at +Z!)
+      const deckY = catwalkHeightM - 0.15;
+      const deckT = 0.30;
+      const hatchHalfW = 0.48;
+      const deckDepth = catwalkRadiusM - (tankRadiusM - 0.25);
+      // North deck slab
+      box(catwalkRadiusM * 2, deckT, deckDepth, 0, deckY, -(tankRadiusM - 0.25 + deckDepth * 0.5), wtMats.catwalkMat);
+      // West & East deck slabs
+      const sideLen = catwalkRadiusM + (tankRadiusM - 0.25);
+      const sideMidZ = (catwalkRadiusM - (tankRadiusM - 0.25)) * 0.5;
+      box(deckDepth, deckT, sideLen, -(tankRadiusM - 0.25 + deckDepth * 0.5), deckY, sideMidZ, wtMats.catwalkMat);
+      box(deckDepth, deckT, sideLen, tankRadiusM - 0.25 + deckDepth * 0.5, deckY, sideMidZ, wtMats.catwalkMat);
+      // South deck slabs flanking the open ladder hatch
+      const sSpan = tankRadiusM - 0.25 - hatchHalfW;
+      if (sSpan > 0.05) {
+        const sZ = tankRadiusM - 0.25 + deckDepth * 0.5;
+        box(sSpan, deckT, deckDepth, -(hatchHalfW + sSpan * 0.5), deckY, sZ, wtMats.catwalkMat);
+        box(sSpan, deckT, deckDepth, hatchHalfW + sSpan * 0.5, deckY, sZ, wtMats.catwalkMat);
+      }
+      // Outer handrail rails & vertical posts matching colliders
+      const railPostCoords: Array<[number, number]> = [
+        [-catwalkRadiusM, -catwalkRadiusM],
+        [-catwalkRadiusM * 0.5, -catwalkRadiusM],
+        [0, -catwalkRadiusM],
+        [catwalkRadiusM * 0.5, -catwalkRadiusM],
+        [catwalkRadiusM, -catwalkRadiusM],
+        [-catwalkRadiusM, 0],
+        [catwalkRadiusM, 0],
+        [-catwalkRadiusM, catwalkRadiusM],
+        [catwalkRadiusM, catwalkRadiusM],
+        [-hatchHalfW - 0.06, catwalkRadiusM],
+        [hatchHalfW + 0.06, catwalkRadiusM],
+      ];
+      for (const [rx, rz] of railPostCoords) {
+        box(0.09, 1.04, 0.09, rx, catwalkHeightM + 0.52, rz, wtMats.steelMat);
+      }
+      for (const ry of [catwalkHeightM + 0.52, catwalkHeightM + 1.0]) {
+        box(catwalkRadiusM * 2, 0.08, 0.08, 0, ry, -catwalkRadiusM, wtMats.steelMat);
+        box(0.08, 0.08, catwalkRadiusM * 2, -catwalkRadiusM, ry, 0, wtMats.steelMat);
+        box(0.08, 0.08, catwalkRadiusM * 2, catwalkRadiusM, ry, 0, wtMats.steelMat);
+        const srW = catwalkRadiusM - (hatchHalfW + 0.06);
+        box(srW, 0.08, 0.08, -(hatchHalfW + 0.06 + srW * 0.5), ry, catwalkRadiusM, wtMats.steelMat);
+        box(srW, 0.08, 0.08, hatchHalfW + 0.06 + srW * 0.5, ry, catwalkRadiusM, wtMats.steelMat);
+      }
+
+      // 6. Stepped pixelated voxel roof & blocky lightning finial (zero smooth cone/sphere!)
+      const tankTop = catwalkHeightM + tankHeightM;
+      const roofSteps = 3;
+      const rStepH = roofHeightM / roofSteps;
+      for (let i = 0; i < roofSteps; i++) {
+        const r = (tankRadiusM + 0.35) * (1 - (i + 0.5) / (roofSteps + 0.2));
+        const ry = tankTop + (i + 0.5) * rStepH;
+        box(r * 1.76, rStepH, r * 0.92, 0, ry, 0, wtMats.roofMat);
+        box(r * 0.92, rStepH, r * 1.76, 0, ry, 0, wtMats.roofMat);
+        box(r * 1.44, rStepH, r * 1.44, 0, ry, 0, wtMats.roofMat);
+      }
+      // Roof overhang lip + voxel spire finial
+      box(0.32, 0.68, 0.32, 0, tankTop + roofHeightM + 0.34, 0, wtMats.steelMat);
+      box(0.14, 0.95, 0.14, 0, tankTop + roofHeightM + 1.05, 0, wtMats.roofMat);
+      box(0.42, 0.42, 0.42, 0, tankTop + roofHeightM + 0.72, 0, wtMats.roofMat);
+
+      // 7. Integrated Climbable Pixelated Steel Ladder (+Z side, exact match to getWaterTowerLadderZone!)
+      const lz = ladderOffsetZM;
+      const ladTopY = catwalkHeightM + 0.95;
+      box(0.08, ladTopY, 0.08, -0.26, ladTopY * 0.5, lz, wtMats.steelMat);
+      box(0.08, ladTopY, 0.08, 0.26, ladTopY * 0.5, lz, wtMats.steelMat);
+      for (let ry = 0.38; ry <= ladTopY - 0.12; ry += 0.42) {
+        box(0.56, 0.06, 0.06, 0, ry, lz, wtMats.steelMat);
+      }
+      // Stand-off mounting brackets anchoring ladder into concrete/tank face
+      for (const by of [catwalkHeightM - 0.22, catwalkHeightM + 0.85]) {
+        box(0.06, 0.08, 0.52, -0.26, by, lz - 0.26, wtMats.steelMat);
+        box(0.06, 0.08, 0.52, 0.26, by, lz - 0.26, wtMats.steelMat);
+      }
     }
 
     // Collapse multi-part vehicles, planes, lamps, tents & signs by material (keep streetlamp bulb excluded for night glow swap)
@@ -2040,13 +2705,14 @@ export class WorldPropsRenderer {
 
         // Staggered realistic firefly lantern flash: sharp warm burst -> soft fade -> dark pause!
         const cyc = ((elapsed / a.flashPeriod) + a.flashPhase * 0.159) % 1;
+        const decay = cyc < 0.46 ? 1 - (cyc - 0.16) / 0.3 : 0;
         const flash = Math.min(
           1.4,
           glowBoost *
             (cyc < 0.16
               ? Math.sin((cyc / 0.16) * Math.PI * 0.5)
               : cyc < 0.46
-                ? Math.pow(1 - (cyc - 0.16) / 0.3, 1.7)
+                ? decay * decay * (0.78 + 0.22 * decay)
                 : 0.08),
         );
 
@@ -2069,16 +2735,20 @@ export class WorldPropsRenderer {
   scatterFireflies(x: number, y: number, z: number, radiusM = 6.5, strength = 2.8): void {
     if (!this.fireflies.visible) return;
     const r2 = radiusM * radiusM;
-    for (const a of this.fireflyAgents) {
+    const invRadius = 1 / radiusM;
+    const agents = this.fireflyAgents;
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i];
       if (!a.seeded) continue;
       const dx = a.x - x;
       const dz = a.z - z;
       const d2 = dx * dx + dz * dz;
       if (d2 < r2 && Math.abs(a.y - y) < 4.5) {
         const d = Math.sqrt(Math.max(0.05, d2));
-        const push = (1 - d / radiusM) * strength;
-        a.vx += (dx / d) * push;
-        a.vz += (dz / d) * push;
+        const invD = 1 / d;
+        const push = (1 - d * invRadius) * strength;
+        a.vx += dx * invD * push;
+        a.vz += dz * invD * push;
         a.turnTimer = 0.7 + Math.random() * 0.9;
       }
     }
@@ -2110,6 +2780,17 @@ export class WorldPropsRenderer {
       m.dispose();
     }
     this.shopSignMats.clear();
+    for (const entry of this.waterTowerMatCache.values()) {
+      entry.tankMat.dispose();
+      entry.signMat.dispose();
+      entry.bowlMat.dispose();
+      entry.roofMat.dispose();
+      entry.steelMat.dispose();
+      entry.pipeMat.dispose();
+      entry.catwalkMat.dispose();
+      for (const tx of entry.texs) tx.dispose();
+    }
+    this.waterTowerMatCache.clear();
     const corpseCache = (this as unknown as { corpseMatCache?: Map<string, THREE.MeshStandardMaterial> }).corpseMatCache;
     if (corpseCache) {
       for (const m of corpseCache.values()) {

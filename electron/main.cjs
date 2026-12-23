@@ -47,26 +47,25 @@ const MIME_TYPES = {
 
 function loadGpuPrefsSync() {
   try {
-    const file = PREFS_FILE();
-    if (fs.existsSync(file)) {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-      return sanitizeGpuPrefs(parsed);
-    }
+    const parsed = JSON.parse(fs.readFileSync(PREFS_FILE(), 'utf8'));
+    return sanitizeGpuPrefs(parsed);
   } catch (err) {
-    console.warn('[SCARRED GPU] Failed to read saved GPU prefs, using defaults:', err.message);
+    if (err && err.code !== 'ENOENT') {
+      console.warn('[SCARRED GPU] Failed to read saved GPU prefs, using defaults:', err.message);
+    }
   }
   return { ...DEFAULT_GPU_PREFS };
 }
 
 function saveGpuPrefsSync(prefs) {
-  const file = PREFS_FILE();
-  const payload = JSON.stringify(sanitizeGpuPrefs(prefs), null, 2);
-  void fs.promises
-    .mkdir(path.dirname(file), { recursive: true })
-    .then(() => fs.promises.writeFile(file, payload, 'utf8'))
-    .catch((err) => {
-      console.warn('[SCARRED GPU] Failed to persist GPU prefs:', err.message);
-    });
+  try {
+    const file = PREFS_FILE();
+    const payload = JSON.stringify(sanitizeGpuPrefs(prefs), null, 2);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, payload, 'utf8');
+  } catch (err) {
+    console.warn('[SCARRED GPU] Failed to persist GPU prefs:', err.message);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -398,7 +397,11 @@ function registerIpcHandlers() {
   ipcMain.handle('scarred:mp-host-start', async (_evt, options) => {
     try {
       await stopEmbeddedHost();
-      const bundlePath = path.join(__dirname, 'mpServerBundle.cjs');
+      let bundlePath = path.join(__dirname, 'mpServerBundle.cjs');
+      const unpackedPath = bundlePath.replace(/app\.asar([/\\])/, 'app.asar.unpacked$1');
+      if (unpackedPath !== bundlePath && fs.existsSync(unpackedPath)) {
+        bundlePath = unpackedPath;
+      }
       try {
         await fs.promises.access(bundlePath);
       } catch {
@@ -415,7 +418,7 @@ function registerIpcHandlers() {
         lootDifficulty: typeof safeOpts.lootDifficulty === 'string' ? safeOpts.lootDifficulty : 'scarce',
         maxPlayers: Number.isFinite(Number(safeOpts.maxPlayers)) ? Math.max(2, Math.min(32, Number(safeOpts.maxPlayers))) : 12,
         password: typeof safeOpts.password === 'string' ? safeOpts.password.slice(0, 128) : '',
-        host: '127.0.0.1',
+        host: '0.0.0.0',
         port: 0,
       };
       const workerCode = `
@@ -432,7 +435,7 @@ function registerIpcHandlers() {
             type: 'ready',
             port: server.port,
             wsUrl: server.wsUrl,
-            status: server.handle.getStatus(false),
+            status: server.handle.getStatus(true),
           });
         })().catch((err) => {
           parentPort.postMessage({ type: 'error', error: err && err.message ? err.message : String(err) });
@@ -449,26 +452,32 @@ function registerIpcHandlers() {
         eval: true,
         workerData: { bundlePath, opts: workerOpts },
       });
-      const ready = await new Promise((resolve, reject) => {
-        const onMsg = (msg) => {
-          if (msg && msg.type === 'ready') {
+      let ready;
+      try {
+        ready = await new Promise((resolve, reject) => {
+          const onMsg = (msg) => {
+            if (msg && msg.type === 'ready') {
+              worker.off('message', onMsg);
+              worker.off('error', onErr);
+              resolve(msg);
+            } else if (msg && msg.type === 'error') {
+              worker.off('message', onMsg);
+              worker.off('error', onErr);
+              reject(new Error(msg.error || 'Failed to start embedded multiplayer worker.'));
+            }
+          };
+          const onErr = (err) => {
             worker.off('message', onMsg);
             worker.off('error', onErr);
-            resolve(msg);
-          } else if (msg && msg.type === 'error') {
-            worker.off('message', onMsg);
-            worker.off('error', onErr);
-            reject(new Error(msg.error || 'Failed to start embedded multiplayer worker.'));
-          }
-        };
-        const onErr = (err) => {
-          worker.off('message', onMsg);
-          worker.off('error', onErr);
-          reject(err);
-        };
-        worker.on('message', onMsg);
-        worker.on('error', onErr);
-      });
+            reject(err);
+          };
+          worker.on('message', onMsg);
+          worker.on('error', onErr);
+        });
+      } catch (err) {
+        void worker.terminate();
+        throw err;
+      }
       embeddedMpHost = {
         port: ready.port,
         wsUrl: ready.wsUrl,
@@ -581,5 +590,13 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  if (bootStabilityTimer) {
+    clearTimeout(bootStabilityTimer);
+    bootStabilityTimer = null;
+  }
+  if (sleepBlockerId !== null && powerSaveBlocker.isStarted(sleepBlockerId)) {
+    powerSaveBlocker.stop(sleepBlockerId);
+    sleepBlockerId = null;
+  }
   void stopEmbeddedHost();
 });

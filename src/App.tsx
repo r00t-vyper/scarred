@@ -326,7 +326,14 @@ export default function App() {
       toggleChat: () => setChatOpen((prev) => !prev),
       togglePause: () => engineRef.current?.pauseGame(),
     });
-  }, [hud?.mode]);
+  }, []);
+
+  const isPlayingMode = hud?.mode === 'playing';
+  const hasLootPromptOpen = Boolean(hud?.openLootTarget);
+  const hasNpcDialogueOpen = Boolean(hud?.activeNpcDialogue);
+  const hasWeaponCustomizerOpen = Boolean(hud?.weaponCustomizerOpen);
+  const hasCookingStationOpen = Boolean(hud?.activeCookingStationKey);
+  const isMpConnected = Boolean(hud?.mpConnected);
 
   // Global [T] hotkey to open left-side chat box during active gameplay
   useEffect(() => {
@@ -334,13 +341,13 @@ export default function App() {
       if (e.code !== 'KeyT' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (hud?.mode !== 'playing') return;
+      if (!isPlayingMode) return;
       if (
         activeOverlay !== 'none' ||
-        hud?.openLootTarget ||
-        hud?.activeNpcDialogue ||
-        hud?.weaponCustomizerOpen ||
-        hud?.activeCookingStationKey ||
+        hasLootPromptOpen ||
+        hasNpcDialogueOpen ||
+        hasWeaponCustomizerOpen ||
+        hasCookingStationOpen ||
         chatOpen ||
         vkState.open
       ) return;
@@ -348,7 +355,7 @@ export default function App() {
       if (sharedControllerInput.getActiveMode() === 'controller') {
         setVkState({
           open: true,
-          title: hud.mpConnected ? 'Multiplayer Chat' : 'Survivor Log Chat',
+          title: isMpConnected ? 'Multiplayer Chat' : 'Survivor Log Chat',
           initialValue: '',
           maxLength: 180,
           placeholder: 'Type message…',
@@ -365,7 +372,17 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hud?.mode, hud?.mpConnected, hud?.openLootTarget, hud?.activeNpcDialogue, activeOverlay, chatOpen, vkState.open]);
+  }, [
+    isPlayingMode,
+    isMpConnected,
+    hasLootPromptOpen,
+    hasNpcDialogueOpen,
+    hasWeaponCustomizerOpen,
+    hasCookingStationOpen,
+    activeOverlay,
+    chatOpen,
+    vkState.open,
+  ]);
 
   // Mirror game state onto document.body.dataset.state for shell consistency & testability
   useEffect(() => {
@@ -730,8 +747,10 @@ export default function App() {
           swayFactor={hud.swayFactor ?? hud.accuracyBloomPx / 10}
           swayOffsetX={hud.scopeSwayX}
           swayOffsetY={hud.scopeSwayY}
-          rangefinderDistM={hud.hasRangefinder ? hud.rangefinderDistM ?? null : null}
+          rangefinderDistM={hud.hasRangefinder || hud.binocularsActive ? hud.rangefinderDistM ?? null : null}
           pipActive={Boolean(hud.pipScopeActive)}
+          binocularsActive={Boolean(hud.binocularsActive)}
+          binocularsZoom={hud.binocularsZoom ?? 4}
           scopeRenderMode={settings.scopeRenderMode ?? 'pip'}
           nvgOn={Boolean(hud.nvgOn)}
           ambientLux={hud.ambientLux ?? 0.5}
@@ -835,6 +854,11 @@ export default function App() {
           onMoveInventorySlot={(fromIdx, toIdx) => engineRef.current?.moveInventorySlot(fromIdx, toIdx)}
           onSelectOutfitHex={(hex) => engineRef.current?.setPlayerOutfitHex(hex)}
           onSelectTeam={(team) => engineRef.current?.setPlayerTeam(team)}
+          onSelectHotbarIndex={(idx) => engineRef.current?.selectHotbarIndex(idx)}
+          onOpenMoreItems={() => setActiveOverlay('blocks')}
+          onCreateCustomTeam={(t) => engineRef.current?.createCustomTeam(t)}
+          onJoinCustomTeam={(id) => engineRef.current?.joinCustomTeam(id)}
+          onUpdateCustomTeam={(t) => engineRef.current?.updateCustomTeam(t)}
           onSaveCharacter={handleSaveCharacter}
           onSaveWorld={handleSaveWorld}
           onClose={closeOverlayAndResume}
@@ -896,6 +920,7 @@ export default function App() {
           onAcceptQuest={(qId) => engineRef.current?.acceptNpcQuest(qId)}
           onCompleteQuest={(qId) => engineRef.current?.completeNpcQuest(qId)}
           onBuyOffer={(offerId) => engineRef.current?.purchaseShopOffer(offerId)}
+          onDoctorTreat={(trId) => engineRef.current?.applyDoctorTreatment(trId)}
           onClose={closeOverlayAndResume}
         />
       )}

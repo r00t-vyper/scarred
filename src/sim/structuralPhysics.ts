@@ -35,6 +35,7 @@ export interface DetachedCompoundBody {
   cells: CompoundVoxelCell[];
   age: number;
   impacted: boolean;
+  contactOffset?: number;
 }
 
 export interface CollapseResult {
@@ -90,12 +91,14 @@ const _visitedGlobal = new Set<number>();
 const _islandSet = new Set<number>();
 const _keyToIdx = new Map<number, number>();
 const _startCandidates: Array<[number, number, number]> = [];
-const _islandNodes: Array<{ vx: number; vy: number; vz: number; blockId: number }> = [];
+const _islandNodes: Array<{ vx: number; vy: number; vz: number; blockId: number; trait: ReturnType<typeof getBlockTrait> }> = [];
 const _queue: Array<[number, number, number]> = [];
 const _anchoredNodes: number[] = [];
 const _relaxQueue: number[] = [];
 const _detachedIndices: number[] = [];
 const _sortIdx: number[] = [];
+const _vyBucketCounts: number[] = [];
+const _vyBucketOffsets: number[] = [];
 let _supportBuf = new Float32Array(768);
 let _loadBuf = new Float32Array(768);
 let _inQueueBuf = new Uint8Array(768);
@@ -155,7 +158,7 @@ export function solveStructuralCollapse(
       const [x, y, z] = queue[qHead++];
       const blockId = world.getBlock(x, y, z);
       const nodeIdx = islandNodes.length;
-      islandNodes.push({ vx: x, vy: y, vz: z, blockId });
+      islandNodes.push({ vx: x, vy: y, vz: z, blockId, trait: getBlockTrait(blockId) });
 
       // Check direct anchor contact below (or solid terrain embedding)
       if (isAnchorBlock(world, x, y - 1, z)) {
@@ -224,7 +227,7 @@ export function solveStructuralCollapse(
       const curSup = support[curIdx];
       if (curSup <= 0.08) continue;
 
-      const curTrait = getBlockTrait(curNode.blockId);
+      const curTrait = curNode.trait;
       // Max cantilever transfer per 0.5m horizontal step
       const latDecay = curTrait ? 0.14 + (1 - curTrait.tensileTransferRatio) * 0.24 : 0.25;
 
@@ -242,16 +245,41 @@ export function solveStructuralCollapse(
       }
     }
 
-    // Pass 2b: Top-down gravitational axial load accumulation & compressive stress check
-    _sortIdx.length = islandNodes.length;
-    for (let i = 0; i < islandNodes.length; i++) _sortIdx[i] = i;
-    _sortIdx.sort((a, b) => islandNodes[b].vy - islandNodes[a].vy);
-    const loadN = _loadBuf.subarray(0, islandNodes.length);
+    // Pass 2b: Top-down gravitational axial load accumulation & compressive stress check (O(n+range) bucket sort)
+    const nodeCount = islandNodes.length;
+    let minVy = islandNodes[0].vy;
+    let maxVy = minVy;
+    for (let i = 1; i < nodeCount; i++) {
+      const y = islandNodes[i].vy;
+      if (y < minVy) minVy = y;
+      if (y > maxVy) maxVy = y;
+    }
+    const vySpan = maxVy - minVy + 1;
+    _sortIdx.length = nodeCount;
+    if (vySpan <= 512) {
+      if (_vyBucketCounts.length < vySpan) _vyBucketCounts.length = vySpan;
+      if (_vyBucketOffsets.length < vySpan) _vyBucketOffsets.length = vySpan;
+      for (let b = 0; b < vySpan; b++) _vyBucketCounts[b] = 0;
+      for (let i = 0; i < nodeCount; i++) _vyBucketCounts[maxVy - islandNodes[i].vy]++;
+      let runOff = 0;
+      for (let b = 0; b < vySpan; b++) {
+        _vyBucketOffsets[b] = runOff;
+        runOff += _vyBucketCounts[b];
+      }
+      for (let i = 0; i < nodeCount; i++) {
+        const b = maxVy - islandNodes[i].vy;
+        _sortIdx[_vyBucketOffsets[b]++] = i;
+      }
+    } else {
+      for (let i = 0; i < nodeCount; i++) _sortIdx[i] = i;
+      _sortIdx.sort((a, b) => islandNodes[b].vy - islandNodes[a].vy);
+    }
+    const loadN = _loadBuf.subarray(0, nodeCount);
     loadN.fill(0);
-    for (let s = 0; s < _sortIdx.length; s++) {
+    for (let s = 0; s < nodeCount; s++) {
       const i = _sortIdx[s];
       const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
+      const tr = n.trait;
       const selfWeightN = (tr ? tr.densityKgM3 : 500) * 0.125 * GRAVITY;
       loadN[i] += selfWeightN;
       const belowIdx = keyToIdx.get(key3(n.vx, n.vy - 1, n.vz));
@@ -263,10 +291,9 @@ export function solveStructuralCollapse(
     // Pass 3: Collect unsupported or compressively crushed nodes into detached compound rigid body
     _detachedIndices.length = 0;
     const detachedIndices = _detachedIndices;
-    for (let i = 0; i < islandNodes.length; i++) {
-      const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
-      const areaM2 = VOXEL_SIZE * VOXEL_SIZE; // 0.25 m²
+    const areaM2 = VOXEL_SIZE * VOXEL_SIZE; // 0.25 m²
+    for (let i = 0; i < nodeCount; i++) {
+      const tr = islandNodes[i].trait;
       const stressKpa = (loadN[i] / areaM2) / 1000;
       const crushed = tr ? stressKpa > tr.compressiveLimitKpa : false;
       if (support[i] < 0.09 || crushed) {
@@ -283,7 +310,7 @@ export function solveStructuralCollapse(
     let sumZ = 0;
     for (const i of detachedIndices) {
       const n = islandNodes[i];
-      const tr = getBlockTrait(n.blockId);
+      const tr = n.trait;
       const m = (tr ? tr.densityKgM3 : 500) * 0.125;
       totalMass += m;
       sumX += (n.vx + 0.5) * VOXEL_SIZE * m;
@@ -313,6 +340,12 @@ export function solveStructuralCollapse(
       (Math.round(cy * 2) * 19349663) ^
       (Math.round(cz * 2) * 83492791) ^
       (detachedBodies.length * 49979687);
+    let maxExt = 0.25;
+    for (let c = 0; c < cells.length; c++) {
+      const ext = Math.abs(cells[c].ry) + VOXEL_SIZE * 0.5;
+      if (ext > maxExt) maxExt = ext;
+    }
+    const contactOffset = Math.min(2.0, maxExt * 0.65 + 0.12);
     detachedBodies.push({
       id: nextBodyId++,
       cx,
@@ -331,6 +364,7 @@ export function solveStructuralCollapse(
       cells,
       age: 0,
       impacted: false,
+      contactOffset,
     });
   }
 
@@ -358,12 +392,16 @@ export function stepDetachedBodies(
     b.rotZ += b.angVz * dt;
 
     const groundY = world.getGroundHeightAt(b.cx, b.cz);
-    let minExtent = 0.25;
-    for (let c = 0; c < b.cells.length; c++) {
-      const ext = Math.abs(b.cells[c].ry) + VOXEL_SIZE * 0.5;
-      if (ext > minExtent) minExtent = ext;
+    let contactOffset = b.contactOffset;
+    if (contactOffset === undefined) {
+      let minExtent = 0.25;
+      for (let c = 0; c < b.cells.length; c++) {
+        const ext = Math.abs(b.cells[c].ry) + VOXEL_SIZE * 0.5;
+        if (ext > minExtent) minExtent = ext;
+      }
+      contactOffset = Math.min(2.0, minExtent * 0.65 + 0.12);
+      b.contactOffset = contactOffset;
     }
-    const contactOffset = Math.min(2.0, minExtent * 0.65 + 0.12);
     if (b.cy <= groundY + contactOffset || b.age > 5.0) {
       b.impacted = true;
       onImpact?.(b.cx, groundY + 0.3, b.cz, b.totalMassKg);

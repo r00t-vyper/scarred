@@ -216,6 +216,11 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
   }
 
   void main() {
+    if (uHasHistory < 0.5 || uResetHistory > 0.5) {
+      gl_FragColor = vec4(sampleInput(vUv), 1.0);
+      return;
+    }
+
     vec2 inTexel = 1.0 / max(uInputSize, vec2(1.0));
     vec3 currentHdr = vec3(0.0);
 
@@ -224,11 +229,6 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     vec3 m2 = vec3(0.0);
     vec3 nMin = vec3(1e5);
     vec3 nMax = vec3(-1e5);
-
-    if (uHasHistory < 0.5 || uResetHistory > 0.5) {
-      gl_FragColor = vec4(sampleInput(vUv), 1.0);
-      return;
-    }
 
     vec4 mData = texture2D(tMotion, vUv);
     vec2 vel = uFloatMotion > 0.5 ? mData.xy : (mData.xy - 0.5);
@@ -808,10 +808,13 @@ export class Fsr3TemporalUpscaler {
     const inH = Math.max(90, Math.round(outHeightPx * clampedScale));
     this.ensureTargets(inW, inH, outWidthPx, outHeightPx);
 
-    // Sync exposure with renderer unless caller explicitly set a custom exposure
-    this.rcasMat.uniforms.uExposure.value = this.explicitExposure
+    // Sync exposure with renderer only when changed
+    const nextExp = this.explicitExposure
       ? this.exposure
       : (this.renderer.toneMappingExposure || this.exposure);
+    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExp) > 1e-4) {
+      this.rcasMat.uniforms.uExposure.value = nextExp;
+    }
 
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
@@ -844,12 +847,13 @@ export class Fsr3TemporalUpscaler {
     camera.projectionMatrix.elements[8] += (jx * 2.0) / inW;
     camera.projectionMatrix.elements[9] += (jy * 2.0) / inH;
 
-    // 1. Render 3D scene with HDR color + hardware depth at internal resolution
-    this.renderer.setRenderTarget(this.sceneRt);
-    this.renderer.render(scene, camera);
-
-    // Restore unjittered projection matrix immediately so raycasts/HUD stay exact
-    camera.projectionMatrix.copy(this.savedProj);
+    // 1. Render 3D scene with HDR color + hardware depth at internal resolution (always restore camera matrix!)
+    try {
+      this.renderer.setRenderTarget(this.sceneRt);
+      this.renderer.render(scene, camera);
+    } finally {
+      camera.projectionMatrix.copy(this.savedProj);
+    }
 
     const curIdx = this.pingIdx;
     const prevIdx = 1 - curIdx;
@@ -936,9 +940,12 @@ export class Fsr3TemporalUpscaler {
     const prevAutoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
 
-    this.rcasMat.uniforms.uExposure.value = this.explicitExposure
+    const nextExpReal = this.explicitExposure
       ? this.exposure
       : (this.renderer.toneMappingExposure || this.exposure);
+    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExpReal) > 1e-4) {
+      this.rcasMat.uniforms.uExposure.value = nextExpReal;
+    }
     this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
     this.quadMesh.material = this.rcasMat;
     this.renderer.setRenderTarget(null);
@@ -965,9 +972,12 @@ export class Fsr3TemporalUpscaler {
     this.renderer.autoClear = false;
 
     const clampedPhase = Math.max(0.05, Math.min(0.95, blendPhase));
-    this.rcasMat.uniforms.uExposure.value = this.explicitExposure
+    const nextExpFg = this.explicitExposure
       ? this.exposure
       : (this.renderer.toneMappingExposure || this.exposure);
+    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExpFg) > 1e-4) {
+      this.rcasMat.uniforms.uExposure.value = nextExpFg;
+    }
 
     this.frameGenMat.uniforms.tPrevAccum.value = prevAccumRt.texture;
     this.frameGenMat.uniforms.tCurAccum.value = curAccumRt.texture;

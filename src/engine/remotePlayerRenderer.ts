@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { NetPlayerState } from '../sim/netProtocol';
 import type { HalfVoxelWorld } from '../sim/voxelWorld';
-import { getTeamColorCss, getTeamColorHex } from '../sim/teams';
+import { type CustomTeamDef, getTeamColorCss, getTeamColorHex } from '../sim/teams';
 import { PlayerRig } from './playerRig';
 
 interface RemotePlayerNode {
@@ -128,16 +128,35 @@ export class RemotePlayerRenderer {
     node.nameTex.needsUpdate = true;
   }
 
+  private customTeamsById = new Map<string, CustomTeamDef>();
+
+  setCustomTeams(teams: ReadonlyArray<CustomTeamDef>): void {
+    this.customTeamsById.clear();
+    for (const t of teams) this.customTeamsById.set(t.id, t);
+  }
+
+  private applyNodeTeam(rig: PlayerRig, p: NetPlayerState): string {
+    const custom = p.customTeamId ? this.customTeamsById.get(p.customTeamId) : null;
+    if (custom) {
+      rig.setTeamEmblem(custom.primaryHex, custom.emblemPixels);
+      return `custom:${custom.id}:${custom.primaryHex}:${custom.emblemPixels.slice(0, 8).join('')}`;
+    }
+    const hex = getTeamColorHex(p.team ?? null);
+    rig.setTeamColor(hex);
+    return `team:${hex ?? 'none'}`;
+  }
+
   private buildNode(p: NetPlayerState): RemotePlayerNode {
     const root = new THREE.Group();
     const idSeed = p.id.split('').reduce((a, ch) => a * 31 + ch.charCodeAt(0), 29);
     const rig = new PlayerRig({
       seed: idSeed,
       outfitHex: p.outfitHex,
+      appearance: p.appearance,
       gear: p.gear ?? null,
       showShadow: true,
     });
-    rig.setTeamColor(getTeamColorHex(p.team ?? null));
+    this.applyNodeTeam(rig, p);
     root.add(rig.root);
 
     const nameCanvas = document.createElement('canvas');
@@ -226,11 +245,10 @@ export class RemotePlayerRenderer {
           node.lastGearKey = gearKey;
           node.rig.applyGear(p.gear ?? null, p.outfitHex);
         }
-        const teamHex = getTeamColorHex(p.team ?? null);
-        if (teamHex !== node.lastTeamHex) {
-          node.lastTeamHex = teamHex;
-          node.rig.setTeamColor(teamHex);
+        if (p.appearance) {
+          node.rig.setAppearance(p.appearance);
         }
+        this.applyNodeTeam(node.rig, p);
         this.drawNameplate(node);
       }
     }

@@ -152,6 +152,12 @@ export interface InventorySlotItem {
   expansionItemId?: string;
   conditionMeta?: ItemConditionMeta;
   modularTool?: ModularToolBuild;
+  /** Persistent items stored inside this backpack when unequipped (never dropped on ground!). */
+  containedItems?: Array<InventorySlotItem | null>;
+  /** Extra slot capacity provided when this item is a backpack. */
+  backpackBonusSlots?: number;
+  /** True for placeable Territory Flag banners. */
+  isTerritoryFlag?: boolean;
 }
 
 export interface InventoryState {
@@ -1713,4 +1719,167 @@ export function makeExpansionInventoryItem(expansionItemId: string, quantity = 1
   }
   return null;
 }
+
+/** Creates a placeable Territory Flag item used to claim bases/towns & conquer faction hex areas. */
+export function makeTerritoryFlagItem(quantity = 1): InventorySlotItem {
+  return {
+    id: makeSlotItemUid('flag'),
+    code: 'item_territory_flag',
+    name: 'Territory Flag',
+    category: 'equipable',
+    quantity: Math.max(1, Math.min(8, Math.round(quantity))),
+    maxStack: 8,
+    iconColor: '#c85c28',
+    iconGlyph: 'FLG',
+    summary: 'Plant to claim a clear area or town (90%+ passive NPCs) for your team. Conquers connected faction hexes.',
+    weightKg: 1.2,
+    isTerritoryFlag: true,
+  };
+}
+
+export interface BackpackStorageInfo {
+  used: number;
+  max: number;
+  pct: number;
+  isFull: boolean;
+  isEmpty: boolean;
+  label: string;
+}
+
+/** Computes storage fill stats & label ('EMPTY', 'used/max', or 'FULL') for a backpack item. */
+export function getBackpackStorageInfo(
+  item: InventorySlotItem | null | undefined,
+  fallbackCapacity = 12,
+): BackpackStorageInfo {
+  const max = Math.max(
+    1,
+    item?.backpackBonusSlots ??
+      (item?.gearId ? (getGearItem(item.gearId)?.storageBonus ?? fallbackCapacity) : fallbackCapacity),
+  );
+  const contents = item?.containedItems ?? [];
+  let used = 0;
+  for (let i = 0; i < contents.length; i++) {
+    if (contents[i]) used++;
+  }
+  const clamped = Math.min(max, used);
+  const isEmpty = clamped === 0;
+  const isFull = clamped >= max;
+  return {
+    used: clamped,
+    max,
+    pct: Math.round((clamped / max) * 100),
+    isFull,
+    isEmpty,
+    label: isEmpty ? 'EMPTY' : isFull ? 'FULL' : `${clamped}/${max}`,
+  };
+}
+
+/**
+ * Unequips a backpack WITHOUT dropping overflow items onto the ground:
+ * any items beyond `baseCapacity` are stored persistently inside `backpackItem.containedItems`.
+ */
+export function packBackpackOnUnequip(
+  invSlots: ReadonlyArray<InventorySlotItem | null>,
+  baseCapacity: number,
+  backpackItem: InventorySlotItem,
+): { updatedBackpack: InventorySlotItem; remainingSlots: Array<InventorySlotItem | null>; packedCount: number } {
+  const safeBase = Math.max(1, baseCapacity);
+  const remainingSlots: Array<InventorySlotItem | null> = Array.from({ length: safeBase }, (_, i) => invSlots[i] ?? null);
+  const stored: Array<InventorySlotItem | null> = Array.isArray(backpackItem.containedItems)
+    ? [...backpackItem.containedItems.filter((x): x is InventorySlotItem => Boolean(x))]
+    : [];
+  let packedCount = 0;
+  for (let i = safeBase; i < invSlots.length; i++) {
+    const slotItem = invSlots[i];
+    if (slotItem) {
+      stored.push(slotItem);
+      packedCount++;
+    }
+  }
+  const bonusSlots = Math.max(stored.length, invSlots.length - safeBase, backpackItem.backpackBonusSlots ?? 12);
+  return {
+    updatedBackpack: {
+      ...backpackItem,
+      backpackBonusSlots: bonusSlots,
+      containedItems: stored,
+    },
+    remainingSlots,
+    packedCount,
+  };
+}
+
+/**
+ * Restores any items stored inside a backpack back into the expanded inventory slots on equip.
+ */
+export function unpackBackpackOnEquip(
+  invSlots: ReadonlyArray<InventorySlotItem | null>,
+  backpackItem: InventorySlotItem,
+  nextCapacity: number,
+): { nextSlots: Array<InventorySlotItem | null>; unpackedCount: number; remainingInBag: Array<InventorySlotItem | null> } {
+  const safeCap = Math.max(invSlots.length, nextCapacity);
+  const nextSlots: Array<InventorySlotItem | null> = Array.from({ length: safeCap }, (_, i) => invSlots[i] ?? null);
+  const stored = Array.isArray(backpackItem.containedItems) ? backpackItem.containedItems.filter((x): x is InventorySlotItem => Boolean(x)) : [];
+  const remainingInBag: Array<InventorySlotItem | null> = [];
+  let unpackedCount = 0;
+  for (const s of stored) {
+    const emptyIdx = nextSlots.findIndex((x) => x === null);
+    if (emptyIdx >= 0) {
+      nextSlots[emptyIdx] = s;
+      unpackedCount++;
+    } else {
+      remainingInBag.push(s);
+    }
+  }
+  return { nextSlots, unpackedCount, remainingInBag };
+}
+
+/**
+ * Returns true if the player already carries a matching stackable item with room left in its stack
+ * so walking near a matching world drop should auto-pickup and top it up.
+ */
+export function findStackableTopUpSlotIndex(
+  slots: ReadonlyArray<InventorySlotItem | null>,
+  incoming: { code?: string; blockId?: number; weaponCode?: string; expansionItemId?: string; ammoKey?: string },
+): number {
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (!s || s.maxStack <= 1 || s.quantity >= s.maxStack) continue;
+    if (incoming.code && s.code === incoming.code) return i;
+    if (incoming.blockId !== undefined && s.blockId === incoming.blockId) return i;
+    if (incoming.expansionItemId && s.expansionItemId === incoming.expansionItemId) return i;
+    if (incoming.ammoKey && s.category === 'ammo' && s.ammoKey === incoming.ammoKey) return i;
+  }
+  return -1;
+}
+
+export type HeldItemUsability = {
+  kind: 'place' | 'consume' | 'equip' | 'weapon' | 'melee' | 'flag' | 'misc';
+  label: string;
+  usable: boolean;
+};
+
+/** Classifies ANY inventory item so the unified hotbar can hold & activate everything. */
+export function resolveHeldItemAction(item: InventorySlotItem | null | undefined): HeldItemUsability {
+  if (!item) return { kind: 'misc', label: 'Empty Hand', usable: true };
+  if (item.isTerritoryFlag || item.code === 'item_territory_flag') {
+    return { kind: 'flag', label: '[LMB] Plant Flag', usable: true };
+  }
+  if (item.category === 'weapon' || item.weaponCode) {
+    return { kind: 'weapon', label: '[LMB] Fire · [R] Reload', usable: true };
+  }
+  if (item.category === 'melee' || item.meleeId) {
+    return { kind: 'melee', label: '[LMB] Swing', usable: true };
+  }
+  if (item.category === 'block' || item.blockId !== undefined) {
+    return { kind: 'place', label: '[RMB] Place Block', usable: true };
+  }
+  if (item.category === 'food' || item.category === 'medical' || item.effectKind) {
+    return { kind: 'consume', label: '[LMB/Hold] Use / Consume', usable: true };
+  }
+  if (item.category === 'equipable' || item.gearId || item.equipKind) {
+    return { kind: 'equip', label: '[LMB/Hold] Equip Gear', usable: true };
+  }
+  return { kind: 'misc', label: 'Crafting Material', usable: false };
+}
+
 

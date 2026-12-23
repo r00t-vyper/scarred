@@ -459,6 +459,9 @@ export interface WildlifeEntity {
   skinned?: boolean;
   state: 'graze' | 'wander' | 'alert' | 'flee' | 'hunt';
   stateTimer: number;
+  alertLookYaw?: number;
+  alertThreatX?: number;
+  alertThreatZ?: number;
   stridePhase: number;
   hitFlashTimer: number;
   fallTimer: number;
@@ -919,26 +922,76 @@ export function maintainInfiniteWildlife(
   }
 }
 
+export interface GunshotNoiseOptions {
+  /** Normalized horizontal shot direction X (from shooter forward ray). */
+  shotDirX?: number;
+  /** Normalized horizontal shot direction Z (from shooter forward ray). */
+  shotDirZ?: number;
+  /** Optional animal id directly struck or aimed at by the shot. */
+  directTargetId?: number;
+  /** Perpendicular corridor radius (meters) treated as "shot at them". */
+  directCorridorM?: number;
+  /** Seconds an animal freezes and stares toward a nearby shot before fleeing. */
+  alertDurationSec?: number;
+}
+
 export function spookWildlifeByNoise(
   animals: WildlifeEntity[],
   birds: SkyBirdEntity[],
   originX: number,
   originZ: number,
   radiusM: number,
+  opts?: GunshotNoiseOptions,
 ): void {
   const radiusM2 = radiusM * radiusM;
   const birdRadiusM2 = radiusM * 1.15 * (radiusM * 1.15);
+  const hasShotDir =
+    typeof opts?.shotDirX === 'number' &&
+    typeof opts?.shotDirZ === 'number' &&
+    Number.isFinite(opts.shotDirX) &&
+    Number.isFinite(opts.shotDirZ);
+  const rawDirLen = hasShotDir ? Math.hypot(opts!.shotDirX!, opts!.shotDirZ!) : 0;
+  const dirX = rawDirLen > 1e-4 ? opts!.shotDirX! / rawDirLen : 0;
+  const dirZ = rawDirLen > 1e-4 ? opts!.shotDirZ! / rawDirLen : 0;
+  const corridorM = opts?.directCorridorM ?? 2.8;
+  const alertSec = opts?.alertDurationSec ?? 1.15;
+
   for (const a of animals) {
     if (!a.alive) continue;
     const dx = a.x - originX;
     const dz = a.z - originZ;
     const dist2 = dx * dx + dz * dz;
-    if (dist2 < radiusM2) {
+    const isDirectTarget = opts?.directTargetId !== undefined && opts.directTargetId === a.id;
+    let shotAtOrVeryCloseRay = isDirectTarget;
+    if (!shotAtOrVeryCloseRay && rawDirLen > 1e-4 && dist2 < Math.max(radiusM2, 90 * 90)) {
+      const along = dx * dirX + dz * dirZ;
+      if (along > 0 && along <= Math.max(radiusM, 90)) {
+        const perp = Math.abs(dx * -dirZ + dz * dirX);
+        if (perp <= corridorM) {
+          shotAtOrVeryCloseRay = true;
+        }
+      }
+    }
+
+    if (!shotAtOrVeryCloseRay && dist2 >= radiusM2) continue;
+
+    if (shotAtOrVeryCloseRay || !opts) {
+      // Shot directly at them (or non-gunshot loud noise): flee immediately!
       a.state = 'flee';
       a.stateTimer = 7 + Math.random() * 4;
+      a.alertLookYaw = undefined;
+      a.alertThreatX = originX;
+      a.alertThreatZ = originZ;
       const len = Math.max(0.1, Math.sqrt(dist2));
-      a.targetX = a.x + (dx / len) * 26;
-      a.targetZ = a.z + (dz / len) * 26;
+      a.targetX = a.x + (dx / len) * 28;
+      a.targetZ = a.z + (dz / len) * 28;
+    } else if (a.state !== 'flee') {
+      // Nearby gunshot not aimed at them: look toward the shot for ~1s, then flee!
+      a.state = 'alert';
+      a.stateTimer = alertSec;
+      a.alertThreatX = originX;
+      a.alertThreatZ = originZ;
+      a.alertLookYaw = Math.atan2(originX - a.x, originZ - a.z);
     }
   }
   for (const b of birds) {
@@ -1459,8 +1512,28 @@ export function stepWildlifeAndBirds(
       }
     }
 
+    if (a.state === 'alert') {
+      const lookYaw = a.alertLookYaw ?? Math.atan2((a.alertThreatX ?? a.x) - a.x, (a.alertThreatZ ?? a.z) - a.z);
+      let dYaw = lookYaw - a.yaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      a.yaw += dYaw * Math.min(1, dt * 8.5);
+    }
+
     if (a.stateTimer <= 0) {
-      if (a.state === 'flee' || a.state === 'wander' || a.state === 'hunt') {
+      if (a.state === 'alert') {
+        // After looking toward the shot for a second, bolt away from the shooter!
+        const tx = a.alertThreatX ?? player.x;
+        const tz = a.alertThreatZ ?? player.z;
+        const dx = a.x - tx;
+        const dz = a.z - tz;
+        const len = Math.max(0.1, Math.hypot(dx, dz));
+        a.state = 'flee';
+        a.stateTimer = 7 + Math.random() * 4;
+        a.targetX = a.x + (dx / len) * 28;
+        a.targetZ = a.z + (dz / len) * 28;
+        a.alertLookYaw = undefined;
+      } else if (a.state === 'flee' || a.state === 'wander' || a.state === 'hunt') {
         a.state = 'graze';
         a.stateTimer = 6.0 + Math.random() * 8.5;
       } else {
@@ -1488,7 +1561,8 @@ export function stepWildlifeAndBirds(
     }
 
     let speed = 0;
-    if (a.state === 'wander') speed = spec.walkSpeedMs;
+    if (a.state === 'alert') speed = 0;
+    else if (a.state === 'wander') speed = spec.walkSpeedMs;
     else if (a.state === 'flee') speed = spec.fleeSpeedMs;
     else if (a.state === 'hunt') {
       speed = isWolf ? (isFullMoon ? 5.2 : 4.5) : isBear ? 4.25 : isCoyote ? 4.4 : 3.15;

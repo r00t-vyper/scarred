@@ -16,6 +16,13 @@ export interface HexCoord {
   r: number;
 }
 
+export interface PlayerTeamClaim {
+  teamId: string;
+  teamName: string;
+  primaryHex: number;
+  emblemPixels?: string[];
+}
+
 export interface TerritoryHex {
   q: number;
   r: number;
@@ -23,6 +30,8 @@ export interface TerritoryHex {
   level: number; // 1 = frontier outpost, 2 = held sector, 3 = core stronghold
   contested: boolean;
   claimedDay: number;
+  /** Set when a player/team captures this hex with a Territory Flag. */
+  teamClaim?: PlayerTeamClaim;
 }
 
 export interface FactionTerritoryState {
@@ -442,4 +451,117 @@ export function ensureTerritoriesAroundPlayer(
     recomputeContestedBorders(state.hexes);
   }
   return seededClusters;
+}
+
+/**
+ * Conquers an entire connected faction territory area when a player places a Territory Flag
+ * inside one of that faction's hexes (or claims a single unclaimed hex if outside faction turf).
+ */
+export function conquerConnectedFactionHexes(
+  state: FactionTerritoryState,
+  q: number,
+  r: number,
+  teamClaim: PlayerTeamClaim,
+  dayCount: number,
+): { conqueredCount: number; previousFactionId: FactionId | null; conqueredKeys: string[] } {
+  const startKey = hexKey(q, r);
+  const startHex = state.hexes.get(startKey);
+  if (!startHex) {
+    state.hexes.set(startKey, {
+      q,
+      r,
+      factionId: 'town_watch',
+      level: 2,
+      contested: false,
+      claimedDay: Math.max(1, Math.floor(dayCount)),
+      teamClaim,
+    });
+    recomputeContestedBorders(state.hexes);
+    return { conqueredCount: 1, previousFactionId: null, conqueredKeys: [startKey] };
+  }
+
+  const targetFaction = startHex.factionId;
+  const isAlreadyPlayerOwned = Boolean(startHex.teamClaim);
+  const conqueredKeys: string[] = [];
+
+  if (isAlreadyPlayerOwned) {
+    // Re-flagging an already player-owned hex flips connected hexes of that team
+    const prevTeam = startHex.teamClaim!.teamId;
+    const queue: HexCoord[] = [{ q, r }];
+    const visited = new Set<string>([startKey]);
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      const ck = hexKey(cur.q, cur.r);
+      const cell = state.hexes.get(ck);
+      if (!cell || cell.teamClaim?.teamId !== prevTeam) continue;
+      cell.teamClaim = { ...teamClaim };
+      cell.claimedDay = Math.max(1, Math.floor(dayCount));
+      conqueredKeys.push(ck);
+      for (const d of AXIAL_DIRS) {
+        const nq = cur.q + d.q;
+        const nr = cur.r + d.r;
+        const nk = hexKey(nq, nr);
+        if (visited.has(nk)) continue;
+        visited.add(nk);
+        const nb = state.hexes.get(nk);
+        if (nb && nb.teamClaim?.teamId === prevTeam) queue.push({ q: nq, r: nr });
+      }
+    }
+    return { conqueredCount: conqueredKeys.length, previousFactionId: null, conqueredKeys };
+  }
+
+  // BFS across all connected hexes belonging to the conquered faction
+  const queue: HexCoord[] = [{ q, r }];
+  const visited = new Set<string>([startKey]);
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    const ck = hexKey(cur.q, cur.r);
+    const cell = state.hexes.get(ck);
+    if (!cell || cell.teamClaim || cell.factionId !== targetFaction) continue;
+    cell.teamClaim = { ...teamClaim };
+    cell.claimedDay = Math.max(1, Math.floor(dayCount));
+    cell.contested = false;
+    conqueredKeys.push(ck);
+    for (const d of AXIAL_DIRS) {
+      const nq = cur.q + d.q;
+      const nr = cur.r + d.r;
+      const nk = hexKey(nq, nr);
+      if (visited.has(nk)) continue;
+      visited.add(nk);
+      const nb = state.hexes.get(nk);
+      if (nb && !nb.teamClaim && nb.factionId === targetFaction) {
+        queue.push({ q: nq, r: nr });
+      }
+    }
+  }
+
+  recomputeContestedBorders(state.hexes);
+  return { conqueredCount: conqueredKeys.length, previousFactionId: targetFaction, conqueredKeys };
+}
+
+/**
+ * Finds the closest non-player faction hex with hostile reputation to send rare counter-attack troops.
+ */
+export function pickCounterAttackFaction(
+  state: FactionTerritoryState,
+  flagX: number,
+  flagZ: number,
+  reputationByFaction: Partial<Record<FactionId, number>>,
+  preferredFactionId?: FactionId | null,
+  maxDistM = 460,
+): { factionId: FactionId; spawnX: number; spawnZ: number; distanceM: number } | null {
+  let best: { factionId: FactionId; spawnX: number; spawnZ: number; distanceM: number } | null = null;
+  for (const h of state.hexes.values()) {
+    if (h.teamClaim) continue;
+    const rep = reputationByFaction[h.factionId] ?? 0;
+    const isHostile = rep <= -15 || (preferredFactionId && h.factionId === preferredFactionId && rep <= 5);
+    if (!isHostile) continue;
+    const wc = territoryHexToWorld(h.q, h.r);
+    const dist = Math.hypot(wc.x - flagX, wc.z - flagZ);
+    if (dist < 40 || dist > maxDistM) continue;
+    if (!best || dist < best.distanceM) {
+      best = { factionId: h.factionId, spawnX: wc.x, spawnZ: wc.z, distanceM: dist };
+    }
+  }
+  return best;
 }

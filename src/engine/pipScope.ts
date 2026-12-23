@@ -84,12 +84,17 @@ const PIP_FRAG = /* glsl */ `
     vec2 sUv = warped * 0.5 + 0.5;
 
     // Chromatic rim aberration near outer lens edge
-    vec2 dir = r > 0.001 ? p / r : vec2(0.0);
-    float ca = uChroma * pow(r, 2.2);
-    float colR = texture2D(tScope, clamp(sUv + dir * ca, 0.002, 0.998)).r;
-    float colG = texture2D(tScope, clamp(sUv, 0.002, 0.998)).g;
-    float colB = texture2D(tScope, clamp(sUv - dir * ca, 0.002, 0.998)).b;
-    vec3 col = vec3(colR, colG, colB);
+    vec3 col;
+    if (uChroma > 0.0001) {
+      vec2 dir = r > 0.001 ? p / r : vec2(0.0);
+      float ca = uChroma * pow(r, 2.2);
+      float colR = texture2D(tScope, clamp(sUv + dir * ca, 0.002, 0.998)).r;
+      float colG = texture2D(tScope, clamp(sUv, 0.002, 0.998)).g;
+      float colB = texture2D(tScope, clamp(sUv - dir * ca, 0.002, 0.998)).b;
+      col = vec3(colR, colG, colB);
+    } else {
+      col = texture2D(tScope, clamp(sUv, 0.002, 0.998)).rgb;
+    }
 
     // Optic optical-mode grading (kept strictly INSIDE the lens so periphery stays crisp & natural!)
     if (uOpticMode == 1) {
@@ -221,7 +226,8 @@ export interface PipScopeRenderParams {
 }
 
 export class PipScopeRenderer {
-  private readonly rt: THREE.WebGLRenderTarget;
+  private rt: THREE.WebGLRenderTarget | null = null;
+  private readonly rtSize: number;
   private readonly pipCam = new THREE.PerspectiveCamera(16, 1.0, 0.45, 650);
   readonly lensMat: THREE.ShaderMaterial;
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -230,20 +236,14 @@ export class PipScopeRenderer {
   private readonly prevHideStates: boolean[] = [];
   private activeVisual: PipScopeVisual | null = null;
   private supported = true;
+  private lastPipFov = -1;
+  private lastPipFar = -1;
 
   constructor(sizePx = 512) {
-    const safeSize = Math.max(128, Math.min(1024, Math.round(sizePx)));
-    this.rt = new THREE.WebGLRenderTarget(safeSize, safeSize, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      format: THREE.RGBAFormat,
-      depthBuffer: true,
-      stencilBuffer: false,
-    });
-    this.rt.texture.colorSpace = THREE.SRGBColorSpace;
+    this.rtSize = Math.max(128, Math.min(1024, Math.round(sizePx)));
     this.lensMat = new THREE.ShaderMaterial({
       uniforms: {
-        tScope: { value: this.rt.texture },
+        tScope: { value: null },
         uTime: { value: 0 },
         uAdsAlpha: { value: 0 },
         uReticleCode: { value: 1 },
@@ -265,6 +265,21 @@ export class PipScopeRenderer {
       polygonOffsetUnits: -4,
       toneMapped: false,
     });
+  }
+
+  private ensureRenderTarget(): THREE.WebGLRenderTarget {
+    if (!this.rt) {
+      this.rt = new THREE.WebGLRenderTarget(this.rtSize, this.rtSize, {
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        format: THREE.RGBAFormat,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+      this.rt.texture.colorSpace = THREE.SRGBColorSpace;
+      this.lensMat.uniforms.tScope.value = this.rt.texture;
+    }
+    return this.rt;
   }
 
   getActiveVisual(): PipScopeVisual | null {
@@ -312,11 +327,16 @@ export class PipScopeRenderer {
     u.uAmbientLux.value = typeof params.ambientLux === 'number' ? Math.max(0, Math.min(1, params.ambientLux)) : 0.5;
 
     // Sync PiP camera with player eye + true zoom FOV + any residual non-camera sway offset
-    this.pipCam.fov = spec.pipFovDeg;
-    this.pipCam.aspect = 1.0;
-    this.pipCam.near = 0.45;
-    this.pipCam.far = Math.max(300, params.mainCamera.far);
-    this.pipCam.updateProjectionMatrix();
+    const targetFar = Math.max(300, params.mainCamera.far);
+    if (this.lastPipFov !== spec.pipFovDeg || this.lastPipFar !== targetFar) {
+      this.lastPipFov = spec.pipFovDeg;
+      this.lastPipFar = targetFar;
+      this.pipCam.fov = spec.pipFovDeg;
+      this.pipCam.aspect = 1.0;
+      this.pipCam.near = 0.45;
+      this.pipCam.far = targetFar;
+      this.pipCam.updateProjectionMatrix();
+    }
 
     params.mainCamera.getWorldPosition(this.pipCam.position);
     params.mainCamera.getWorldQuaternion(this.tmpQuat);
@@ -347,8 +367,7 @@ export class PipScopeRenderer {
       params.renderer.shadowMap.autoUpdate = false;
       // Scene world matrices were already computed for the main pass this exact frame — skip duplicate traversal!
       params.scene.matrixWorldAutoUpdate = false;
-      params.renderer.setRenderTarget(this.rt);
-      params.renderer.clear();
+      params.renderer.setRenderTarget(this.ensureRenderTarget());
       params.renderer.render(params.scene, this.pipCam);
     } catch {
       this.supported = false;
@@ -364,8 +383,204 @@ export class PipScopeRenderer {
     return this.supported;
   }
 
+  private binoQuadScene: THREE.Scene | null = null;
+  private binoQuadCam: THREE.OrthographicCamera | null = null;
+  private binoQuadMat: THREE.ShaderMaterial | null = null;
+  private binoQuadGeo: THREE.PlaneGeometry | null = null;
+
+  private ensureBinocularQuad(): {
+    scene: THREE.Scene;
+    cam: THREE.OrthographicCamera;
+    mat: THREE.ShaderMaterial;
+  } {
+    if (!this.binoQuadScene || !this.binoQuadCam || !this.binoQuadMat) {
+      this.binoQuadScene = new THREE.Scene();
+      this.binoQuadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      this.binoQuadGeo = new THREE.PlaneGeometry(2, 2);
+      this.binoQuadMat = new THREE.ShaderMaterial({
+        uniforms: {
+          tBino: { value: null },
+          uAspect: { value: 16 / 9 },
+          uTime: { value: 0 },
+          uChroma: { value: 0.0045 },
+          uSway: { value: new THREE.Vector2(0, 0) },
+          uZoom: { value: 4 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D tBino;
+          uniform float uAspect;
+          uniform float uTime;
+          uniform float uChroma;
+          uniform vec2 uSway;
+          uniform float uZoom;
+          varying vec2 vUv;
+
+          void main() {
+            // Aspect-corrected coordinates centered at (0,0)
+            vec2 p = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5) - uSway * 0.015;
+            // Dual overlapping binocular ocular tubes (real figure-8 FOV!)
+            float sep = 0.215;
+            float tubeR = 0.365;
+            float dL = length(p - vec2(-sep, 0.0));
+            float dR = length(p - vec2( sep, 0.0));
+            float dMin = min(dL, dR);
+
+            // Soft black matte rubber housing bezel around the dual lenses
+            float bezelWidth = 0.038;
+            if (dMin > tubeR + bezelWidth) {
+              // Darkened unmagnified outer world for genuine Picture-in-Picture context!
+              float outerFade = smoothstep(tubeR + bezelWidth, tubeR + 0.34, dMin);
+              gl_FragColor = vec4(0.02, 0.022, 0.024, mix(0.92, 0.72, outerFade));
+              return;
+            }
+            if (dMin > tubeR) {
+              float bevel = smoothstep(tubeR, tubeR + bezelWidth, dMin);
+              vec3 rub = mix(vec3(0.055, 0.06, 0.065), vec3(0.012, 0.013, 0.015), bevel);
+              gl_FragColor = vec4(rub, 1.0);
+              return;
+            }
+
+            // Inside magnified lenses: subtle pincushion distortion + chromatic edge rim
+            float normR = clamp(dMin / tubeR, 0.0, 1.0);
+            float warp = 1.0 + 0.055 * normR * normR;
+            vec2 sp = p * warp;
+            // Map aspect-corrected dual-tube space cleanly to square RT texture covering the pair
+            float spanX = (sep + tubeR) * 2.02;
+            float spanY = tubeR * 2.02;
+            vec2 sUv = vec2(sp.x / spanX + 0.5, sp.y / spanY + 0.5);
+
+            vec2 caDir = dMin > 0.001 ? normalize(p) : vec2(0.0);
+            float ca = uChroma * (0.6 + 0.1 * uZoom) * pow(normR, 2.2);
+            float colR = texture2D(tBino, clamp(sUv + caDir * ca, 0.002, 0.998)).r;
+            float colG = texture2D(tBino, clamp(sUv, 0.002, 0.998)).g;
+            float colB = texture2D(tBino, clamp(sUv - caDir * ca, 0.002, 0.998)).b;
+            vec3 col = vec3(colR, colG, colB);
+
+            // Subtle optical anti-reflective green-cyan multi-coat tint + crisp contrast
+            col = pow(max(vec3(0.0), col), vec3(0.95)) * vec3(0.985, 1.015, 1.01);
+            float sheenL = smoothstep(0.22, 0.0, length(p - vec2(-sep - 0.12, 0.16))) * 0.055;
+            float sheenR = smoothstep(0.22, 0.0, length(p - vec2( sep - 0.12, 0.16))) * 0.055;
+            col += vec3(0.55, 0.85, 0.95) * (sheenL + sheenR);
+
+            // Inner lens barrel shadow vignette for authentic optical tube depth
+            float innerVig = smoothstep(0.70, 1.0, normR);
+            col = mix(col, vec3(0.014, 0.016, 0.020), innerVig * 0.82);
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const quad = new THREE.Mesh(this.binoQuadGeo, this.binoQuadMat);
+      quad.frustumCulled = false;
+      this.binoQuadScene.add(quad);
+    }
+    return {
+      scene: this.binoQuadScene,
+      cam: this.binoQuadCam,
+      mat: this.binoQuadMat,
+    };
+  }
+
+  /**
+   * Renders true Picture-in-Picture dual-lens magnified binoculars directly on top of
+   * the already-rendered unmagnified main frame.
+   */
+  renderBinocularsComposite(params: {
+    renderer: THREE.WebGLRenderer;
+    scene: THREE.Scene;
+    mainCamera: THREE.PerspectiveCamera;
+    viewmodelRoot: THREE.Object3D;
+    zoomMag: number;
+    timeSec: number;
+    swayX?: number;
+    swayY?: number;
+    hideObjects?: THREE.Object3D[];
+  }): boolean {
+    if (!this.supported) return false;
+    const zoom = Math.max(2, Math.min(16, params.zoomMag));
+    const verticalFov = Math.max(4.5, Math.min(28, 66 / zoom));
+    const binoAspect = 0.58 / 0.365; // matches (sep+tubeR)/tubeR dual-lens aspect
+    const targetFar = Math.max(350, params.mainCamera.far);
+    if (Math.abs(this.pipCam.fov - verticalFov) > 0.05 || Math.abs(this.pipCam.aspect - binoAspect) > 0.01 || this.lastPipFar !== targetFar) {
+      this.lastPipFov = verticalFov;
+      this.lastPipFar = targetFar;
+      this.pipCam.fov = verticalFov;
+      this.pipCam.aspect = binoAspect;
+      this.pipCam.near = 0.45;
+      this.pipCam.far = targetFar;
+      this.pipCam.updateProjectionMatrix();
+    }
+    params.mainCamera.getWorldPosition(this.pipCam.position);
+    params.mainCamera.getWorldQuaternion(this.tmpQuat);
+    this.pipCam.quaternion.copy(this.tmpQuat);
+    this.pipCam.updateMatrixWorld(true);
+
+    const prevVmVis = params.viewmodelRoot.visible;
+    const hideList = params.hideObjects ?? [];
+    const hideLen = hideList.length;
+    this.prevHideStates.length = hideLen;
+    for (let i = 0; i < hideLen; i++) {
+      this.prevHideStates[i] = hideList[i].visible;
+      hideList[i].visible = false;
+    }
+    params.viewmodelRoot.visible = false;
+
+    const prevTarget = params.renderer.getRenderTarget();
+    const prevAutoClear = params.renderer.autoClear;
+    const prevShadowAuto = params.renderer.shadowMap.autoUpdate;
+    const prevMatrixAuto = params.scene.matrixWorldAutoUpdate;
+    try {
+      params.renderer.shadowMap.autoUpdate = false;
+      params.scene.matrixWorldAutoUpdate = false;
+      const rt = this.ensureRenderTarget();
+      params.renderer.setRenderTarget(rt);
+      params.renderer.render(params.scene, this.pipCam);
+
+      const { scene: qScene, cam: qCam, mat: qMat } = this.ensureBinocularQuad();
+      qMat.uniforms.tBino.value = rt.texture;
+      qMat.uniforms.uAspect.value = Math.max(0.5, params.mainCamera.aspect || 16 / 9);
+      qMat.uniforms.uTime.value = params.timeSec;
+      qMat.uniforms.uZoom.value = zoom;
+      (qMat.uniforms.uSway.value as THREE.Vector2).set(params.swayX ?? 0, params.swayY ?? 0);
+
+      params.renderer.setRenderTarget(prevTarget);
+      params.renderer.autoClear = false;
+      params.renderer.clearDepth();
+      params.renderer.render(qScene, qCam);
+    } catch {
+      this.supported = false;
+    } finally {
+      params.renderer.autoClear = prevAutoClear;
+      params.renderer.shadowMap.autoUpdate = prevShadowAuto;
+      params.scene.matrixWorldAutoUpdate = prevMatrixAuto;
+      params.renderer.setRenderTarget(prevTarget);
+      params.viewmodelRoot.visible = prevVmVis;
+      for (let i = 0; i < hideLen; i++) hideList[i].visible = this.prevHideStates[i];
+    }
+    return this.supported;
+  }
+
   dispose(): void {
-    this.rt.dispose();
+    this.rt?.dispose();
+    this.rt = null;
     this.lensMat.dispose();
+    this.binoQuadGeo?.dispose();
+    this.binoQuadGeo = null;
+    this.binoQuadMat?.dispose();
+    this.binoQuadMat = null;
+    this.binoQuadScene = null;
+    this.binoQuadCam = null;
   }
 }
+

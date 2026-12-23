@@ -51,12 +51,20 @@ const TERRACOTTA_RIDGE_CAP_ID = 177;
 const STANDING_SEAM_TIN_ROOF_ID = 178;
 const DARK_PINE_SHINGLE_ROOF_ID = 179;
 
-// 53-bit safe key encoding (vx, vz, quantized floor bucket) so multi-story buildings & caves never collide
+// 53-bit safe key encoding (vx, vz, quantized floor bucket at 0.75m resolution) so mezzanines, stairs & caves never collide
 function xyzKey(vx: number, vz: number, y: number): number {
-  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 1.5) + 16));
+  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 0.75) + 32));
   const ix = Math.max(0, Math.min(131071, vx + 65536));
   const iz = Math.max(0, Math.min(131071, vz + 65536));
   return (ix * 131072 + iz) * 256 + yBucket;
+}
+
+function octileDist(dx: number, dz: number): number {
+  const ax = Math.abs(dx);
+  const az = Math.abs(dz);
+  const mn = ax < az ? ax : az;
+  const mx = ax < az ? az : ax;
+  return mx + 0.41421356 * mn;
 }
 
 function isRoofBlockId(id: number): boolean {
@@ -162,7 +170,15 @@ function sampleCellTransition(
     return null;
   }
 
-  // Slight wall-clearance cost near doors/corners keeps steering away from grazing walls
+  // Soft wall-clearance preference keeps AI centered in doorways, hallways, and alleys
+  const wallVy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((surfaceY + 0.65) / VOXEL_SIZE)));
+  let wallAdj = 0;
+  if (getBlockTrait(world.getBlock(vx + 1, wallVy, vz))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx - 1, wallVy, vz))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx, wallVy, vz + 1))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx, wallVy, vz - 1))?.isSolid) wallAdj++;
+  extraCost += wallAdj * 0.16;
+
   _sampleTrOut.y = surfaceY;
   _sampleTrOut.extraCost = extraCost;
   _sampleTrOut.inWater = inWater;
@@ -351,15 +367,15 @@ export function findLocalPath(
   const open = _astarOpen;
   open.length = 0;
 
-  const heuristic = (vx: number, vz: number) => Math.hypot(gVx - vx, gVz - vz);
   const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
+  const startH = octileDist(gVx - sVx, gVz - sVz);
   nodes.push({
     vx: sVx,
     vz: sVz,
     y: startY,
     g: 0,
-    f: heuristic(sVx, sVz),
+    f: startH,
     parent: -1,
     key: startKey,
     inWater: startInWater,
@@ -369,7 +385,7 @@ export function findLocalPath(
   heapPush(open, nodes, 0);
 
   let bestNodeIdx = 0;
-  let bestNodeH = heuristic(sVx, sVz);
+  let bestNodeH = startH;
   let expansions = 0;
   const cardOk = _cardOk;
 
@@ -380,13 +396,13 @@ export function findLocalPath(
     closed.set(cur.key, cur.passable);
     expansions++;
 
-    const curH = heuristic(cur.vx, cur.vz);
+    const curH = octileDist(gVx - cur.vx, gVz - cur.vz);
     if (curH < bestNodeH) {
       bestNodeH = curH;
       bestNodeIdx = curIdx;
     }
 
-    if (curH <= 1.15) {
+    if (curH <= 1.25) {
       bestNodeIdx = curIdx;
       break;
     }
@@ -417,9 +433,9 @@ export function findLocalPath(
       const prevG = bestG.get(nk);
       if (prevG === undefined || ng < prevG) {
         bestG.set(nk, ng);
-        const h = heuristic(nvx, nvz);
+        const h = octileDist(gVx - nvx, gVz - nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable });
         heapPush(open, nodes, idx);
       }
     }
@@ -441,9 +457,9 @@ export function findLocalPath(
       const prevG = bestG.get(nk);
       if (prevG === undefined || ng < prevG) {
         bestG.set(nk, ng);
-        const h = heuristic(nvx, nvz);
+        const h = octileDist(gVx - nvx, gVz - nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6.0 });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6.0 });
         heapPush(open, nodes, idx);
       }
     }
@@ -470,7 +486,7 @@ export function findLocalPath(
   let i = 0;
   while (i < raw.length) {
     let furthest = i;
-    const maxLook = Math.min(raw.length - 1, i + 8);
+    const maxLook = Math.min(raw.length - 1, i + 16);
     for (let j = maxLook; j > i; j--) {
       if (hasWalkableLine(world, curX, curY, curZ, raw[j].x, raw[j].z, opts)) {
         furthest = j;
@@ -495,6 +511,9 @@ interface CachedEntityPath {
   ttlSec: number;
   failCooldownSec: number;
   lastUsedSec: number;
+  lastProgressX: number;
+  lastProgressZ: number;
+  stuckTimerSec: number;
 }
 
 export class AiPathCache {
@@ -537,14 +556,32 @@ export class AiPathCache {
       }
     }
     let entry = this.entries.get(id);
+    let stuckRecompute = false;
     if (entry) {
       entry.lastUsedSec = this.simTimeSec;
       entry.ttlSec = Math.max(0, entry.ttlSec - dt);
       entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
-      // Advance index cursor instead of O(n) waypoints.shift()
+      // Automatic stall detection: force recompute if entity failed to move >0.14m in 0.6s
+      const movedSq = (x - entry.lastProgressX) ** 2 + (z - entry.lastProgressZ) ** 2;
+      if (movedSq > 0.14 * 0.14) {
+        entry.lastProgressX = x;
+        entry.lastProgressZ = z;
+        entry.stuckTimerSec = 0;
+      } else {
+        entry.stuckTimerSec += dt;
+        if (entry.stuckTimerSec >= 0.60 && entry.failCooldownSec <= 0) {
+          stuckRecompute = true;
+          entry.stuckTimerSec = 0;
+          entry.lastProgressX = x;
+          entry.lastProgressZ = z;
+        }
+      }
+      // Smooth corner rounding: advance index cursor at 0.48m instead of snapping right onto cell center
       while (entry.wpIndex < entry.waypoints.length) {
         const wp = entry.waypoints[entry.wpIndex];
-        if (Math.hypot(wp.x - x, wp.z - z) < 0.34) {
+        const wdx = wp.x - x;
+        const wdz = wp.z - z;
+        if (wdx * wdx + wdz * wdz < 0.48 * 0.48) {
           entry.wpIndex++;
         } else {
           break;
@@ -553,26 +590,37 @@ export class AiPathCache {
     }
 
     const remaining = entry ? entry.waypoints.length - entry.wpIndex : 0;
-    const goalMoved = entry ? Math.hypot(goalX - entry.goalX, goalZ - entry.goalZ) : Infinity;
+    const gdx = entry ? goalX - entry.goalX : 0;
+    const gdz = entry ? goalZ - entry.goalZ : 0;
+    const goalMovedSq = entry ? gdx * gdx + gdz * gdz : Infinity;
     const needPath =
       forceRecompute ||
+      stuckRecompute ||
       !entry ||
-      (entry.failCooldownSec <= 0 && (goalMoved > 1.35 || entry.ttlSec <= 0 || remaining <= 0));
+      (entry.failCooldownSec <= 0 && (goalMovedSq > 1.35 * 1.35 || entry.ttlSec <= 0 || remaining <= 0));
 
     if (needPath) {
-      const dist = Math.hypot(goalX - x, goalZ - z);
+      const dxGoal = goalX - x;
+      const dzGoal = goalZ - z;
       // Only run full A* if > 0.65m away
-      if (dist > 0.65) {
+      if (dxGoal * dxGoal + dzGoal * dzGoal > 0.65 * 0.65) {
         const waypoints = findLocalPath(world, x, y, z, goalX, goalZ, options);
         entry = {
           waypoints,
           wpIndex: 0,
           goalX,
           goalZ,
-          ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
+          ttlSec: waypoints.length > 0 ? 0.68 : 0.45,
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
           lastUsedSec: this.simTimeSec,
+          lastProgressX: x,
+          lastProgressZ: z,
+          stuckTimerSec: 0,
         };
+        if (this.entries.size >= 256 && !this.entries.has(id)) {
+          const firstKey = this.entries.keys().next().value;
+          if (firstKey !== undefined) this.entries.delete(firstKey);
+        }
         this.entries.set(id, entry);
       } else if (entry) {
         entry.waypoints = [];
@@ -580,6 +628,9 @@ export class AiPathCache {
         entry.goalX = goalX;
         entry.goalZ = goalZ;
         entry.lastUsedSec = this.simTimeSec;
+        entry.lastProgressX = x;
+        entry.lastProgressZ = z;
+        entry.stuckTimerSec = 0;
       }
     }
 

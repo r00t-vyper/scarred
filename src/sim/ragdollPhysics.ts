@@ -76,28 +76,41 @@ export function sampleBodySlope(
   halfLen: number,
   halfWid: number,
   sampleGroundY?: (wx: number, wz: number) => number,
+  out?: SlopeSample,
 ): SlopeSample {
-  if (!sampleGroundY) return { floorDeltaY: 0, slopePitch: 0, slopeRoll: 0 };
+  if (!sampleGroundY) {
+    if (out) {
+      out.floorDeltaY = 0;
+      out.slopePitch = 0;
+      out.slopeRoll = 0;
+      return out;
+    }
+    return { floorDeltaY: 0, slopePitch: 0, slopeRoll: 0 };
+  }
   const cosY = Math.cos(entityYaw);
   const sinY = Math.sin(entityYaw);
-  const toWorld = (lx: number, lz: number): [number, number] => [
-    entityX + lx * cosY + lz * sinY,
-    entityZ - lx * sinY + lz * cosY,
-  ];
-  const [cx, cz] = toWorld(localX, localZ);
+
+  const cx = entityX + localX * cosY + localZ * sinY;
+  const cz = entityZ - localX * sinY + localZ * cosY;
   const centerD = clampFiniteDelta(sampleGroundY(cx, cz), entityY, 0);
 
-  const [fx, fz] = toWorld(localX + dirLocalX * halfLen, localZ + dirLocalZ * halfLen);
-  const [bx, bz] = toWorld(localX - dirLocalX * halfLen, localZ - dirLocalZ * halfLen);
-  const frontD = clampFiniteDelta(sampleGroundY(fx, fz), entityY, centerD);
-  const backD = clampFiniteDelta(sampleGroundY(bx, bz), entityY, centerD);
+  const dLenX = dirLocalX * halfLen;
+  const dLenZ = dirLocalZ * halfLen;
+  const flx = localX + dLenX;
+  const flz = localZ + dLenZ;
+  const blx = localX - dLenX;
+  const blz = localZ - dLenZ;
+  const frontD = clampFiniteDelta(sampleGroundY(entityX + flx * cosY + flz * sinY, entityZ - flx * sinY + flz * cosY), entityY, centerD);
+  const backD = clampFiniteDelta(sampleGroundY(entityX + blx * cosY + blz * sinY, entityZ - blx * sinY + blz * cosY), entityY, centerD);
 
-  const latX = -dirLocalZ;
-  const latZ = dirLocalX;
-  const [rx, rz] = toWorld(localX + latX * halfWid, localZ + latZ * halfWid);
-  const [lx, lz] = toWorld(localX - latX * halfWid, localZ - latZ * halfWid);
-  const rightD = clampFiniteDelta(sampleGroundY(rx, rz), entityY, centerD);
-  const leftD = clampFiniteDelta(sampleGroundY(lx, lz), entityY, centerD);
+  const dWidX = -dirLocalZ * halfWid;
+  const dWidZ = dirLocalX * halfWid;
+  const rlx = localX + dWidX;
+  const rlz = localZ + dWidZ;
+  const llx = localX - dWidX;
+  const llz = localZ - dWidZ;
+  const rightD = clampFiniteDelta(sampleGroundY(entityX + rlx * cosY + rlz * sinY, entityZ - rlx * sinY + rlz * cosY), entityY, centerD);
+  const leftD = clampFiniteDelta(sampleGroundY(entityX + llx * cosY + llz * sinY, entityZ - llx * sinY + llz * cosY), entityY, centerD);
 
   // Average supporting plane, lifted slightly if center crowns above ends so torso never clips through hilltops
   const endAvg = (frontD + backD) * 0.5;
@@ -108,6 +121,12 @@ export function sampleBodySlope(
   const spanW = Math.max(0.25, halfWid * 2);
   const slopePitch = Math.max(-0.48, Math.min(0.48, -Math.atan2(frontD - backD, spanL)));
   const slopeRoll = Math.max(-0.42, Math.min(0.42, Math.atan2(rightD - leftD, spanW)));
+  if (out) {
+    out.floorDeltaY = floorDeltaY;
+    out.slopePitch = slopePitch;
+    out.slopeRoll = slopeRoll;
+    return out;
+  }
   return { floorDeltaY, slopePitch, slopeRoll };
 }
 

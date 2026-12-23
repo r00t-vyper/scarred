@@ -122,6 +122,8 @@ export interface MpClientCallbacks {
   onPlayerRespawn?: (msg: Extract<ServerNetMessage, { type: 'player_respawn' }>) => void;
   onChat?: (speaker: string, text: string, colorHex: number) => void;
   onAdminEffect?: (msg: Extract<ServerNetMessage, { type: 'admin_effect' }>) => void;
+  onTeamsSync?: (teams: import('../sim/teams').CustomTeamDef[]) => void;
+  onFlagClaimed?: (msg: Extract<ServerNetMessage, { type: 'flag_claimed' }>) => void;
 }
 
 export class ScarredMpClient {
@@ -182,7 +184,9 @@ export class ScarredMpClient {
     password?: string;
     playerName: string;
     outfitHex: number;
+    appearance?: import('../sim/appearance').CharacterAppearance;
     team?: import('../sim/teams').TeamId | null;
+    customTeamId?: string | null;
     playMode?: PlayMode;
     gear?: NetGearSignature;
     joinLabel?: string;
@@ -296,6 +300,7 @@ export class ScarredMpClient {
 
       const timeoutMs = opts.timeoutMs ?? 6000;
       this.connectTimer = window.setTimeout(() => {
+        if (this.connectGeneration !== gen) return;
         if (this.ws === ws && this.status === 'connecting') {
           this.setStatus('error', `Connection timed out (${Math.round(timeoutMs / 1000)}s).`);
           try { ws.close(); } catch { /* ignore */ }
@@ -305,7 +310,7 @@ export class ScarredMpClient {
             const delay = Math.min(8000, 1000 * Math.pow(1.6, this.reconnectAttempts - 1));
             this.setStatus('disconnected', `Lost connection — retrying (${this.reconnectAttempts}/5) in ${Math.round(delay / 1000)}s...`);
             this.reconnectTimer = window.setTimeout(() => {
-              if (!this.manualDisconnect && this.lastConnectOpts) {
+              if (!this.manualDisconnect && this.connectGeneration === gen && this.lastConnectOpts) {
                 this.connect(this.lastConnectOpts, true);
               }
             }, delay);
@@ -382,7 +387,9 @@ export class ScarredMpClient {
       protocolVersion: MP_PROTOCOL_VERSION,
       name: sanitizePlayerName(opts.playerName),
       outfitHex: sanitizeOutfitHex(opts.outfitHex),
+      ...(opts.appearance ? { appearance: opts.appearance } : {}),
       team: opts.team ?? null,
+      ...(opts.customTeamId ? { customTeamId: opts.customTeamId } : {}),
       playMode: opts.playMode ?? 'survival',
       ...(opts.gear ? { gear: opts.gear } : {}),
       ...(passwordProof ? { passwordProof } : {}),
@@ -471,9 +478,6 @@ export class ScarredMpClient {
       }
       case 'snapshot': {
         if (!Array.isArray(msg.players)) return;
-        while (this.pendingInputs.length > 0 && this.pendingInputs[0].seq <= msg.localAckSeq) {
-          this.pendingInputs.shift();
-        }
         for (const p of msg.players) {
           if (p && typeof p.id === 'string' && p.id !== this.playerId) {
             this.remotePlayers.set(p.id, p);
@@ -562,6 +566,12 @@ export class ScarredMpClient {
       case 'admin_effect':
         this.callbacks.onAdminEffect?.(msg);
         break;
+      case 'teams_sync':
+        if (Array.isArray(msg.teams)) this.callbacks.onTeamsSync?.(msg.teams);
+        break;
+      case 'flag_claimed':
+        this.callbacks.onFlagClaimed?.(msg);
+        break;
       case 'error':
         this.manualDisconnect = true;
         this.setStatus('error', String(msg.message || 'Server error.'));
@@ -572,13 +582,15 @@ export class ScarredMpClient {
 
   send(msg: ClientNetMessage): void {
     try {
+      const canQueueP2p = !this.p2p && this.serverUrl.startsWith('p2p://') && !this.manualDisconnect;
+      if (!this.p2p && !canQueueP2p && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) return;
       const encoded = JSON.stringify(msg);
       if (utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
       if (this.p2p) {
         this.p2p.send(encoded);
         return;
       }
-      if (this.serverUrl.startsWith('p2p://') && !this.manualDisconnect) {
+      if (canQueueP2p) {
         if (this.pendingP2pMessages.length >= 32) {
           this.pendingP2pMessages.shift();
         }
@@ -595,16 +607,32 @@ export class ScarredMpClient {
   sendInput(state: Omit<Extract<ClientNetMessage, { type: 'input' }>, 'type' | 'seq'>): void {
     if (this.status !== 'connected') return;
     this.seq++;
-    this.pendingInputs.push({ seq: this.seq, x: state.x, y: state.y, z: state.z });
-    if (this.pendingInputs.length > 60) this.pendingInputs.shift();
     this.send({ type: 'input', seq: this.seq, ...state });
+  }
+
+  sendCreateTeam(team: import('../sim/teams').CustomTeamDef): void {
+    this.send({ type: 'team_create', team });
+  }
+
+  sendJoinTeam(teamId: string | null): void {
+    this.send({ type: 'team_join', teamId });
+  }
+
+  sendFlagClaim(claim: Omit<Extract<ClientNetMessage, { type: 'flag_claim' }>, 'type'>): void {
+    this.send({ type: 'flag_claim', ...claim });
+  }
+
+  sendPlayerDied(cause: import('../sim/teams').PlayerDeathCause | string, detail?: string): void {
+    this.send({ type: 'player_died', cause, detail });
   }
 
   private cleanupSocket(): void {
     window.clearTimeout(this.connectTimer);
+    this.connectTimer = 0;
     window.clearTimeout(this.helloFallbackTimer);
     this.helloFallbackTimer = 0;
     window.clearInterval(this.pingTimer);
+    this.pingTimer = 0;
     const prevP2p = this.p2p;
     this.p2p = null;
     if (prevP2p) {
@@ -635,6 +663,7 @@ export class ScarredMpClient {
     this.remotePlayers.clear();
     this.lockedContainers.clear();
     this.pendingInputs.length = 0;
+    this.pendingP2pMessages.length = 0;
     this.sleepStatus = null;
     this.pingMs = 0;
     if (emitStatus) this.setStatus('idle');

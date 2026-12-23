@@ -483,19 +483,19 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
                   if (!inView) return null;
                   const cSvg = toSvg(centerWorld.x, centerWorld.z);
                   const polyStr = svgPts.map((p) => `${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(' ');
-                  const fillOp = hx.level >= 3 ? 0.3 : hx.level === 2 ? 0.2 : 0.14;
+                  const fillOp = hx.teamClaimed ? 0.36 : hx.level >= 3 ? 0.3 : hx.level === 2 ? 0.2 : 0.14;
                   return (
                     <g key={`hex_${hx.q}_${hx.r}`}>
                       <polygon
                         points={polyStr}
                         fill={hx.colorCss}
                         fillOpacity={fillOp}
-                        stroke={hx.contested ? '#f5b041' : hx.colorCss}
-                        strokeWidth={hx.contested ? 1.8 : hx.level >= 3 ? 1.4 : 0.95}
-                        strokeOpacity={hx.contested ? 0.9 : 0.65}
-                        strokeDasharray={hx.contested ? '4 2.5' : undefined}
+                        stroke={hx.teamClaimed ? '#fff6e0' : hx.contested ? '#f5b041' : hx.colorCss}
+                        strokeWidth={hx.teamClaimed ? 1.85 : hx.contested ? 1.8 : hx.level >= 3 ? 1.4 : 0.95}
+                        strokeOpacity={hx.teamClaimed ? 0.92 : hx.contested ? 0.9 : 0.65}
+                        strokeDasharray={hx.contested && !hx.teamClaimed ? '4 2.5' : undefined}
                       />
-                      {hx.level >= 3 && (
+                      {(hx.level >= 3 || hx.teamClaimed) && (
                         <text
                           x={cSvg.sx}
                           y={cSvg.sy + 3}

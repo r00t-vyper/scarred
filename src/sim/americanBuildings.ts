@@ -22,6 +22,15 @@ import {
 import type { StructureContext } from './structures';
 import { VOXEL_SIZE } from './voxelWorld';
 import { FIREARM_DISPLAY_LABELS, createWorldLootItem } from './worldLoot';
+import {
+  InteriorPlacementGuard,
+  TOWN_HALF_SPAN_X,
+  TOWN_HALF_SPAN_Z,
+  generateProceduralTownPlan,
+  type ExpandedTownBuildingKind,
+  type TownBuildingSlot,
+} from './townLayout';
+import { WATER_TOWER_DIMS } from './waterTowerStyle';
 
 export type AmericanRegionId =
   | 'wyoming_frontier'
@@ -453,6 +462,7 @@ export function stampProceduralHouse(
   biome: string,
   forcedArchetype?: HouseArchetype,
   groundBlockOverride?: number,
+  isAbandoned = false,
 ): { x1: number; z1: number; archetype: HouseArchetype } {
   const { world } = ctx;
   const theme = getRegionalTheme(biome);
@@ -603,7 +613,8 @@ export function stampProceduralHouse(
       }
       for (let s = 0; s < 5; s++) {
         world.setBlock(x0 + 2, fY + s, z0 + 6 - s, BLOCK_IDS.PINE_STAIRS, false);
-        world.setBlockFacing(x0 + 2, fY + s, z0 + 6 - s, 1);
+        // Steps run toward -Z (North), so high riser MUST face North (0), not South (1)!
+        world.setBlockFacing(x0 + 2, fY + s, z0 + 6 - s, 0);
       }
       world.setBlock(x0 + 6, fY + 4, z0 + 5, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
       world.setBlock(x0 + 6, fY + 9, z0 + 5, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
@@ -695,31 +706,78 @@ export function stampProceduralHouse(
     }
   }
 
-  // Interior furniture & loot (clean, uncluttered layouts keeping doorways & walkways wide open)
+  // Guarded interior furniture placement: zero wall clipping, zero overlap, clear doorway & stairwell!
+  const houseGuard = new InteriorPlacementGuard(x0, z0, x1, z1, fY, archetype === 'a_frame_cabin' ? 1.8 : 1.15);
+  houseGuard.addKeepOutVoxels(doorX - 1, z1 - 3, doorX + 2, z1);
+  if (archetype === 'colonial_two_story') {
+    houseGuard.addKeepOutVoxels(x0 + 1, z0 + 1, x0 + 3, z0 + 7);
+  } else if (archetype === 'a_frame_cabin') {
+    houseGuard.addKeepOutVoxels(x0 + 2, z0 + 4, x0 + 4, z0 + 6);
+  }
+
   const furnPick = Math.floor(detHash(x0, z0, hSeed + 19) * 3);
-  ctx.registerContainer(
+  houseGuard.tryRegister(
+    world,
     makeContainer(
       furnPick === 0 ? 'bed' : 'bedroll',
       furnPick === 0 ? 'Residential Bed' : 'Camped Floor Bedroll',
-      (x1 - 2.2) * VOXEL_SIZE,
+      (x1 - 2.3) * VOXEL_SIZE,
       fY * VOXEL_SIZE,
-      (z0 + 2.4) * VOXEL_SIZE,
+      (z0 + 3.0) * VOXEL_SIZE,
       0,
       'civilian',
       false,
     ),
+    ctx.registerContainer,
   );
   if (furnPick !== 2) {
-    ctx.registerContainer(
-      makeContainer('dresser', 'Bedroom Dresser', (x1 - 1.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 1.8) * VOXEL_SIZE, -Math.PI * 0.5, 'civilian'),
+    houseGuard.tryRegister(
+      world,
+      makeContainer('dresser', 'Bedroom Dresser', (x1 - 2.1) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 2.3) * VOXEL_SIZE, -Math.PI * 0.5, 'civilian'),
+      ctx.registerContainer,
     );
   }
-  ctx.registerContainer(
-    makeContainer(furnPick === 2 ? 'footlocker' : 'crate', 'Home Supply Box', (x0 + 2.0) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 2.6) * VOXEL_SIZE, 0.2, furnPick === 1 ? 'grocery' : 'civilian'),
+  houseGuard.tryRegister(
+    world,
+    makeContainer(furnPick === 2 ? 'footlocker' : 'crate', 'Home Supply Box', (x0 + 2.4) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 2.8) * VOXEL_SIZE, 0, furnPick === 1 ? 'grocery' : 'civilian'),
+    ctx.registerContainer,
   );
-  ctx.registerContainer(
-    makeContainer('couch', 'Living Room Sofa', (x0 + 3.2) * VOXEL_SIZE, fY * VOXEL_SIZE, (z0 + 5.8) * VOXEL_SIZE, 0, 'civilian', false),
+  houseGuard.tryRegister(
+    world,
+    makeContainer('couch', 'Living Room Sofa', (x0 + 3.8) * VOXEL_SIZE, fY * VOXEL_SIZE, (z1 - 2.5) * VOXEL_SIZE, Math.PI, 'civilian', false),
+    ctx.registerContainer,
   );
+
+  // If house belongs to an abandoned town, nail wooden plank barricades over doorway & ground windows!
+  if (isAbandoned) {
+    for (let by = 0; by <= 2; by++) {
+      world.setBlock(doorX, fY + by, z1 + 1, BLOCK_IDS.PLANK_BARRICADE, false);
+      world.setBlockFacing(doorX, fY + by, z1 + 1, 0);
+      world.setBlock(doorX + 1, fY + by, z1 + 1, BLOCK_IDS.PLANK_BARRICADE, false);
+      world.setBlockFacing(doorX + 1, fY + by, z1 + 1, 0);
+    }
+    for (const wx of [x0 + 2, x0 + 3, x1 - 3, x1 - 2]) {
+      for (let wy = 2; wy <= 3; wy++) {
+        if (world.getBlock(wx, fY + wy, z1) === theme.glass) {
+          world.setBlock(wx, fY + wy, z1 + 1, BLOCK_IDS.PLANK_BARRICADE, false);
+          world.setBlockFacing(wx, fY + wy, z1 + 1, 0);
+        }
+      }
+    }
+    if (detHash(x0 + 7, z0 + 11, hSeed) > 0.45) {
+      ctx.registerProp(
+        makeProp(
+          detHash(x0, z0, hSeed + 51) > 0.72 ? 'skeleton' : 'corpse_survivor',
+          (x0 + 2.5) * VOXEL_SIZE,
+          fY * VOXEL_SIZE,
+          (z0 + 1.9) * VOXEL_SIZE,
+          0,
+          undefined,
+          'slumped_wall',
+        ),
+      );
+    }
+  }
 
   // Sparse, cleanly spaced household loot (no floor clutter piles!)
   const lHash = (salt: number) => detHash(x0 + salt * 7, z0 + salt * 13, hSeed);
@@ -997,42 +1055,104 @@ export function stampProceduralFarm(
 }
 
 /**
- * Helper: stamps one of 10 distinct American commercial/civic buildings for procedural towns!
+ * Helper: nails breakable, non-climbable wall-hugging plank barricades over a building's exterior door and ground windows.
+ */
+function barricadeBuildingExterior(
+  ctx: StructureContext,
+  slot: TownBuildingSlot,
+  y0: number,
+  glassIds: readonly number[],
+): void {
+  const { world } = ctx;
+  const { x0, z0, x1, z1, doorFacing } = slot;
+  const isHorizDoor = doorFacing === 'north' || doorFacing === 'south';
+  if (isHorizDoor) {
+    const wallZ = doorFacing === 'south' ? z1 : z0;
+    const outZ = doorFacing === 'south' ? wallZ + 1 : wallZ - 1;
+    const facing: 0 | 1 = doorFacing === 'south' ? 0 : 1; // hug the door wall!
+    for (let dx = slot.doorX; dx <= slot.doorX + 1; dx++) {
+      for (let by = 0; by <= 2; by++) {
+        world.setBlock(dx, y0 + by, outZ, BLOCK_IDS.PLANK_BARRICADE, false);
+        world.setBlockFacing(dx, y0 + by, outZ, facing);
+      }
+    }
+    for (let x = x0 + 1; x <= x1 - 1; x++) {
+      for (let by = 2; by <= 3; by++) {
+        const b = world.getBlock(x, y0 + by, wallZ);
+        if (glassIds.includes(b)) {
+          world.setBlock(x, y0 + by, outZ, BLOCK_IDS.PLANK_BARRICADE, false);
+          world.setBlockFacing(x, y0 + by, outZ, facing);
+        }
+      }
+    }
+  } else {
+    const wallX = doorFacing === 'east' ? x1 : x0;
+    const outX = doorFacing === 'east' ? wallX + 1 : wallX - 1;
+    const facing: 2 | 3 = doorFacing === 'east' ? 3 : 2;
+    for (let dz = slot.doorZ; dz <= slot.doorZ + 1; dz++) {
+      for (let by = 0; by <= 2; by++) {
+        world.setBlock(outX, y0 + by, dz, BLOCK_IDS.PLANK_BARRICADE, false);
+        world.setBlockFacing(outX, y0 + by, dz, facing);
+      }
+    }
+    for (let z = z0 + 1; z <= z1 - 1; z++) {
+      for (let by = 2; by <= 3; by++) {
+        const b = world.getBlock(wallX, y0 + by, z);
+        if (glassIds.includes(b)) {
+          world.setBlock(outX, y0 + by, z, BLOCK_IDS.PLANK_BARRICADE, false);
+          world.setBlockFacing(outX, y0 + by, z, facing);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Helper: stamps one of 11 distinct commercial/civic buildings for procedural towns,
+ * strictly guarding every piece of furniture/loot against walls, blocks, counters, doorways, and each other.
  */
 function stampTownBuilding(
   ctx: StructureContext,
-  kind: TownBuildingKind,
-  x0: number,
-  z0: number,
-  x1: number,
-  z1: number,
+  slot: TownBuildingSlot,
   y0: number,
-  doorFaceSouth: boolean,
   theme: RegionalTheme,
-  groundBlock: number,
+  isAbandoned: boolean,
 ): void {
   const { world } = ctx;
+  const { kind, x0, z0, x1, z1 } = slot;
+  const doorFaceSouth = slot.doorFacing !== 'north';
   const doorZ = doorFaceSouth ? z1 : z0;
   const doorX = Math.floor((x0 + x1) * 0.5) - 1;
   const outDir = doorFaceSouth ? 1 : -1;
+  const backZ = doorFaceSouth ? z0 : z1;
+  const inDir = doorFaceSouth ? 1 : -1;
 
   const isConcreteFloor =
     kind === 'gas_station' ||
     kind === 'auto_garage' ||
     kind === 'fire_station' ||
-    kind === 'sheriff_pd' ||
-    kind === 'clinic_pharmacy';
+    kind === 'police_station' ||
+    kind === 'medical_center' ||
+    kind === 'grocery_store';
+
+  pourFooting(ctx, x0, z0, x1, z1, y0, theme.foundation);
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
-      world.setBlock(x, y0 - 1, z, isConcreteFloor ? BLOCK_IDS.POURED_CONCRETE : BLOCK_IDS.PINE_FLOOR_PLANK, false);
+      world.setBlock(
+        x,
+        y0 - 1,
+        z,
+        isConcreteFloor ? BLOCK_IDS.POURED_CONCRETE : BLOCK_IDS.PINE_FLOOR_PLANK,
+        false,
+      );
     }
   }
-  clearBoxAir(ctx, x0, y0, z0, x1, y0 + 10, z1);
+  clearBoxAir(ctx, x0, y0, z0, x1, y0 + 11, z1);
 
   const wallBlock =
-    kind === 'fire_station' || kind === 'sheriff_pd'
+    kind === 'fire_station' || kind === 'police_station'
       ? BLOCK_IDS.TOWN_BRICK_WALL
-      : kind === 'auto_garage'
+      : kind === 'auto_garage' || kind === 'grocery_store'
         ? BLOCK_IDS.CINDERBLOCK_WALL
         : kind === 'diner'
           ? BLOCK_IDS.HOUSE_SIDING_CREAM
@@ -1040,20 +1160,26 @@ function stampTownBuilding(
             ? BLOCK_IDS.HOUSE_SIDING_SLATE
             : kind === 'motel'
               ? BLOCK_IDS.HOUSE_SIDING_SAND
-              : kind === 'clinic_pharmacy'
+              : kind === 'medical_center'
                 ? BLOCK_IDS.HOUSE_SIDING_SAGE
-                : kind === 'hardware_store'
+                : kind === 'essential_store' || kind === 'hardware_store'
                   ? BLOCK_IDS.WEATHERED_SHIPLAP
                   : theme.wallPrimary[0];
 
-  const wallH = kind === 'fire_station' ? 6 : 5;
+  const wallH = kind === 'fire_station' || kind === 'grocery_store' ? 6 : 5;
   for (let y = 0; y <= wallH; y++) {
     for (let x = x0; x <= x1; x++) {
       for (let z = z0; z <= z1; z++) {
         const onWall = x === x0 || x === x1 || z === z0 || z === z1;
         if (!onWall) continue;
-        // Wide open bay doors for auto garage & fire station!
-        if ((kind === 'auto_garage' || kind === 'fire_station') && z === doorZ && x >= x0 + 2 && x <= x0 + 6 && y <= 4) {
+        // Wide bay openings for auto garage & fire station (keep doorway clear of frame!)
+        if (
+          (kind === 'auto_garage' || kind === 'fire_station') &&
+          z === doorZ &&
+          x >= x0 + 2 &&
+          x <= Math.min(doorX - 2, x0 + 6) &&
+          y <= 4
+        ) {
           continue;
         }
         if (z === doorZ && (x === doorX || x === doorX + 1) && y <= 3) continue;
@@ -1061,48 +1187,71 @@ function stampTownBuilding(
           z === doorZ &&
           y >= 2 &&
           y <= 3 &&
-          (kind === 'diner' || kind === 'gas_station' || kind === 'clinic_pharmacy' || kind === 'general_store') &&
+          (kind === 'diner' ||
+            kind === 'gas_station' ||
+            kind === 'medical_center' ||
+            kind === 'grocery_store' ||
+            kind === 'essential_store') &&
           Math.abs(x - doorX - 0.5) >= 2.2 &&
           x > x0 + 1 &&
           x < x1 - 1;
-        const isWin =
-          y >= 2 && y <= 3 && z === doorZ && (x === x0 + 3 || x === x1 - 3);
-        const wId = isGlassFront
-          ? kind === 'clinic_pharmacy'
-            ? BLOCK_IDS.GLASS_SAGE
-            : kind === 'general_store'
-              ? BLOCK_IDS.GLASS_COBALT
-              : BLOCK_IDS.GLASS_CLEAR
-          : isWin
-            ? kind === 'sheriff_pd'
-              ? BLOCK_IDS.GLASS_SMOKED
-              : theme.glass
-            : (kind === 'diner' && y <= 1)
-              ? BLOCK_IDS.TOWN_BRICK_WALL
-              : wallBlock;
+        const isSideWin =
+          y >= 2 &&
+          y <= 3 &&
+          (x === x0 || x === x1) &&
+          (z === Math.floor((z0 + z1) * 0.5) || z === Math.floor((z0 + z1) * 0.5) + 1);
+        const isWin = y >= 2 && y <= 3 && z === doorZ && (x === x0 + 3 || x === x1 - 3);
+        const wId =
+          isGlassFront || isSideWin
+            ? kind === 'medical_center'
+              ? BLOCK_IDS.GLASS_SAGE
+              : kind === 'grocery_store'
+                ? BLOCK_IDS.GLASS_COBALT
+                : BLOCK_IDS.GLASS_CLEAR
+            : isWin
+              ? kind === 'police_station'
+                ? BLOCK_IDS.GLASS_SMOKED
+                : theme.glass
+              : (kind === 'diner' || kind === 'grocery_store') && y <= 1
+                ? BLOCK_IDS.TOWN_BRICK_WALL
+                : wallBlock;
         world.setBlock(x, y0 + y, z, wId, false);
       }
     }
   }
 
   // Doors
-  const doorBlock = kind === 'sheriff_pd' ? BLOCK_IDS.IRON_DOOR_CLOSED : BLOCK_IDS.PINE_DOOR_PANEL;
+  const doorBlock = kind === 'police_station' ? BLOCK_IDS.IRON_DOOR_CLOSED : BLOCK_IDS.PINE_DOOR_PANEL;
   buildDoubleDoorZ(ctx, doorX, y0, doorZ, doorBlock, theme.trimPost);
 
-  // Flat parapet modern roof for gas/diner/garage/fire/clinic/motel; pitched for others
+  // Roofs (flat parapet for civic/commercial, pitched gable for gun/hardware/essentials)
   const useFlat =
     kind === 'gas_station' ||
     kind === 'diner' ||
     kind === 'auto_garage' ||
     kind === 'fire_station' ||
-    kind === 'clinic_pharmacy' ||
+    kind === 'police_station' ||
+    kind === 'medical_center' ||
+    kind === 'grocery_store' ||
     kind === 'motel';
   if (useFlat) {
     for (let x = x0 - 1; x <= x1 + 1; x++) {
       for (let z = z0 - 1; z <= z1 + 1; z++) {
         world.setBlock(x, y0 + wallH + 1, z, theme.roofFlat, false);
         const onRim = x === x0 - 1 || x === x1 + 1 || z === z0 - 1 || z === z1 + 1;
-        if (onRim) world.setBlock(x, y0 + wallH + 2, z, wallBlock, false);
+        if (onRim) {
+          world.setBlock(
+            x,
+            y0 + wallH + 2,
+            z,
+            kind === 'police_station'
+              ? BLOCK_IDS.VAULT_STEEL_WALL
+              : kind === 'medical_center'
+                ? BLOCK_IDS.HOUSE_SIDING_CREAM
+                : wallBlock,
+            false,
+          );
+        }
       }
     }
   } else {
@@ -1126,13 +1275,85 @@ function stampTownBuilding(
     }
   }
 
-  // Ceiling fluorescent lighting
+  // Ceiling lighting spaced cleanly along ceiling
   world.setBlock(doorX, y0 + wallH, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  if (x1 - x0 >= 16) {
+    world.setBlock(x0 + 4, y0 + wallH, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(x1 - 4, y0 + wallH, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  }
 
-  // Signature exterior & interior detailing per building type
-  const inZ = doorFaceSouth ? z0 + 2 : z1 - 2;
-  if (kind === 'gas_station') {
-    // Iconic gas station canopy overhang supported by 4 steel pillars + pump islands!
+  // Interior Placement Guard: prevents ANY furniture/container from clipping into walls, counters, doorways, or each other!
+  const guard = new InteriorPlacementGuard(x0, z0, x1, z1, y0, 1.12);
+  // Keep doorway interior landing wide open
+  guard.addKeepOutVoxels(
+    doorX - 1,
+    doorFaceSouth ? doorZ - 3 : doorZ,
+    doorX + 2,
+    doorFaceSouth ? doorZ : doorZ + 3,
+  );
+  const place = (c: ReturnType<typeof makeContainer>) => guard.tryRegister(world, c, ctx.registerContainer);
+
+  const counterZ = backZ + inDir * 3;
+  const midZ = (z0 + z1) * 0.5;
+  const nearFrontZ = doorZ - outDir * 3.0;
+  const backRowZ = backZ + inDir * 1.9;
+  const bHash = (s: number) => detHash(x0 + s * 11, z0 + s * 17, ctx.seed + 881);
+
+  if (kind === 'police_station') {
+    // Booking counter + armored holding cell + reloading bench + armory gun case + evidence locker
+    for (let x = x0 + 2; x <= doorX + 1; x++) {
+      world.setBlock(x, y0, counterZ, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    // Back-right holding cell partition with iron door & steel bars
+    const cellX = x1 - 5;
+    for (let z = Math.min(backZ, backZ + inDir * 5); z <= Math.max(backZ, backZ + inDir * 5); z++) {
+      for (let y = 0; y <= 3; y++) {
+        if (z === backZ + inDir * 2 && y <= 2) {
+          world.setBlock(cellX, y0 + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
+        } else if (z !== backZ) {
+          world.setBlock(cellX, y0 + y, z, y === 1 || y === 2 ? BLOCK_IDS.WHITE_PICKET_FENCE : BLOCK_IDS.VAULT_STEEL_WALL, false);
+        }
+      }
+    }
+    world.setBlock(x0 + 2, y0, backZ + inDir * 1, BLOCK_IDS.RELOADING_BENCH, false);
+    place(makeContainer('gun_case', 'PD Armory Case', (x0 + 5.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'gunshop'));
+    place(makeContainer('footlocker', 'Evidence Locker', (x0 + 2.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, nearFrontZ * VOXEL_SIZE, 0, 'military'));
+    place(makeContainer('bed', 'Holding Cell Cot', (x1 - 2.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, Math.PI * 0.5, 'civilian', false));
+    ctx.registerLoot(createWorldLootItem({ kind: 'gun', x: (x0 + 6.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: midZ * VOXEL_SIZE, yaw: 0.4, label: FIREARM_DISPLAY_LABELS.wpn_9mm_pistol, weaponCode: 'wpn_9mm_pistol' }));
+  } else if (kind === 'medical_center') {
+    // Triage reception desk, pharmacy med cabinets, spaced exam beds (zero clipping!)
+    for (let x = x0 + 2; x <= x0 + 6; x++) {
+      world.setBlock(x, y0, nearFrontZ > midZ ? Math.floor(midZ + 1) : Math.ceil(midZ - 1), BLOCK_IDS.STORE_COUNTER, false);
+    }
+    place(makeContainer('ambulance_med', 'Pharmacy Med Cabinet', (x0 + 3.0) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'medical'));
+    place(makeContainer('ambulance_med', 'Triage Supply Cabinet', (x0 + 6.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'medical'));
+    place(makeContainer('bed', 'Exam Bed A', (x1 - 3.0) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'medical', false));
+    place(makeContainer('bed', 'Exam Bed B', (x1 - 3.0) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ + inDir * 1.4) * VOXEL_SIZE, 0, 'medical', false));
+    place(makeContainer('crate', 'Surgical Reserve Box', (x1 - 7.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'medical'));
+  } else if (kind === 'grocery_store') {
+    // Wide supermarket with clean parallel grocery aisles + checkout counter + backroom crates
+    const checkZ = doorZ - outDir * 3;
+    for (let x = x0 + 2; x <= x0 + 6; x++) {
+      world.setBlock(x, y0, checkZ, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    for (let x = x1 - 6; x <= x1 - 2; x++) {
+      world.setBlock(x, y0, checkZ, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    place(makeContainer('grocery_shelf', 'Grocery Aisle 1', (x0 + 4.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ - 0.5) * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('grocery_shelf', 'Grocery Aisle 2', (x0 + 9.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ - 0.5) * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('grocery_shelf', 'Grocery Aisle 3', (x1 - 4.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, (midZ - 0.5) * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('crate', 'Backroom Bulk Foods', (x0 + 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('crate', 'Water Pallet Crate', (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'grocery'));
+  } else if (kind === 'essential_store') {
+    // Survival & household essentials outfitter with counter, shelving, bench & crates
+    for (let x = x0 + 2; x <= x1 - 2; x++) {
+      if (Math.abs(x - doorX) > 2) world.setBlock(x, y0, backZ + inDir * 2, BLOCK_IDS.STORE_COUNTER, false);
+    }
+    place(makeContainer('grocery_shelf', 'Essentials Shelf A', (x0 + 3.8) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('grocery_shelf', 'Essentials Shelf B', (x1 - 3.8) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'civilian'));
+    place(makeContainer('crate', 'Utility Gear Crate', (x0 + 2.8) * VOXEL_SIZE, y0 * VOXEL_SIZE, nearFrontZ * VOXEL_SIZE, 0, 'civilian'));
+    world.setBlock(x1 - 2, y0, backZ + inDir * 1, BLOCK_IDS.CARPENTRY_BENCH, false);
+  } else if (kind === 'gas_station') {
     const cz0 = doorFaceSouth ? z1 + 2 : z0 - 6;
     const cz1 = doorFaceSouth ? z1 + 6 : z0 - 2;
     for (let x = x0 + 1; x <= x1 - 1; x++) {
@@ -1146,29 +1367,28 @@ function stampTownBuilding(
     }
     world.setBlock(x0 + 5, y0, midCz, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
     world.setBlock(x1 - 5, y0, midCz, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
-    ctx.registerContainer(makeContainer('grocery_shelf', 'Mart Snack Rack', (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'grocery'));
-    ctx.registerContainer(makeContainer('crate', 'Gas Station Backroom Crate', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'civilian'));
+    place(makeContainer('grocery_shelf', 'Mart Snack Rack', (x0 + 3.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('crate', 'Gas Station Backroom Crate', (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'civilian'));
   } else if (kind === 'diner') {
     for (let x = x0 + 2; x <= x1 - 2; x++) {
-      world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
+      world.setBlock(x, y0, backZ + inDir * 2, BLOCK_IDS.STORE_COUNTER, false);
     }
-    const shelfZ = (z0 + z1) * 0.5;
-    ctx.registerContainer(makeContainer('grocery_shelf', 'Diner Pantry Shelf', (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, 'grocery'));
-    ctx.registerContainer(makeContainer('couch', 'Vinyl Diner Booth', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, shelfZ * VOXEL_SIZE, 0, 'civilian', false));
+    place(makeContainer('grocery_shelf', 'Diner Pantry Shelf', (x0 + 3.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'grocery'));
+    place(makeContainer('couch', 'Vinyl Diner Booth', (x1 - 3.6) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, Math.PI, 'civilian', false));
+    place(makeContainer('table', 'Diner Table', (x0 + 7.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'civilian', false));
   } else if (kind === 'motel') {
-    // Covered balcony awning + room beds
     for (let x = x0; x <= x1; x++) {
       world.setBlock(x, y0 + 4, doorZ + outDir, theme.roofFlat, false);
       world.setBlock(x, y0 + 4, doorZ + outDir * 2, theme.roofFlat, false);
     }
-    ctx.registerContainer(makeContainer('bed', 'Motel Room Bed', (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'civilian', false));
-    ctx.registerContainer(makeContainer('dresser', 'Motel Nightstand', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'civilian'));
+    place(makeContainer('bed', 'Motel Room Bed A', (x0 + 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'civilian', false));
+    place(makeContainer('dresser', 'Motel Nightstand', (x0 + 6.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'civilian'));
+    place(makeContainer('bed', 'Motel Room Bed B', (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'civilian', false));
   } else if (kind === 'auto_garage') {
-    world.setBlock(x1 - 2, y0, inZ, BLOCK_IDS.SMITHING_FORGE, false);
-    world.setBlock(x1 - 4, y0, inZ, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
-    ctx.registerContainer(makeContainer('crate', 'Mechanic Tool Chest', (x1 - 2.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, (z0 + z1) * 0.5 * VOXEL_SIZE, 0, 'military'));
+    world.setBlock(x1 - 2, y0, backZ + inDir * 1, BLOCK_IDS.SMITHING_FORGE, false);
+    world.setBlock(x1 - 4, y0, backZ + inDir * 1, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+    place(makeContainer('crate', 'Mechanic Tool Chest', (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'military'));
   } else if (kind === 'fire_station') {
-    // Iconic tall hose drying tower
     for (let hy = wallH + 1; hy <= wallH + 5; hy++) {
       for (let tx = x1 - 3; tx <= x1; tx++) {
         for (let tz = z0; tz <= z0 + 3; tz++) {
@@ -1177,43 +1397,28 @@ function stampTownBuilding(
         }
       }
     }
-    ctx.registerContainer(makeContainer('ambulance_med', 'Firehouse EMS Cabinet', (x1 - 2.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'medical'));
-    ctx.registerContainer(makeContainer('footlocker', 'Turnout Gear Locker', (x0 + 2.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'military'));
-  } else if (kind === 'sheriff_pd') {
-    world.setBlock(x0 + 2, y0, inZ, BLOCK_IDS.RELOADING_BENCH, false);
-    ctx.registerContainer(makeContainer('gun_case', 'Sheriff Armory Case', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'gunshop'));
-    ctx.registerLoot(createWorldLootItem({ kind: 'gun', x: (x0 + 5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (z0 + z1) * 0.5 * VOXEL_SIZE, yaw: 0.4, label: FIREARM_DISPLAY_LABELS.wpn_9mm_pistol, weaponCode: 'wpn_9mm_pistol' }));
-  } else if (kind === 'clinic_pharmacy') {
-    ctx.registerContainer(makeContainer('ambulance_med', 'Pharmacy Med Cabinet', (x0 + 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'medical'));
-    ctx.registerContainer(makeContainer('bed', 'Clinic Exam Bed', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'medical', false));
+    place(makeContainer('ambulance_med', 'Firehouse EMS Cabinet', (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'medical'));
+    place(makeContainer('footlocker', 'Turnout Gear Locker', (x0 + 3.0) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'military'));
   } else if (kind === 'hardware_store') {
-    world.setBlock(x0 + 2, y0, inZ, BLOCK_IDS.CARPENTRY_BENCH, false);
-    ctx.registerContainer(makeContainer('crate', 'Hardware Surplus Crate', (x1 - 3) * VOXEL_SIZE, y0 * VOXEL_SIZE, inZ * VOXEL_SIZE, 0, 'civilian'));
+    world.setBlock(x0 + 2, y0, backZ + inDir * 1, BLOCK_IDS.CARPENTRY_BENCH, false);
+    place(makeContainer('crate', 'Hardware Surplus Crate', (x1 - 3.2) * VOXEL_SIZE, y0 * VOXEL_SIZE, backRowZ * VOXEL_SIZE, 0, 'civilian'));
+    place(makeContainer('grocery_shelf', 'Tool Display Rack', (x0 + 4.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'civilian'));
   } else if (kind === 'gun_tackle') {
-    for (let x = x0 + 2; x <= x1 - 2; x++) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
-    const aisleZ = (z0 + z1) * 0.5;
-    ctx.registerContainer(makeContainer('gun_case', 'Rifle Display Case', (x0 + 4) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, 'gunshop'));
-    ctx.registerLoot(createWorldLootItem({ kind: 'gun', x: (x1 - 4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: aisleZ * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: 'wpn_ar15_556' }));
-  } else {
-    for (let x = x0 + 2; x <= x1 - 2; x++) {
-      if (Math.abs(x - doorX) > 1) world.setBlock(x, y0, inZ, BLOCK_IDS.STORE_COUNTER, false);
-    }
-    const aisleZ = (z0 + z1) * 0.5;
-    ctx.registerContainer(makeContainer('grocery_shelf', 'General Store Shelf', (x0 + 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, 'grocery'));
-    ctx.registerContainer(makeContainer('grocery_shelf', 'Canned Goods Shelf', (x1 - 3.5) * VOXEL_SIZE, y0 * VOXEL_SIZE, aisleZ * VOXEL_SIZE, 0, 'grocery'));
+    for (let x = x0 + 2; x <= x1 - 2; x++) world.setBlock(x, y0, backZ + inDir * 2, BLOCK_IDS.STORE_COUNTER, false);
+    place(makeContainer('gun_case', 'Rifle Display Case', (x0 + 4.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'gunshop'));
+    place(makeContainer('footlocker', 'Ammo Vault Crate', (x1 - 3.4) * VOXEL_SIZE, y0 * VOXEL_SIZE, midZ * VOXEL_SIZE, 0, 'gunshop'));
+    ctx.registerLoot(createWorldLootItem({ kind: 'gun', x: (x1 - 4.0) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + inDir * 1.8) * VOXEL_SIZE, yaw: 0.8, label: FIREARM_DISPLAY_LABELS.wpn_ar15_556, weaponCode: 'wpn_ar15_556' }));
   }
 
   // Grounded realistic loot props inside EVERY town commercial building
-  const midZ = (z0 + z1) * 0.5;
-  const bHash = (s: number) => detHash(x0 + s * 11, z0 + s * 17, ctx.seed + 881);
-  if (kind === 'clinic_pharmacy') {
+  if (kind === 'medical_center') {
     ctx.registerLoot(createWorldLootItem({ kind: 'medkit', x: (x0 + 5.0) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: midZ * VOXEL_SIZE, yaw: 0.4, label: 'Trauma Medkit' }));
     ctx.registerLoot(createWorldLootItem({ kind: 'bandage', x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.4) * VOXEL_SIZE, yaw: 1.1, label: 'Sterile Gauze Roll' }));
     ctx.registerLoot(createWorldLootItem({ kind: 'drink', x: (x0 + 6.4) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ - 1.2) * VOXEL_SIZE, yaw: 0.2, label: 'Purified Water Bottle' }));
-  } else if (kind === 'sheriff_pd' || kind === 'gun_tackle') {
+  } else if (kind === 'police_station' || kind === 'gun_tackle') {
     ctx.registerLoot(createWorldLootItem({ kind: 'ammo', x: (x0 + 6.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.0) * VOXEL_SIZE, yaw: 0.5, label: '9mm Ammo Box (+20)', ammoKey: 'pistol9mm', ammoAmount: 20 }));
     ctx.registerLoot(createWorldLootItem({ kind: 'ammo', x: (x1 - 5.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ - 1.2) * VOXEL_SIZE, yaw: -0.4, label: '12ga Buckshot Box (+8)', ammoKey: 'shotgun12ga', ammoAmount: 8 }));
-  } else if (kind === 'diner' || kind === 'general_store' || kind === 'gas_station') {
+  } else if (kind === 'diner' || kind === 'grocery_store' || kind === 'essential_store' || kind === 'gas_station') {
     ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (x0 + 5.5) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.2) * VOXEL_SIZE, yaw: 0.6, label: 'Canned Chili Ration' }));
     ctx.registerLoot(createWorldLootItem({ kind: 'drink', x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 0.8) * VOXEL_SIZE, yaw: -0.5, label: 'Bottled Drinking Water' }));
     if (bHash(1) > 0.35) ctx.registerLoot(createWorldLootItem({ kind: 'cookware', cookwareId: 'canteen', x: (x0 + 4.8) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ - 1.4) * VOXEL_SIZE, yaw: 0.9, label: 'Field Canteen' }));
@@ -1226,16 +1431,19 @@ function stampTownBuilding(
     ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (x1 - 5.2) * VOXEL_SIZE, y: y0 * VOXEL_SIZE, z: (midZ + 1.0) * VOXEL_SIZE, yaw: -0.4, label: 'Emergency Ration Pack' }));
   }
 
-  // Crisp low-res pixel storefront sign mounted cleanly above doorway (zero stretched high-res text!)
-  const signMetaMap: Record<string, string> = {
+  // Crisp low-res pixel storefront sign mounted cleanly above doorway
+  const signMetaMap: Partial<Record<ExpandedTownBuildingKind, string>> = {
     gun_tackle: 'GUNS',
-    clinic_pharmacy: 'MED',
+    medical_center: 'MED',
     hardware_store: 'GEAR',
-    general_store: 'GEN',
+    grocery_store: 'GROC',
+    essential_store: 'ESS',
     diner: 'DINER',
     gas_station: 'FUEL',
-    sheriff_pd: 'PD',
+    police_station: 'PD',
     fire_station: 'FIRE',
+    motel: 'MOTEL',
+    auto_garage: 'AUTO',
   };
   const signText = signMetaMap[kind];
   if (signText) {
@@ -1251,7 +1459,46 @@ function stampTownBuilding(
       ),
     );
   }
-  if (bHash(7) > 0.58) {
+
+  // Abandoned town dressing: nailed wooden plank barricades over doors/windows + slumped corpses & skeletons!
+  if (isAbandoned) {
+    barricadeBuildingExterior(
+      ctx,
+      { ...slot, doorFacing: doorFaceSouth ? 'south' : 'north', doorX, doorZ },
+      y0,
+      [BLOCK_IDS.GLASS_CLEAR, BLOCK_IDS.GLASS_SAGE, BLOCK_IDS.GLASS_COBALT, BLOCK_IDS.GLASS_SMOKED, BLOCK_IDS.GLASS_AMBER, theme.glass],
+    );
+    // Slumped/sitting corpse or skeleton inside or leaning against outer wall
+    const poseRoll = bHash(13);
+    const bodyKind = poseRoll > 0.72 ? 'skeleton' : poseRoll > 0.36 ? 'corpse_survivor' : 'corpse_worker';
+    const poseMeta = bHash(14) > 0.45 ? 'sitting_wall' : 'slumped_wall';
+    ctx.registerProp(
+      makeProp(
+        bodyKind,
+        (x0 + 2.2) * VOXEL_SIZE,
+        y0 * VOXEL_SIZE,
+        (backZ + inDir * 1.45) * VOXEL_SIZE,
+        doorFaceSouth ? 0 : Math.PI,
+        undefined,
+        poseMeta,
+      ),
+    );
+    if (bHash(15) > 0.45) {
+      ctx.registerProp(
+        makeProp(
+          'corpse_survivor',
+          (x1 - 2.0) * VOXEL_SIZE,
+          y0 * VOXEL_SIZE,
+          (doorZ + outDir * 1.55) * VOXEL_SIZE,
+          doorFaceSouth ? 0 : Math.PI,
+          undefined,
+          bHash(16) > 0.5 ? 'slumped_wall' : 'bloody',
+        ),
+      );
+    }
+  }
+
+  if (bHash(7) > 0.62) {
     const isBag = bHash(8) > 0.5;
     const bagVar = isBag
       ? ['woodland_camo', 'od_green', 'black_tac', 'crimson_gym', 'desert_tan'][Math.floor(bHash(9) * 5) % 5]
@@ -1262,7 +1509,7 @@ function stampTownBuilding(
         isBag ? 'Abandoned Duffle Bag' : 'Stashed Daypack',
         (x0 + 1.4) * VOXEL_SIZE,
         y0 * VOXEL_SIZE,
-        (doorZ + outDir * 1.6) * VOXEL_SIZE,
+        (doorZ + outDir * 1.8) * VOXEL_SIZE,
         bHash(10) * 3.14,
         'civilian',
         true,
@@ -1275,8 +1522,66 @@ function stampTownBuilding(
 }
 
 /**
- * Stamps a varied procedural American town with 4 distinct street layouts and 10 building types!
- * Strictly stays inside frontier_town dry footprint [-44..44, -30..30].
+ * Stamps the physical climbable foundation footings, central riser collar, and vertical ladder
+ * column connecting the ground directly up to the dynamic Water Tower catwalk deck.
+ */
+export function stampTownWaterTower(
+  ctx: StructureContext,
+  wtVx: number,
+  wtVz: number,
+  townY: number,
+  townName: string,
+  texSeed: number,
+): void {
+  const { world } = ctx;
+  const wx = (wtVx + 0.5) * VOXEL_SIZE;
+  const wy = townY * VOXEL_SIZE;
+  const wz = (wtVz + 0.5) * VOXEL_SIZE;
+
+  // Gravel/concrete utility pad under the water tower
+  for (let dx = -6; dx <= 6; dx++) {
+    for (let dz = -6; dz <= 6; dz++) {
+      if (dx * dx + dz * dz <= 42) {
+        world.setBlock(wtVx + dx, townY - 1, wtVz + dz, BLOCK_IDS.CREEK_GRAVEL, false);
+      }
+    }
+  }
+
+  // 4 concrete/steel corner pier bases built from real water tower strut blocks
+  const spreadVx = Math.round((WATER_TOWER_DIMS.legBaseSpreadM * Math.SQRT1_2) / VOXEL_SIZE);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const px = wtVx + sx * spreadVx;
+    const pz = wtVz + sz * spreadVx;
+    world.setBlock(px, townY - 1, pz, BLOCK_IDS.POURED_CONCRETE, false);
+    world.setBlock(px, townY, pz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    world.setBlock(px, townY + 1, pz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  }
+
+  // Concrete pier bases & central riser base pad (ladder is integrated directly into the voxel tower model!)
+  world.setBlock(wtVx, townY - 1, wtVz, BLOCK_IDS.POURED_CONCRETE, false);
+  world.setBlock(wtVx, townY, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  world.setBlock(wtVx, townY + 1, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
+
+  // Register dynamic 3D voxel water tower visual prop with town name & material seed
+  ctx.registerProp(
+    makeProp(
+      'water_tower',
+      wx,
+      wy,
+      wz,
+      0,
+      townName.replace(/\s+Town$/i, ''),
+      String(texSeed),
+    ),
+  );
+}
+
+/**
+ * Stamps an expanded procedural American town with:
+ * - Turning asphalt roads, T-junctions, L-bends & occasional dead-end cul-de-sacs
+ * - Dedicated Police Station, Medical Center, Grocery Store, Essential Store + extra commercial & residential buildings
+ * - Abandoned town variants with plank barricades, slumped/sitting corpses, blood decals, skeletons, rusted & charred cars
+ * - Dynamic climbable Water Tower bearing the town's procedurally scaled name
  */
 export function stampProceduralTown(
   ctx: StructureContext,
@@ -1285,131 +1590,181 @@ export function stampProceduralTown(
   title: string,
   biome: string,
   townY: number,
+  forceAbandoned?: boolean,
 ): void {
   const { world } = ctx;
   const theme = getRegionalTheme(biome);
   const tSeed = ctx.seed + cx * 43 + cz * 59;
   const groundBlock = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : theme.groundFallback;
-  ctx.levelPad(cx - 40, cz - 26, cx + 40, cz + 26, townY, 20, groundBlock);
 
-  const layouts: TownLayoutKind[] = ['main_strip', 't_junction', 'crossroads_plaza', 'l_corner_town'];
-  const layout = layouts[Math.floor(detHash(cx, cz, tSeed + 13) * layouts.length) % layouts.length];
+  // Smooth wide quintic terrain ramp (apron = 18 half-voxels!) blending surrounding hills naturally into the town pad
+  ctx.levelPad(
+    cx - TOWN_HALF_SPAN_X,
+    cz - TOWN_HALF_SPAN_Z,
+    cx + TOWN_HALF_SPAN_X,
+    cz + TOWN_HALF_SPAN_Z,
+    townY,
+    24,
+    groundBlock,
+    18,
+  );
 
-  // Asphalt main street + optional cross street
-  for (let x = cx - 39; x <= cx + 39; x++) {
-    for (let z = cz - 5; z <= cz + 5; z++) {
-      const isLine = z === cz && (((Math.abs(x) % 8) < 3));
-      world.setBlock(
-        x,
-        townY - 1,
-        z,
-        isLine ? BLOCK_IDS.POURED_CONCRETE : (x + z) % 7 === 0 ? BLOCK_IDS.CRACKED_ASPHALT : BLOCK_IDS.ASPHALT_HIGHWAY,
-        false,
-      );
+  const plan = generateProceduralTownPlan(cx, cz, ctx.seed, title, townY, forceAbandoned);
+
+  // 1) Stamp procedural road segments (sidewalks first, then asphalt & dashed centerlines so intersections blend cleanly!)
+  for (const seg of plan.roads) {
+    const xMin = Math.min(seg.x0, seg.x1);
+    const xMax = Math.max(seg.x0, seg.x1);
+    const zMin = Math.min(seg.z0, seg.z1);
+    const zMax = Math.max(seg.z0, seg.z1);
+    const sw = seg.halfW + 1;
+    for (let x = xMin - sw; x <= xMax + sw; x++) {
+      for (let z = zMin - sw; z <= zMax + sw; z++) {
+        world.setBlock(x, townY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+      }
     }
-  }
-  if (layout === 'crossroads_plaza' || layout === 't_junction') {
-    const zMin = layout === 't_junction' ? cz : cz - 24;
-    for (let z = zMin; z <= cz + 24; z++) {
-      for (let x = cx - 5; x <= cx + 5; x++) {
-        world.setBlock(x, townY - 1, z, BLOCK_IDS.ASPHALT_HIGHWAY, false);
+    if (seg.isCulDeSac) {
+      const r = seg.halfW + 3;
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        for (let dz = -r - 1; dz <= r + 1; dz++) {
+          if (dx * dx + dz * dz <= (r + 1) * (r + 1)) {
+            world.setBlock(seg.x1 + dx, townY - 1, seg.z1 + dz, BLOCK_IDS.POURED_CONCRETE, false);
+          }
+        }
       }
     }
   }
-  // Concrete sidewalks framing Main Street
-  for (let x = cx - 38; x <= cx + 38; x++) {
-    world.setBlock(x, townY - 1, cz - 6, BLOCK_IDS.POURED_CONCRETE, false);
-    world.setBlock(x, townY - 1, cz + 6, BLOCK_IDS.POURED_CONCRETE, false);
+
+  for (const seg of plan.roads) {
+    const isHoriz = Math.abs(seg.x1 - seg.x0) >= Math.abs(seg.z1 - seg.z0);
+    const xMin = Math.min(seg.x0, seg.x1);
+    const xMax = Math.max(seg.x0, seg.x1);
+    const zMin = Math.min(seg.z0, seg.z1);
+    const zMax = Math.max(seg.z0, seg.z1);
+    for (let x = xMin - seg.halfW; x <= xMax + seg.halfW; x++) {
+      for (let z = zMin - seg.halfW; z <= zMax + seg.halfW; z++) {
+        const onCenter = isHoriz
+          ? z === seg.z0 && Math.abs(x) % 8 < 3
+          : x === seg.x0 && Math.abs(z) % 8 < 3;
+        const block = onCenter && seg.isMain
+          ? BLOCK_IDS.POURED_CONCRETE
+          : (x + z) % 7 === 0
+            ? BLOCK_IDS.CRACKED_ASPHALT
+            : BLOCK_IDS.ASPHALT_HIGHWAY;
+        world.setBlock(x, townY - 1, z, block, false);
+      }
+    }
+    if (seg.isCulDeSac) {
+      const r = seg.halfW + 2;
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          if (dx * dx + dz * dz <= r * r) {
+            const isIsland = dx * dx + dz * dz <= 4;
+            world.setBlock(
+              seg.x1 + dx,
+              townY - 1,
+              seg.z1 + dz,
+              isIsland ? groundBlock : BLOCK_IDS.ASPHALT_HIGHWAY,
+              false,
+            );
+          }
+        }
+      }
+    }
   }
 
-  // Guarantee every procedural town has core barter shops while keeping layouts & extra buildings varied!
-  const coreShops: TownBuildingKind[] = ['general_store', 'clinic_pharmacy', 'gun_tackle'];
-  const extraBuildings: TownBuildingKind[] = [
-    'gas_station',
-    'diner',
-    'motel',
-    'auto_garage',
-    'fire_station',
-    'sheriff_pd',
-    'hardware_store',
-  ];
-  for (let i = coreShops.length - 1; i > 0; i--) {
-    const j = Math.floor(detHash(i + 3, cx + cz, tSeed + 37) * (i + 1));
-    const tmp = coreShops[i];
-    coreShops[i] = coreShops[j];
-    coreShops[j] = tmp;
-  }
-  for (let i = extraBuildings.length - 1; i > 0; i--) {
-    const j = Math.floor(detHash(i, cx + cz, tSeed + 71) * (i + 1));
-    const tmp = extraBuildings[i];
-    extraBuildings[i] = extraBuildings[j];
-    extraBuildings[j] = tmp;
-  }
-  const roster: TownBuildingKind[] = [...coreShops, ...extraBuildings];
-
-  // Place 4-5 distinct major buildings cleanly around the street layout (ZERO cross-street overlap!)
-  if (layout === 'crossroads_plaza') {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 10, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx + 10, cz - 22, cx + 34, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx - 34, cz + 8, cx - 10, cz + 21, townY, false, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx + 10, cz + 8, cx + 34, cz + 21, townY, false, theme, groundBlock);
-  } else if (layout === 't_junction') {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 18, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx - 13, cz - 22, cx + 3, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx + 9, cz - 22, cx + 26, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx - 34, cz + 8, cx - 10, cz + 21, townY, false, theme, groundBlock);
-    stampTownBuilding(ctx, roster[4], cx + 10, cz + 8, cx + 32, cz + 21, townY, false, theme, groundBlock);
-  } else if (layout === 'l_corner_town') {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 16, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx - 10, cz - 22, cx + 8, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx + 14, cz - 22, cx + 32, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx - 22, cz + 8, cx - 2, cz + 21, townY, false, theme, groundBlock);
-    stampBackyardShed(world, cx + 18, cz + 11, townY, ctx, false, groundBlock);
-  } else {
-    stampTownBuilding(ctx, roster[0], cx - 34, cz - 22, cx - 18, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[1], cx - 13, cz - 22, cx + 3, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[2], cx + 9, cz - 22, cx + 26, cz - 8, townY, true, theme, groundBlock);
-    stampTownBuilding(ctx, roster[3], cx - 32, cz + 8, cx - 14, cz + 21, townY, false, theme, groundBlock);
-    stampTownBuilding(ctx, roster[4], cx + 9, cz + 8, cx + 27, cz + 21, townY, false, theme, groundBlock);
-    stampBackyardShed(world, cx + 30, cz + 11, townY, ctx, false, groundBlock);
+  // 2) Stamp all civic, commercial & residential buildings cleanly onto their validated road-side lots
+  for (let i = 0; i < plan.buildings.length; i++) {
+    const slot = plan.buildings[i];
+    if (slot.kind === 'residential_house') {
+      stampProceduralHouse(
+        ctx,
+        slot.x0,
+        slot.z0,
+        townY,
+        Math.abs(cx + cz) + i * 7,
+        biome,
+        undefined,
+        groundBlock,
+        plan.isAbandoned,
+      );
+    } else if (slot.kind === 'backyard_shed') {
+      stampBackyardShed(world, slot.x0 + 1, slot.z0 + 1, townY, ctx, false, groundBlock);
+    } else {
+      stampTownBuilding(ctx, slot, townY, theme, plan.isAbandoned);
+    }
   }
 
-  // Street props & 6 warm night-active NPC town streetlights flanking Main Street:
-  // Arm extends toward local +X, so north curb (cz - 5.4) uses -PI/2 (faces +Z road) and south curb (cz + 5.4) uses +PI/2 (faces -Z road).
-  // Placed at exact sidewalk gaps clear of all building doorways & awnings!
-  const lampXs: Array<[number, boolean]> =
-    layout === 'crossroads_plaza'
-      ? [[cx - 36, true], [cx - 8, false], [cx + 8, true], [cx + 36, false]]
-      : layout === 't_junction'
-        ? [[cx - 36, true], [cx - 15.5, false], [cx + 6, true], [cx + 28, false]]
-        : [[cx - 36, true], [cx - 15.5, false], [cx + 6, true], [cx + 28, false], [cx - 35, false], [cx + 34, true]];
-  for (const [lx, isNorth] of lampXs) {
-    const lz = isNorth ? cz - 5.4 : cz + 5.4;
-    const yaw = isNorth ? -Math.PI * 0.5 : Math.PI * 0.5;
-    ctx.registerProp(makeProp('street_lamp', lx * VOXEL_SIZE, townY * VOXEL_SIZE, lz * VOXEL_SIZE, yaw, undefined, 'npc_town'));
+  // 3) Stamp dynamic climbable Water Tower near the town edge bearing the town name
+  stampTownWaterTower(ctx, plan.waterTower.vx, plan.waterTower.vz, townY, title, Math.abs(tSeed));
+
+  // 4) Warm night-active streetlights along main road sidewalks (clear of building doorways!)
+  const mainSeg = plan.roads[0];
+  if (mainSeg) {
+    const lxMin = Math.min(mainSeg.x0, mainSeg.x1) + 4;
+    const lxMax = Math.max(mainSeg.x0, mainSeg.x1) - 4;
+    let toggle = true;
+    for (let lx = lxMin; lx <= lxMax; lx += 22) {
+      const lz = toggle ? mainSeg.z0 - mainSeg.halfW - 0.6 : mainSeg.z0 + mainSeg.halfW + 0.6;
+      const yaw = toggle ? -Math.PI * 0.5 : Math.PI * 0.5;
+      ctx.registerProp(makeProp('street_lamp', lx * VOXEL_SIZE, townY * VOXEL_SIZE, lz * VOXEL_SIZE, yaw, undefined, plan.isAbandoned ? 'abandoned_town' : 'npc_town'));
+      toggle = !toggle;
+    }
+    ctx.registerProp(makeProp('street_sign', (lxMin - 2) * VOXEL_SIZE, townY * VOXEL_SIZE, (mainSeg.z0 + mainSeg.halfW + 1) * VOXEL_SIZE, 0, title.split(' ')[0].toUpperCase()));
   }
-  ctx.registerProp(makeProp('street_sign', (cx - 37) * VOXEL_SIZE, townY * VOXEL_SIZE, (cz + 6) * VOXEL_SIZE, 0, title.split(' ')[0].toUpperCase()));
 
-  // Procedural parked vehicles aligned PARALLEL to East-West Main Street (vehicle local +X axis!)
-  const vehA = roster[0] === 'fire_station' ? 'broken_ambulance' : 'broken_pickup';
-  ctx.registerProp(
-    makeProp(vehA, (cx - 14) * VOXEL_SIZE, townY * VOXEL_SIZE, (cz + 2.4) * VOXEL_SIZE, 0.04, 'Parked Town Vehicle'),
-  );
-  ctx.registerProp(
-    makeProp('broken_sedan', (cx + 16) * VOXEL_SIZE, townY * VOXEL_SIZE, (cz - 2.4) * VOXEL_SIZE, Math.PI - 0.05, 'Abandoned Sedan'),
-  );
+  // 5) Street-aligned vehicles (verified zero building/curb/vehicle overlap, rusted & exploded charred wrecks in abandoned towns!)
+  for (const veh of plan.vehicles) {
+    const meta = veh.charred ? 'charred' : veh.rusted ? 'rusted' : undefined;
+    const label = veh.charred
+      ? 'Charred Wrecked Vehicle'
+      : veh.rusted
+        ? 'Rusted Abandoned Vehicle'
+        : 'Parked Town Vehicle';
+    ctx.registerProp(
+      makeProp(veh.kind, (veh.vx + 0.5) * VOXEL_SIZE, townY * VOXEL_SIZE, (veh.vz + 0.5) * VOXEL_SIZE, veh.yaw, label, meta),
+    );
+  }
 
-  // Roadblock sandbags at west edge
-  world.setBlock(cx - 37, townY, cz - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx - 37, townY, cz - 1, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx - 37, townY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  // 6) Abandoned town street gore: corpses, slumped bodies, skeletons & barricades at dead ends
+  if (plan.isAbandoned) {
+    for (let i = 0; i < plan.roads.length; i++) {
+      const seg = plan.roads[i];
+      const mx = (seg.x0 + seg.x1) * 0.5;
+      const mz = (seg.z0 + seg.z1) * 0.5;
+      const bRoll = detHash(mx, mz, tSeed + 409 + i * 13);
+      ctx.registerProp(
+        makeProp(
+          bRoll > 0.7 ? 'skeleton' : bRoll > 0.35 ? 'corpse_survivor' : 'corpse_worker',
+          (mx + (bRoll - 0.5) * 3) * VOXEL_SIZE,
+          townY * VOXEL_SIZE,
+          (mz + (seg.halfW - 1.5)) * VOXEL_SIZE,
+          bRoll * Math.PI * 2,
+          undefined,
+          'bloody',
+        ),
+      );
+      if (seg.isDeadEnd) {
+        world.setBlock(seg.x1 - 2, townY, seg.z1, BLOCK_IDS.SANDBAG_BARRICADE, false);
+        world.setBlock(seg.x1 - 1, townY, seg.z1, BLOCK_IDS.SANDBAG_BARRICADE, false);
+        world.setBlock(seg.x1 + 2, townY, seg.z1, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+      }
+    }
+  } else if (mainSeg) {
+    // Lived-in town perimeter sandbag checkpoint at west entrance
+    const wx = Math.min(mainSeg.x0, mainSeg.x1) + 2;
+    world.setBlock(wx, townY, mainSeg.z0 - 2, BLOCK_IDS.SANDBAG_BARRICADE, false);
+    world.setBlock(wx, townY, mainSeg.z0 - 1, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  }
+
+  ctx.registerTownMetadata?.(plan);
 
   ctx.registerPoi({
-    name: title,
+    name: plan.isAbandoned ? `${title} (Abandoned)` : title,
     x: cx * VOXEL_SIZE,
     y: townY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: `American Town (${layout.replace(/_/g, ' ')}) — ${roster.slice(0, 3).map((s) => s.replace(/_/g, ' ')).join(', ')}`,
+    role: `${plan.isAbandoned ? 'Abandoned' : 'Lived-In'} Town (${plan.layoutStyle.replace(/_/g, ' ')}) — Police, Medical, Grocery, Essentials & Water Tower`,
     kind: 'town',
   });
 }

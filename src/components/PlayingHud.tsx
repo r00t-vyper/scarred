@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { GameSettings, HudSnapshot } from '../sim/uiTypes';
 import { getOverallHealthPercent } from '../sim/character';
+import { getPingColorCss } from '../sim/teams';
 import { getItemIconUrl } from '../sim/itemIcons';
 import {
   getIsometricItemIconUrl,
@@ -437,7 +438,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             <span className="h-1.5 w-1.5 rounded-full bg-[#7ed175]" />
             <span className="font-bold uppercase tracking-wider">CO-OP {hud.mpPlayerCount ?? 1}P</span>
             <span className="text-[#4c614d]">|</span>
-            <span className="tabular-nums text-[#dc7846]">{hud.mpPingMs ?? 0}ms</span>
+            <span
+              className="tabular-nums font-bold"
+              style={{ color: getPingColorCss(hud.mpPingMs ?? 0) }}
+            >
+              {Math.round(hud.mpPingMs ?? 0)} ms
+            </span>
             {hud.mpSleepStatus && hud.mpSleepStatus.sleeping > 0 && (
               <>
                 <span className="text-[#4c614d]">|</span>
@@ -449,6 +455,21 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           </div>
         )}
       </div>
+      )}
+
+      {/* Tiny top-right MP ping badge (visible even on minimal HUD when connected) */}
+      {hud.mpConnected && (
+        <div
+          className="fixed right-3 top-3 z-20 flex items-center gap-1.5 border border-[#2f2924]/90 bg-[#0d0b09]/82 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums"
+          style={{ color: getPingColorCss(hud.mpPingMs ?? 0) }}
+          title="Multiplayer Ping"
+        >
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: getPingColorCss(hud.mpPingMs ?? 0) }}
+          />
+          {Math.round(hud.mpPingMs ?? 0)} ms
+        </div>
       )}
 
       {/* TOP-CENTER: Compass Ribbon + Waypoint & Teammate Pips + Raider Detection Meter */}
@@ -1137,7 +1158,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       {/* BOTTOM-LEFT: Compact 9-Zone Doll, Vitals, Stamina, Underwater Oxygen & Active Buff Chips */}
       {!hud.hudMinimalF1 && (settings.showVitals !== false || settings.showStatusChips !== false) && (
       <div
-        className="fixed bottom-3.5 left-3.5 flex flex-col gap-1.5 transition-opacity duration-500"
+        className="fixed bottom-3.5 left-3.5 flex flex-col gap-2 transition-opacity duration-500"
         style={{
           opacity: vitalsCalm ? Math.min(hudOpacity, 0.34) : hudOpacity,
           transform: `scale(${hudScale})`,
@@ -1146,7 +1167,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       >
         {/* Active Status Chips (Light / Psilocybin / Joint / CBD / Painkillers / Calm / Ladder) */}
         {settings.showStatusChips !== false && (
-        <div className="flex flex-wrap gap-1">
+        <div className="mb-0.5 flex max-w-[360px] flex-wrap gap-1.5">
           {equipables.lightOn && equipables.activeLight !== 'none' && (
             <span className="border border-[#d9a85a]/80 bg-[#241c11]/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#fae2b0]">
               {lightDef.name}
@@ -1556,7 +1577,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         if (!showPanel && !onOpenChat) return null;
         return (
           <div
-            className="fixed bottom-[126px] left-3.5 flex w-80 max-w-[42vw] flex-col gap-1"
+            className="fixed bottom-[142px] left-3.5 flex w-80 max-w-[42vw] flex-col gap-1"
             style={{ opacity: chatOpen ? 1 : hudOpacity * 0.92 }}
           >
             {entries.length > 0 && (

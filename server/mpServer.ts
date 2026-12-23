@@ -61,7 +61,12 @@ import {
 } from '../src/sim/netProtocol';
 import { resetRaiderAiCaches, spawnRaidersAtCamps, stepRaidersAI, type RaiderEntity } from '../src/sim/raiders';
 import { solveStructuralCollapse } from '../src/sim/structuralPhysics';
-import { sanitizeTeamId } from '../src/sim/teams';
+import {
+  formatTerrariaDeathMessage,
+  sanitizeCustomTeam,
+  sanitizeTeamId,
+  type CustomTeamDef,
+} from '../src/sim/teams';
 import { spawnWyomingWildlife, stepWildlifeAndBirds, type SkyBirdEntity, type WildlifeEntity } from '../src/sim/wildlife';
 import type { LootDifficultyMode } from '../src/sim/uiTypes';
 import {
@@ -305,6 +310,7 @@ export function attachMultiplayerServer(
   const pickedLootIds = new Set<string>();
   const worldDrops = new Map<string, NetWorldDrop>();
   const cookingStations = new Map<string, CookingStationState>();
+  const customTeams = new Map<string, CustomTeamDef>();
   const cookingStationPositions = new Map<string, { x: number; y: number; z: number }>();
   const containerStates = new Map<string, Array<InventorySlotItem | null>>();
   const containerPositions = new Map<string, { x: number; y: number; z: number }>();
@@ -396,7 +402,12 @@ export function attachMultiplayerServer(
     }
   };
 
-  const getSleepStatus = () => computeSleepConsensus(joinedClients.map((c) => c.state));
+  const sleepStatesScratch: ServerClient['state'][] = [];
+  const getSleepStatus = () => {
+    sleepStatesScratch.length = 0;
+    for (let i = 0; i < joinedClients.length; i++) sleepStatesScratch.push(joinedClients[i].state);
+    return computeSleepConsensus(sleepStatesScratch);
+  };
 
   const canDoAction = (client: ServerClient, action: string, minIntervalMs: number): boolean => {
     const now = Date.now();
@@ -436,6 +447,12 @@ export function attachMultiplayerServer(
     }
     if (client.joined) {
       broadcast({ type: 'player_leave', playerId: client.id, name: client.state.name });
+      broadcast({
+        type: 'chat',
+        speaker: 'SERVER',
+        text: `${client.state.name} left the valley.`,
+        colorHex: 0x9aa4ae,
+      });
       // Promote oldest-connected remaining player to owner on disconnect
       if (wasOwner && joinedClients.length > 0) {
         let nextOwner = joinedClients[0];
@@ -648,7 +665,11 @@ export function attachMultiplayerServer(
           const joinedCount = joinedClients.length;
           client.state.name = sanitizePlayerName(curMsg.name);
           client.state.outfitHex = sanitizeOutfitHex(curMsg.outfitHex);
+          if (curMsg.appearance) client.state.appearance = curMsg.appearance;
           client.state.team = sanitizeTeamId(curMsg.team);
+          if (curMsg.customTeamId && customTeams.has(curMsg.customTeamId)) {
+            client.state.customTeamId = curMsg.customTeamId;
+          }
           // Strict server playMode authority — clients CANNOT escalate to creative!
           client.state.playMode = config.playMode;
           client.state.godMode = false;
@@ -690,6 +711,7 @@ export function attachMultiplayerServer(
             containerStates: Array.from(containerStates.entries()).map(([containerId, slots]) => ({ containerId, slots })),
             lockedContainers: lockManager.entries(),
             sleepStatus: getSleepStatus(),
+            customTeams: Array.from(customTeams.values()),
           });
 
           broadcast({ type: 'player_join', player: quantizePlayerState(client.state) }, id);
@@ -767,6 +789,7 @@ export function attachMultiplayerServer(
               client.state.alive = true;
             }
             if (msg.gear) client.state.gear = msg.gear;
+            if (msg.appearance) client.state.appearance = msg.appearance;
             client.state.lastSeq = msg.seq;
 
             client.simChar.x = client.state.x;
@@ -1311,6 +1334,81 @@ export function attachMultiplayerServer(
             break;
           }
 
+          case 'team_create': {
+            const safe = sanitizeCustomTeam({
+              ...msg.team,
+              leaderId: client.id,
+              leaderName: client.state.name,
+            });
+            if (!safe) break;
+            if (customTeams.size >= 24 && !customTeams.has(safe.id)) break;
+            customTeams.set(safe.id, safe);
+            client.state.customTeamId = safe.id;
+            broadcast({ type: 'teams_sync', teams: Array.from(customTeams.values()) });
+            broadcast({
+              type: 'chat',
+              speaker: 'SERVER',
+              text: `${client.state.name} formed team "${safe.name}".`,
+              colorHex: safe.primaryHex,
+            });
+            break;
+          }
+
+          case 'team_join': {
+            if (!msg.teamId) {
+              client.state.customTeamId = null;
+              break;
+            }
+            const targetTeam = customTeams.get(msg.teamId);
+            if (!targetTeam) break;
+            client.state.customTeamId = targetTeam.id;
+            broadcast({
+              type: 'chat',
+              speaker: 'SERVER',
+              text: `${client.state.name} joined "${targetTeam.name}".`,
+              colorHex: targetTeam.primaryHex,
+            });
+            break;
+          }
+
+          case 'flag_claim': {
+            broadcast({
+              type: 'flag_claimed',
+              q: msg.q,
+              r: msg.r,
+              x: msg.x,
+              y: msg.y,
+              z: msg.z,
+              teamId: msg.teamId,
+              teamName: msg.teamName,
+              primaryHex: msg.primaryHex,
+              emblemPixels: msg.emblemPixels,
+              byPlayerId: client.id,
+            });
+            broadcast({
+              type: 'chat',
+              speaker: 'TERRITORY',
+              text: `${msg.teamName} planted their banner!`,
+              colorHex: msg.primaryHex,
+            });
+            break;
+          }
+
+          case 'player_died': {
+            if (!canDoAction(client, 'player_died', 1500)) break;
+            client.state.alive = false;
+            client.state.anim = 'dead';
+            client.state.hp = 0;
+            const deathMsg = formatTerrariaDeathMessage(client.state.name, msg.cause, msg.detail);
+            broadcast({
+              type: 'chat',
+              speaker: 'DEATH',
+              text: deathMsg,
+              colorHex: 0xe05d4e,
+            });
+            break;
+          }
+
           case 'admin_cmd': {
             if (!client.isOwner && client.state.playMode !== 'creative') return;
             if (!canDoAction(client, 'admin_cmd', 120)) return;
@@ -1615,15 +1713,27 @@ export function attachMultiplayerServer(
         }
       }
 
+      const sharedTimeOfDayHours = round3(climate.timeOfDayHours);
+      const sharedRainIntensity = round2(climate.rainIntensity);
+      const sharedSnowIntensity = round2(climate.snowIntensity);
+      const sharedWindSpeedMs = round2(climate.windSpeedMs);
+      const sharedVisibilityM = Math.round(climate.visibilityM);
+      const sharedAmbientTempC = round2(climate.ambientTempC);
+      const sharedHeaderPrefix =
+        `{"type":"snapshot","tick":${tick},"serverTimeMs":${now},"timeOfDayHours":${sharedTimeOfDayHours},"dayCount":${climate.dayCount},"weatherPreset":${JSON.stringify(climate.preset)},"rainIntensity":${sharedRainIntensity},"snowIntensity":${sharedSnowIntensity},"windSpeedMs":${sharedWindSpeedMs},"visibilityM":${sharedVisibilityM},"ambientTempC":${sharedAmbientTempC},"sleepStatus":${JSON.stringify(sleepStatus)}`;
+      const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
+      const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
+      const playersOutScratch: NetPlayerState[] = [];
+      const removedIdsScratch: string[] = [];
+      const aiOutScratch: NetAiSnapshot[] = [];
+
       for (let ri = 0; ri < activeClients.length; ri++) {
         const recipient = activeClients[ri];
         if (recipient.ws.readyState !== WebSocket.OPEN) continue;
         const rx = recipient.state.x;
         const rz = recipient.state.z;
-        const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
-        const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
 
-        const playersOut: NetPlayerState[] = [];
+        playersOutScratch.length = 0;
         const nextVisible = recipient._scratchVisibleIds ?? (recipient._scratchVisibleIds = new Set<string>());
         nextVisible.clear();
         for (let pi = 0; pi < activeClients.length; pi++) {
@@ -1633,46 +1743,32 @@ export function attachMultiplayerServer(
           const dz = p.state.z - rz;
           if (dx * dx + dz * dz <= rSq) {
             nextVisible.add(p.id);
-            playersOut.push(quantizedPlayers[pi]);
+            playersOutScratch.push(quantizedPlayers[pi]);
           }
         }
-        const removedPlayerIds: string[] = [];
+        removedIdsScratch.length = 0;
         for (const prevId of recipient.visiblePlayerIds) {
-          if (!nextVisible.has(prevId)) removedPlayerIds.push(prevId);
+          if (!nextVisible.has(prevId)) removedIdsScratch.push(prevId);
         }
         recipient._scratchVisibleIds = recipient.visiblePlayerIds;
         recipient.visiblePlayerIds = nextVisible;
 
-        const aiOut: NetAiSnapshot[] = [];
+        aiOutScratch.length = 0;
         if (quantizedAi) {
           for (let i = 0; i < quantizedAi.length; i++) {
             const q = quantizedAi[i];
             const dx = q.x - rx;
             const dz = q.z - rz;
             if (dx * dx + dz * dz <= aiRSq) {
-              aiOut.push(q.snap);
+              aiOutScratch.push(q.snap);
             }
           }
         }
 
-        sendJson(recipient.ws, {
-          type: 'snapshot',
-          tick,
-          serverTimeMs: now,
-          timeOfDayHours: round3(climate.timeOfDayHours),
-          dayCount: climate.dayCount,
-          weatherPreset: climate.preset,
-          rainIntensity: round2(climate.rainIntensity),
-          snowIntensity: round2(climate.snowIntensity),
-          windSpeedMs: round2(climate.windSpeedMs),
-          visibilityM: Math.round(climate.visibilityM),
-          ambientTempC: round2(climate.ambientTempC),
-          players: playersOut,
-          removedPlayerIds,
-          ai: aiOut,
-          sleepStatus,
-          localAckSeq: recipient.state.lastSeq,
-        });
+        const encoded = `${sharedHeaderPrefix},"players":${JSON.stringify(playersOutScratch)},"removedPlayerIds":${JSON.stringify(removedIdsScratch)},"ai":${JSON.stringify(aiOutScratch)},"localAckSeq":${recipient.state.lastSeq}}`;
+        try {
+          recipient.ws.send(encoded);
+        } catch { /* ignore closed socket race */ }
       }
     } catch (err) {
       console.error('[MP tick]', err instanceof Error ? err.message : err);

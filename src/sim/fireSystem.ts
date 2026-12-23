@@ -250,6 +250,8 @@ export function findFurnitureSupportedByBlock<T extends FurnitureSupportCandidat
 export class FireSimulation {
   private readonly active = new Map<number, ActiveFireCell>();
   private readonly charred = new Map<number, number>(); // key -> charProgress 0..1
+  private readonly _toDeleteScratch: number[] = [];
+  private readonly _cellsScratch: ActiveFireCell[] = [];
 
   getActiveCount(): number {
     return this.active.size;
@@ -361,14 +363,19 @@ export class FireSimulation {
     const rain = Math.max(0, Math.min(1, options.rainIntensity ?? 0));
     const maxFires = options.maxActiveFires ?? 96;
     const rng = options.rng ?? Math.random;
-    const toDelete: number[] = [];
+    const toDelete = this._toDeleteScratch;
+    toDelete.length = 0;
+    const cells = this._cellsScratch;
+    cells.length = 0;
+    for (const cell of this.active.values()) {
+      cells.push(cell);
+    }
 
-    // Snapshot keys so newly ignited neighbors wait until next tick
-    const cells = Array.from(this.active.values());
+    // Snapshot so newly ignited neighbors wait until next tick
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i];
       const liveId = world.getBlock(c.vx, c.vy, c.vz);
-      if (liveId === BLOCK_IDS.AIR || liveId !== c.blockId || getBlockFlammability(liveId) <= 0) {
+      if (liveId === BLOCK_IDS.AIR || liveId !== c.blockId || c.flammability <= 0) {
         toDelete.push(c.key);
         this.charred.delete(c.key);
         result.extinguished.push({ vx: c.vx, vy: c.vy, vz: c.vz, reason: 'invalid' });
@@ -378,6 +385,7 @@ export class FireSimulation {
       // Hard invariant: fire NEVER touches or persists next to water!
       if (isAdjacentToWater(world, c.vx, c.vy, c.vz)) {
         toDelete.push(c.key);
+        this.charred.delete(c.key);
         result.extinguished.push({ vx: c.vx, vy: c.vy, vz: c.vz, reason: 'water' });
         continue;
       }
@@ -387,6 +395,7 @@ export class FireSimulation {
         c.intensity -= dt * rain * 0.48;
         if (c.intensity <= 0.08) {
           toDelete.push(c.key);
+          this.charred.delete(c.key);
           result.extinguished.push({ vx: c.vx, vy: c.vy, vz: c.vz, reason: 'rain' });
           continue;
         }

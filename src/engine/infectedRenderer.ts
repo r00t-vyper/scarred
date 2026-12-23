@@ -1575,6 +1575,28 @@ export class InfectedSceneRenderer {
         continue;
       }
 
+      if (inf.bangingDoor) {
+        // Distinct alternating two-handed door-banging & clawing animation (never opens door)
+        const bangT = p * 2.1 + node.attackVariant * 1.1;
+        const altL = Math.max(0, Math.sin(bangT));
+        const altR = Math.max(0, Math.sin(bangT + Math.PI * 0.92));
+        const slamPulse = (altL + altR) * 0.5;
+        node.bodyGroup.position.z = -0.06 - slamPulse * 0.14;
+        node.pelvis.position.y = 0.72 - slamPulse * 0.03;
+        node.pelvis.rotation.set(0, (altR - altL) * 0.14, node.limpSide * 0.04);
+        node.torsoPivot.rotation.set(0.32 + slamPulse * 0.24, (altR - altL) * 0.20, (altL - altR) * 0.06);
+        node.neckPivot.rotation.set(-0.22 + slamPulse * 0.16, Math.sin(bangT * 0.65) * 0.18, node.limpSide * 0.12);
+        node.leftShoulder.rotation.set(-1.35 - altL * 0.72, -0.08 * altL, -0.14 + altL * 0.08);
+        node.rightShoulder.rotation.set(-1.35 - altR * 0.72, 0.08 * altR, 0.14 - altR * 0.08);
+        node.leftElbow.rotation.x = -0.92 + altL * 0.58;
+        node.rightElbow.rotation.x = -0.92 + altR * 0.58;
+        node.leftHip.rotation.x = 0.24;
+        node.rightHip.rotation.x = -0.18;
+        node.leftKnee.rotation.x = 0.34;
+        node.rightKnee.rotation.x = 0.22;
+        continue;
+      }
+
       const isChasing = inf.state === 'chase';
       const amp = Math.min(1.0, horizVel / 1.8);
 

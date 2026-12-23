@@ -34,7 +34,7 @@ export const WYTEX_MAGIC = 'WYTX';
 export const WYTEX_HEADER_BYTES = 32;
 export const WYTEX_LUT_BYTES = 256 * 3;
 export const WYTEX_TILE_RES = 16;
-export const WYTEX_TILE_COUNT = 118;
+export const WYTEX_TILE_COUNT = 126;
 export const WYTEX_FLAG_EMISSIVE = 1;
 export const WYTEX_FLAG_CUTOUT = 2;
 export const WYTEX_FLAG_GLASS = 4;
@@ -1277,6 +1277,103 @@ export function buildWyomingWytexBinary(): Uint8Array {
     if (rim) return [rampIdx(12, 0.78 + n), 4, 1, 3, 0]; // crisp pale cream growing edge
     if (ring) return [rampIdx(11, 0.56 + n), 5, 1, 2, 0]; // warm cinnamon-amber band
     return [rampIdx(11, 0.34 + n), 6, 2, 1, 0]; // deep chestnut inner growth ring
+  });
+
+  // 118: Plank Barricade (nailed weathered pine boards + diagonal cross-brace with transparent cutout gaps!)
+  writeTile(WYTEX_TILES.PLANK_BARRICADE, [0.88, 0.68, 0.48, 0.78, WYTEX_FLAG_CUTOUT], (x, y) => {
+    const b1 = y >= 1 && y <= 4;
+    const b2 = y >= 6 && y <= 9;
+    const b3 = y >= 11 && y <= 14;
+    const diag = Math.abs(x - y) <= 1.25 && x >= 1 && x <= 14;
+    if (!b1 && !b2 && !b3 && !diag) return [rampIdx(11, 0.25), 5, 2, 0, 1];
+    const nail =
+      ((x === 2 || x === 13) && (y === 2 || y === 7 || y === 12)) ||
+      (diag && (x === 3 || x === 12));
+    if (nail) return [rampIdx(2, 0.22), 2, 0, 3, 0];
+    const n = hash2d(x, y >> 1, 1180) * 0.18;
+    const edge = (b1 && y === 4) || (b2 && y === 9) || (b3 && y === 14);
+    const tone = diag ? 0.36 : b2 ? 0.54 : 0.44;
+    return [rampIdx(11, (edge ? 0.24 : tone) + n), 5, 2, edge ? 0 : 2, 0];
+  });
+
+  // 119: Rusted Metal Ladder (oxidized steel rails & bolted rungs with cutout center!)
+  writeTile(WYTEX_TILES.RUSTED_METAL_LADDER, [0.76, 0.34, 0.84, 0.84, WYTEX_FLAG_CUTOUT], (x, y) => {
+    const rail = x === 2 || x === 3 || x === 12 || x === 13;
+    const rung = (y === 2 || y === 6 || y === 10 || y === 14) && x >= 2 && x <= 13;
+    if (!rail && !rung) return [rampIdx(2, 0.2), 4, 1, 0, 1];
+    const rust = hash2d(x, y, 1191) > 0.48;
+    const bolt = (x === 2 || x === 13) && (y === 2 || y === 6 || y === 10 || y === 14);
+    const n = hash2d(x, y, 1190) * 0.16;
+    if (bolt) return [rampIdx(2, 0.16), 3, 0, 3, 0];
+    if (rust) return [rampIdx(5, 0.38 + n), 4, 1, 2, 0];
+    return [rampIdx(2, 0.46 + n), 2, 0, rung ? 3 : 2, 0];
+  });
+
+  // 120: Water Tower Tank Plate (weathered cream-painted riveted tank steel with subtle rust drips)
+  writeTile(WYTEX_TILES.WATER_TOWER_TANK_PANEL, [0.68, 0.24, 0.82, 0.78, 0], (x, y) => {
+    const seamH = y === 0 || y === 8;
+    const seamV = x === 0 || (y >= 8 && x === 8);
+    const rivet = (y === 1 || y === 7 || y === 9 || y === 15) && (x % 3 === 1);
+    const drip = hash2d(x, 0, 1202) > 0.68 && y < (hash2d(x, 3, 1203) * 8);
+    const n = hash2d(x, y, 1200) * 0.14;
+    if (rivet) return [rampIdx(2, 0.36), 3, 0, 3, 0];
+    if (seamH || seamV) return [rampIdx(2, 0.22), 5, 1, 0, 0];
+    if (drip) return [rampIdx(5, 0.36 + n), 5, 1, 1, 0];
+    return [rampIdx(7, 0.66 + n), 4, 1, 2, 0];
+  });
+
+  // 121: Rusted Water Tower Plate (peeling cream paint over heavy burnt-orange rust steel!)
+  writeTile(WYTEX_TILES.WATER_TOWER_RUST_PANEL, [0.8, 0.38, 0.76, 0.84, 0], (x, y) => {
+    const seam = y === 7 || x === 0;
+    const patch = hash2d(x >> 1, y >> 1, 1211) + (y > 8 ? 0.18 : 0);
+    const n = hash2d(x, y, 1210) * 0.18;
+    if (seam) return [rampIdx(2, 0.18), 5, 1, 0, 0];
+    if (patch > 0.56) return [rampIdx(5, 0.32 + n), 6, 2, 1, 0];
+    if (patch > 0.40) return [rampIdx(10, 0.48 + n), 5, 1, 2, 0];
+    return [rampIdx(7, 0.62 + n), 4, 1, 2, 0];
+  });
+
+  // 122: Water Tower Steel Strut (dark riveted structural angle-iron / cross-braced girder)
+  writeTile(WYTEX_TILES.WATER_TOWER_STRUT, [0.64, 0.22, 0.88, 0.86, 0], (x, y) => {
+    const flange = x <= 2 || x >= 13 || y <= 1 || y >= 14;
+    const diag = Math.abs(x - y) <= 1 || Math.abs(x - (15 - y)) <= 1;
+    const rust = hash2d(x, y, 1221) > 0.66;
+    const n = hash2d(x, y, 1220) * 0.14;
+    if (rust) return [rampIdx(5, 0.30 + n), 5, 1, 2, 0];
+    if (flange || diag) return [rampIdx(2, 0.42 + n), 2, 0, 3, 0];
+    return [rampIdx(2, 0.18 + n), 4, 1, 0, 0];
+  });
+
+  // 123: Water Tower Grate Catwalk (open diamond steel walkway deck with cutout holes)
+  writeTile(WYTEX_TILES.WATER_TOWER_CATWALK, [0.62, 0.2, 0.84, 0.84, WYTEX_FLAG_CUTOUT], (x, y) => {
+    const frame = x === 0 || x === 15 || y === 0 || y === 15;
+    const mesh = (x + y) % 4 === 0 || (x - y + 16) % 4 === 0;
+    if (!frame && !mesh) return [rampIdx(2, 0.2), 3, 0, 0, 1];
+    const rust = hash2d(x, y, 1231) > 0.72;
+    const n = hash2d(x, y, 1230) * 0.14;
+    if (rust) return [rampIdx(5, 0.32 + n), 5, 1, 2, 0];
+    return [rampIdx(0, (frame ? 0.56 : 0.42) + n), 2, 0, frame ? 3 : 2, 0];
+  });
+
+  // 124: Water Tower Roof Panel (oxidized rust-brown standing-seam conical tank roof sheet)
+  writeTile(WYTEX_TILES.WATER_TOWER_ROOF_PANEL, [0.74, 0.3, 0.82, 0.8, 0], (x, y) => {
+    const seam = x % 4 === 0;
+    const rustPatch = hash2d(x >> 1, y >> 1, 1241) > 0.45;
+    const n = hash2d(x, y, 1240) * 0.14;
+    if (seam) return [rampIdx(2, 0.18), 4, 1, 3, 0];
+    if (rustPatch) return [rampIdx(5, 0.26 + n), 5, 1, 2, 0];
+    return [rampIdx(5, 0.38 + n), 4, 1, 2, 0];
+  });
+
+  // 125: Water Tower Riser Pipe (vertical cream/orange-rust riveted central feed column)
+  writeTile(WYTEX_TILES.WATER_TOWER_PIPE, [0.7, 0.26, 0.84, 0.82, 0], (x, y) => {
+    const band = y === 3 || y === 11;
+    const edgeShade = (x < 3 || x > 12) ? -0.14 : (x >= 6 && x <= 9 ? 0.08 : 0);
+    const rust = hash2d(x >> 1, y >> 1, 1251) > 0.58;
+    const n = hash2d(x, y, 1250) * 0.14;
+    if (band) return [rampIdx(2, Math.max(0.14, 0.34 + edgeShade)), 3, 0, 3, 0];
+    if (rust) return [rampIdx(5, Math.max(0.18, 0.36 + edgeShade + n)), 5, 1, 2, 0];
+    return [rampIdx(7, Math.max(0.28, 0.62 + edgeShade + n)), 4, 1, 2, 0];
   });
 
   return buffer;

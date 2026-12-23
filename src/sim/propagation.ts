@@ -32,6 +32,39 @@ const FIRE_SPREAD_DIRS: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, -1],
 ];
 
+const WATER_HORIZ_DIRS: ReadonlyArray<readonly [number, number]> = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+function hasWaterAtVoxel(world: HalfVoxelWorld, vx: number, vy: number, vz: number): boolean {
+  const id = world.getBlock(vx, vy, vz);
+  if (id === BLOCK_IDS.SNOWMELT_WATER) return true;
+  return isWaterPermeableBlock(id) && world.getWaterLevel(vx, vy, vz) > 0;
+}
+
+function canWaterFlowInto(id: number): boolean {
+  if (id === BLOCK_IDS.AIR) return true;
+  if (isWaterPermeableBlock(id)) return true;
+  const tr = getBlockTrait(id);
+  return Boolean(tr && (tr.requiresGroundSupport || (tr.isFoliage && tr.isWalkThrough)));
+}
+
+function enqueueWaterNeighbors(world: HalfVoxelWorld, vx: number, vy: number, vz: number): void {
+  for (let d = 0; d < WATER_HORIZ_DIRS.length; d++) {
+    const nx = vx + WATER_HORIZ_DIRS[d][0];
+    const nz = vz + WATER_HORIZ_DIRS[d][1];
+    if (hasWaterAtVoxel(world, nx, vy, nz)) {
+      world.waterFlowQueue.push({ vx: nx, vy, vz: nz });
+    }
+  }
+  if (vy > 1 && hasWaterAtVoxel(world, vx, vy - 1, vz)) {
+    world.waterFlowQueue.push({ vx, vy: vy - 1, vz });
+  }
+}
+
 export class VoxelPropagationSystem {
   readonly activeFires: ActiveFireVoxel[] = [];
   private fireAccum = 0;
@@ -83,7 +116,9 @@ export class VoxelPropagationSystem {
       const f = this.activeFires[i];
       const blockId = world.getBlock(f.vx, f.vy, f.vz);
       if (getBlockFlammability(blockId) <= 0 || isAdjacentToWater(world, f.vx, f.vy, f.vz)) {
-        this.activeFires.splice(i, 1);
+        const lastIdx = this.activeFires.length - 1;
+        if (i !== lastIdx) this.activeFires[i] = this.activeFires[lastIdx];
+        this.activeFires.pop();
         continue;
       }
 
@@ -135,7 +170,9 @@ export class VoxelPropagationSystem {
 
       if (f.fuelRemaining <= 0) {
         world.setBlock(f.vx, f.vy, f.vz, BLOCK_IDS.AIR, true);
-        this.activeFires.splice(i, 1);
+        const lastIdx = this.activeFires.length - 1;
+        if (i !== lastIdx) this.activeFires[i] = this.activeFires[lastIdx];
+        this.activeFires.pop();
       }
     }
 
@@ -233,43 +270,13 @@ export class VoxelPropagationSystem {
 
     let flowed = 0;
     const maxBatch = 64;
-    const horiz: ReadonlyArray<[number, number]> = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
+    const queue = world.waterFlowQueue;
+    let head = 0;
 
-    const hasWaterAt = (vx: number, vy: number, vz: number): boolean => {
-      const id = world.getBlock(vx, vy, vz);
-      if (id === BLOCK_IDS.SNOWMELT_WATER) return true;
-      return isWaterPermeableBlock(id) && world.getWaterLevel(vx, vy, vz) > 0;
-    };
-
-    const enqueueNeighbors = (vx: number, vy: number, vz: number) => {
-      for (const [dx, dz] of horiz) {
-        const nx = vx + dx;
-        const nz = vz + dz;
-        if (hasWaterAt(nx, vy, nz)) {
-          world.waterFlowQueue.push({ vx: nx, vy, vz: nz });
-        }
-      }
-      if (vy > 1 && hasWaterAt(vx, vy - 1, vz)) {
-        world.waterFlowQueue.push({ vx, vy: vy - 1, vz });
-      }
-    };
-
-    const canFlowInto = (id: number): boolean => {
-      if (id === BLOCK_IDS.AIR) return true;
-      if (isWaterPermeableBlock(id)) return true;
-      const tr = getBlockTrait(id);
-      return Boolean(tr && (tr.requiresGroundSupport || (tr.isFoliage && tr.isWalkThrough)));
-    };
-
-    while (world.waterFlowQueue.length > 0 && flowed < maxBatch) {
-      const cell = world.waterFlowQueue.shift()!;
+    while (head < queue.length && flowed < maxBatch) {
+      const cell = queue[head++];
       if (!world.inBounds(cell.vx, cell.vy, cell.vz)) continue;
-      if (!hasWaterAt(cell.vx, cell.vy, cell.vz)) continue;
+      if (!hasWaterAtVoxel(world, cell.vx, cell.vy, cell.vz)) continue;
       let lvl = world.getWaterLevel(cell.vx, cell.vy, cell.vz);
       if (lvl <= 0) continue;
 
@@ -277,10 +284,10 @@ export class VoxelPropagationSystem {
       if (lvl !== 7) {
         let adjSources = 0;
         let maxHorizSupply = 0;
-        for (const [dx, dz] of horiz) {
-          const nx = cell.vx + dx;
-          const nz = cell.vz + dz;
-          if (hasWaterAt(nx, cell.vy, nz)) {
+        for (let d = 0; d < WATER_HORIZ_DIRS.length; d++) {
+          const nx = cell.vx + WATER_HORIZ_DIRS[d][0];
+          const nz = cell.vz + WATER_HORIZ_DIRS[d][1];
+          if (hasWaterAtVoxel(world, nx, cell.vy, nz)) {
             const nl = world.getWaterLevel(nx, cell.vy, nz);
             if (nl === 7) adjSources++;
             const effSupply = nl === 8 ? 7 : nl;
@@ -289,7 +296,7 @@ export class VoxelPropagationSystem {
         }
         const belowSolidOrSource =
           world.isSolid(cell.vx, cell.vy - 1, cell.vz) ||
-          (hasWaterAt(cell.vx, cell.vy - 1, cell.vz) && world.getWaterLevel(cell.vx, cell.vy - 1, cell.vz) === 7);
+          (hasWaterAtVoxel(world, cell.vx, cell.vy - 1, cell.vz) && world.getWaterLevel(cell.vx, cell.vy - 1, cell.vz) === 7);
 
         if (adjSources >= 2 && belowSolidOrSource) {
           world.setFlowingWater(cell.vx, cell.vy, cell.vz, 7);
@@ -297,14 +304,14 @@ export class VoxelPropagationSystem {
           flowed++;
         } else {
           // Validate upstream water support — drain/recede smoothly if source was removed!
-          const aboveIsWater = cell.vy + 1 < world.sizeY && hasWaterAt(cell.vx, cell.vy + 1, cell.vz);
+          const aboveIsWater = cell.vy + 1 < world.sizeY && hasWaterAtVoxel(world, cell.vx, cell.vy + 1, cell.vz);
           const desired = aboveIsWater ? 8 : maxHorizSupply > 1 ? maxHorizSupply - 1 : 0;
           if (desired < lvl) {
             world.setFlowingWater(cell.vx, cell.vy, cell.vz, desired);
             if (desired > 0) {
-              world.waterFlowQueue.push(cell);
+              queue.push(cell);
             }
-            enqueueNeighbors(cell.vx, cell.vy, cell.vz);
+            enqueueWaterNeighbors(world, cell.vx, cell.vy, cell.vz);
             flowed++;
             continue;
           } else if (desired > lvl) {
@@ -319,17 +326,17 @@ export class VoxelPropagationSystem {
       let fellDown = false;
       if (cell.vy > 2) {
         const belowId = world.getBlock(cell.vx, cell.vy - 1, cell.vz);
-        if (hasWaterAt(cell.vx, cell.vy - 1, cell.vz)) {
+        if (hasWaterAtVoxel(world, cell.vx, cell.vy - 1, cell.vz)) {
           const bLvl = world.getWaterLevel(cell.vx, cell.vy - 1, cell.vz);
           if (bLvl !== 7 && bLvl < 8) {
             world.setFlowingWater(cell.vx, cell.vy - 1, cell.vz, 8);
-            world.waterFlowQueue.push({ vx: cell.vx, vy: cell.vy - 1, vz: cell.vz });
+            queue.push({ vx: cell.vx, vy: cell.vy - 1, vz: cell.vz });
             flowed++;
           }
           if (bLvl !== 7) fellDown = true;
-        } else if (canFlowInto(belowId)) {
+        } else if (canWaterFlowInto(belowId)) {
           world.setFlowingWater(cell.vx, cell.vy - 1, cell.vz, 8);
-          world.waterFlowQueue.push({ vx: cell.vx, vy: cell.vy - 1, vz: cell.vz });
+          queue.push({ vx: cell.vx, vy: cell.vy - 1, vz: cell.vz });
           flowed++;
           fellDown = true;
         }
@@ -339,7 +346,7 @@ export class VoxelPropagationSystem {
       const belowIsSolid = cell.vy <= 2 || world.isSolid(cell.vx, cell.vy - 1, cell.vz);
       const belowIsSource =
         cell.vy > 2 &&
-        hasWaterAt(cell.vx, cell.vy - 1, cell.vz) &&
+        hasWaterAtVoxel(world, cell.vx, cell.vy - 1, cell.vz) &&
         world.getWaterLevel(cell.vx, cell.vy - 1, cell.vz) === 7;
       if (fellDown && lvl !== 7 && !belowIsSolid && !belowIsSource) continue;
 
@@ -347,25 +354,32 @@ export class VoxelPropagationSystem {
       const spreadSourceLvl = lvl === 8 ? 7 : lvl;
       if (spreadSourceLvl > 1) {
         const nextLvl = spreadSourceLvl - 1;
-        for (const [dx, dz] of horiz) {
-          const nx = cell.vx + dx;
-          const nz = cell.vz + dz;
+        for (let d = 0; d < WATER_HORIZ_DIRS.length; d++) {
+          const nx = cell.vx + WATER_HORIZ_DIRS[d][0];
+          const nz = cell.vz + WATER_HORIZ_DIRS[d][1];
           if (!world.inBounds(nx, cell.vy, nz)) continue;
           const nId = world.getBlock(nx, cell.vy, nz);
-          if (hasWaterAt(nx, cell.vy, nz)) {
+          if (hasWaterAtVoxel(world, nx, cell.vy, nz)) {
             const curN = world.getWaterLevel(nx, cell.vy, nz);
             if (curN !== 7 && curN !== 8 && curN < nextLvl) {
               world.setFlowingWater(nx, cell.vy, nz, nextLvl);
-              world.waterFlowQueue.push({ vx: nx, vy: cell.vy, vz: nz });
+              queue.push({ vx: nx, vy: cell.vy, vz: nz });
               flowed++;
             }
-          } else if (canFlowInto(nId)) {
+          } else if (canWaterFlowInto(nId)) {
             world.setFlowingWater(nx, cell.vy, nz, nextLvl);
-            world.waterFlowQueue.push({ vx: nx, vy: cell.vy, vz: nz });
+            queue.push({ vx: nx, vy: cell.vy, vz: nz });
             flowed++;
           }
         }
       }
+    }
+    if (head >= queue.length) {
+      queue.length = 0;
+    } else if (head > 0) {
+      const remaining = queue.length - head;
+      for (let i = 0; i < remaining; i++) queue[i] = queue[head + i];
+      queue.length = remaining;
     }
     return flowed;
   }
@@ -384,7 +398,9 @@ export class VoxelPropagationSystem {
       const entry = world.leafDecayQueue[i];
       entry.timer -= dt;
       if (entry.timer <= 0) {
-        world.leafDecayQueue.splice(i, 1);
+        const lastIdx = world.leafDecayQueue.length - 1;
+        if (i !== lastIdx) world.leafDecayQueue[i] = world.leafDecayQueue[lastIdx];
+        world.leafDecayQueue.pop();
         const bId = world.getBlock(entry.vx, entry.vy, entry.vz);
         const tr = getBlockTrait(bId);
         if (tr?.isTreeLeaf) {
@@ -403,7 +419,9 @@ export class VoxelPropagationSystem {
       const b = world.berryRegrowQueue[i];
       b.timer -= dt;
       if (b.timer <= 0) {
-        world.berryRegrowQueue.splice(i, 1);
+        const lastIdx = world.berryRegrowQueue.length - 1;
+        if (i !== lastIdx) world.berryRegrowQueue[i] = world.berryRegrowQueue[lastIdx];
+        world.berryRegrowQueue.pop();
         if (world.getBlock(b.vx, b.vy, b.vz) === BLOCK_IDS.BERRY_BUSH_BARE) {
           world.setBlock(b.vx, b.vy, b.vz, BLOCK_IDS.BERRY_BUSH_RIPE, true);
         }

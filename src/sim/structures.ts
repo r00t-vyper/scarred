@@ -25,6 +25,7 @@ import { stampProceduralHouse } from './americanBuildings';
 import { HalfVoxelWorld, VOXEL_SIZE, WORLD_VY } from './voxelWorld';
 import { FIREARM_DISPLAY_LABELS, WorldLootItem, createWorldLootItem } from './worldLoot';
 import { generateProceduralCampLayout, generateVaultDungeonLayout } from './worldPolish';
+import { InteriorPlacementGuard, boxesOverlap2D, type Box2D, type TownMetadata } from './townLayout';
 
 export interface StructureContext extends PrefabCallbacks {
   world: HalfVoxelWorld;
@@ -40,6 +41,7 @@ export interface StructureContext extends PrefabCallbacks {
     floorY: number,
     clearHeight?: number,
     footingBlock?: number,
+    apronOverride?: number,
   ) => void;
   registerLoot: (item: WorldLootItem) => void;
   registerPoi: (poi: {
@@ -68,6 +70,7 @@ export interface StructureContext extends PrefabCallbacks {
   registerRaiderCamp: (x: number, y: number, z: number, label: string) => void;
   registerSuburbZone: (x: number, y: number, z: number) => void;
   registerGhoulCave: (x: number, y: number, z: number) => void;
+  registerTownMetadata?: (town: TownMetadata) => void;
 }
 
 /**
@@ -702,27 +705,249 @@ export function stampGrainSilo(ctx: StructureContext, cx: number, cz: number, ti
   });
 }
 
-/**
- * 5. Weathered Trailer Park (3 mobile homes + cracked asphalt lot + broken pickup truck)
- */
-export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, title: string): void {
-  const { world } = ctx;
-  const baseY = ctx.sampleHeight(cx, cz) + 1;
-  const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.PACKED_RANCH_DIRT;
-  ctx.levelPad(cx - 20, cz - 16, cx + 20, cz + 16, baseY, 14, naturalGround);
+function parkDetHash(a: number, b: number, seed: number): number {
+  let n = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(seed | 0, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
 
-  // Cracked central lane
-  for (let x = cx - 19; x <= cx + 19; x++) {
-    for (let z = cz - 2; z <= cz + 2; z++) {
-      world.setBlock(x, baseY - 1, z, BLOCK_IDS.CRACKED_ASPHALT, false);
+/** Places a compact, grounded voxel tree strictly inside its own clear lot (trunk + roots + layered canopy). */
+function stampClearLotParkTree(
+  world: HalfVoxelWorld,
+  tx: number,
+  baseY: number,
+  tz: number,
+  species: 'ponderosa' | 'spruce' | 'aspen',
+  height: number,
+): void {
+  const logId =
+    species === 'spruce'
+      ? BLOCK_IDS.ENGELMANN_SPRUCE_LOG
+      : species === 'aspen'
+        ? BLOCK_IDS.QUAKING_ASPEN_LOG
+        : BLOCK_IDS.PONDEROSA_LOG;
+  const leafId =
+    species === 'spruce'
+      ? BLOCK_IDS.ENGELMANN_SPRUCE_NEEDLES
+      : species === 'aspen'
+        ? BLOCK_IDS.QUAKING_ASPEN_LEAVES
+        : BLOCK_IDS.PONDEROSA_NEEDLES;
+
+  // Grounded root flare collar on soil ring
+  for (const [rx, rz] of [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ]) {
+    if (world.getBlock(tx + rx, baseY - 1, tz + rz) !== BLOCK_IDS.AIR) {
+      world.setBlock(tx + rx, baseY, tz + rz, logId, false);
     }
   }
+  // Trunk column
+  for (let y = 0; y < height; y++) {
+    world.setBlock(tx, baseY + y, tz, logId, false);
+  }
+  if (species === 'aspen') {
+    // Rounded golden-green aspen crown, radius <= 3
+    const crownBase = Math.max(4, height - 4);
+    for (let dy = 0; dy <= 5; dy++) {
+      const r = dy === 0 ? 2 : dy <= 3 ? 3 : dy === 4 ? 2 : 1;
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx === 0 && dz === 0 && dy < 4) continue;
+          const dist2 = dx * dx + dz * dz;
+          if (dist2 > r * r + (dy === 1 || dy === 2 ? 0 : -1)) continue;
+          if (Math.abs(dx) === r && Math.abs(dz) === r && (dx + dz + dy) % 2 === 0) continue;
+          world.setBlock(tx + dx, baseY + crownBase + dy, tz + dz, leafId, false);
+        }
+      }
+    }
+  } else {
+    // Layered conical conifer crown, max radius <= 3
+    const startY = Math.max(4, Math.floor(height * 0.34));
+    const topY = height + 1;
+    for (let y = startY; y <= topY; y++) {
+      const t = (y - startY) / Math.max(1, topY - startY);
+      const layerMod = (y - startY) % 2 === 0 ? 0.5 : -0.35;
+      const r = y === topY ? 0 : Math.max(1, Math.min(3, Math.round((1 - t) * 2.8 + layerMod * 0.6)));
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx === 0 && dz === 0 && y < height) continue;
+          if (Math.abs(dx) + Math.abs(dz) > r + (r >= 3 ? 1 : 0)) continue;
+          world.setBlock(tx + dx, baseY + y, tz + dz, leafId, false);
+        }
+      }
+    }
+  }
+}
 
-  const trailerCoords: Array<[number, number]> = [
-    [cx - 17, cz - 14],
-    [cx + 4, cz - 14],
-    [cx - 7, cz + 7],
-  ];
+/**
+ * 5. Upgraded Mobile-Home Trailer Park
+ * - Procedural turning gravel/cracked-asphalt lane with dead-end turnaround spur
+ * - Park Office / Laundromat building near the entrance
+ * - 5–6 varied single-wide and double-wide trailers with skirting, porches, outward stairs, AC units & pitched tin roofs
+ * - Guarded interior furniture (zero wall/overlap/doorway clipping)
+ * - Parked weathered/rusted/charred vehicles strictly aligned on driveways
+ * - 4–6 scattered clear-lot voxel trees strictly outside all structures, roads & vehicles
+ * - Optional abandoned variant with plank barricades & slumped corpses
+ */
+export function stampTrailerPark(
+  ctx: StructureContext,
+  cx: number,
+  cz: number,
+  title: string,
+  forceAbandoned?: boolean,
+): void {
+  const { world } = ctx;
+  const seed = ctx.seed;
+  const baseY = ctx.sampleHeight(cx, cz) + 1;
+  const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.PACKED_RANCH_DIRT;
+  const abandoned =
+    typeof forceAbandoned === 'boolean'
+      ? forceAbandoned
+      : parkDetHash(cx + 19, cz + 29, seed + 6221) < 0.42;
+  const layoutVariant = Math.floor(parkDetHash(cx + 7, cz + 13, seed + 3011) * 2);
+
+  // Expanded leveled pad with smooth 14-voxel terrain ramp
+  ctx.levelPad(cx - 40, cz - 32, cx + 40, cz + 32, baseY, 22, naturalGround, 14);
+
+  const roadBoxes: Box2D[] = [];
+  const buildingBoxes: Box2D[] = [];
+  const vehicleBoxes: Box2D[] = [];
+  const placedTreeBoxes: Box2D[] = [];
+
+  const paintRoadRect = (x0: number, z0: number, x1: number, z1: number, isGravel = false): void => {
+    const minX = Math.min(x0, x1);
+    const maxX = Math.max(x0, x1);
+    const minZ = Math.min(z0, z1);
+    const maxZ = Math.max(z0, z1);
+    roadBoxes.push({ minX, maxX, minZ, maxZ });
+    for (let x = minX; x <= maxX; x++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        const edge = x === minX || x === maxX || z === minZ || z === maxZ;
+        const r = parkDetHash(x, z, seed + 911);
+        const id = isGravel
+          ? r > 0.35
+            ? BLOCK_IDS.CREEK_GRAVEL
+            : BLOCK_IDS.PACKED_RANCH_DIRT
+          : edge && r > 0.55
+            ? BLOCK_IDS.CREEK_GRAVEL
+            : r > 0.18
+              ? BLOCK_IDS.CRACKED_ASPHALT
+              : BLOCK_IDS.PACKED_RANCH_DIRT;
+        world.setBlock(x, baseY - 1, z, id, false);
+        // Ensure no stray debris/foliage sits on road surface
+        world.setBlock(x, baseY, z, BLOCK_IDS.AIR, false);
+      }
+    }
+  };
+
+  interface TrailerSpec {
+    x0: number;
+    z0: number;
+    w: number;
+    d: number;
+    doorSide: 'south' | 'north';
+    doubleWide: boolean;
+    hasPorch: boolean;
+    drivewayX: number; // relative to x0 for side parking apron (or -999 if none)
+    drivewaySide: 'west' | 'east' | 'none';
+  }
+
+  const trailerSpecs: TrailerSpec[] = [];
+  let officeSpec: { x0: number; z0: number; w: number; d: number; doorSide: 'south' | 'north' };
+  let signPos: [number, number];
+  let lampPositions: Array<[number, number, number]> = [];
+  let mailboxPos: [number, number];
+  let dumpsterPos: [number, number];
+  let campfirePos: [number, number];
+  let treeCandidates: Array<[number, number]> = [];
+
+  if (layoutVariant === 0) {
+    // Variant 0: South entrance turning into main E-W lane + west bend north + east dead-end turnaround spur
+    paintRoadRect(cx - 3, cz + 12, cx + 3, cz + 30, false); // South entry road
+    paintRoadRect(cx - 28, cz + 6, cx + 26, cz + 12, false); // Main south cross lane
+    paintRoadRect(cx - 28, cz - 14, cx - 22, cz + 12, true); // West bend turning north
+    paintRoadRect(cx - 28, cz - 14, cx + 20, cz - 8, true); // North back lane (gravel)
+    paintRoadRect(cx + 20, cz - 16, cx + 32, cz - 6, true); // East dead-end cul-de-sac turnaround
+
+    // Office / Laundromat right by the south entry road (east side)
+    officeSpec = { x0: cx + 7, z0: cz + 15, w: 12, d: 8, doorSide: 'north' };
+
+    // 6 varied mobile homes arranged around the turning lanes with generous spacing
+    trailerSpecs.push(
+      { x0: cx - 18, z0: cz - 27, w: 14, d: 9, doorSide: 'south', doubleWide: true, hasPorch: true, drivewayX: 16, drivewaySide: 'east' },
+      { x0: cx + 5, z0: cz - 26, w: 13, d: 6, doorSide: 'south', doubleWide: false, hasPorch: true, drivewayX: 15, drivewaySide: 'east' },
+      { x0: cx - 16, z0: cz - 4, w: 13, d: 6, doorSide: 'south', doubleWide: false, hasPorch: false, drivewayX: -5, drivewaySide: 'west' },
+      { x0: cx + 4, z0: cz - 4, w: 14, d: 6, doorSide: 'north', doubleWide: false, hasPorch: true, drivewayX: 16, drivewaySide: 'east' },
+      { x0: cx - 22, z0: cz + 16, w: 14, d: 8, doorSide: 'north', doubleWide: true, hasPorch: true, drivewayX: -6, drivewaySide: 'west' },
+      { x0: cx + 23, z0: cz + 15, w: 13, d: 6, doorSide: 'north', doubleWide: false, hasPorch: false, drivewayX: 0, drivewaySide: 'none' },
+    );
+
+    signPos = [cx - 5, cz + 27];
+    mailboxPos = [cx + 5, cz + 14];
+    dumpsterPos = [cx + 33, cz - 12];
+    campfirePos = [cx - 33, cz + 1];
+    lampPositions = [
+      [cx - 4.2, cz + 13.5, Math.PI * 0.5],
+      [cx - 21.0, cz + 4.8, -Math.PI * 0.5],
+      [cx + 12.0, cz + 4.8, -Math.PI * 0.5],
+      [cx - 10.0, cz - 7.0, Math.PI * 0.5],
+      [cx + 21.0, cz - 7.0, -Math.PI * 0.5],
+    ];
+    treeCandidates = [
+      [cx - 33, cz - 23],
+      [cx - 33, cz + 23],
+      [cx + 33, cz + 3],
+      [cx + 33, cz - 24],
+      [cx + 1, cz - 24],
+      [cx - 12, cz + 29],
+      [cx + 18, cz + 28],
+      [cx - 34, cz - 7],
+    ];
+  } else {
+    // Variant 1: East-west park drive curving into north spur + west dead-end turnaround bulb
+    paintRoadRect(cx - 28, cz - 3, cx + 24, cz + 3, false); // Central park street
+    paintRoadRect(cx - 36, cz - 8, cx - 26, cz + 8, true); // West dead-end cul-de-sac
+    paintRoadRect(cx - 4, cz - 26, cx + 2, cz + 3, true); // North dead-end spur
+    paintRoadRect(cx + 18, cz - 3, cx + 24, cz + 29, false); // East entrance leg south
+
+    officeSpec = { x0: cx + 27, z0: cz + 10, w: 10, d: 8, doorSide: 'north' };
+
+    trailerSpecs.push(
+      { x0: cx - 23, z0: cz - 19, w: 14, d: 9, doorSide: 'south', doubleWide: true, hasPorch: true, drivewayX: -5, drivewaySide: 'west' },
+      { x0: cx + 7, z0: cz - 20, w: 13, d: 6, doorSide: 'south', doubleWide: false, hasPorch: true, drivewayX: 15, drivewaySide: 'east' },
+      { x0: cx + 25, z0: cz - 19, w: 12, d: 6, doorSide: 'south', doubleWide: false, hasPorch: false, drivewayX: 0, drivewaySide: 'none' },
+      { x0: cx - 22, z0: cz + 10, w: 13, d: 6, doorSide: 'north', doubleWide: false, hasPorch: true, drivewayX: -5, drivewaySide: 'west' },
+      { x0: cx - 2, z0: cz + 10, w: 14, d: 9, doorSide: 'north', doubleWide: true, hasPorch: true, drivewayX: -5, drivewaySide: 'west' },
+    );
+
+    signPos = [cx + 16, cz + 26];
+    mailboxPos = [cx + 16, cz + 12];
+    dumpsterPos = [cx - 34, cz - 11];
+    campfirePos = [cx - 32, cz + 18];
+    lampPositions = [
+      [cx + 16.8, cz + 18.0, -Math.PI * 0.5],
+      [cx - 10.0, cz - 4.2, -Math.PI * 0.5],
+      [cx + 12.0, cz - 4.2, -Math.PI * 0.5],
+      [cx - 5.2, cz - 18.0, 0],
+      [cx - 25.0, cz + 4.2, Math.PI * 0.5],
+    ];
+    treeCandidates = [
+      [cx - 33, cz - 23],
+      [cx - 13, cz - 27],
+      [cx + 13, cz - 27],
+      [cx + 33, cz - 27],
+      [cx - 33, cz + 25],
+      [cx - 14, cz + 25],
+      [cx + 8, cz + 26],
+      [cx + 33, cz + 25],
+    ];
+  }
+
+  // Paint driveway pads & register vehicle parking spots clear of roads/trailers
   const trailerSidingVariants = [
     BLOCK_IDS.TRAILER_SIDING,
     BLOCK_IDS.HOUSE_SIDING_CREAM,
@@ -730,75 +955,354 @@ export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, 
     BLOCK_IDS.HOUSE_SIDING_SAND,
     BLOCK_IDS.HOUSE_SIDING_SLATE,
   ];
-  for (let t = 0; t < trailerCoords.length; t++) {
-    const [tx0, tz0] = trailerCoords[t];
-    const tx1 = tx0 + 12;
-    const tz1 = tz0 + 5;
-    const sidingBlock = trailerSidingVariants[((cx + cz + t * 3) >>> 0) % trailerSidingVariants.length];
+
+  // Helper to stamp optional plank barricades flush on exterior face
+  const barricadeOpening = (vx: number, vy: number, vz: number, facing: 0 | 1): void => {
+    world.setBlock(vx, vy, vz, BLOCK_IDS.PLANK_BARRICADE, false);
+    world.setBlockFacing(vx, vy, vz, facing);
+  };
+
+  // --- Stamp Park Office / Laundromat ---
+  {
+    const { x0, z0, w, d, doorSide } = officeSpec;
+    const x1 = x0 + w - 1;
+    const z1 = z0 + d - 1;
+    buildingBoxes.push({ minX: x0 - 1, maxX: x1 + 1, minZ: z0 - 2, maxZ: z1 + 2 });
+    const doorZ = doorSide === 'south' ? z1 : z0;
+    const doorOut = doorSide === 'south' ? 1 : -1;
+    const doorX = Math.floor((x0 + x1) * 0.5);
+    const guard = new InteriorPlacementGuard(x0, z0, x1, z1, baseY, 1.05);
+    guard.addKeepOutVoxels(doorX - 1, Math.min(doorZ, doorZ - doorOut * 2), doorX + 2, Math.max(doorZ, doorZ - doorOut * 2));
+
+    for (let x = x0; x <= x1; x++) {
+      for (let z = z0; z <= z1; z++) {
+        world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+        for (let y = 0; y <= 5; y++) {
+          const onWall = x === x0 || x === x1 || z === z0 || z === z1;
+          if (y === 5) {
+            if (z === z0) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+              world.setBlockFacing(x, baseY + y, z, 1);
+            } else if (z === z1) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+              world.setBlockFacing(x, baseY + y, z, 0);
+            } else {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+            }
+          } else if (onWall) {
+            const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
+            const isDoor = z === doorZ && (x === doorX || x === doorX + 1) && y <= 3;
+            const isWindow =
+              y === 2 &&
+              (z === z0 || z === z1) &&
+              (x === x0 + 2 || x === x0 + 3 || x === x1 - 3 || x === x1 - 2);
+            if (isDoor) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
+            } else if (isWindow) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
+            } else if (isCorner) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+            } else {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+            }
+          } else {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+          }
+        }
+      }
+    }
+    world.setBlock(doorX, baseY + 4, doorZ, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    world.setBlock(doorX, baseY + 4, Math.floor((z0 + z1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+    clearDoorApproach(world, doorX, baseY, doorZ, 0, doorOut, 2, 4, BLOCK_IDS.CREEK_GRAVEL);
+    // Small roof vent pipe
+    world.setBlock(x0 + 2, baseY + 6, z0 + 2, BLOCK_IDS.WATER_TOWER_PIPE, false);
+
+    // Guarded office/laundromat furniture
+    const backZ = doorSide === 'south' ? z0 + 1.8 : z1 - 1.8;
+    const offItems = [
+      makeContainer('dresser', 'Park Office Counter', (x0 + 2.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, backZ * VOXEL_SIZE, 0, 'civilian'),
+      makeContainer('grocery_shelf', 'Laundromat Supply Rack', (x1 - 2.6) * VOXEL_SIZE, baseY * VOXEL_SIZE, backZ * VOXEL_SIZE, 0, 'grocery'),
+      makeContainer('ambulance_med', 'Park First-Aid Cabinet', (x0 + 5.2) * VOXEL_SIZE, baseY * VOXEL_SIZE, backZ * VOXEL_SIZE, 0, 'medical'),
+      makeContainer('crate', 'Maintenance Crate', (x0 + 2.4) * VOXEL_SIZE, baseY * VOXEL_SIZE, ((z0 + z1) * 0.5) * VOXEL_SIZE, 0, 'civilian'),
+    ];
+    for (const c of offItems) {
+      guard.tryRegister(world, c, ctx.registerContainer);
+    }
+    if (abandoned) {
+      const outZ = doorZ + doorOut;
+      const bFace: 0 | 1 = doorOut > 0 ? 0 : 1;
+      for (let by = 0; by <= 2; by++) {
+        barricadeOpening(doorX, baseY + by, outZ, bFace);
+        barricadeOpening(doorX + 1, baseY + by, outZ, bFace);
+      }
+      barricadeOpening(x0 + 2, baseY + 2, outZ, bFace);
+      barricadeOpening(x1 - 2, baseY + 2, outZ, bFace);
+      ctx.registerProp(
+        makeProp(
+          parkDetHash(x0, z0, seed + 88) > 0.68 ? 'skeleton' : 'corpse_survivor',
+          (x0 + 2.4) * VOXEL_SIZE,
+          baseY * VOXEL_SIZE,
+          (doorSide === 'south' ? z0 + 1.6 : z1 - 1.6) * VOXEL_SIZE,
+          doorSide === 'south' ? 0 : Math.PI,
+          undefined,
+          'slumped_wall',
+        ),
+      );
+    }
+    ctx.registerProp(makeProp('street_sign', doorX * VOXEL_SIZE, baseY * VOXEL_SIZE, (doorZ + doorOut * 2) * VOXEL_SIZE, 0, 'OFFICE'));
+  }
+
+  // --- Stamp 5–6 Varied Mobile-Home Trailers ---
+  const vehicleChoices: Array<'broken_pickup' | 'broken_sedan'> = ['broken_pickup', 'broken_sedan'];
+  for (let t = 0; t < trailerSpecs.length; t++) {
+    const spec = trailerSpecs[t];
+    const tx0 = spec.x0;
+    const tz0 = spec.z0;
+    const tx1 = tx0 + spec.w - 1;
+    const tz1 = tz0 + spec.d - 1;
+    const doorZ = spec.doorSide === 'south' ? tz1 : tz0;
+    const doorOut = spec.doorSide === 'south' ? 1 : -1;
+    const stairFacing: 0 | 1 = spec.doorSide === 'south' ? 0 : 1;
+    const doorX = tx0 + Math.floor(spec.w * 0.42);
+    const sidingBlock =
+      trailerSidingVariants[((Math.abs(tx0 * 7 + tz0 * 13) + t * 3 + seed) >>> 0) % trailerSidingVariants.length];
+    const wallTopY = spec.doubleWide ? 5 : 4;
+
+    buildingBoxes.push({
+      minX: tx0 - 1,
+      maxX: tx1 + 1,
+      minZ: tz0 - (spec.doorSide === 'north' && spec.hasPorch ? 3 : 2),
+      maxZ: tz1 + (spec.doorSide === 'south' && spec.hasPorch ? 3 : 2),
+    });
+
+    const guard = new InteriorPlacementGuard(tx0, tz0, tx1, tz1, baseY + 1, 1.05);
+    guard.addKeepOutVoxels(doorX - 1, Math.min(doorZ, doorZ - doorOut * 2), doorX + 2, Math.max(doorZ, doorZ - doorOut * 2));
+
     for (let x = tx0; x <= tx1; x++) {
       for (let z = tz0; z <= tz1; z++) {
+        // Skirting / cinderblock foundation plinth
         world.setBlock(x, baseY, z, BLOCK_IDS.CINDERBLOCK_WALL, false);
-        for (let y = 1; y <= 5; y++) {
+        for (let y = 1; y <= wallTopY; y++) {
           const onWall = x === tx0 || x === tx1 || z === tz0 || z === tz1;
-          if (!onWall) continue;
-          const doorSide = t < 2 ? tz1 : tz0;
-          const isDoor = z === doorSide && (x === tx0 + 5 || x === tx0 + 6) && y <= 4;
+          if (!onWall) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+            continue;
+          }
+          const isCorner = (x === tx0 || x === tx1) && (z === tz0 || z === tz1);
+          const isDoor = z === doorZ && (x === doorX || x === doorX + 1) && y <= 4;
+          const isWinFrontBack =
+            y === 3 &&
+            (z === tz0 || z === tz1) &&
+            (x === tx0 + 2 || x === tx1 - 2 || (spec.doubleWide && x === tx1 - 3));
+          const isWinEnd = y === 3 && (x === tx0 || x === tx1) && z === Math.floor((tz0 + tz1) * 0.5);
           if (isDoor) {
             world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_DOOR_PANEL, false);
-          } else if (y === 3 && (x === tx0 + 2 || x === tx1 - 2) && (z === tz0 || z === tz1)) {
-            world.setBlock(x, baseY + y, z, t === 1 ? BLOCK_IDS.BOARDED_WINDOW : BLOCK_IDS.GLASS_CLEAR, false);
+          } else if (isWinFrontBack || isWinEnd) {
+            const boarded = abandoned || (t === 1 && parkDetHash(x, z, seed + 55) > 0.5);
+            world.setBlock(x, baseY + y, z, boarded ? BLOCK_IDS.BOARDED_WINDOW : BLOCK_IDS.GLASS_CLEAR, false);
+          } else if (isCorner && spec.doubleWide) {
+            world.setBlock(x, baseY + y, z, BLOCK_IDS.PINE_TIMBER_POST, false);
           } else {
             world.setBlock(x, baseY + y, z, sidingBlock, false);
           }
         }
-        // Slanted metal roof: SLATE_ROOF_STAIRS strictly on outer eaves (tz0/tz1), solid CORRUGATED_TIN_SHEET in middle!
+        // Pitched corrugated tin roof with correctly oriented eaves
+        const roofY = baseY + wallTopY + 1;
         if (z === tz0) {
-          world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, baseY + 6, z, 1);
+          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+          world.setBlockFacing(x, roofY, z, 1);
         } else if (z === tz1) {
-          world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, baseY + 6, z, 0);
+          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+          world.setBlockFacing(x, roofY, z, 0);
+        } else if (spec.doubleWide && Math.abs(z - (tz0 + tz1) * 0.5) <= 1.1) {
+          world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+          world.setBlock(x, roofY + 1, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
         } else {
-          world.setBlock(x, baseY + 6, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+          world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
         }
       }
     }
-    world.setBlock(tx0 + 6, baseY + 5, tz0 + 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
-    const stairZ = t < 2 ? tz1 + 1 : tz0 - 1;
-    const stairFacing: 0 | 1 = t < 2 ? 0 : 1;
-    world.setBlock(tx0 + 5, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
-    world.setBlockFacing(tx0 + 5, baseY, stairZ, stairFacing);
-    world.setBlock(tx0 + 6, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
-    world.setBlockFacing(tx0 + 6, baseY, stairZ, stairFacing);
-    clearDoorApproach(world, tx0 + 5, baseY + 1, t < 2 ? tz1 : tz0, 0, t < 2 ? 1 : -1, 2, 5, naturalGround);
 
-    // Wall-flush trailer furniture (shifted clear of side/end walls)
-    ctx.registerContainer(
-      makeContainer('dresser', `Trailer #${t + 1} Dresser`, (tx0 + 2.0) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.0) * VOXEL_SIZE, 0, 'civilian'),
-    );
-    ctx.registerContainer(
-      makeContainer('bed', 'Trailer Bunk', (tx1 - 2.2) * VOXEL_SIZE, (baseY + 1) * VOXEL_SIZE, (tz0 + 2.8) * VOXEL_SIZE, 0, 'civilian', false),
-    );
+    // Small roof AC unit + interior ceiling light
+    world.setBlock(tx0 + 3, baseY + wallTopY + 2, Math.floor((tz0 + tz1) * 0.5), BLOCK_IDS.CINDERBLOCK_WALL, false);
+    world.setBlock(doorX, baseY + wallTopY, Math.floor((tz0 + tz1) * 0.5), BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+    // Front porch deck + awning + outward-facing stairs
+    if (spec.hasPorch) {
+      const porchZ = doorZ + doorOut;
+      const stairZ = doorZ + doorOut * 2;
+      for (let px = doorX - 1; px <= doorX + 2; px++) {
+        world.setBlock(px, baseY, porchZ, BLOCK_IDS.PINE_FLOOR_PLANK, false);
+        // Porch awning overhang above doorway
+        world.setBlock(px, baseY + wallTopY, porchZ, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+      }
+      world.setBlock(doorX - 1, baseY + 1, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX - 1, baseY + 2, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX - 1, baseY + 3, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX + 2, baseY + 1, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX + 2, baseY + 2, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX + 2, baseY + 3, porchZ, BLOCK_IDS.PINE_TIMBER_POST, false);
+      world.setBlock(doorX, baseY, stairZ, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(doorX, baseY, stairZ, stairFacing);
+      world.setBlock(doorX + 1, baseY, stairZ, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(doorX + 1, baseY, stairZ, stairFacing);
+      clearDoorApproach(world, doorX, baseY + 1, porchZ, 0, doorOut, 2, 5, BLOCK_IDS.CREEK_GRAVEL);
+    } else {
+      const stairZ = doorZ + doorOut;
+      world.setBlock(doorX, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
+      world.setBlockFacing(doorX, baseY, stairZ, stairFacing);
+      world.setBlock(doorX + 1, baseY, stairZ, BLOCK_IDS.CONCRETE_STAIRS, false);
+      world.setBlockFacing(doorX + 1, baseY, stairZ, stairFacing);
+      clearDoorApproach(world, doorX, baseY + 1, doorZ, 0, doorOut, 2, 4, BLOCK_IDS.CREEK_GRAVEL);
+    }
+
+    // Small propane tank behind the trailer (strictly outside wall)
+    const tankZ = spec.doorSide === 'south' ? tz0 - 1 : tz1 + 1;
+    world.setBlock(tx0 + 1, baseY, tankZ, BLOCK_IDS.WATER_TOWER_PIPE, false);
+
+    // Guarded interior trailer furniture (zero clipping into walls or each other!)
+    const fY = (baseY + 1) * VOXEL_SIZE;
+    const midZ = (tz0 + tz1) * 0.5;
+    const candidatesFurn = [
+      makeContainer('dresser', `Trailer #${t + 1} Dresser`, (tx0 + 2.1) * VOXEL_SIZE, fY, (midZ - (spec.doubleWide ? 1.2 : 0.2)) * VOXEL_SIZE, 0, 'civilian'),
+      makeContainer('bed', `Trailer #${t + 1} Bunk`, (tx1 - 2.3) * VOXEL_SIZE, fY, midZ * VOXEL_SIZE, 0, 'civilian', false),
+    ];
+    if (spec.doubleWide) {
+      candidatesFurn.push(
+        makeContainer('couch', `Trailer #${t + 1} Sofa`, (tx0 + 3.4) * VOXEL_SIZE, fY, (midZ + 1.8) * VOXEL_SIZE, spec.doorSide === 'south' ? Math.PI : 0, 'civilian', false),
+        makeContainer('crate', `Trailer #${t + 1} Supply Crate`, (tx1 - 5.2) * VOXEL_SIZE, fY, (midZ - 1.6) * VOXEL_SIZE, 0, 'grocery'),
+      );
+    }
+    for (const c of candidatesFurn) {
+      guard.tryRegister(world, c, ctx.registerContainer);
+    }
+
+    // Abandoned barricades & slumped corpses
+    if (abandoned) {
+      const bOutZ = doorZ + doorOut;
+      if (!spec.hasPorch) {
+        for (let by = 1; by <= 3; by++) {
+          barricadeOpening(doorX, baseY + by, bOutZ, stairFacing);
+          barricadeOpening(doorX + 1, baseY + by, bOutZ, stairFacing);
+        }
+      }
+      if (parkDetHash(tx0, tz0, seed + 412) > 0.52) {
+        ctx.registerProp(
+          makeProp(
+            parkDetHash(tx0 + 3, tz0, seed + 99) > 0.72 ? 'skeleton' : 'corpse_survivor',
+            (tx0 + 2.4) * VOXEL_SIZE,
+            fY,
+            (spec.doorSide === 'south' ? tz0 + 1.6 : tz1 - 1.6) * VOXEL_SIZE,
+            spec.doorSide === 'south' ? 0 : Math.PI,
+            undefined,
+            'slumped_wall',
+          ),
+        );
+      }
+    }
+
+    // Parked weathered/rusted/charred vehicle strictly on gravel driveway beside trailer
+    if (spec.drivewaySide !== 'none') {
+      const vx = spec.drivewaySide === 'east' ? tx1 + 4 : tx0 - 4;
+      const vz = Math.floor((tz0 + tz1) * 0.5);
+      const vehBox: Box2D = { minX: vx - 2.4, maxX: vx + 2.4, minZ: vz - 3.6, maxZ: vz + 3.6 };
+      const hitsRoad = roadBoxes.some((r) => boxesOverlap2D(vehBox, r, 0));
+      const hitsBldg = buildingBoxes.some((b) => boxesOverlap2D(vehBox, b, 0));
+      const hitsVeh = vehicleBoxes.some((v) => boxesOverlap2D(vehBox, v, 0.5));
+      if (!hitsRoad && !hitsBldg && !hitsVeh) {
+        vehicleBoxes.push(vehBox);
+        for (let px = Math.floor(vx - 2); px <= Math.ceil(vx + 2); px++) {
+          for (let pz = Math.floor(vz - 3); pz <= Math.ceil(vz + 3); pz++) {
+            world.setBlock(px, baseY - 1, pz, BLOCK_IDS.CREEK_GRAVEL, false);
+          }
+        }
+        const vKind = vehicleChoices[t % vehicleChoices.length];
+        const charred = abandoned && t % 3 === 1;
+        const rusted = !charred && (abandoned || t % 2 === 0);
+        ctx.registerProp(
+          makeProp(
+            vKind,
+            vx * VOXEL_SIZE,
+            baseY * VOXEL_SIZE,
+            vz * VOXEL_SIZE,
+            spec.doorSide === 'south' ? 0.04 : Math.PI - 0.04,
+            charred ? 'Burned-Out Wreck' : rusted ? 'Rusted Park Vehicle' : 'Parked Compact',
+            charred ? 'charred' : rusted ? 'rusted' : undefined,
+          ),
+        );
+      }
+    }
   }
 
-  // V10 Trailer Park courtyard picnic campfire, timber seating, cinderblock clutter & extra derelict sedan
-  world.setBlock(cx - 12, baseY, cz + 7, BLOCK_IDS.CAMPFIRE_HEARTH, false);
-  world.setBlock(cx - 14, baseY, cz + 7, BLOCK_IDS.PINE_TIMBER_POST, false);
-  world.setBlock(cx - 14, baseY, cz + 8, BLOCK_IDS.PINE_TIMBER_POST, false);
-  world.setBlock(cx - 1, baseY, cz - 9, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
-  world.setBlock(cx - 1, baseY, cz - 10, BLOCK_IDS.SPLIT_RAIL_FENCE, false);
-  world.setBlock(cx + 18, baseY, cz - 9, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
+  // --- Shared Park Props (sign, lamps, mailbox cluster, dumpster, campfire ring, fuel barrel) ---
+  ctx.registerProp(makeProp('street_sign', signPos[0] * VOXEL_SIZE, baseY * VOXEL_SIZE, signPos[1] * VOXEL_SIZE, 0, 'TRAILER CT'));
+  for (const [lx, lz, yaw] of lampPositions) {
+    ctx.registerProp(makeProp('street_lamp', lx * VOXEL_SIZE, baseY * VOXEL_SIZE, lz * VOXEL_SIZE, yaw));
+  }
+  // Mailbox cluster on wooden post
+  world.setBlock(mailboxPos[0], baseY, mailboxPos[1], BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(mailboxPos[0] + 1, baseY, mailboxPos[1], BLOCK_IDS.CINDERBLOCK_WALL, false);
+  // Dumpster / salvage corner
+  world.setBlock(dumpsterPos[0], baseY, dumpsterPos[1], BLOCK_IDS.STRUCTURAL_STEEL_BEAM, false);
+  world.setBlock(dumpsterPos[0] + 1, baseY, dumpsterPos[1], BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
+  world.setBlock(dumpsterPos[0] + 1, baseY, dumpsterPos[1] + 1, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+  // Courtyard campfire & log benches
+  world.setBlock(campfirePos[0], baseY, campfirePos[1], BLOCK_IDS.CAMPFIRE_HEARTH, false);
+  world.setBlock(campfirePos[0] - 2, baseY, campfirePos[1], BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(campfirePos[0] - 2, baseY, campfirePos[1] + 1, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(campfirePos[0] + 2, baseY, campfirePos[1], BLOCK_IDS.PINE_TIMBER_POST, false);
 
-  ctx.registerProp(makeProp('broken_pickup', (cx + 12) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 6) * VOXEL_SIZE, 0.08, 'Rusted Ranch Pickup'));
-  ctx.registerProp(makeProp('broken_sedan', (cx - 1.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 5.2) * VOXEL_SIZE, Math.PI - 0.08, 'Abandoned Compact Sedan'));
-  ctx.registerProp(makeProp('street_sign', (cx - 17) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3) * VOXEL_SIZE, 0, 'TRAILER CT'));
-  ctx.registerProp(makeProp('street_lamp', (cx - 4) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 3.6) * VOXEL_SIZE, -Math.PI * 0.5));
-  ctx.registerProp(makeProp('street_lamp', (cx + 10) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3.6) * VOXEL_SIZE, Math.PI * 0.5));
-  world.setBlock(cx + 14, baseY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
-  // Grounded survival loot inside trailer court
-  ctx.registerLoot(createWorldLootItem({ kind: 'ration', x: (cx - 10) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 8) * VOXEL_SIZE, yaw: 0.4, label: 'Canned Trail Ration' }));
-  ctx.registerLoot(createWorldLootItem({ kind: 'drink', x: (cx - 11.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz + 6.5) * VOXEL_SIZE, yaw: 1.2, label: 'Purified Water Bottle' }));
-  ctx.registerLoot(createWorldLootItem({ kind: 'bandage', x: (cx + 2.5) * VOXEL_SIZE, y: baseY * VOXEL_SIZE, z: (cz - 6) * VOXEL_SIZE, yaw: 0.3, label: 'Gauze Bandage' }));
+  // Grounded survival loot around park courtyard
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: 'ration',
+      x: (campfirePos[0] + 1.4) * VOXEL_SIZE,
+      y: baseY * VOXEL_SIZE,
+      z: (campfirePos[1] + 1.6) * VOXEL_SIZE,
+      yaw: 0.4,
+      label: 'Canned Trail Ration',
+    }),
+  );
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: 'drink',
+      x: (campfirePos[0] - 1.2) * VOXEL_SIZE,
+      y: baseY * VOXEL_SIZE,
+      z: (campfirePos[1] + 1.8) * VOXEL_SIZE,
+      yaw: 1.2,
+      label: 'Purified Water Bottle',
+    }),
+  );
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: 'bandage',
+      x: (officeSpec.x0 + 3.0) * VOXEL_SIZE,
+      y: baseY * VOXEL_SIZE,
+      z: (officeSpec.z0 + 3.0) * VOXEL_SIZE,
+      yaw: 0.3,
+      label: 'Gauze Bandage',
+    }),
+  );
+
+  // --- Scattered Clear-Lot Voxel Trees (strictly outside ALL roads, trailers, office, porches & vehicles!) ---
+  const speciesOrder: Array<'ponderosa' | 'spruce' | 'aspen'> = ['ponderosa', 'aspen', 'spruce'];
+  let treesPlaced = 0;
+  for (let i = 0; i < treeCandidates.length && treesPlaced < 6; i++) {
+    const [tx, tz] = treeCandidates[i];
+    const clearBox: Box2D = { minX: tx - 4, maxX: tx + 4, minZ: tz - 4, maxZ: tz + 4 };
+    if (roadBoxes.some((r) => boxesOverlap2D(clearBox, r, 1))) continue;
+    if (buildingBoxes.some((b) => boxesOverlap2D(clearBox, b, 1))) continue;
+    if (vehicleBoxes.some((v) => boxesOverlap2D(clearBox, v, 1))) continue;
+    if (placedTreeBoxes.some((prev) => boxesOverlap2D(clearBox, prev, 1))) continue;
+    if (Math.hypot(tx - campfirePos[0], tz - campfirePos[1]) < 6) continue;
+    if (Math.hypot(tx - dumpsterPos[0], tz - dumpsterPos[1]) < 5) continue;
+
+    placedTreeBoxes.push(clearBox);
+    const sp = speciesOrder[((i + layoutVariant + Math.abs(cx + cz)) >>> 0) % speciesOrder.length];
+    const h = 9 + Math.floor(parkDetHash(tx, tz, seed + 4441) * 4);
+    stampClearLotParkTree(world, tx, baseY, tz, sp, h);
+    treesPlaced++;
+  }
 
   ctx.registerSuburbZone(cx * VOXEL_SIZE, baseY * VOXEL_SIZE, cz * VOXEL_SIZE);
   ctx.registerPoi({
@@ -806,7 +1310,9 @@ export function stampTrailerPark(ctx: StructureContext, cx: number, cz: number, 
     x: cx * VOXEL_SIZE,
     y: baseY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: 'Weathered Mobile-Home Park & Salvage',
+    role: abandoned
+      ? 'Abandoned Mobile-Home Park (Barricaded Trailers & Salvage)'
+      : 'Weathered Mobile-Home Park & Laundromat',
     kind: 'trailer_park',
   });
 }
@@ -1290,9 +1796,10 @@ export function stampUraniumSludgeCave(ctx: StructureContext, mX: number, mZ: nu
         world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.AIR, false);
       }
       if (dx === -2 || dx === 2) {
-        for (let dy = 0; dy <= 4; dy++) {
+        for (let dy = -1; dy <= 4; dy++) {
           world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.VAULT_STEEL_WALL, false);
         }
+        continue;
       }
       world.setBlock(mX + dx, ty - 1, tz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
       world.setBlockFacing(mX + dx, ty - 1, tz, 1); // rises +Z back toward surface adit
@@ -1405,75 +1912,296 @@ export function stampRoadsideAmbulance(ctx: StructureContext, ax: number, az: nu
 }
 
 /**
- * 10. Abandoned Ranger Weather Station (concrete pad, steel anemometer tower, radio shack & emergency supplies)
+ * 10. Revamped Ridge Weather Station
+ * - Gravel & poured-concrete compound pad with full 4-sided chainlink perimeter & south gate
+ * - Insulated pitched-roof monitoring house with corner pilasters, framed glass windows, steel door, awning, steps & rooftop dish/vent
+ * - Tall tapered 4-leg steel lattice anemometer tower with cross-braces, catwalk service platform, climbable rusted metal ladder & beacon
+ * - Exterior Stevenson screen louvered shelter, rain gauge, tilted solar panel rack & guarded interior telemetry furniture
  */
-export function stampWeatherStation(ctx: StructureContext, cx: number, cz: number, title = 'Abandoned Weather Station'): void {
+export function stampWeatherStation(ctx: StructureContext, cx: number, cz: number, title = 'Ridge Weather Station'): void {
   const { world } = ctx;
   const baseY = ctx.sampleHeight(cx, cz) + 1;
   const ground = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.ALPINE_SCREE;
-  ctx.levelPad(cx - 9, cz - 8, cx + 9, cz + 8, baseY, 12, ground);
-  // Concrete slab foundation
-  for (let x = cx - 7; x <= cx + 7; x++) {
-    for (let z = cz - 6; z <= cz + 6; z++) {
+  ctx.levelPad(cx - 14, cz - 12, cx + 14, cz + 12, baseY, 24, ground, 12);
+
+  // Gravel service yard inside perimeter fence
+  for (let x = cx - 12; x <= cx + 12; x++) {
+    for (let z = cz - 10; z <= cz + 10; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.CREEK_GRAVEL, false);
+    }
+  }
+  // Poured concrete aprons under monitoring building, tower piers & central walkway from south gate
+  for (let x = cx - 11; x <= cx - 1; x++) {
+    for (let z = cz - 8; z <= cz + 5; z++) {
       world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
     }
   }
-  // Instrument shed (west side)
-  for (let y = 0; y <= 5; y++) {
-    for (let x = cx - 6; x <= cx; x++) {
-      for (let z = cz - 4; z <= cz + 2; z++) {
-        const isWall = x === cx - 6 || x === cx || z === cz - 4 || z === cz + 2;
-        if (y === 5) {
-          world.setBlock(x, baseY + y, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
-        } else if (isWall) {
-          if (z === cz + 2 && x >= cx - 4 && x <= cx - 3 && y <= 3) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
-          } else if (z === cz - 4 && x >= cx - 4 && x <= cx - 2 && y === 2) {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
-          } else {
-            world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_CHARCOAL, false);
-          }
-        } else {
+  for (let x = cx + 2; x <= cx + 10; x++) {
+    for (let z = cz - 8; z <= cz; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+  for (let x = cx - 6; x <= cx + 2; x++) {
+    for (let z = cz + 3; z <= cz + 10; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+  for (let x = cx - 1; x <= cx + 5; x++) {
+    for (let z = cz - 2; z <= cz + 3; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+
+  // 4-sided chainlink perimeter fence with reinforced corner posts & south vehicle/entry gate
+  const fMinX = cx - 12;
+  const fMaxX = cx + 12;
+  const fMinZ = cz - 10;
+  const fMaxZ = cz + 10;
+  for (let x = fMinX; x <= fMaxX; x++) {
+    for (let y = 0; y <= 1; y++) {
+      world.setBlock(x, baseY + y, fMinZ, BLOCK_IDS.CHAINLINK_FENCE, false);
+      if (x < cx - 2 || x > cx + 2) {
+        world.setBlock(x, baseY + y, fMaxZ, BLOCK_IDS.CHAINLINK_FENCE, false);
+      }
+    }
+  }
+  for (let z = fMinZ; z <= fMaxZ; z++) {
+    for (let y = 0; y <= 1; y++) {
+      world.setBlock(fMinX, baseY + y, z, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(fMaxX, baseY + y, z, BLOCK_IDS.CHAINLINK_FENCE, false);
+    }
+  }
+  for (const [px, pz] of [
+    [fMinX, fMinZ],
+    [fMaxX, fMinZ],
+    [fMinX, fMaxZ],
+    [fMaxX, fMaxZ],
+    [cx - 3, fMaxZ],
+    [cx + 3, fMaxZ],
+  ]) {
+    for (let y = 0; y <= 2; y++) {
+      world.setBlock(px, baseY + y, pz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    }
+  }
+
+  // Monitoring building (west side: 9 × 11 half-voxels, pitched corrugated roof)
+  const hx0 = cx - 10;
+  const hx1 = cx - 2;
+  const hz0 = cz - 7;
+  const hz1 = cz + 3;
+  const doorX = cx - 6;
+  const guard = new InteriorPlacementGuard(hx0, hz0, hx1, hz1, baseY + 1, 1.05);
+  guard.addKeepOutVoxels(doorX - 1, hz1 - 2, doorX + 2, hz1);
+
+  for (let x = hx0; x <= hx1; x++) {
+    for (let z = hz0; z <= hz1; z++) {
+      world.setBlock(x, baseY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
+      world.setBlock(x, baseY, z, BLOCK_IDS.CINDERBLOCK_WALL, false);
+      for (let y = 1; y <= 5; y++) {
+        const isWall = x === hx0 || x === hx1 || z === hz0 || z === hz1;
+        if (!isWall) {
           world.setBlock(x, baseY + y, z, BLOCK_IDS.AIR, false);
+          continue;
+        }
+        const isCorner = (x === hx0 || x === hx1) && (z === hz0 || z === hz1);
+        const isDoor = z === hz1 && (x === doorX || x === doorX + 1) && y <= 3;
+        const isWinN = z === hz0 && x >= cx - 8 && x <= cx - 4 && y === 3;
+        const isWinW = x === hx0 && z >= cz - 4 && z <= cz - 1 && y === 3;
+        const isWinE = x === hx1 && z >= cz - 4 && z <= cz - 2 && y === 3;
+        if (isDoor) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.IRON_DOOR_CLOSED, false);
+        } else if (isWinN || isWinW || isWinE) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.GLASS_CLEAR, false);
+        } else if (isCorner) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.REINFORCED_CONCRETE, false);
+        } else if (y === 1) {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.CINDERBLOCK_WALL, false);
+        } else {
+          world.setBlock(x, baseY + y, z, BLOCK_IDS.HOUSE_SIDING_SLATE, false);
         }
       }
-    }
-  }
-  // Tall lattice steel anemometer & radio mast (east side)
-  const tx = cx + 4;
-  const tz = cz - 2;
-  for (let y = 0; y <= 14; y++) {
-    world.setBlock(tx, baseY + y, tz, BLOCK_IDS.REINFORCED_CONCRETE, false);
-    if (y === 12) {
-      for (let d = -2; d <= 2; d++) {
-        world.setBlock(tx + d, baseY + y, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+      // Pitched metal roof: eaves slope south/north, raised center ridge
+      if (z === hz0) {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+        world.setBlockFacing(x, baseY + 6, z, 1);
+      } else if (z === hz1) {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+        world.setBlockFacing(x, baseY + 6, z, 0);
+      } else if (z >= cz - 4 && z <= cz) {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+        if (z === cz - 2) {
+          world.setBlock(x, baseY + 7, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+        }
+      } else {
+        world.setBlock(x, baseY + 6, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
       }
     }
-    if (y === 14) {
-      world.setBlock(tx, baseY + y + 1, tz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+  }
+  // Door awning overhang & outward concrete entry steps
+  for (let ax = doorX - 1; ax <= doorX + 2; ax++) {
+    world.setBlock(ax, baseY + 4, hz1 + 1, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+  }
+  world.setBlock(doorX, baseY, hz1 + 1, BLOCK_IDS.CONCRETE_STAIRS, false);
+  world.setBlockFacing(doorX, baseY, hz1 + 1, 0);
+  world.setBlock(doorX + 1, baseY, hz1 + 1, BLOCK_IDS.CONCRETE_STAIRS, false);
+  world.setBlockFacing(doorX + 1, baseY, hz1 + 1, 0);
+  clearDoorApproach(world, doorX, baseY + 1, hz1, 0, 1, 2, 5, BLOCK_IDS.POURED_CONCRETE);
+
+  // Rooftop exhaust pipe & compact telemetry dish mast
+  world.setBlock(hx0 + 2, baseY + 7, hz0 + 2, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  world.setBlock(hx0 + 2, baseY + 8, hz0 + 2, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  world.setBlock(hx1 - 1, baseY + 7, hz0 + 2, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  world.setBlock(hx1 - 1, baseY + 8, hz0 + 2, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  world.setBlock(hx1 - 1, baseY + 9, hz0 + 2, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+  world.setBlock(hx1, baseY + 9, hz0 + 2, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+  // Interior ceiling lighting
+  world.setBlock(doorX, baseY + 5, cz - 2, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+  // Tall tapered 4-leg steel lattice anemometer & radio tower (northeast quadrant)
+  const tx = cx + 6;
+  const tz = cz - 4;
+  // Base concrete piers
+  for (const [dx, dz] of [
+    [-2, -2],
+    [2, -2],
+    [-2, 2],
+    [2, 2],
+  ]) {
+    world.setBlock(tx + dx, baseY, tz + dz, BLOCK_IDS.REINFORCED_CONCRETE, false);
+  }
+  // Tapered lattice legs: outer 5×5 frame y=1..7 -> inner 3×3 frame y=8..14
+  for (let y = 1; y <= 7; y++) {
+    for (const [dx, dz] of [
+      [-2, -2],
+      [2, -2],
+      [-2, 2],
+      [2, 2],
+    ]) {
+      world.setBlock(tx + dx, baseY + y, tz + dz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    }
+    if (y === 4 || y === 7) {
+      for (let d = -1; d <= 1; d++) {
+        world.setBlock(tx + d, baseY + y, tz - 2, BLOCK_IDS.CHAINLINK_FENCE, false);
+        world.setBlock(tx + d, baseY + y, tz + 2, BLOCK_IDS.CHAINLINK_FENCE, false);
+        world.setBlock(tx - 2, baseY + y, tz + d, BLOCK_IDS.CHAINLINK_FENCE, false);
+        world.setBlock(tx + 2, baseY + y, tz + d, BLOCK_IDS.CHAINLINK_FENCE, false);
+      }
     }
   }
-  // Chainlink perimeter fence along north & east
-  for (let x = cx - 7; x <= cx + 7; x++) {
-    world.setBlock(x, baseY, cz - 6, BLOCK_IDS.CHAINLINK_FENCE, false);
-    world.setBlock(x, baseY + 1, cz - 6, BLOCK_IDS.CHAINLINK_FENCE, false);
+  for (let y = 8; y <= 13; y++) {
+    for (const [dx, dz] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      world.setBlock(tx + dx, baseY + y, tz + dz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    }
+    if (y === 10) {
+      world.setBlock(tx, baseY + y, tz - 1, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(tx, baseY + y, tz + 1, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(tx - 1, baseY + y, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+      world.setBlock(tx + 1, baseY + y, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+    }
   }
-  clearDoorApproach(world, cx - 3, baseY, cz + 2, 0, 1, 2, 4, BLOCK_IDS.POURED_CONCRETE);
+  // Elevated steel catwalk maintenance deck at y=12 with safety railings (south ladder hatch kept open)
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      if (dx === 0 && dz === 2) continue;
+      world.setBlock(tx + dx, baseY + 12, tz + dz, BLOCK_IDS.WATER_TOWER_CATWALK, false);
+      const onRail = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+      if (onRail && !(dx === 0 && dz === 2)) {
+        world.setBlock(tx + dx, baseY + 13, tz + dz, BLOCK_IDS.CHAINLINK_FENCE, false);
+      }
+    }
+  }
+  // Climbable rusted metal ladder ascending south side straight onto the catwalk
+  for (let y = 0; y <= 12; y++) {
+    world.setBlock(tx, baseY + y, tz + 2, BLOCK_IDS.RUSTED_METAL_LADDER, false);
+    world.setBlockFacing(tx, baseY + y, tz + 2, 0);
+  }
+  // Central anemometer mast + orthogonal cross-arms + aviation beacon
+  for (let y = 13; y <= 17; y++) {
+    world.setBlock(tx, baseY + y, tz, BLOCK_IDS.WATER_TOWER_STRUT, false);
+  }
+  for (let d = -2; d <= 2; d++) {
+    if (d === 0) continue;
+    world.setBlock(tx + d, baseY + 16, tz, BLOCK_IDS.CHAINLINK_FENCE, false);
+    world.setBlock(tx, baseY + 15, tz + d, BLOCK_IDS.CHAINLINK_FENCE, false);
+  }
+  world.setBlock(tx, baseY + 18, tz, BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK, false);
+
+  // Exterior Meteorological Yard (southeast quadrant)
+  // 1) White louvered Stevenson Screen instrument shelter on timber legs
+  const sx = cx + 4;
+  const sz = cz + 5;
+  world.setBlock(sx, baseY, sz, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(sx + 1, baseY, sz, BLOCK_IDS.PINE_TIMBER_POST, false);
+  world.setBlock(sx, baseY + 1, sz, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+  world.setBlock(sx + 1, baseY + 1, sz, BLOCK_IDS.HOUSE_SIDING_CREAM, false);
+  world.setBlock(sx, baseY + 2, sz, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+  world.setBlockFacing(sx, baseY + 2, sz, 0);
+  world.setBlock(sx + 1, baseY + 2, sz, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
+  world.setBlockFacing(sx + 1, baseY + 2, sz, 0);
+  // 2) Rain gauge cylinder stand
+  world.setBlock(cx + 2, baseY, cz + 7, BLOCK_IDS.CINDERBLOCK_WALL, false);
+  world.setBlock(cx + 2, baseY + 1, cz + 7, BLOCK_IDS.GLASS_CLEAR, false);
+  // 3) Tilted dual solar panel rack facing south
+  for (let px = cx + 7; px <= cx + 10; px++) {
+    world.setBlock(px, baseY, cz + 4, BLOCK_IDS.WATER_TOWER_STRUT, false);
+    world.setBlock(px, baseY + 1, cz + 4, BLOCK_IDS.GLASS_COBALT, false);
+    world.setBlock(px, baseY, cz + 5, BLOCK_IDS.GLASS_COBALT, false);
+  }
+  // Backup generator fuel barrel beside south-west wall
+  world.setBlock(cx - 11, baseY, cz + 2, BLOCK_IDS.EXPLOSIVE_FUEL_BARREL, false);
+
+  // Exterior sign & gate lamp
+  ctx.registerProp(makeProp('street_sign', (cx - 3.6) * VOXEL_SIZE, baseY * VOXEL_SIZE, (fMaxZ + 1) * VOXEL_SIZE, 0, 'NOAA STA'));
+  ctx.registerProp(makeProp('street_lamp', (cx + 3.6) * VOXEL_SIZE, baseY * VOXEL_SIZE, (fMaxZ - 1.2) * VOXEL_SIZE, Math.PI * 0.5));
+
+  // Guarded interior furniture inside monitoring building
+  const floorY = (baseY + 1) * VOXEL_SIZE;
+  const interiorItems = [
+    makeContainer('vault_locker', 'NOAA Telemetry Locker', (hx0 + 2.2) * VOXEL_SIZE, floorY, (hz0 + 2.2) * VOXEL_SIZE, 0, 'military'),
+    makeContainer('ambulance_med', 'Station First-Aid Box', (hx1 - 2.0) * VOXEL_SIZE, floorY, (hz0 + 2.2) * VOXEL_SIZE, 0, 'medical'),
+    makeContainer('table', 'Weather Radio Desk', (cx - 6.0) * VOXEL_SIZE, floorY, (hz0 + 3.0) * VOXEL_SIZE, 0, 'civilian', false),
+    makeContainer('footlocker', 'Field Logbook Case', (hx0 + 2.2) * VOXEL_SIZE, floorY, (hz1 - 2.4) * VOXEL_SIZE, 0, 'civilian'),
+  ];
+  for (const c of interiorItems) {
+    guard.tryRegister(world, c, ctx.registerContainer);
+  }
+  // Exterior instrument crate in open yard
   ctx.registerContainer(
-    makeContainer('vault_locker', 'NOAA Telemetry Locker', (cx - 4.8) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.6) * VOXEL_SIZE, 0, 'military'),
+    makeContainer('crate', 'Weather Instrument Crate', (cx + 8.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 7.5) * VOXEL_SIZE, 0.15, 'civilian'),
   );
-  ctx.registerContainer(
-    makeContainer('crate', 'Weather Instrument Crate', (cx + 2.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz + 3.0) * VOXEL_SIZE, 0.2, 'civilian'),
+  // Grounded survival supplies
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: 'drink',
+      x: (cx - 5.2) * VOXEL_SIZE,
+      y: floorY,
+      z: (cz - 2.0) * VOXEL_SIZE,
+      yaw: 0.6,
+      label: 'Purified Water Bottle',
+    }),
   );
-  ctx.registerContainer(
-    makeContainer('ambulance_med', 'Station First-Aid Box', (cx - 1.5) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 2.8) * VOXEL_SIZE, 0, 'medical'),
+  ctx.registerLoot(
+    createWorldLootItem({
+      kind: 'bandage',
+      x: (cx - 3.8) * VOXEL_SIZE,
+      y: floorY,
+      z: (cz - 1.5) * VOXEL_SIZE,
+      yaw: 1.4,
+      label: 'Gauze Bandage',
+    }),
   );
+
   ctx.registerPoi({
     name: title,
     x: cx * VOXEL_SIZE,
     y: baseY * VOXEL_SIZE,
     z: cz * VOXEL_SIZE,
-    role: 'Abandoned Weather Station (Optics, Meds & Tools)',
+    role: 'Meteorological Weather Station (Optics, Meds & Telemetry)',
     kind: 'checkpoint',
   });
 }
@@ -1821,11 +2549,13 @@ export function stampPrairieChapel(ctx: StructureContext, cx: number, cz: number
   world.setBlock(cx + 1, bBaseY + 6, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
   world.setBlock(cx, bBaseY + 7, cz + 2, BLOCK_IDS.PINE_TIMBER_POST, false);
 
-  // Orderly interior pews flanking the wide central aisle (clear from entrance!)
+  // Orderly interior pews flanking the wide central aisle (high backrest facing +Z South toward entrance, facing altar!)
   for (const pz of [cz - 3, cz - 1, cz + 1, cz + 3]) {
     for (let dx = 2; dx <= 4; dx++) {
       world.setBlock(cx - dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(cx - dx, baseY, pz, 1);
       world.setBlock(cx + dx, baseY, pz, BLOCK_IDS.PINE_STAIRS, false);
+      world.setBlockFacing(cx + dx, baseY, pz, 1);
     }
   }
   // Wooden altar table & warm interior ceiling lights
