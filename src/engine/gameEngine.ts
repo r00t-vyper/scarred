@@ -621,8 +621,10 @@ import {
 } from '../sim/leafBurstPolicy';
 import {
   type ActiveThrowable,
+  type ThrowableKind,
   THROWABLE_SPECS,
   computeBlastDamageFalloff,
+  computeThrowableTrajectory,
   createActiveThrowable,
   resolveThrowableKindFromItem,
   stepActiveThrowable,
@@ -1261,6 +1263,10 @@ export class HighlineGameEngine {
   private nextFrameTargetMs = 0;
   private frameLimitTimer = 0;
   private softwareGlPacingTimer = 0;
+  private pendingGlSync: WebGLSync | null = null;
+  private readonly fxaaSizeScratch = new THREE.Vector2();
+  private lastFsrSharpness = -1;
+  private readonly droppedWeaponKeys = new Set<string>();
   private idlePacingTimer = 0;
   private pageHidden = false;
   private forceRenderOnce = true;
@@ -1414,7 +1420,7 @@ export class HighlineGameEngine {
   private runFootBobPhase = 0;
   private titlePreviewSeq = 0;
   private titlePreviewBiome: BiomeId = 'sage_plains';
-  private titlePreviewWeather: WeatherPreset = 'clear';
+  private titlePreviewWeather: WeatherPreset = 'sunny';
   private inventory: InventoryState = createStarterInventory(12);
   private pouch: ResourcePouch = createStartingPouch();
 
@@ -1612,6 +1618,8 @@ export class HighlineGameEngine {
   private airdropWoodMat: THREE.MeshStandardMaterial | null = null;
   private airdropFlareMat: THREE.MeshStandardMaterial | null = null;
   private tracerSegments: THREE.LineSegments | null = null;
+  private tracerPosAttr: THREE.BufferAttribute | null = null;
+  private tracerColorAttr: THREE.BufferAttribute | null = null;
   private readonly tracerPositions = new Float32Array(24 * 2 * 3);
   private readonly tracerColors = new Float32Array(24 * 2 * 3);
   private readonly tracerSlots: Array<{
@@ -1696,7 +1704,16 @@ export class HighlineGameEngine {
   private lastLodVz = Number.NaN;
   private activeReloadTotal = 1.28;
   private nearBench: WorkstationKind | null = null;
-  private preferredDrawerTab: 'equipment' | 'skills' | 'crafting' | 'medical' = 'equipment';
+  private preferredDrawerTab: 'equipment' | 'crafting' = 'equipment';
+  private isChargingThrow = false;
+  private throwChargeTime = 0;
+  private throwReleaseTimer = 0;
+  private throwArcPoints: THREE.Points | null = null;
+  private throwArcRing: THREE.Mesh | null = null;
+  private throwArcLine: THREE.Line | null = null;
+  private sleepPassOutTimer = 0;
+  private sleepPassOutCooldown = 0;
+  private sleepPassOutAlpha = 0;
   private interactedBench: { kind: WorkstationKind; x: number; y: number; z: number } | null = null;
   private footstepSoundAccum = 0;
   private geigerAccum = 0;
@@ -1840,7 +1857,12 @@ export class HighlineGameEngine {
   private proneToggled = false;
   private currentFov = 76;
   private binocularsActive = false;
+  private binocularsPipToggle = false;
   private binocularsZoom = 4;
+  private binocularsRaiseAlpha = 0;
+  private prevLocalAlive = true;
+  private localDeathDropSeq = 0;
+  private groundSafetyAccum = 0;
   private lastWallDist = 5;
 
   private frameId = 0;
@@ -2566,7 +2588,7 @@ export class HighlineGameEngine {
       this.setupWorldSession(
         {
           seed: 430720,
-          weatherPreset: 'clear',
+          weatherPreset: 'sunny',
           startingBiome: 'sage_plains',
           playMode: 'survival',
           characterName: 'Survivor',
@@ -2815,6 +2837,9 @@ export class HighlineGameEngine {
       this.fxaaComposer.setSize(w, h);
       const bufW = Math.max(1, Math.floor(w * ratio));
       const bufH = Math.max(1, Math.floor(h * ratio));
+      // Keep ray-marched GI, SSR, Bloom & AO strictly at half CSS viewport resolution (never DPR²!)
+      const halfW = Math.max(1, Math.floor(w * 0.5));
+      const halfH = Math.max(1, Math.floor(h * 0.5));
       if (this.fxaaPass) {
         this.fxaaPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
       }
@@ -2822,16 +2847,16 @@ export class HighlineGameEngine {
         this.celShadePass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
       }
       if (this.rtgiPass) {
-        this.rtgiPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+        this.rtgiPass.material.uniforms.resolution.value.set(1 / halfW, 1 / halfH);
       }
       if (this.ssrPass) {
-        this.ssrPass.material.uniforms.resolution.value.set(1 / bufW, 1 / bufH);
+        this.ssrPass.material.uniforms.resolution.value.set(1 / halfW, 1 / halfH);
       }
       if (this.bloomPass) {
-        this.bloomPass.setSize(bufW, bufH);
+        this.bloomPass.setSize(halfW, halfH);
       }
       if (this.ssaoPass) {
-        this.ssaoPass.setSize(Math.max(1, Math.floor(bufW * 0.5)), Math.max(1, Math.floor(bufH * 0.5)));
+        this.ssaoPass.setSize(halfW, halfH);
       }
       if (this.smaaPass) {
         this.smaaPass.setSize(bufW, bufH);
@@ -2901,18 +2926,25 @@ export class HighlineGameEngine {
       }
       return;
     }
-    // Rebuild lazily only when missing or when a newly enabled heavy pass hasn't been constructed yet
+    // Rebuild lazily whenever the exact enabled-pass set changes so disabled passes are NEVER allocated or added to composer!
     const needsHeavyRebuild =
       Boolean(this.fxaaComposer) &&
-      ((wantAo && !this.ssaoPass) || (wantBloom && !this.bloomPass) || (wantSmaa && !this.smaaPass));
+      (wantAo !== Boolean(this.ssaoPass) ||
+        wantRtgi !== Boolean(this.rtgiPass) ||
+        wantSsr !== Boolean(this.ssrPass) ||
+        wantBloom !== Boolean(this.bloomPass) ||
+        wantCel !== Boolean(this.celShadePass) ||
+        wantFxaa !== Boolean(this.fxaaPass) ||
+        wantSmaa !== Boolean(this.smaaPass));
     if (needsHeavyRebuild) {
       this.disposeFxaaComposer();
     }
     if (!this.fxaaComposer) {
-      const size = new THREE.Vector2();
-      this.renderer.getSize(size);
-      const initW = Math.max(2, Math.floor(size.x || 1280));
-      const initH = Math.max(2, Math.floor(size.y || 720));
+      this.renderer.getSize(this.fxaaSizeScratch);
+      const initW = Math.max(2, Math.floor(this.fxaaSizeScratch.x || 1280));
+      const initH = Math.max(2, Math.floor(this.fxaaSizeScratch.y || 720));
+      const halfInitW = Math.max(1, Math.floor(initW * 0.5));
+      const halfInitH = Math.max(1, Math.floor(initH * 0.5));
       const composer = new EffectComposer(this.renderer);
       const renderPass = new RenderPass(this.scene, this.camera);
 
@@ -2921,8 +2953,8 @@ export class HighlineGameEngine {
         ? new SSAOPass(
             this.scene,
             this.camera,
-            Math.max(1, Math.floor(initW * 0.5)),
-            Math.max(1, Math.floor(initH * 0.5)),
+            halfInitW,
+            halfInitH,
           )
         : null;
       if (ssaoPass) {
@@ -2944,20 +2976,6 @@ export class HighlineGameEngine {
         ssaoPass.copyMaterial.uniforms.opacity.value =
           this.settings.ambientOcclusionMode === 'gtao' ? 0.52 : 0.38;
         ssaoPass.copyMaterial.needsUpdate = true;
-        const origSsaoRender = ssaoPass.render.bind(ssaoPass);
-        ssaoPass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
-          const hideLocalRig = this.cameraMode === 'first' && Boolean(this.localPlayerRig?.root.visible);
-          if (hideLocalRig && this.localPlayerRig) {
-            this.localPlayerRig.root.visible = false;
-          }
-          try {
-            origSsaoRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
-          } finally {
-            if (hideLocalRig && this.localPlayerRig) {
-              this.localPlayerRig.root.visible = true;
-            }
-          }
-        };
       }
 
       // Linear-space Screen-Space Indirect Bounce / RTGI + Hardware-GPU Ray-Traced Sun & Point Lighting
@@ -3106,13 +3124,13 @@ export class HighlineGameEngine {
           }
         `,
       };
-      const rtgiPass = new ShaderPass(rtgiShader);
+      const rtgiPass = wantRtgi ? new ShaderPass(rtgiShader) : null;
 
       // Linear-space Screen-Space Reflections (SSR) pass for wet surfaces, water, puddles & metallic/gloss angles
       const ssrShader = {
         uniforms: {
           tDiffuse: { value: null },
-          resolution: { value: new THREE.Vector2(1 / initW, 1 / initH) },
+          resolution: { value: new THREE.Vector2(1 / halfInitW, 1 / halfInitH) },
           strength: { value: 0.42 },
           wetness: { value: 0.0 },
         },
@@ -3167,12 +3185,12 @@ export class HighlineGameEngine {
           }
         `,
       };
-      const ssrPass = new ShaderPass(ssrShader);
+      const ssrPass = wantSsr ? new ShaderPass(ssrShader) : null;
 
-      // Linear-space UnrealBloomPass (lazy — only allocated when bloom is enabled!)
+      // Linear-space UnrealBloomPass at half resolution (lazy — only allocated when bloom is enabled!)
       const bloomPass = wantBloom
         ? new UnrealBloomPass(
-            new THREE.Vector2(initW, initH),
+            new THREE.Vector2(halfInitW, halfInitH),
             pp.bloomStrength,
             pp.bloomRadius,
             pp.bloomThreshold,
@@ -3231,18 +3249,18 @@ export class HighlineGameEngine {
           }
         `,
       };
-      const celPass = new ShaderPass(celShader);
-      const fxaaPass = new ShaderPass(FXAAShader);
+      const celPass = wantCel ? new ShaderPass(celShader) : null;
+      const fxaaPass = wantFxaa ? new ShaderPass(FXAAShader) : null;
       const smaaPass = wantSmaa ? new SMAAPass() : null;
 
       composer.addPass(renderPass);
       if (ssaoPass) composer.addPass(ssaoPass);
-      composer.addPass(rtgiPass);
-      composer.addPass(ssrPass);
+      if (rtgiPass) composer.addPass(rtgiPass);
+      if (ssrPass) composer.addPass(ssrPass);
       if (bloomPass) composer.addPass(bloomPass);
       composer.addPass(outputPass);
-      composer.addPass(celPass);
-      composer.addPass(fxaaPass);
+      if (celPass) composer.addPass(celPass);
+      if (fxaaPass) composer.addPass(fxaaPass);
       if (smaaPass) composer.addPass(smaaPass);
 
       this.fxaaComposer = composer;
@@ -3818,6 +3836,11 @@ export class HighlineGameEngine {
   ): void {
     this.clearMeshes();
     this.stopMultiplayerParachute(false);
+    this.droppedWeaponKeys.clear();
+    this.binocularsActive = false;
+    this.binocularsPipToggle = false;
+    this.binocularsRaiseAlpha = 0;
+    this.prevLocalAlive = true;
 
     this.playMode = opts.playMode;
     this.difficulty = opts.savedChar?.combatDifficulty ?? opts.difficulty ?? 'frontier';
@@ -4266,6 +4289,12 @@ export class HighlineGameEngine {
     this.sleepTimer = 0;
     this.sleepFadeAlpha = 0;
     this.sleepAdvanced = false;
+    this.sleepPassOutTimer = 0;
+    this.sleepPassOutCooldown = 0;
+    this.sleepPassOutAlpha = 0;
+    this.isChargingThrow = false;
+    this.throwChargeTime = 0;
+    this.throwReleaseTimer = 0;
     this.mantleTimer = 0;
     this.lastLodVx = Number.NaN;
     this.lastLodVz = Number.NaN;
@@ -4998,6 +5027,20 @@ export class HighlineGameEngine {
       onSnapshot: (msg) => {
         const localId = this.mpClient?.getPlayerId() ?? null;
         this.remotePlayerRenderer.syncState(msg.players, localId);
+        // Drop held weapon for remote players on death transitions (re-armed on respawn)
+        for (let i = 0; i < msg.players.length; i++) {
+          const rp = msg.players[i];
+          if (!rp || rp.id === localId) continue;
+          const key = `rp:${rp.id}`;
+          if (rp.alive) {
+            this.droppedWeaponKeys.delete(key);
+          } else {
+            const heldCode = rp.heldItem;
+            if (heldCode && heldCode !== 'empty_hand' && heldCode !== 'none' && !heldCode.startsWith('block:')) {
+              this.spawnDroppedWeaponAt(key, heldCode, rp.x, rp.y, rp.z, rp.yaw);
+            }
+          }
+        }
         // Reconcile authoritative AI state from MP server snapshots using lazily built O(1) id Maps
         if (Array.isArray(msg.ai) && msg.ai.length > 0) {
           let infById: Map<number, InfectedEntity> | null = null;
@@ -5616,9 +5659,16 @@ export class HighlineGameEngine {
           this.mpSleepRequested = false;
           this.sleepTimer = 0;
           this.sleepFadeAlpha = 0;
+          this.sleepPassOutTimer = 0;
+          this.sleepPassOutCooldown = 0;
+          this.sleepPassOutAlpha = 0;
           if (dayCount !== undefined) this.climate.dayCount = dayCount;
           this.climate.timeOfDayHours = wakeupHours;
           this.player.bio.stamina = 100;
+          this.player.bio.hoursWithoutSleep = 0;
+          this.player.bio.daysWithoutSleep = 0;
+          this.player.bio.sleepPct = 100;
+          this.player.bio.passOutCount = 0;
           this.player.bio.coreTempC = Math.max(this.player.bio.coreTempC, 36.8);
           for (const z of Object.values(this.player.bio.zones)) {
             z.hp = Math.min(100, z.hp + 35);
@@ -6380,6 +6430,23 @@ this.mpStagingWorldName = '';
       });
     }
 
+    // Add Field Binoculars to hotbar as a weapon-like slot (LMB shove, hold RMB zoom, scroll adjust)
+    if (
+      this.inventory.slots.some(
+        (s) => s && (s.expansionItemId === 'item_binoculars' || s.code?.toLowerCase().includes('binocular')),
+      )
+    ) {
+      items.push({
+        id: 'item_binoculars',
+        label: 'Field Binoculars',
+        shortLabel: 'BINOS',
+        kind: 'melee',
+        meleeId: 'empty_hand',
+        weaponCode: 'binoculars',
+        accentColor: '#6c8a96',
+      });
+    }
+
     // Add stacked building blocks from inventory (1 slot per block type!)
     const blockStacks = getBlockInventoryStacks(this.inventory);
     if (this.playMode === 'creative' && blockStacks.length === 0) {
@@ -6418,10 +6485,40 @@ this.mpStagingWorldName = '';
       }
     }
 
+    // Auto-populate carried throwables (Dynamite & Frag Grenade) directly onto the hotbar as weapons!
+    const seenThrowables = new Map<ThrowableKind, HotbarWheelItem>();
+    for (const s of this.inventory.slots) {
+      if (!s || s.quantity <= 0) continue;
+      const tKind = resolveThrowableKindFromItem(s);
+      if (!tKind) continue;
+      const existing = seenThrowables.get(tKind);
+      if (existing) {
+        existing.count = (existing.count ?? 0) + s.quantity;
+        continue;
+      }
+      const entry: HotbarWheelItem = {
+        id: `slot_throw_${tKind}`,
+        label: tKind === 'dynamite' ? 'Dynamite Bundle' : 'M67 Frag Grenade',
+        shortLabel: tKind === 'dynamite' ? 'DYNAMITE' : 'GRENADE',
+        kind: 'throwable',
+        throwableKind: tKind,
+        foodItemKey: tKind,
+        count: s.quantity,
+        accentColor: tKind === 'dynamite' ? '#d95438' : '#7ea85a',
+      };
+      seenThrowables.set(tKind, entry);
+      items.push(entry);
+    }
+
     // Equipped consumable food/drink/medical slot (equip via inventory, hold LMB/RT to consume/apply)
     if (this.equippedFoodSlotIdx !== null) {
       const fItem = this.inventory.slots[this.equippedFoodSlotIdx];
-      if (isEquippableFoodItem(fItem) || isEquippableMedicalItem(fItem)) {
+      const fThrowKind = resolveThrowableKindFromItem(fItem);
+      if (fThrowKind) {
+        // Throwables are already auto-promoted as weapon hotbar slots above
+        this.equippedFoodSlotIdx = null;
+        this.eatElapsedSec = 0;
+      } else if (isEquippableFoodItem(fItem) || isEquippableMedicalItem(fItem)) {
         const fKey = fItem!.foodItemKey ?? fItem!.effectKind ?? 'ration';
         items.push({
           id: 'slot_food_active',
@@ -6484,6 +6581,8 @@ this.mpStagingWorldName = '';
     }
     if (slot.kind === 'empty_hand') {
       this.viewmodel.setMode('empty_hand');
+    } else if (slot.id === 'item_binoculars' || slot.weaponCode === 'binoculars') {
+      this.viewmodel.setMode('binoculars');
     } else if (slot.kind === 'melee' && slot.meleeId) {
       this.viewmodel.setMode(slot.meleeId);
     } else if (slot.kind === 'weapon' && slot.weaponCode) {
@@ -6502,7 +6601,7 @@ this.mpStagingWorldName = '';
         Boolean(heldTrait?.isGlass),
         heldShape,
       );
-    } else if (slot.kind === 'food') {
+    } else if (slot.kind === 'food' || slot.kind === 'throwable') {
       this.viewmodel.setMode('medkit');
     } else if (slot.kind === 'vehicle') {
       this.viewmodel.setMode('empty_hand');
@@ -6521,6 +6620,7 @@ this.mpStagingWorldName = '';
       return false;
     }
     const slot = this.hotbarWheel[this.activeHotbarIndex];
+    if (slot?.id === 'item_binoculars' || slot?.weaponCode === 'binoculars') return false;
     return !slot || slot.kind === 'empty_hand' || slot.kind === 'melee';
   }
 
@@ -6534,6 +6634,12 @@ this.mpStagingWorldName = '';
     this.miningElapsed = 0;
     this.isDrawingBow = false;
     this.bowDrawTime = 0;
+    const nextSlot = this.hotbarWheel[this.activeHotbarIndex];
+    if (nextSlot?.id !== 'item_binoculars' && nextSlot?.weaponCode !== 'binoculars') {
+      this.binocularsActive = false;
+      this.binocularsPipToggle = false;
+      this.binocularsRaiseAlpha = 0;
+    }
     this.applyActiveHotbarToViewmodel();
     if (this.activeHotbarIndex !== prevIdx) {
       this.scopeSwayCtrl.reset();
@@ -7133,6 +7239,106 @@ this.mpStagingWorldName = '';
       groundY,
     });
     this.worldLoot.push(drop);
+  }
+
+  /** Spawns a dead human's held weapon as a falling physical world loot item (deduplicated per entity key). */
+  private spawnDroppedWeaponAt(
+    key: string,
+    weaponCode: string | undefined,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+  ): void {
+    if (!weaponCode || weaponCode === 'none' || weaponCode === 'empty_hand' || weaponCode === 'geiger' || weaponCode === 'binoculars') {
+      return;
+    }
+    if (this.droppedWeaponKeys.has(key)) return;
+    this.droppedWeaponKeys.add(key);
+
+    const isMelee = weaponCode.startsWith('melee_') || weaponCode in MELEE_WEAPONS;
+    const meleeId = isMelee ? ((weaponCode in MELEE_WEAPONS ? weaponCode : weaponCode.replace(/^melee_/, '')) as MeleeWeaponId) : undefined;
+    const validMelee = meleeId && meleeId in MELEE_WEAPONS ? meleeId : undefined;
+    const cat = !isMelee ? getCatalogItemByCode(weaponCode) : null;
+    const label = validMelee
+      ? MELEE_WEAPONS[validMelee].name
+      : (FIREARM_DISPLAY_LABELS[weaponCode] ?? cat?.name ?? weaponCode.replace(/^wpn_/, '').replace(/_/g, ' '));
+    const groundY = Math.max(0.5, this.world.getStandableTerrainHeightAt(x, z) || this.world.getGroundHeightAt(x, z));
+    const dropX = x + Math.cos(yaw) * 0.28;
+    const dropZ = z - Math.sin(yaw) * 0.28;
+    const dropY = Math.max(groundY + 0.18, y + 1.02);
+    const dropped = createWorldLootItem({
+      kind: validMelee ? 'melee' : 'gun',
+      x: dropX,
+      y: dropY,
+      z: dropZ,
+      yaw: yaw + (Math.random() - 0.5) * 0.8,
+      label,
+      quantity: 1,
+      weaponCode: validMelee ? undefined : weaponCode,
+      meleeId: validMelee,
+      vx: (Math.random() - 0.5) * 1.45,
+      vy: 1.55 + Math.random() * 0.65,
+      vz: (Math.random() - 0.5) * 1.45,
+      groundY,
+    });
+    this.worldLoot.push(dropped);
+    if (this.mpClient?.getStatus() === 'connected') {
+      this.mpClient.send({
+        type: 'world_drop',
+        drop: {
+          lootId: String(dropped.id),
+          kind: dropped.kind,
+          x: dropped.x,
+          y: dropped.y,
+          z: dropped.z,
+          yaw: dropped.yaw,
+          label: dropped.label,
+          weaponCode: dropped.weaponCode,
+          ammoAmount: dropped.ammoAmount,
+        },
+      });
+    }
+    this.lootRenderer?.sync(this.worldLoot, this.player.x, this.player.z, this.simTime, this.settings.showGroundItemRings !== false);
+  }
+
+  /** Periodic safety sweep guaranteeing no zombie/raider/NPC/wildlife floats in the sky on loaded OR unloaded columns. */
+  private ensureLandEntitiesGrounded(): void {
+    const seed = this.genWorld.seed;
+    const snapOne = (e: { alive?: boolean; x: number; y: number; z: number; vy?: number; streetY?: number }) => {
+      if (e.alive === false) return;
+      const colX = Math.floor(e.x / 8);
+      const colZ = Math.floor(e.z / 8);
+      if (!this.world.isColumnGenerated(colX, colZ)) {
+        // Pin any far-away entity on an unloaded column to exact analytical surface height so it can NEVER hover in the sky!
+        const anaY = (sampleInfiniteTerrainHeightVy(Math.floor(e.x / VOXEL_SIZE), Math.floor(e.z / VOXEL_SIZE), seed) + 1) * VOXEL_SIZE;
+        if (!Number.isFinite(e.y) || Math.abs(e.y - anaY) > 0.65) {
+          e.y = anaY;
+          if ('streetY' in e) e.streetY = anaY;
+          if ('vy' in e) e.vy = 0;
+        }
+        return;
+      }
+      if (e.vy !== undefined && Math.abs(e.vy) > 0.25) return;
+      const supportY = this.world.getSupportFloorY(e.x, e.y + 0.45, e.z, 0.24, 0.55, true);
+      if (Number.isFinite(supportY) && supportY > 0 && e.y > supportY + 0.35) {
+        const standY = this.world.getStandableTerrainHeightAt(e.x, e.z);
+        const safeY = standY > 0 && Math.abs(standY - supportY) < 2.2 ? standY : supportY;
+        // Only snap if voxel right below current feet is genuinely open air (never interfere with jumping/roofs)
+        const vx = Math.floor(e.x / VOXEL_SIZE);
+        const vy = Math.floor((e.y - 0.15) / VOXEL_SIZE);
+        const vz = Math.floor(e.z / VOXEL_SIZE);
+        if (!this.world.isSolid(vx, vy, vz) && !this.world.isSolid(vx, vy - 1, vz)) {
+          e.y = safeY;
+          if ('streetY' in e) e.streetY = safeY;
+          if ('vy' in e) e.vy = 0;
+        }
+      }
+    };
+    for (let i = 0; i < this.infected.length; i++) snapOne(this.infected[i]);
+    for (let i = 0; i < this.raiders.length; i++) snapOne(this.raiders[i]);
+    for (let i = 0; i < this.npcs.length; i++) snapOne(this.npcs[i]);
+    for (let i = 0; i < this.wildlife.length; i++) snapOne(this.wildlife[i]);
   }
 
   /** Returns true only if the item fits completely in backpack slots (never silently drops/deletes!). */
@@ -8355,12 +8561,16 @@ this.mpStagingWorldName = '';
     }
 
     if (expId === 'item_binoculars') {
-      this.binocularsActive = !this.binocularsActive;
+      this.rebuildHotbarWheel();
+      const idx = this.hotbarWheel.findIndex((h) => h.id === 'item_binoculars' || h.weaponCode === 'binoculars');
+      if (idx >= 0) this.selectHotbarIndex(idx);
+      this.binocularsPipToggle = !this.binocularsPipToggle;
+      this.binocularsActive = this.binocularsPipToggle;
       this.audio.playWeaponCycle('bolt');
       this.pushBanner(
-        this.binocularsActive
-          ? `Binoculars: ${this.binocularsZoom}× PiP Zoom Active (scroll to zoom, use again to lower)`
-          : 'Binoculars Lowered',
+        this.binocularsPipToggle
+          ? `Binoculars: ${this.binocularsZoom}× Zoom Active (LMB Shove · Hold RMB Zoom · Scroll Adjust)`
+          : 'Binoculars Equipped (LMB Shove · Hold RMB Zoom · Scroll Adjust)',
       );
       this.emitHud();
       return true;
@@ -10570,8 +10780,10 @@ this.mpStagingWorldName = '';
   private spawnBulletTracer(sx: number, sy: number, sz: number, ex: number, ey: number, ez: number, colorHex = 0xffdd94): void {
     if (!this.tracerSegments) {
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(this.tracerPositions, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(this.tracerColors, 3));
+      this.tracerPosAttr = new THREE.BufferAttribute(this.tracerPositions, 3);
+      this.tracerColorAttr = new THREE.BufferAttribute(this.tracerColors, 3);
+      geo.setAttribute('position', this.tracerPosAttr);
+      geo.setAttribute('color', this.tracerColorAttr);
       const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false });
       const segs = new THREE.LineSegments(geo, mat);
       segs.frustumCulled = false;
@@ -10603,8 +10815,8 @@ this.mpStagingWorldName = '';
     this.tracerColors[base + 3] = r;
     this.tracerColors[base + 4] = g;
     this.tracerColors[base + 5] = b;
-    (this.tracerSegments.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.tracerSegments.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    if (this.tracerPosAttr) this.tracerPosAttr.needsUpdate = true;
+    if (this.tracerColorAttr) this.tracerColorAttr.needsUpdate = true;
   }
 
   private ensureGoreTextures(): void {
@@ -11274,7 +11486,16 @@ this.mpStagingWorldName = '';
           this.mountedBikeId !== null && this.mountedVehicleSeat === 1;
         if ((this.mountedBikeId !== null && !onMopedPassenger) || this.mountedKayakId !== null || this.player.isSwimming) {
           return;
+        } else if (active?.id === 'item_binoculars' || active?.weaponCode === 'binoculars') {
+          this.performShove();
+          return;
         } else if (active?.kind === 'food') {
+          return;
+        } else if (active?.kind === 'throwable' && active.throwableKind) {
+          if (this.throwReleaseTimer <= 0.08) {
+            this.isChargingThrow = true;
+            this.throwChargeTime = 0;
+          }
           return;
         } else if (active?.kind === 'weapon') {
           if (this.player.isSprinting) return;
@@ -11382,6 +11603,20 @@ this.mpStagingWorldName = '';
         this.mouseLeftDown = false;
         this.creativeBreakCooldown = 0;
         this.eatElapsedSec = 0;
+        if (this.isChargingThrow) {
+          const activeThrow = this.hotbarWheel[this.activeHotbarIndex];
+          if (activeThrow?.kind === 'throwable' && activeThrow.throwableKind) {
+            const chargeAlpha = Math.min(1, this.throwChargeTime / 0.55);
+            const power = 0.72 + chargeAlpha * 0.48;
+            const slotIdx = this.inventory.slots.findIndex((s) => s && s.quantity > 0 && resolveThrowableKindFromItem(s) === activeThrow.throwableKind);
+            if (slotIdx >= 0) {
+              this.launchPlayerThrowable(activeThrow.throwableKind, slotIdx, power);
+              this.throwReleaseTimer = 0.36;
+            }
+          }
+          this.isChargingThrow = false;
+          this.throwChargeTime = 0;
+        }
         if (this.isDrawingBow) {
           const activeDraw = this.hotbarWheel[this.activeHotbarIndex];
           if (activeDraw?.kind === 'weapon' && (activeDraw.weaponCode === 'wpn_slingshot' || activeDraw.weaponCode === 'wpn_slingshot_pro')) {
@@ -11498,8 +11733,12 @@ this.mpStagingWorldName = '';
         this.emitBuildRadialState();
         return;
       }
-      if (this.binocularsActive) {
-        const tiers = [4, 8, 12];
+      const activeWheelSlot = this.hotbarWheel[this.activeHotbarIndex];
+      const holdingBinoZoom =
+        this.binocularsActive ||
+        ((activeWheelSlot?.id === 'item_binoculars' || activeWheelSlot?.weaponCode === 'binoculars') && this.mouseRightDown);
+      if (holdingBinoZoom) {
+        const tiers = [2, 4, 6, 8, 12, 16];
         const idx = Math.max(0, tiers.indexOf(this.binocularsZoom));
         const nextIdx = Math.max(0, Math.min(tiers.length - 1, idx - dir));
         if (nextIdx !== idx) {
@@ -13559,7 +13798,134 @@ this.mpStagingWorldName = '';
     this.emitHud();
   }
 
-  private launchPlayerThrowable(kind: 'dynamite' | 'frag_grenade', slotIdx: number): void {
+  private ensureThrowArcVisuals(): void {
+    if (!this.throwArcLine) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(48 * 3), 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xffb35c,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      this.throwArcLine = new THREE.Line(geo, mat);
+      this.throwArcLine.frustumCulled = false;
+      this.throwArcLine.visible = false;
+      this.scene.add(this.throwArcLine);
+    }
+    if (!this.throwArcPoints) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(48 * 3), 3));
+      const mat = new THREE.PointsMaterial({
+        color: 0xffe4b0,
+        size: 0.14,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        sizeAttenuation: true,
+      });
+      this.throwArcPoints = new THREE.Points(geo, mat);
+      this.throwArcPoints.frustumCulled = false;
+      this.throwArcPoints.visible = false;
+      this.scene.add(this.throwArcPoints);
+    }
+    if (!this.throwArcRing) {
+      const geo = new THREE.RingGeometry(0.86, 1.0, 32);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xff7844,
+        transparent: true,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      this.throwArcRing = new THREE.Mesh(geo, mat);
+      this.throwArcRing.visible = false;
+      this.scene.add(this.throwArcRing);
+    }
+  }
+
+  private hideThrowArcVisuals(): void {
+    if (this.throwArcLine) this.throwArcLine.visible = false;
+    if (this.throwArcPoints) this.throwArcPoints.visible = false;
+    if (this.throwArcRing) this.throwArcRing.visible = false;
+  }
+
+  private updateThrowTrajectoryPreview(dt: number): void {
+    if (this.throwReleaseTimer > 0) {
+      this.throwReleaseTimer = Math.max(0, this.throwReleaseTimer - dt);
+    }
+    const active = this.hotbarWheel[this.activeHotbarIndex];
+    const showPreview = Boolean(
+      active?.kind === 'throwable' &&
+      active.throwableKind &&
+      this.player &&
+      this.player.bio.alive &&
+      this.mode === 'playing' &&
+      !this.hasAnyModalOpen() &&
+      this.mountedBikeId === null &&
+      this.mountedKayakId === null &&
+      !this.player.isSwimming &&
+      this.throwReleaseTimer <= 0.04,
+    );
+    if (!showPreview || !active?.throwableKind) {
+      if (!this.mouseLeftDown) {
+        this.isChargingThrow = false;
+        this.throwChargeTime = 0;
+      }
+      this.hideThrowArcVisuals();
+      return;
+    }
+    if (this.isChargingThrow && this.mouseLeftDown) {
+      this.throwChargeTime = Math.min(0.55, this.throwChargeTime + dt);
+    } else if (!this.mouseLeftDown) {
+      this.isChargingThrow = false;
+      this.throwChargeTime = 0;
+    }
+
+    this.ensureThrowArcVisuals();
+    const kind = active.throwableKind;
+    const chargeAlpha = this.isChargingThrow ? Math.min(1, this.throwChargeTime / 0.55) : 0;
+    const power = this.isChargingThrow ? 0.72 + chargeAlpha * 0.48 : 0.96;
+    this.camera.getWorldDirection(_fwd).normalize();
+    const ox = this.camera.position.x + _fwd.x * 0.65;
+    const oy = this.camera.position.y - 0.14 + _fwd.y * 0.45;
+    const oz = this.camera.position.z + _fwd.z * 0.65;
+    const isSolidWorld = (wx: number, wy: number, wz: number) =>
+      this.world.isSolid(Math.floor(wx / VOXEL_SIZE), Math.floor(wy / VOXEL_SIZE), Math.floor(wz / VOXEL_SIZE));
+    const traj = computeThrowableTrajectory(kind, ox, oy, oz, _fwd.x, _fwd.y, _fwd.z, power, isSolidWorld, 46, 0.052);
+    const pts = traj.points;
+    const count = Math.min(48, pts.length);
+
+    if (this.throwArcLine && this.throwArcPoints) {
+      const linePos = this.throwArcLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const dotPos = this.throwArcPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < count; i++) {
+        const p = pts[i]!;
+        linePos.setXYZ(i, p.x, p.y, p.z);
+        dotPos.setXYZ(i, p.x, p.y, p.z);
+      }
+      linePos.needsUpdate = true;
+      dotPos.needsUpdate = true;
+      this.throwArcLine.geometry.setDrawRange(0, count);
+      this.throwArcPoints.geometry.setDrawRange(0, count);
+      const col = kind === 'dynamite' ? 0xff7b3c : 0x9ce06a;
+      (this.throwArcLine.material as THREE.LineBasicMaterial).color.setHex(col);
+      (this.throwArcPoints.material as THREE.PointsMaterial).color.setHex(kind === 'dynamite' ? 0xffd088 : 0xd6ffa8);
+      this.throwArcLine.visible = count > 1;
+      this.throwArcPoints.visible = count > 1;
+    }
+    if (this.throwArcRing) {
+      const spec = THROWABLE_SPECS[kind];
+      const pulse = 1 + Math.sin(this.simTime * (this.isChargingThrow ? 10 : 4.5)) * 0.05;
+      this.throwArcRing.position.set(traj.hitPoint.x, traj.hitPoint.y + 0.06, traj.hitPoint.z);
+      this.throwArcRing.scale.setScalar(spec.entityBlastRadiusM * 0.55 * pulse);
+      (this.throwArcRing.material as THREE.MeshBasicMaterial).color.setHex(kind === 'dynamite' ? 0xff6b35 : 0x8be063);
+      this.throwArcRing.visible = traj.landed || traj.airburst;
+    }
+  }
+
+  private launchPlayerThrowable(kind: 'dynamite' | 'frag_grenade', slotIdx: number, powerMult = 1.0): void {
     const item = this.inventory.slots[slotIdx];
     if (!item || !this.player) return;
     if (!this.throwableBank) {
@@ -13579,7 +13945,7 @@ this.mpStagingWorldName = '';
       _fwd.y,
       _fwd.z,
       'player',
-      1.0,
+      powerMult,
     );
     this.activeThrowables.push(thrown);
     const tpl = this.throwableBank.models[kind];
@@ -14784,9 +15150,11 @@ this.mpStagingWorldName = '';
       const i = pending.nextTier++;
       built++;
       const spec = LOD_TIER_SPECS[i];
-      const innerR = pending.innerR;
-      const outerR = innerR + Math.round(spec.ringSpanVox * pending.tierScale);
       const stride = this.isSoftwareGl ? Math.max(6, spec.strideVox * 2) : spec.strideVox;
+      // Overlap each outer tier slightly beneath the inner tier so circular stride edges NEVER reveal triangular sky holes
+      const innerOverlap = i === 0 ? 0 : Math.max(12, stride * 2);
+      const innerR = Math.max(0, pending.innerR - innerOverlap);
+      const outerR = pending.innerR + Math.round(spec.ringSpanVox * pending.tierScale);
       const isHorizon = spec.detailFraction <= 0.125;
       const mat = isHorizon ? this.wytexGpu.lodNoShadowMaterial : this.wytexGpu.lodMaterial;
 
@@ -16071,33 +16439,56 @@ this.mpStagingWorldName = '';
       this.frameId = requestAnimationFrame(this.loop);
       return;
     }
-    // Software WebGL (SwiftShader) fence-sync pacing: yield so compositor & UI never starve
+    // Software WebGL (SwiftShader) fence-sync pacing: zero per-frame closure allocations (Pass 1.3)
     const gl = this.renderer.getContext();
-    const waitReady = (sync: WebGLSync | null) => {
-      if (this.disposed || this.pageHidden || this.contextLost) {
-        if (sync && gl instanceof WebGL2RenderingContext) gl.deleteSync(sync);
+    if (gl instanceof WebGL2RenderingContext) {
+      if (this.pendingGlSync) {
+        gl.deleteSync(this.pendingGlSync);
+        this.pendingGlSync = null;
+      }
+      this.pendingGlSync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+    }
+    this.pollSoftwareGlSync();
+  }
+
+  private readonly pollSoftwareGlSync = (): void => {
+    this.softwareGlPacingTimer = 0;
+    const gl = this.renderer.getContext();
+    if (this.disposed || this.pageHidden || this.contextLost) {
+      if (this.pendingGlSync && gl instanceof WebGL2RenderingContext) {
+        gl.deleteSync(this.pendingGlSync);
+      }
+      this.pendingGlSync = null;
+      return;
+    }
+    if (this.pendingGlSync && gl instanceof WebGL2RenderingContext) {
+      if (gl.clientWaitSync(this.pendingGlSync, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        this.softwareGlPacingTimer = window.setTimeout(this.pollSoftwareGlSync, 8);
         return;
       }
-      if (sync && gl instanceof WebGL2RenderingContext) {
-        if (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
-          this.softwareGlPacingTimer = window.setTimeout(() => waitReady(sync), 8);
-          return;
-        }
-        gl.deleteSync(sync);
-      }
-      this.softwareGlPacingTimer = window.setTimeout(() => {
-        if (!this.disposed && !this.pageHidden && !this.contextLost) {
-          this.frameId = requestAnimationFrame(this.loop);
-        }
-      }, this.mode === 'paused' || this.mode === 'dead' ? 140 : 40);
-    };
-    if (gl instanceof WebGL2RenderingContext) {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      waitReady(sync);
-    } else {
-      waitReady(null);
+      gl.deleteSync(this.pendingGlSync);
+      this.pendingGlSync = null;
     }
+    this.softwareGlPacingTimer = window.setTimeout(
+      this.scheduleRagFrameFromTimer,
+      this.mode === 'paused' || this.mode === 'dead' ? 140 : 40,
+    );
+  };
+
+  private readonly scheduleRagFrameFromTimer = (): void => {
+    this.softwareGlPacingTimer = 0;
+    if (!this.disposed && !this.pageHidden && !this.contextLost) {
+      this.frameId = requestAnimationFrame(this.loop);
+    }
+  };
+
+  private snapShadowAnchor(texelStep: number): void {
+    this.shadowAnchorPos.set(
+      Math.round(this.camera.position.x / texelStep) * texelStep,
+      Math.round(this.camera.position.y / texelStep) * texelStep,
+      Math.round(this.camera.position.z / texelStep) * texelStep,
+    );
   }
 
   private loop = (nowMs: number): void => {
@@ -16173,8 +16564,8 @@ this.mpStagingWorldName = '';
           this.simAccum -= FIXED_DT;
         }
       } else {
-        this.stepPlaying(dt, true, dt);
-        this.simAccum = 0;
+        // >60 Hz refresh: leave simAccum intact and avoid variable-dt physics drift (Pass 1.1)
+        this.stepPlaying(0, true, dt);
       }
       // View-only crosshair raycast once per rendered frame (never per physics substep!)
       const crossTarget = this.computeCrosshairTarget();
@@ -16184,9 +16575,9 @@ this.mpStagingWorldName = '';
         this.emitHud();
       }
       _perfStepEnd = performance.now();
-      // Remesh once per rendered frame with strict nearest-first 2.2 ms budget
+      // Single tight nearest-first meshing budget prevents movement frame spikes
       if (this.world.dirtyKeys.size > 0) {
-        this.remeshDirtySubchunksBudgeted(2, 2.2);
+        this.remeshDirtySubchunksBudgeted(1, 1.5);
       }
       if (this.propsVisDirty) {
         this.propsVisAccum += dt;
@@ -16242,13 +16633,6 @@ this.mpStagingWorldName = '';
       const mapSz = Math.max(256, this.sunLight.shadow.mapSize.x);
       const span = Math.max(8, this.sunLight.shadow.camera.right - this.sunLight.shadow.camera.left);
       const texelStep = span / mapSz;
-      const snapCam = () => {
-        this.shadowAnchorPos.set(
-          Math.round(this.camera.position.x / texelStep) * texelStep,
-          Math.round(this.camera.position.y / texelStep) * texelStep,
-          Math.round(this.camera.position.z / texelStep) * texelStep,
-        );
-      };
       if (realtimeFpShadow) {
         this.renderer.shadowMap.needsUpdate = true;
         this.dirtyShadow = false;
@@ -16258,7 +16642,7 @@ this.mpStagingWorldName = '';
           this.lastShadowPx = this.player.x;
           this.lastShadowPz = this.player.z;
         }
-        snapCam();
+        this.snapShadowAnchor(texelStep);
       } else {
         this.shadowUpdateAccum += dt;
         // Smooth 10x finer sun update slot + 1.5m movement trigger (no jarring 9m / 4s shadow pops!)
@@ -16278,7 +16662,7 @@ this.mpStagingWorldName = '';
             this.lastShadowPx = this.player.x;
             this.lastShadowPz = this.player.z;
           }
-          snapCam();
+          this.snapShadowAnchor(texelStep);
         }
       }
     }
@@ -16310,10 +16694,10 @@ this.mpStagingWorldName = '';
     // Render live magnified Picture-in-Picture scope lens BEFORE the main frame pass (only in 'pip' optic mode!)
     const defaultOpticMode = this.isSoftwareGl || this.settings.graphicsPreset === 'low' ? 'overlay' : 'pip';
     const opticMode = this.settings.scopeRenderMode ?? defaultOpticMode;
-    const activeUpscalerPre = this.resolveActiveUpscalerPipeline();
+    const activeUpscaler = this.resolveActiveUpscalerPipeline();
     const isFgInterpSlot =
-      activeUpscalerPre.active &&
-      activeUpscalerPre.fgMode !== 'off' &&
+      activeUpscaler.active &&
+      activeUpscaler.fgMode !== 'off' &&
       this.fsrFgSubFrame > 0 &&
       Boolean(this.fsrUpscaler?.canGenerateFrame());
     if (
@@ -16355,7 +16739,6 @@ this.mpStagingWorldName = '';
     } else {
       this.pipScopeActive = false;
     }
-    const activeUpscaler = this.resolveActiveUpscalerPipeline();
     if (activeUpscaler.active) {
       const fgMode = activeUpscaler.fgMode;
       if (!this.fsrUpscaler) {
@@ -16364,9 +16747,13 @@ this.mpStagingWorldName = '';
           sharpness: activeUpscaler.sharpness,
           frameGenMode: fgMode,
         });
+        this.lastFsrSharpness = activeUpscaler.sharpness;
         this.fsrFgSubFrame = 0;
       } else {
-        this.fsrUpscaler.setSharpness(activeUpscaler.sharpness);
+        if (Math.abs(activeUpscaler.sharpness - this.lastFsrSharpness) > 1e-4) {
+          this.lastFsrSharpness = activeUpscaler.sharpness;
+          this.fsrUpscaler.setSharpness(activeUpscaler.sharpness);
+        }
         if (this.fsrUpscaler.getFrameGenMode() !== fgMode) {
           this.fsrUpscaler.setFrameGenMode(fgMode);
           this.fsrFgSubFrame = 0;
@@ -16417,14 +16804,24 @@ this.mpStagingWorldName = '';
         }
       }
     } else if (this.fxaaComposer && this.hasActivePostComposer()) {
-      this.fxaaComposer.render();
+      const hideLocalRig = this.cameraMode === 'first' && Boolean(this.localPlayerRig?.root.visible);
+      if (hideLocalRig && this.localPlayerRig) this.localPlayerRig.root.visible = false;
+      try {
+        this.fxaaComposer.render();
+      } finally {
+        if (hideLocalRig && this.localPlayerRig) this.localPlayerRig.root.visible = true;
+      }
     } else {
       this.renderer.render(this.scene, this.camera);
     }
     // Render true Picture-in-Picture dual-lens magnified binoculars over the unmagnified outer world
+    const defaultOpticModePipe = this.isSoftwareGl || this.settings.graphicsPreset === 'low' ? 'overlay' : 'pip';
+    const binoOpticMode = this.settings.scopeRenderMode ?? defaultOpticModePipe;
     if (
       !isFgInterpSlot &&
+      binoOpticMode === 'pip' &&
       this.binocularsActive &&
+      (this.binocularsRaiseAlpha >= 0.72 || this.binocularsPipToggle) &&
       this.pipScope &&
       this.mode === 'playing' &&
       !this.hasAnyModalOpen() &&
@@ -17163,6 +17560,13 @@ this.mpStagingWorldName = '';
           this.climate.dayCount += 1;
           this.climate.timeOfDayHours = 6.5;
           this.player.bio.stamina = 100;
+          this.player.bio.hoursWithoutSleep = 0;
+          this.player.bio.daysWithoutSleep = 0;
+          this.player.bio.sleepPct = 100;
+          this.player.bio.passOutCount = 0;
+          this.sleepPassOutTimer = 0;
+          this.sleepPassOutCooldown = 0;
+          this.sleepPassOutAlpha = 0;
           this.player.bio.coreTempC = Math.max(this.player.bio.coreTempC, 36.8);
           for (const z of Object.values(this.player.bio.zones)) {
             z.hp = Math.min(100, z.hp + 35);
@@ -17717,6 +18121,49 @@ this.mpStagingWorldName = '';
       radResist: gearStats.totalRadProtection,
     });
 
+    // Sleep deprivation involuntary pass-out blackouts (48h+ awake) & fatal exhaustion check (72h+)
+    if (this.playMode === 'survival' && !this.adminGodMode && this.player.bio.alive && this.sleepTimer <= 0 && !pausedByUi) {
+      const awakeHours = this.player.bio.hoursWithoutSleep ?? 0;
+      if (this.sleepPassOutCooldown > 0) {
+        this.sleepPassOutCooldown = Math.max(0, this.sleepPassOutCooldown - dt);
+      }
+      if (this.sleepPassOutTimer > 0) {
+        const passOutDur = 4.2;
+        this.sleepPassOutTimer = Math.max(0, this.sleepPassOutTimer - dt);
+        const pp = 1 - this.sleepPassOutTimer / passOutDur;
+        if (pp < 0.25) {
+          this.sleepPassOutAlpha = Math.min(1, pp / 0.25);
+        } else if (pp < 0.72) {
+          this.sleepPassOutAlpha = 1;
+        } else {
+          this.sleepPassOutAlpha = Math.max(0, 1 - (pp - 0.72) / 0.28);
+        }
+        if (this.sleepPassOutTimer === 0) {
+          this.sleepPassOutAlpha = 0;
+          // Brief shallow blackout recovery only below lethal 72h threshold
+          if (awakeHours < 72) {
+            const recovered = Math.max(0, awakeHours - 6);
+            this.player.bio.hoursWithoutSleep = recovered;
+            this.player.bio.daysWithoutSleep = recovered / 24;
+            this.player.bio.sleepPct = Math.max(0, Math.min(100, 100 - (recovered / 72) * 100));
+          }
+          this.pushFeed(awakeHours >= 72 ? 'Critical exhaustion! Sleep immediately or die.' : 'You regained consciousness — find a bedroll to sleep.');
+        }
+      } else if (awakeHours >= 48 && this.sleepPassOutCooldown <= 0) {
+        this.sleepPassOutTimer = 4.2;
+        this.sleepPassOutCooldown = awakeHours >= 72 ? 22 : 45;
+        this.player.bio.passOutCount = (this.player.bio.passOutCount ?? 0) + 1;
+        this.pushBanner(
+          awakeHours >= 72
+            ? 'CRITICAL EXHAUSTION — you collapsed! Death imminent.'
+            : 'EXHAUSTED — you passed out from lack of sleep!',
+        );
+      }
+    } else if (this.sleepPassOutTimer > 0 || this.sleepPassOutAlpha > 0) {
+      this.sleepPassOutTimer = 0;
+      this.sleepPassOutAlpha = 0;
+    }
+
     // Torch ignition of nearby weed crops!
     if (this.equipables.lightOn && activeLightDef.ignitesCrops && Math.random() < dt * 2.5) {
       const cvx = Math.floor(this.player.x / VOXEL_SIZE);
@@ -17770,9 +18217,11 @@ this.mpStagingWorldName = '';
                   ? 'dehydration'
                   : this.player.bio.calories < 2
                     ? 'starvation'
-                    : this.player.bio.coreTempC < 28
-                      ? 'hypothermia'
-                      : 'horde';
+                    : (this.player.bio.hoursWithoutSleep ?? 0) >= 72
+                      ? 'exhaustion'
+                      : this.player.bio.coreTempC < 28
+                        ? 'hypothermia'
+                        : 'horde';
       this.deathMessage = formatTerrariaDeathMessage(this.characterName, cause);
       this.deathCamDrop = 0;
       this.chatLog.push({
@@ -19025,9 +19474,42 @@ this.mpStagingWorldName = '';
     // Sync Dynamic Entity & Animated Prop Renderers (strictly once per rendered frame!)
     const isCalmWeather = this.climate.rainIntensity < 0.25 && this.climate.snowIntensity < 0.25;
     if (isFinalSubstep) {
-      const groundSample = (wx: number, wz: number) => this.world.getGroundHeightAt(wx, wz);
+      const groundSample = (wx: number, wz: number, refY?: number) =>
+        refY !== undefined ? this.world.getLocalFloorHeight(wx, refY, wz, 0.55) : this.world.getGroundHeightAt(wx, wz);
       const isSolidWorld = (wx: number, wy: number, wz: number) =>
         this.world.isSolid(Math.floor(wx / VOXEL_SIZE), Math.floor(wy / VOXEL_SIZE), Math.floor(wz / VOXEL_SIZE));
+      // Drop held weapons as falling world loot entities on death transitions (raiders, NPCs, local player)
+      for (let ri = 0; ri < this.raiders.length; ri++) {
+        const r = this.raiders[ri];
+        if (!r.alive && r.weaponCode && r.weaponCode !== 'none') {
+          this.spawnDroppedWeaponAt(`raider:${r.id}`, r.weaponCode, r.x, r.y, r.z, r.yaw);
+        }
+      }
+      for (let ni = 0; ni < this.npcs.length; ni++) {
+        const n = this.npcs[ni];
+        if (!n.alive && n.weaponCode && n.weaponCode !== 'none') {
+          this.spawnDroppedWeaponAt(`npc:${n.id}`, n.weaponCode, n.x, n.y, n.z, n.yaw);
+        }
+      }
+      if (this.prevLocalAlive && !this.player.bio.alive) {
+        this.localDeathDropSeq++;
+        const activeDeathSlot = this.hotbarWheel[this.activeHotbarIndex];
+        const deathWpn =
+          activeDeathSlot?.kind === 'weapon' && activeDeathSlot.weaponCode
+            ? activeDeathSlot.weaponCode
+            : activeDeathSlot?.kind === 'melee' && activeDeathSlot.meleeId && activeDeathSlot.meleeId !== 'empty_hand'
+              ? activeDeathSlot.meleeId
+              : undefined;
+        if (deathWpn) {
+          this.spawnDroppedWeaponAt(`local:${this.localDeathDropSeq}`, deathWpn, this.player.x, this.player.y, this.player.z, this.player.yaw);
+        }
+      }
+      this.prevLocalAlive = this.player.bio.alive;
+      this.groundSafetyAccum += visualDt;
+      if (this.groundSafetyAccum >= 0.35) {
+        this.groundSafetyAccum = 0;
+        this.ensureLandEntitiesGrounded();
+      }
       this.infectedRenderer.sync(this.infected, undefined, this.player.x, this.player.z, groundSample, isSolidWorld);
       this.wildlifeRenderer.sync(this.wildlife, this.birds, undefined, this.player.x, this.player.z, groundSample, isSolidWorld);
       this.raiderRenderer.sync(this.raiders, this.player.x, this.player.z, groundSample, isSolidWorld);
@@ -19105,8 +19587,19 @@ this.mpStagingWorldName = '';
       opticRenderMode === 'pip' && isAimingNow && isPipScopeVisual(scopeVisual) && this.cameraMode === 'first';
     const meleeChargeAlphaNow = this.isChargingMelee ? computeMeleeChargeAlpha(this.meleeChargeTime) : 0;
     const bowDrawAlphaNow = this.isDrawingBow ? Math.min(1, this.bowDrawTime / 0.65) : 0;
+    const holdingBinoSlot =
+      activeSlotMode?.id === 'item_binoculars' || activeSlotMode?.weaponCode === 'binoculars';
+    const binoHoldingRmb = holdingBinoSlot && this.mouseRightDown && !pausedByUi && !isMountedVehicle && !this.player.isSprinting;
+    const binoTargetActive = (binoHoldingRmb || (holdingBinoSlot && this.binocularsPipToggle)) && !pausedByUi && !isMountedVehicle;
+    this.binocularsActive = binoTargetActive;
+    const targetBinoRaise = binoTargetActive ? 1 : 0;
+    this.binocularsRaiseAlpha += (targetBinoRaise - this.binocularsRaiseAlpha) * Math.min(1, dt * 12);
+    const binoUsesPip = opticRenderMode === 'pip';
+    const binoNonPipFov = Math.max(4.5, Math.min(this.settings.fov - 8, this.settings.fov / Math.max(1.5, this.binocularsZoom)));
     const targetFov = this.binocularsActive && !pausedByUi
-      ? Math.max(58, this.settings.fov - 4)
+      ? (binoUsesPip
+          ? Math.max(58, this.settings.fov - 4)
+          : this.settings.fov + (binoNonPipFov - this.settings.fov) * this.binocularsRaiseAlpha)
       : isAimingNow
         ? isPipOpticActive
           ? PIP_SCOPE_SPECS[scopeVisual].outerAdsFovDeg
@@ -19221,8 +19714,8 @@ this.mpStagingWorldName = '';
             colorDirty = true;
           }
         }
-        if (tracerDirty) (this.tracerSegments.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-        if (colorDirty) (this.tracerSegments.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+        if (tracerDirty && this.tracerPosAttr) this.tracerPosAttr.needsUpdate = true;
+        if (colorDirty && this.tracerColorAttr) this.tracerColorAttr.needsUpdate = true;
       }
 
       // Step tumbling zombie gore gibs (shared geometry cache, skips height query once settled!)
@@ -19386,8 +19879,9 @@ this.mpStagingWorldName = '';
     }
 
     if (isFinalSubstep) {
-      const sleepPitch = this.sleepTimer > 0 ? Math.sin(this.sleepFadeAlpha * Math.PI * 0.5) * 0.55 : 0;
-      const sleepDrop = this.sleepFadeAlpha * 0.42;
+      const passOutPitch = this.sleepPassOutAlpha > 0.01 ? Math.sin(this.sleepPassOutAlpha * Math.PI * 0.5) * 0.62 : 0;
+      const sleepPitch = (this.sleepTimer > 0 ? Math.sin(this.sleepFadeAlpha * Math.PI * 0.5) * 0.55 : 0) + passOutPitch;
+      const sleepDrop = Math.max(this.sleepFadeAlpha, this.sleepPassOutAlpha * 0.85) * 0.42;
       // Transform bobOffsetX along camera-right vector instead of world X!
       const camRightX = Math.cos(this.player.yaw);
       const camRightZ = -Math.sin(this.player.yaw);
@@ -19632,9 +20126,16 @@ this.mpStagingWorldName = '';
       const inThirdOrFree = this.cameraMode !== 'first';
       const activeKayak = this.mountedKayakId !== null ? this.kayaks.find((k) => k.id === this.mountedKayakId) : null;
       const wpnReloadAlpha = activeWpn && activeWpn.reloadTimer > 0 ? Math.min(1, Math.max(0, 1 - activeWpn.reloadTimer / Math.max(0.1, this.activeReloadTotal))) : 0;
+      this.updateThrowTrajectoryPreview(visualDt);
+      const activeThrowSlot = this.hotbarWheel[this.activeHotbarIndex];
+      const activeThrowHold: 'none' | 'dynamite' | 'frag_grenade' =
+        activeThrowSlot?.kind === 'throwable' && activeThrowSlot.throwableKind
+          ? activeThrowSlot.throwableKind
+          : 'none';
       this.viewmodel.update({
         dt: visualDt,
-        ads: isAimingNow,
+        ads: isAimingNow || binoTargetActive,
+        binocularsOpacity: binoUsesPip ? 1 : Math.max(0, 1 - this.binocularsRaiseAlpha),
         wallDistanceM: this.lastWallDist,
         bobOffsetX: this.player.bobOffsetX,
         bobOffsetY: combinedBobY,
@@ -19686,6 +20187,9 @@ this.mpStagingWorldName = '';
         isBlocking: this.isPlayerBlockingMelee(),
         scopeSwayYawRad: this.scopeSwayYawRad,
         scopeSwayPitchRad: this.scopeSwayPitchRad,
+        throwableHold: activeThrowHold,
+        throwChargeAlpha: this.isChargingThrow ? Math.min(1, this.throwChargeTime / 0.55) : 0,
+        throwReleaseAlpha: this.throwReleaseTimer > 0 ? Math.min(1, this.throwReleaseTimer / 0.36) : 0,
       });
       this.lookDeltaYawAccum = 0;
       this.lookDeltaPitchAccum = 0;
@@ -21037,10 +21541,11 @@ this.mpStagingWorldName = '';
     const loadR = Math.max(4, Math.min(24, Math.round(this.settings.renderDistanceChunks ?? 6)));
     const loadMeters = (loadR + 1.5) * SUBCHUNK_SIZE * VOXEL_SIZE;
     const maxDistSq = this.isSoftwareGl ? 54 * 54 : Math.max(78, loadMeters) ** 2;
-    const frameConstrained = this.isSoftwareGl || this.frameMsAvg > 16.5;
-    const backlogBoost = !frameConstrained && this.world.dirtyKeys.size > 16 ? 2 : 0;
+    const frameConstrained = this.isSoftwareGl || this.frameMsAvg > 15.0;
+    // Never burst-escalate main-thread meshing during active gameplay movement (eliminates chunk-load stutter spikes)
+    const backlogBoost = this.mode !== 'playing' && !frameConstrained && this.world.dirtyKeys.size > 16 ? 1 : 0;
     const effectiveMaxCount = frameConstrained ? 1 : maxCount + backlogBoost;
-    const effectiveMaxMs = frameConstrained ? Math.min(maxMs, 2.0) : maxMs + (backlogBoost > 0 ? 1.8 : 0);
+    const effectiveMaxMs = frameConstrained ? Math.min(maxMs, 1.5) : Math.min(maxMs, this.mode === 'playing' ? 1.8 : 2.5);
     const dirtySize = this.world.dirtyKeys.size;
     const needResort =
       this.dirtyCacheCursor >= this.dirtySortedCache.length ||
@@ -21386,8 +21891,9 @@ this.mpStagingWorldName = '';
     // Flat elongated bark flakes (slightly wider) vs crisp narrow wood/plank splinters
     const speedBase = mode === 'bullet' ? 2.15 : 1.7;
     for (let i = 0; i < chipCount; i++) {
-      const p = this.particles[this.particleCursor];
-      this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+      const idx = this.particleCursor;
+      const p = this.particles[idx];
+      this.particleCursor = (idx + 1) % MAX_PARTICLES;
       const isOuter = i < Math.ceil(chipCount * 0.55);
       const spread = 0.68;
       p.active = true;
@@ -21411,11 +21917,13 @@ this.mpStagingWorldName = '';
       p.rz = Math.random() * 6.28;
       p.spinX = (Math.random() - 0.5) * 14;
       p.spinY = (Math.random() - 0.5) * 12;
+      this.particleMesh.setColorAt(idx, _c.setHex(p.colorHex));
     }
     // Subtle tiny sawdust puff drifting off the impact spot
     for (let i = 0; i < dustCount; i++) {
-      const p = this.particles[this.particleCursor];
-      this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+      const idx = this.particleCursor;
+      const p = this.particles[idx];
+      this.particleCursor = (idx + 1) % MAX_PARTICLES;
       p.active = true;
       p.x = x + ux * 0.03;
       p.y = y + uy * 0.03;
@@ -21433,13 +21941,19 @@ this.mpStagingWorldName = '';
       p.aspectZ = 1;
       p.spinX = 0;
       p.spinY = 0;
+      this.particleMesh.setColorAt(idx, _c.setHex(p.colorHex));
+    }
+    if ((chipCount > 0 || dustCount > 0) && this.particleMesh.instanceColor) {
+      this.particleMesh.instanceColor.needsUpdate = true;
     }
   }
 
   private spawnParticles(x: number, y: number, z: number, count: number, colorHex: number, speed = 3.0, size = 0.06): void {
+    let spawnColorDirty = false;
     for (let i = 0; i < count; i++) {
-      const p = this.particles[this.particleCursor];
-      this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+      const idx = this.particleCursor;
+      const p = this.particles[idx];
+      this.particleCursor = (idx + 1) % MAX_PARTICLES;
       p.active = true;
       p.x = x;
       p.y = y;
@@ -21457,7 +21971,10 @@ this.mpStagingWorldName = '';
       p.aspectZ = 1;
       p.spinX = 0;
       p.spinY = 0;
+      this.particleMesh.setColorAt(idx, _c.setHex(colorHex));
+      spawnColorDirty = true;
     }
+    if (spawnColorDirty && this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
   }
 
   private scanNearbyWorkbenchesAndLights(): void {
@@ -21581,8 +22098,9 @@ this.mpStagingWorldName = '';
     // High-velocity forward splatter cone + slight back-spray droplets
     const total = Math.max(4, Math.min(24, count));
     for (let i = 0; i < total; i++) {
-      const p = this.particles[this.particleCursor];
-      this.particleCursor = (this.particleCursor + 1) % MAX_PARTICLES;
+      const idx = this.particleCursor;
+      const p = this.particles[idx];
+      this.particleCursor = (idx + 1) % MAX_PARTICLES;
       const isBackSpray = i < 2;
       const speed = isBackSpray ? 1.4 + Math.random() * 1.8 : 3.4 + Math.random() * 4.8;
       const spread = isBackSpray ? 0.85 : 0.42;
@@ -21600,7 +22118,9 @@ this.mpStagingWorldName = '';
       p.size = i % 3 === 0 ? 0.075 + Math.random() * 0.025 : 0.032 + Math.random() * 0.032;
       p.gravity = 10.5 + Math.random() * 3.5;
       p.colorHex = palette[i % palette.length];
+      this.particleMesh.setColorAt(idx, _c.setHex(p.colorHex));
     }
+    if (total > 0 && this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
 
     // Brief dark-red mist puff sprite(s) from capped pool
     const puffCount = total >= 12 ? 2 : 1;
@@ -21677,11 +22197,9 @@ this.mpStagingWorldName = '';
         _m4.makeTranslation(p.x, p.y, p.z).scale(_s.set(sc * ax, sc * ay, sc * az));
       }
       this.particleMesh.setMatrixAt(i, _m4);
-      this.particleMesh.setColorAt(i, _c.setHex(p.colorHex));
     }
     if (any) {
       this.particleMesh.instanceMatrix.needsUpdate = true;
-      if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
     }
 
     for (let i = 0; i < MAX_BLOOD_MIST; i++) {
@@ -21948,6 +22466,7 @@ this.mpStagingWorldName = '';
     const effectiveInterval = leafCfg.spawnInterval / spawnScale;
     this.leafSpawnAccum += dt;
     let spawnCount = 0;
+    let leafColorDirty = false;
     const maxPerTick = windShake > 0.9 || stormBonus > 0 ? 6 : 3;
     while (this.leafSpawnAccum >= effectiveInterval && spawnCount < maxPerTick) {
       this.leafSpawnAccum -= effectiveInterval;
@@ -22006,11 +22525,12 @@ this.mpStagingWorldName = '';
           }
           this.leafAlphaArray[idx] = 1;
           this.fallingLeafMesh.setColorAt(idx, _c.setHex(f.colorHex));
-          if (this.fallingLeafMesh.instanceColor) {
-            this.fallingLeafMesh.instanceColor.needsUpdate = true;
-          }
+          leafColorDirty = true;
         }
       }
+    }
+    if (leafColorDirty && this.fallingLeafMesh.instanceColor) {
+      this.fallingLeafMesh.instanceColor.needsUpdate = true;
     }
     if (this.leafSpawnAccum > effectiveInterval * 2) this.leafSpawnAccum = 0;
 
@@ -22857,7 +23377,11 @@ this.mpStagingWorldName = '';
       scopeType: this.getActiveScopeType(),
       scopeVisual: activeEffHud?.scopeVisual ?? 'none',
       pipScopeActive: this.pipScopeActive,
-      binocularsActive: this.binocularsActive && !this.hasAnyModalOpen() && !this.mpPauseOpen,
+      binocularsActive:
+        this.binocularsActive &&
+        (this.binocularsRaiseAlpha >= 0.45 || this.binocularsPipToggle) &&
+        !this.hasAnyModalOpen() &&
+        !this.mpPauseOpen,
       binocularsZoom: this.binocularsZoom,
       scopeSwayX: this.scopeSwayX,
       scopeSwayY: this.scopeSwayY,
@@ -23075,6 +23599,17 @@ this.mpStagingWorldName = '';
       deathMessage: this.deathMessage,
       customTeams: this.customTeams,
       activeCustomTeamId: this.activeCustomTeamId,
+      sleepPct: this.player.bio.sleepPct ?? 100,
+      hoursWithoutSleep: this.player.bio.hoursWithoutSleep ?? 0,
+      daysWithoutSleep: this.player.bio.daysWithoutSleep ?? 0,
+      sleepPassOutAlpha: this.sleepPassOutAlpha,
+      sleepWarningLevel: (() => {
+        const h = this.player.bio.hoursWithoutSleep ?? 0;
+        if (h >= 72) return 3;
+        if (h >= 48) return 2;
+        if (h >= 24) return 1;
+        return 0;
+      })(),
     };
 
     this.onHudUpdate(snap);
@@ -23091,6 +23626,11 @@ this.mpStagingWorldName = '';
     cancelAnimationFrame(this.frameId);
     if (this.softwareGlPacingTimer) clearTimeout(this.softwareGlPacingTimer);
     if (this.idlePacingTimer) clearTimeout(this.idlePacingTimer);
+    if (this.pendingGlSync) {
+      const glCtx = this.renderer.getContext();
+      if (glCtx instanceof WebGL2RenderingContext) glCtx.deleteSync(this.pendingGlSync);
+      this.pendingGlSync = null;
+    }
     this.cleanupListeners();
     this.audio.stopTitleMusic();
     this.audio.dispose();
@@ -23117,6 +23657,24 @@ this.mpStagingWorldName = '';
     this.throwableMeshes.clear();
     this.throwableBank?.dispose();
     this.throwableBank = null;
+    if (this.throwArcLine) {
+      this.scene.remove(this.throwArcLine);
+      this.throwArcLine.geometry.dispose();
+      (this.throwArcLine.material as THREE.Material).dispose();
+      this.throwArcLine = null;
+    }
+    if (this.throwArcPoints) {
+      this.scene.remove(this.throwArcPoints);
+      this.throwArcPoints.geometry.dispose();
+      (this.throwArcPoints.material as THREE.Material).dispose();
+      this.throwArcPoints = null;
+    }
+    if (this.throwArcRing) {
+      this.scene.remove(this.throwArcRing);
+      this.throwArcRing.geometry.dispose();
+      (this.throwArcRing.material as THREE.Material).dispose();
+      this.throwArcRing = null;
+    }
     this.precipPoints.geometry.dispose();
     (this.precipPoints.material as THREE.Material).dispose();
     this.precipSnowTex.dispose();

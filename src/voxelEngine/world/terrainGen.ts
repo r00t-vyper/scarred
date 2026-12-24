@@ -190,9 +190,9 @@ export function generateTerrainChunk(
   result.minHeight = minH;
   result.maxHeight = maxH;
 
-  // 2) Fast Homogeneous Air Early-Out
+  // 2) Fast Homogeneous Air Early-Out (include +14 block headroom for tall trees on Forest/Plains columns)
   const topPossible = Math.max(maxH, SEA_LEVEL_Y);
-  if (originY > topPossible + 2.0) {
+  if (originY > topPossible + 14.0) {
     outVoxels.fill(BlockId.Air);
     result.kind = ChunkKind.EmptyUniformAir;
     result.uniformBlockId = BlockId.Air;
@@ -326,6 +326,112 @@ export function generateTerrainChunk(
           hasSolid = true;
           if (firstNonAir < 0) firstNonAir = bid;
           else if (bid !== firstNonAir) allSameBlock = false;
+        }
+      }
+    }
+  }
+
+  // 6) Deterministic cross-chunk-safe procedural trees (TimberLog + Leaves)
+  //    Stamps directly into LOD0..LOD2+ so distant mip pyramid retains forested hills seamlessly.
+  if (maxWorldY >= minH && originY <= maxH + 14.0 && maxH > SEA_LEVEL_Y + 2.0) {
+    const chunkMaxX = originX + CHUNK_SIZE * step;
+    const chunkMaxZ = originZ + CHUNK_SIZE * step;
+    const margin = 2 * step;
+    // Grid-cell tree anchor spacing (6 blocks on LOD0, scaled smoothly on coarser LODs)
+    const cellStep = Math.max(6, step * 2);
+    const gxStart = Math.floor((originX - margin) / cellStep);
+    const gxEnd = Math.floor((chunkMaxX + margin) / cellStep);
+    const gzStart = Math.floor((originZ - margin) / cellStep);
+    const gzEnd = Math.floor((chunkMaxZ + margin) / cellStep);
+
+    for (let gz = gzStart; gz <= gzEnd; gz++) {
+      for (let gx = gxStart; gx <= gxEnd; gx++) {
+        // Zero-allocation integer hash for deterministic tree placement across chunk boundaries
+        let h = (Math.imul(gx, 374761393) + Math.imul(gz, 668265263) + Math.imul(seed | 0, 1442695041)) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+        h = (h ^ (h >>> 16)) >>> 0;
+
+        const jx = h & 3;
+        const jz = (h >>> 2) & 3;
+        const tx = gx * cellStep + jx;
+        const tz = gz * cellStep + jz;
+
+        const biome = sampleBiome(seed, tx, tz);
+        if (biome !== BiomeId.Forest && biome !== BiomeId.Plains) continue;
+        // Dense canopy in Forest (~42%), scattered groves in Plains (~12%)
+        const spawnRoll = (h >>> 8) & 255;
+        if (biome === BiomeId.Forest ? spawnRoll > 108 : spawnRoll > 30) continue;
+
+        const rawH = sampleRawHeight(seed, tx, tz);
+        if (rawH < SEA_LEVEL_Y + 2.5 || rawH > 72.0) continue;
+
+        // Skip trees on flattened structure pads
+        if (hasPads) {
+          let blockedByPad = false;
+          for (let pIdx = 0; pIdx < padCount; pIdx++) {
+            const pad = pads![pIdx]!;
+            const clear = pad.blendRadius + 3;
+            if (tx >= pad.minX - clear && tx <= pad.maxX + clear && tz >= pad.minZ - clear && tz <= pad.maxZ + clear) {
+              blockedByPad = true;
+              break;
+            }
+          }
+          if (blockedByPad) continue;
+        }
+
+        const baseY = Math.floor(rawH) + 1;
+        const trunkH = 5 + ((h >>> 16) % 5); // 5..9 blocks tall
+        const crownBaseY = baseY + Math.max(2, trunkH - 3);
+        const crownTopY = baseY + trunkH + 2;
+        if (crownTopY < originY || baseY >= maxWorldY) continue;
+
+        const isConifer = ((h >>> 20) & 3) !== 0;
+
+        // Stamp trunk voxels overlapping this chunk
+        if (tx >= originX && tx < chunkMaxX && tz >= originZ && tz < chunkMaxZ) {
+          const lx = ((tx - originX) / step) | 0;
+          const lz = ((tz - originZ) / step) | 0;
+          if (lx >= 0 && lx < CHUNK_SIZE && lz >= 0 && lz < CHUNK_SIZE) {
+            for (let wy = baseY; wy < baseY + trunkH; wy += step) {
+              if (wy < originY || wy >= maxWorldY) continue;
+              const ly = ((wy - originY) / step) | 0;
+              const idx = (ly * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+              if (outVoxels[idx] === BlockId.Air) {
+                outVoxels[idx] = BlockId.TimberLog;
+                hasSolid = true;
+                if (firstNonAir < 0) firstNonAir = BlockId.TimberLog;
+                else if (firstNonAir !== BlockId.TimberLog) allSameBlock = false;
+              }
+            }
+          }
+        }
+
+        // Stamp canopy leaves overlapping this chunk
+        for (let wy = crownBaseY; wy <= crownTopY; wy += step) {
+          if (wy < originY || wy >= maxWorldY) continue;
+          const ly = ((wy - originY) / step) | 0;
+          const dy = wy - crownBaseY;
+          const rad = isConifer
+            ? (dy >= 4 ? 0 : dy >= 2 ? 1 : 2)
+            : (dy >= 4 ? 1 : 2);
+          for (let dz = -rad; dz <= rad; dz += step) {
+            const wz = tz + dz;
+            if (wz < originZ || wz >= chunkMaxZ) continue;
+            const lz = ((wz - originZ) / step) | 0;
+            for (let dx = -rad; dx <= rad; dx += step) {
+              const wx = tx + dx;
+              if (wx < originX || wx >= chunkMaxX) continue;
+              if (!isConifer && Math.abs(dx) === rad && Math.abs(dz) === rad && dy >= 3) continue;
+              const lx = ((wx - originX) / step) | 0;
+              const idx = (ly * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+              if (outVoxels[idx] === BlockId.Air) {
+                outVoxels[idx] = BlockId.Leaves;
+                hasSolid = true;
+                if (firstNonAir < 0) firstNonAir = BlockId.Leaves;
+                else if (firstNonAir !== BlockId.Leaves) allSameBlock = false;
+              }
+            }
+          }
         }
       }
     }

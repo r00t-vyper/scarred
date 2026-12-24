@@ -2,8 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Backpack,
   Hammer,
-  HeartPulse,
-  Award,
   Save,
   BookOpen,
   X,
@@ -23,8 +21,6 @@ import {
   ARMOR_TIERS,
   BACKPACK_TIERS,
   HANDHELD_LIGHTS,
-  SKILL_META,
-  SkillId,
 } from '../sim/progression';
 import { getItemIconUrl } from '../sim/itemIcons';
 import {
@@ -48,17 +44,7 @@ interface FieldKitDrawerProps {
   onClose: () => void;
 }
 
-type DrawerTab = 'backpack' | 'skills' | 'crafting' | 'medical' | 'catalog';
-
-const SKILL_ORDER: SkillId[] = [
-  'endurance',
-  'zombies',
-  'hunting',
-  'woodcutting',
-  'crafting',
-  'cooking',
-  'perception',
-];
+type DrawerTab = 'backpack' | 'crafting' | 'catalog';
 
 export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
   hud,
@@ -141,14 +127,12 @@ export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
         {/* Navigation Tabs */}
         <div
           className={`grid border-b border-[#3d332c] bg-[#120f0d] font-mono text-[10px] font-bold uppercase tracking-wider ${
-            hud.playMode === 'creative' && !hud.mpConnected ? 'grid-cols-5' : 'grid-cols-4'
+            hud.playMode === 'creative' && !hud.mpConnected ? 'grid-cols-3' : 'grid-cols-2'
           }`}
         >
           {[
             { id: 'backpack' as const, label: 'Pack', icon: Backpack },
-            { id: 'skills' as const, label: 'Skills', icon: Award },
             { id: 'crafting' as const, label: 'Craft', icon: Hammer },
-            { id: 'medical' as const, label: 'Vitals', icon: HeartPulse },
             ...(hud.playMode === 'creative' && !hud.mpConnected
               ? [{ id: 'catalog' as const, label: 'Item Search', icon: BookOpen }]
               : []),
@@ -350,38 +334,6 @@ export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
             </div>
           )}
 
-          {/* SKILLS TAB */}
-          {tab === 'skills' && (
-            <div className="space-y-3">
-              {SKILL_ORDER.map((id) => {
-                const meta = SKILL_META[id];
-                const st = hud.skills[id];
-                const pct = st.level >= 10 ? 100 : Math.min(100, Math.round((st.xp / Math.max(1, st.nextLevelXp)) * 100));
-                return (
-                  <div key={id} className="border border-[#3d332c] bg-[#1b1715] p-3">
-                    <div className="flex items-center justify-between font-mono text-xs">
-                      <span className="font-bold text-[#f2ece0]">{meta.label}</span>
-                      <span className="font-bold" style={{ color: meta.color }}>
-                        LV. {st.level} / 10
-                      </span>
-                    </div>
-                    <p className="mt-0.5 font-mono text-[10px] text-[#94a0aa]">{meta.description}</p>
-                    <div className="mt-2 h-2 w-full bg-[#0b0e12]">
-                      <div
-                        className="h-full transition-all"
-                        style={{ width: `${pct}%`, backgroundColor: meta.color }}
-                      />
-                    </div>
-                    <div className="mt-1 flex justify-between font-mono text-[9px] text-[#7c8892]">
-                      <span>{st.level >= 10 ? 'MASTERED' : `${Math.round(st.xp)} / ${st.nextLevelXp} XP`}</span>
-                      <span>{pct}%</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
           {/* CRAFTING TAB */}
           {tab === 'crafting' && (
             <div className="space-y-2.5">
@@ -464,55 +416,6 @@ export const FieldKitDrawer: React.FC<FieldKitDrawerProps> = ({
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {/* MEDICAL & BIOMETRICS TAB */}
-          {tab === 'medical' && (
-            <div className="space-y-3 font-mono text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="border border-[#3d332c] bg-[#1b1715] p-3">
-                  <div className="text-[10px] text-[#8d98a1]">BLOOD VOLUME</div>
-                  <div className="mt-1 text-base font-bold text-[#e57368]">
-                    {Math.round(hud.bio.bloodMl)} mL
-                  </div>
-                </div>
-                <div className="border border-[#3d332c] bg-[#1b1715] p-3">
-                  <div className="text-[10px] text-[#8d98a1]">CORE TEMPERATURE</div>
-                  <div className="mt-1 text-base font-bold text-[#89bddb]">
-                    {hud.bio.coreTempC.toFixed(1)}°C
-                  </div>
-                </div>
-                <div className="border border-[#3d332c] bg-[#1b1715] p-3">
-                  <div className="text-[10px] text-[#8d98a1]">RADIATION ABSORBED</div>
-                  <div className="mt-1 text-base font-bold text-[#86db6c]">
-                    {hud.bio.radiationMsv.toFixed(1)} mSv (Rad Shield {Math.round(armorMeta.radProtection * 100)}%)
-                  </div>
-                </div>
-                <div className="border border-[#3d332c] bg-[#1b1715] p-3">
-                  <div className="text-[10px] text-[#8d98a1]">CALORIES & HYDRATION</div>
-                  <div className="mt-1 text-base font-bold text-[#e6b868]">
-                    {Math.round(hud.bio.calories)} kcal · {Math.round(hud.bio.hydration)}%
-                  </div>
-                </div>
-              </div>
-              <div className="border border-[#3d332c] bg-[#1b1715] p-3">
-                <div className="mb-2 text-[10px] font-bold uppercase text-[#c7b89c]">
-                  9-Zone Anatomical Condition
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-[10px]">
-                  {Object.entries(hud.bio.zones).map(([k, zn]) => (
-                    <div key={k} className="border border-[#382e28] bg-[#120f0d] p-2">
-                      <div className="uppercase text-[#a4b0ba]">{k}</div>
-                      <div className="font-bold text-[#f0ece3]">
-                        {Math.round(zn.hp)}/100
-                      </div>
-                      {zn.bleeding > 0 && <div className="text-[#eb6358]">BLEEDING</div>}
-                      {zn.fractured && <div className="text-[#e6a44e]">FRACTURED</div>}
-                    </div>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
 

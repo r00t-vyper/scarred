@@ -573,8 +573,9 @@ export interface HotbarWheelItem {
   id: string;
   label: string;
   shortLabel: string;
-  kind: 'empty_hand' | 'melee' | 'weapon' | 'block' | 'medkit' | 'food' | 'vehicle';
+  kind: 'empty_hand' | 'melee' | 'weapon' | 'block' | 'medkit' | 'food' | 'vehicle' | 'throwable';
   weaponCode?: string;
+  throwableKind?: 'dynamite' | 'frag_grenade';
   meleeId?: MeleeWeaponId;
   blockId?: number;
   wytexTileId?: number;
@@ -814,7 +815,12 @@ export interface HudSnapshot {
   infection?: number;
   hotMealBuffSec?: number;
   nearCraftingBench: WorkstationKind | null;
-  preferredDrawerTab?: 'equipment' | 'skills' | 'crafting' | 'medical';
+  preferredDrawerTab?: 'equipment' | 'crafting';
+  sleepPct?: number;
+  daysWithoutSleep?: number;
+  hoursWithoutSleep?: number;
+  sleepPassOutAlpha?: number;
+  sleepWarningLevel?: 0 | 1 | 2 | 3;
   pouch: ResourcePouch;
   hitMarkerTimer: number;
   hitMarkerKind?: 'hit' | 'kill' | 'headshot' | 'armor';

@@ -251,7 +251,7 @@ export class RainPuddleSystem {
     });
     this.splashMesh = new THREE.InstancedMesh(this.splashGeo, this.splashMat, MAX_WATER_SPLASHES);
     this.splashMesh.name = 'water_rain_splashes_instanced';
-    this.splashMesh.count = MAX_WATER_SPLASHES;
+    this.splashMesh.count = 0;
     this.splashMesh.frustumCulled = false;
     this.splashMesh.visible = false;
     this.dummy.position.set(0, -999, 0);
@@ -500,41 +500,30 @@ export class RainPuddleSystem {
       }
     }
 
-    let anyVisible = false;
-    let dirty = false;
-    let minDirty = MAX_WATER_SPLASHES;
-    let maxDirty = -1;
+    let outIdx = 0;
     for (let i = 0; i < MAX_WATER_SPLASHES; i++) {
       const sl = this.splashSlots[i];
       if (!sl.active) continue;
       sl.age += dt;
-      dirty = true;
-      if (i < minDirty) minDirty = i;
-      if (i > maxDirty) maxDirty = i;
       if (sl.age >= sl.maxAge) {
         sl.active = false;
-        this.dummy.position.set(0, -999, 0);
-        this.dummy.scale.set(0, 0, 0);
-        this.dummy.updateMatrix();
-        this.splashMesh.setMatrixAt(i, this.dummy.matrix);
         continue;
       }
-      anyVisible = true;
       const f = sl.age / sl.maxAge;
-      // Crisp expanding ring that settles out gently
       const sc = sl.maxScale * (0.25 + f * 0.95);
       this.dummy.position.set(sl.x, sl.y, sl.z);
       this.dummy.rotation.set(0, (i * 1.17) % (Math.PI * 2), 0);
       this.dummy.scale.set(sc, 1, sc * 0.96);
       this.dummy.updateMatrix();
-      this.splashMesh.setMatrixAt(i, this.dummy.matrix);
+      this.splashMesh.setMatrixAt(outIdx++, this.dummy.matrix);
     }
-    this.splashMesh.visible = anyVisible;
-    if (dirty && maxDirty >= minDirty) {
+    this.splashMesh.count = outIdx;
+    this.splashMesh.visible = outIdx > 0;
+    if (outIdx > 0) {
       this.splashMat.opacity = Math.min(0.46, 0.14 + rainIntensity * 0.32);
       const attr = this.splashMesh.instanceMatrix;
       attr.clearUpdateRanges();
-      attr.addUpdateRange(minDirty * 16, (maxDirty - minDirty + 1) * 16);
+      attr.addUpdateRange(0, outIdx * 16);
       attr.needsUpdate = true;
     }
   }

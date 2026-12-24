@@ -255,13 +255,27 @@ export function meshChunkBinaryGreedy(
   const rowMasks = scratch.sliceMask;
   const occCols = scratch.occCols;
 
-  // Sweep all 6 face directions across all 3 render passes
-  // Precompute opaque occupancy ONCE per axis so opaque interior voxels vanish in O(1) bit ops
+  // Single fast pre-pass: detect which of the 3 render passes actually have voxels in this chunk
+  let presentPasses = 0;
+  const totalVox = voxels.length;
+  for (let i = 0; i < totalVox; i++) {
+    const b = voxels[i]!;
+    if (b !== 0) {
+      presentPasses |= 1 << BLOCK_PASS[b]!;
+      if (presentPasses === 7) break;
+    }
+  }
+  if (presentPasses === 0) {
+    result.totalQuads = 0;
+    return 0;
+  }
+
+  // Sweep all 6 face directions across present render passes
   for (let pass = 0; pass < 3; pass++) {
+    if ((presentPasses & (1 << pass)) === 0) continue;
     const isOpaquePass = pass === PassKind.Opaque;
 
     // 1) +X / -X sweep (d = x, u = y, v = z)
-    let passHasAny = false;
     for (let z = 0; z < CHUNK_SIZE; z++) {
       for (let y = 0; y < CHUNK_SIZE; y++) {
         let occ = 0;
@@ -271,10 +285,8 @@ export function meshChunkBinaryGreedy(
           if (b !== 0 && BLOCK_PASS[b] === pass) occ |= 1 << x;
         }
         occCols[z * CHUNK_SIZE + y] = occ >>> 0;
-        if (occ !== 0) passHasAny = true;
       }
     }
-    if (!passHasAny) continue;
 
     for (let face = FaceDir.PosX; face <= FaceDir.NegX; face++) {
       const dx = face === FaceDir.PosX ? 1 : -1;
@@ -286,6 +298,10 @@ export function meshChunkBinaryGreedy(
           const rowOff = z * CHUNK_SIZE;
           for (let y = 0; y < CHUNK_SIZE; y++) {
             const colOcc = occCols[rowOff + y]!;
+            if (colOcc === 0) {
+              sliceKeys[rowOff + y] = 0;
+              continue;
+            }
             // True binary face culling via single shift: buried opaque voxel skipped immediately
             const exposedMask = isOpaquePass
               ? (dx === 1 ? (colOcc & ~(colOcc >>> 1)) : (colOcc & ~(colOcc << 1))) >>> 0
@@ -339,6 +355,10 @@ export function meshChunkBinaryGreedy(
           const rowOff = z * CHUNK_SIZE;
           for (let x = 0; x < CHUNK_SIZE; x++) {
             const colOcc = occCols[rowOff + x]!;
+            if (colOcc === 0) {
+              sliceKeys[rowOff + x] = 0;
+              continue;
+            }
             const exposedMask = isOpaquePass
               ? (dy === 1 ? (colOcc & ~(colOcc >>> 1)) : (colOcc & ~(colOcc << 1))) >>> 0
               : colOcc;
@@ -390,6 +410,10 @@ export function meshChunkBinaryGreedy(
           const rowOff = y * CHUNK_SIZE;
           for (let x = 0; x < CHUNK_SIZE; x++) {
             const colOcc = occCols[rowOff + x]!;
+            if (colOcc === 0) {
+              sliceKeys[rowOff + x] = 0;
+              continue;
+            }
             const exposedMask = isOpaquePass
               ? (dz === 1 ? (colOcc & ~(colOcc >>> 1)) : (colOcc & ~(colOcc << 1))) >>> 0
               : colOcc;
@@ -433,7 +457,11 @@ export function meshChunkBinaryGreedy(
       continue;
     }
     const src = scratch.bucketQuads[b]!;
-    out.set(src.subarray(0, room * 2), cursor * 2);
+    const srcLen = room * 2;
+    const dstOff = cursor * 2;
+    for (let i = 0; i < srcLen; i++) {
+      out[dstOff + i] = src[i]!;
+    }
     scratch.bucketCounts[b] = room;
     cursor += room;
   }

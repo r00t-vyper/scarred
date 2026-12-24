@@ -198,6 +198,10 @@ export interface HumanoidRagdollState {
   shotStiffenTimer: number;
   inWater?: boolean;
   waterSplashCooldown?: number;
+  /** Fixed-timestep accumulator (seconds) for framerate-independent Verlet integration. */
+  accumDt?: number;
+  /** Floor Y beneath pelvis recorded when sleeping so slopes never falsely wake corpses. */
+  settledFloorY?: number;
 }
 
 export interface QuadrupedRagdollState {
@@ -241,6 +245,10 @@ export interface QuadrupedRagdollState {
   shotStiffenTimer: number;
   inWater?: boolean;
   waterSplashCooldown?: number;
+  /** Fixed-timestep accumulator (seconds) for framerate-independent Verlet integration. */
+  accumDt?: number;
+  /** Floor Y beneath body center recorded when sleeping so slopes never falsely wake corpses. */
+  settledFloorY?: number;
 }
 
 export interface SlopeSample {
@@ -249,7 +257,7 @@ export interface SlopeSample {
   slopeRoll: number;
 }
 
-export type GroundSampleFn = (wx: number, wz: number) => number;
+export type GroundSampleFn = (wx: number, wz: number, refY?: number) => number;
 export type SolidVoxelFn = (wx: number, wy: number, wz: number) => boolean;
 
 function clampFiniteDelta(gY: number, refY: number, fallback: number): number {
@@ -377,10 +385,12 @@ function solveConstraints(
   particles: VerletParticle[],
   constraints: VerletConstraint[],
   iterations: number,
+  primaryOnly = false,
 ): void {
   for (let it = 0; it < iterations; it++) {
     for (let i = 0; i < constraints.length; i++) {
       const c = constraints[i];
+      if (primaryOnly && c.structural) continue;
       const pa = particles[c.a];
       const pb = particles[c.b];
       if (!pa.active || !pb.active) continue;
@@ -411,16 +421,17 @@ function solveConstraints(
   }
 }
 
-const _ARM_PART_INDICES = [HR.L_ELBOW, HR.R_ELBOW, HR.L_HAND, HR.R_HAND] as const;
-const _LEG_PART_INDICES = [HR.L_KNEE, HR.R_KNEE, HR.L_FOOT, HR.R_FOOT] as const;
+const _RAGDOLL_FIXED_DT = 1 / 60;
+const _RAGDOLL_SUBSTEPS = 2;
+const _RAGDOLL_SUB_DT = _RAGDOLL_FIXED_DT / _RAGDOLL_SUBSTEPS;
 const _ESCAPE_DIRS: ReadonlyArray<readonly [number, number, number]> = [
-  [0, 1, 0],
   [1, 0, 0],
   [-1, 0, 0],
   [0, 0, 1],
   [0, 0, -1],
+  [0, 1, 0],
 ];
-const _ESCAPE_RADII = [0.07, 0.14, 0.21, 0.28] as const;
+const _ESCAPE_RADII = [0.035, 0.07, 0.12, 0.18, 0.26] as const;
 
 interface TorsoBasis {
   ux: number; uy: number; uz: number;
@@ -475,6 +486,7 @@ function pushPairPosOnly(
   b: VerletParticle,
   minDist: number,
   strength: number,
+  maxPush = 0.08,
 ): void {
   if (!a.active || !b.active) return;
   const dx = b.x - a.x;
@@ -488,7 +500,8 @@ function pushPairPosOnly(
   const nx = dist > 1e-4 ? dx / dist : 1;
   const ny = dist > 1e-4 ? dy / dist : 0;
   const nz = dist > 1e-4 ? dz / dist : 0;
-  const corr = ((minDist - dist) * strength) / wSum;
+  const pen = Math.min(maxPush, (minDist - dist) * strength);
+  const corr = pen / wSum;
   const ax = nx * corr * a.invMass;
   const ay = ny * corr * a.invMass;
   const az = nz * corr * a.invMass;
@@ -501,6 +514,80 @@ function pushPairPosOnly(
   b.px += bx; b.py += by; b.pz += bz;
 }
 
+/**
+ * Computes closest parameters (s, t) in [0, 1] between segment a0-a1 and b0-b1
+ * and pushes both capsule segments apart position-only (zero artificial energy).
+ */
+function pushSegmentPairPosOnly(
+  a0: VerletParticle,
+  a1: VerletParticle,
+  b0: VerletParticle,
+  b1: VerletParticle,
+  minDist: number,
+  strength: number,
+  maxPush = 0.075,
+): void {
+  if (!a0.active || !a1.active || !b0.active || !b1.active) return;
+  const d1x = a1.x - a0.x, d1y = a1.y - a0.y, d1z = a1.z - a0.z;
+  const d2x = b1.x - b0.x, d2y = b1.y - b0.y, d2z = b1.z - b0.z;
+  const rx = a0.x - b0.x, ry = a0.y - b0.y, rz = a0.z - b0.z;
+  const a = d1x * d1x + d1y * d1y + d1z * d1z;
+  const e = d2x * d2x + d2y * d2y + d2z * d2z;
+  const f = d2x * rx + d2y * ry + d2z * rz;
+  let s = 0;
+  let t = 0;
+  if (a <= 1e-6 && e <= 1e-6) {
+    s = 0; t = 0;
+  } else if (a <= 1e-6) {
+    s = 0; t = Math.max(0, Math.min(1, f / e));
+  } else {
+    const c = d1x * rx + d1y * ry + d1z * rz;
+    if (e <= 1e-6) {
+      t = 0; s = Math.max(0, Math.min(1, -c / a));
+    } else {
+      const b = d1x * d2x + d1y * d2y + d1z * d2z;
+      const denom = a * e - b * b;
+      s = denom > 1e-6 ? Math.max(0, Math.min(1, (b * f - c * e) / denom)) : 0.5;
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0; s = Math.max(0, Math.min(1, -c / a));
+      } else if (t > 1) {
+        t = 1; s = Math.max(0, Math.min(1, (b - c) / a));
+      }
+    }
+  }
+  const c1x = a0.x + d1x * s, c1y = a0.y + d1y * s, c1z = a0.z + d1z * s;
+  const c2x = b0.x + d2x * t, c2y = b0.y + d2y * t, c2z = b0.z + d2z * t;
+  const dx = c2x - c1x, dy = c2y - c1y, dz = c2z - c1z;
+  const distSq = dx * dx + dy * dy + dz * dz;
+  if (distSq >= minDist * minDist) return;
+
+  const dist = Math.sqrt(distSq);
+  let nx = 1, ny = 0, nz = 0;
+  if (dist > 1e-4) {
+    nx = dx / dist; ny = dy / dist; nz = dz / dist;
+  }
+  const wA0 = a0.invMass * (1 - s);
+  const wA1 = a1.invMass * s;
+  const wB0 = b0.invMass * (1 - t);
+  const wB1 = b1.invMass * t;
+  const wSum = wA0 + wA1 + wB0 + wB1;
+  if (wSum <= 1e-6) return;
+
+  const pen = Math.min(maxPush, (minDist - dist) * strength);
+  const scale = pen / wSum;
+  const sA0 = scale * wA0, sA1 = scale * wA1;
+  const sB0 = scale * wB0, sB1 = scale * wB1;
+  a0.x -= nx * sA0; a0.y -= ny * sA0; a0.z -= nz * sA0;
+  a0.px -= nx * sA0; a0.py -= ny * sA0; a0.pz -= nz * sA0;
+  a1.x -= nx * sA1; a1.y -= ny * sA1; a1.z -= nz * sA1;
+  a1.px -= nx * sA1; a1.py -= ny * sA1; a1.pz -= nz * sA1;
+  b0.x += nx * sB0; b0.y += ny * sB0; b0.z += nz * sB0;
+  b0.px += nx * sB0; b0.py += ny * sB0; b0.pz += nz * sB0;
+  b1.x += nx * sB1; b1.y += ny * sB1; b1.z += nz * sB1;
+  b1.px += nx * sB1; b1.py += ny * sB1; b1.pz += nz * sB1;
+}
+
 /** Position-only point-vs-capsule exclusion (adds zero artificial rebound velocity). */
 function pushParticleOutOfCapsulePosOnly(
   p: VerletParticle,
@@ -508,6 +595,7 @@ function pushParticleOutOfCapsulePosOnly(
   b: VerletParticle,
   minR: number,
   strength: number,
+  maxPush = 0.085,
 ): void {
   if (!p.active || !a.active || !b.active || p.invMass <= 0) return;
   const abx = b.x - a.x;
@@ -535,22 +623,134 @@ function pushParticleOutOfCapsulePosOnly(
     const nl = Math.hypot(nx, ny, nz) || 1;
     nx /= nl; ny /= nl; nz /= nl;
   }
-  const pen = (minR - dist) * strength;
-  const sx = nx * pen * 0.90;
-  const sy = ny * pen * 0.90;
-  const sz = nz * pen * 0.90;
+  const wP = p.invMass;
+  const wA = a.invMass * (1 - t);
+  const wB = b.invMass * t;
+  const wSum = wP + wA + wB;
+  if (wSum <= 1e-6) return;
+  const pen = Math.min(maxPush, (minR - dist) * strength);
+  const k = pen / wSum;
+  const sx = nx * k * wP;
+  const sy = ny * k * wP;
+  const sz = nz * k * wP;
   p.x += sx; p.y += sy; p.z += sz;
   p.px += sx; p.py += sy; p.pz += sz;
-  const tShare = pen * 0.05;
-  const ax = nx * tShare * (1 - t), ay = ny * tShare * (1 - t), az = nz * tShare * (1 - t);
-  const bx = nx * tShare * t, by = ny * tShare * t, bz = nz * tShare * t;
+  const ax = nx * k * wA, ay = ny * k * wA, az = nz * k * wA;
+  const bx = nx * k * wB, by = ny * k * wB, bz = nz * k * wB;
   a.x -= ax; a.y -= ay; a.z -= az;
   a.px -= ax; a.py -= ay; a.pz -= az;
   b.x -= bx; b.y -= by; b.z -= bz;
   b.px -= bx; b.py -= by; b.pz -= bz;
 }
 
-/** Gently enforces shoulder & hip anatomical cone limits relative to torso basis. */
+/**
+ * Position-only flat-chest ellipsoid exclusion in torso local basis.
+ * Prevents arms/legs resting near front or back from being violently ejected by an oversized sphere.
+ */
+function pushSampleOutOfTorsoEllipsoidPosOnly(
+  px: number, py: number, pz: number,
+  targetA: VerletParticle,
+  targetB: VerletParticle | null,
+  alphaB: number,
+  spineA: VerletParticle,
+  spineB: VerletParticle,
+  basis: TorsoBasis,
+  halfW: number,
+  halfD: number,
+  strength: number,
+  maxPush = 0.08,
+): void {
+  const abx = spineB.x - spineA.x;
+  const aby = spineB.y - spineA.y;
+  const abz = spineB.z - spineA.z;
+  const abLenSq = abx * abx + aby * aby + abz * abz;
+  let t = 0.5;
+  if (abLenSq > 1e-6) {
+    t = Math.max(0, Math.min(1, ((px - spineA.x) * abx + (py - spineA.y) * aby + (pz - spineA.z) * abz) / abLenSq));
+  }
+  const cx = spineA.x + abx * t;
+  const cy = spineA.y + aby * t;
+  const cz = spineA.z + abz * t;
+  const dx = px - cx;
+  const dy = py - cy;
+  const dz = pz - cz;
+  const s = dx * basis.rx + dy * basis.ry + dz * basis.rz;
+  const d = dx * basis.fx + dy * basis.fy + dz * basis.fz;
+  const u = dx * basis.ux + dy * basis.uy + dz * basis.uz;
+  // Ignore points far past either end of the spine segment, with smooth end-cap fade to prevent jitter cliffs
+  const halfLen = Math.sqrt(abLenSq) * 0.5;
+  const endLimit = halfLen + 0.14;
+  const absU = Math.abs(u);
+  if (absU >= endLimit) return;
+  const capFade = absU > endLimit - 0.06 ? (endLimit - absU) / 0.06 : 1.0;
+
+  const ns = s / halfW;
+  const nd = d / halfD;
+  const normSq = ns * ns + nd * nd;
+  if (normSq >= 1.0) return;
+
+  let nx = 0, ny = 0, nz = 0;
+  let pen = 0;
+  if (normSq < 1e-6) {
+    const sign = s >= 0 ? 1 : -1;
+    nx = basis.rx * sign; ny = basis.ry * sign; nz = basis.rz * sign;
+    pen = halfW * 0.5;
+  } else {
+    const norm = Math.sqrt(normSq);
+    const gx = (ns / halfW) * basis.rx + (nd / halfD) * basis.fx;
+    const gy = (ns / halfW) * basis.ry + (nd / halfD) * basis.fy;
+    const gz = (ns / halfW) * basis.rz + (nd / halfD) * basis.fz;
+    const gLen = Math.hypot(gx, gy, gz) || 1;
+    nx = gx / gLen; ny = gy / gLen; nz = gz / gLen;
+    // Approximate radial penetration distance toward the ellipse boundary
+    const bScale = 1 / norm;
+    const ex = (s * (bScale - 1)) * basis.rx + (d * (bScale - 1)) * basis.fx;
+    const ey = (s * (bScale - 1)) * basis.ry + (d * (bScale - 1)) * basis.fy;
+    const ez = (s * (bScale - 1)) * basis.rz + (d * (bScale - 1)) * basis.fz;
+    pen = Math.hypot(ex, ey, ez);
+  }
+  pen = Math.min(maxPush, pen * strength * capFade);
+  if (pen <= 1e-5) return;
+
+  const wSpA = spineA.invMass * (1 - t);
+  const wSpB = spineB.invMass * t;
+  const wTarget = !targetB
+    ? targetA.invMass
+    : targetA.invMass * (1 - alphaB) + targetB.invMass * alphaB;
+  const wTotal = wTarget + wSpA + wSpB;
+  if (wTotal <= 1e-6) return;
+  const k = pen / wTotal;
+
+  if (!targetB) {
+    const pushP = k * targetA.invMass;
+    const sx = nx * pushP, sy = ny * pushP, sz = nz * pushP;
+    targetA.x += sx; targetA.y += sy; targetA.z += sz;
+    targetA.px += sx; targetA.py += sy; targetA.pz += sz;
+  } else {
+    const alphaA = 1 - alphaB;
+    const aX = nx * k * targetA.invMass * alphaA;
+    const aY = ny * k * targetA.invMass * alphaA;
+    const aZ = nz * k * targetA.invMass * alphaA;
+    const bX = nx * k * targetB.invMass * alphaB;
+    const bY = ny * k * targetB.invMass * alphaB;
+    const bZ = nz * k * targetB.invMass * alphaB;
+    targetA.x += aX; targetA.y += aY; targetA.z += aZ;
+    targetA.px += aX; targetA.py += aY; targetA.pz += aZ;
+    targetB.x += bX; targetB.y += bY; targetB.z += bZ;
+    targetB.px += bX; targetB.py += bY; targetB.pz += bZ;
+  }
+  const spAx = nx * k * wSpA, spAy = ny * k * wSpA, spAz = nz * k * wSpA;
+  const spBx = nx * k * wSpB, spBy = ny * k * wSpB, spBz = nz * k * wSpB;
+  spineA.x -= spAx; spineA.y -= spAy; spineA.z -= spAz;
+  spineA.px -= spAx; spineA.py -= spAy; spineA.pz -= spAz;
+  spineB.x -= spBx; spineB.y -= spBy; spineB.z -= spBz;
+  spineB.px -= spBx; spineB.py -= spBy; spineB.pz -= spBz;
+}
+
+/**
+ * Position-only shoulder & hip anatomical cone limits relative to torso basis.
+ * Re-normalizes (distP - root) back to exact rest length so bones never collapse or stretch.
+ */
 function solveHumanoidJointCones(
   particles: VerletParticle[],
   basis: TorsoBasis,
@@ -578,7 +778,6 @@ function solveHumanoidJointCones(
     const dnx = dx * inv, dny = dy * inv, dnz = dz * inv;
     let cx = 0, cy = 0, cz = 0;
 
-    // Prevent extreme backward twisting behind ribcage/spine
     const fwdDot = dnx * fx + dny * fy + dnz * fz;
     if (fwdDot < maxBackDot) {
       const push = (maxBackDot - fwdDot) * len * strength;
@@ -588,14 +787,12 @@ function solveHumanoidJointCones(
       cx -= fx * push; cy -= fy * push; cz -= fz * push;
     }
 
-    // Prevent legs/arms folding straight across/into torso centerline
     const sideDot = (dnx * rx + dny * ry + dnz * rz) * sideSign;
     if (sideDot < -maxInwardSide) {
       const push = (-maxInwardSide - sideDot) * len * strength * sideSign;
       cx += rx * push; cy += ry * push; cz += rz * push;
     }
 
-    // Prevent knees lifting straight upward through abdomen while standing/collapsing
     const upDot = dnx * ux + dny * uy + dnz * uz;
     if ((rootIdx === HR.L_HIP || rootIdx === HR.R_HIP) && upDot > 0.58) {
       const push = (upDot - 0.58) * len * strength;
@@ -604,19 +801,39 @@ function solveHumanoidJointCones(
 
     if (cx !== 0 || cy !== 0 || cz !== 0) {
       const s = Math.min(1.0, stiffenBoost);
-      distP.x += cx * s; distP.y += cy * s; distP.z += cz * s;
-      distP.px += cx * s; distP.py += cy * s; distP.pz += cz * s;
+      const tx = dx + cx * s;
+      const ty = dy + cy * s;
+      const tz = dz + cz * s;
+      const tLen = Math.hypot(tx, ty, tz);
+      if (tLen > 1e-4) {
+        const sc = len / tLen;
+        const sx = tx * sc - dx;
+        const sy = ty * sc - dy;
+        const sz = tz * sc - dz;
+        const wTotal = root.invMass + distP.invMass;
+        if (wTotal > 1e-6) {
+          const fd = distP.invMass / wTotal;
+          const fr = root.invMass / wTotal;
+          const dX = sx * fd, dY = sy * fd, dZ = sz * fd;
+          const rX = sx * fr, rY = sy * fr, rZ = sz * fr;
+          distP.x += dX; distP.y += dY; distP.z += dZ;
+          distP.px += dX; distP.py += dY; distP.pz += dZ;
+          root.x -= rX; root.y -= rY; root.z -= rZ;
+          root.px -= rX; root.py -= rY; root.pz -= rZ;
+        }
+      }
     }
   };
 
-  // Shoulders: allow generous natural forward reach, prevent arms snapping straight behind back
-  clampCone(HR.L_SHOULDER, HR.L_ELBOW, 0.96, -0.52, 0.24, -1, 0.48);
-  clampCone(HR.R_SHOULDER, HR.R_ELBOW, 0.96, -0.52, 0.24, 1, 0.48);
-  // Hips: prevent legs folding straight into chest or inverting behind spine
-  clampCone(HR.L_HIP, HR.L_KNEE, 0.88, -0.56, 0.22, -1, 0.56);
-  clampCone(HR.R_HIP, HR.R_KNEE, 0.88, -0.56, 0.22, 1, 0.56);
+  clampCone(HR.L_SHOULDER, HR.L_ELBOW, 0.96, -0.52, 0.22, -1, 0.45);
+  clampCone(HR.R_SHOULDER, HR.R_ELBOW, 0.96, -0.52, 0.22, 1, 0.45);
+  clampCone(HR.L_HIP, HR.L_KNEE, 0.88, -0.56, 0.20, -1, 0.52);
+  clampCone(HR.R_HIP, HR.R_KNEE, 0.88, -0.56, 0.20, 1, 0.52);
 }
 
+/**
+ * Pure position-only hinge solver: preserves exact bone length `l2` and adds ZERO rebound velocity.
+ */
 function solveHingeLimits(
   particles: VerletParticle[],
   hinges: VerletHingeLimit[],
@@ -630,7 +847,7 @@ function solveHingeLimits(
     const pa = particles[h.a];
     const pb = particles[h.b];
     const pc = particles[h.c];
-    if (!pa.active || !pb.active || !pc.active) continue;
+    if (!pa.active || !pb.active || !pc.active || pc.invMass <= 0) continue;
     const u1x = pb.x - pa.x;
     const u1y = pb.y - pa.y;
     const u1z = pb.z - pa.z;
@@ -640,63 +857,77 @@ function solveHingeLimits(
     const l1 = Math.hypot(u1x, u1y, u1z);
     const l2 = Math.hypot(u2x, u2y, u2z);
     if (l1 < 1e-4 || l2 < 1e-4) continue;
-    const d1x = u1x / l1;
-    const d1y = u1y / l1;
-    const d1z = u1z / l1;
-    const d2x = u2x / l2;
-    const d2y = u2y / l2;
-    const d2z = u2z / l2;
+    const d1x = u1x / l1, d1y = u1y / l1, d1z = u1z / l1;
+    let dx = u2x / l2, dy = u2y / l2, dz = u2z / l2;
+    let modified = false;
 
-    const effStiff = Math.min(0.92, h.stiffness * stiffenMult);
+    const effStiff = Math.min(0.88, h.stiffness * stiffenMult);
 
     // 1. One-way anatomical bend plane + lateral anti-cave clamp (zero flamingo/sideways-snapped joints)
     if (basis && (h.bendDir === 'knee' || h.bendDir === 'elbow')) {
       const { fx, fy, fz, rx, ry, rz } = basis;
-      const dot1 = d2x * d1x + d2y * d1y + d2z * d1z;
-      const px = d2x - d1x * dot1;
-      const py = d2y - d1y * dot1;
-      const pz = d2z - d1z * dot1;
+      const dot1 = dx * d1x + dy * d1y + dz * d1z;
+      const px = dx - d1x * dot1;
+      const py = dy - d1y * dot1;
+      const pz = dz - d1z * dot1;
       const fwdBend = px * fx + py * fy + pz * fz;
       const sideBend = px * rx + py * ry + pz * rz;
 
-      // Knee bends BACK only; Elbow bends FORWARD only (tightened tolerance)
       const invalidKnee = h.bendDir === 'knee' && fwdBend > 0.02;
       const invalidElbow = h.bendDir === 'elbow' && fwdBend < -0.02;
       if (invalidKnee || invalidElbow) {
         const excess = invalidKnee ? fwdBend - 0.02 : fwdBend + 0.02;
-        const corr = excess * l2 * Math.min(0.78, effStiff * 1.25);
-        const cx = fx * corr, cy = fy * corr, cz = fz * corr;
-        pc.x -= cx; pc.y -= cy; pc.z -= cz;
-        pc.px -= cx; pc.py -= cy; pc.pz -= cz;
+        const k = excess * Math.min(0.75, effStiff * 1.15);
+        dx -= fx * k; dy -= fy * k; dz -= fz * k;
+        modified = true;
       }
 
-      // Clamp sideways knee caving-in / elbow varus-valgus twisting (keeps hinge realistic!)
       const maxLat = h.bendDir === 'knee' ? 0.22 : 0.34;
       if (Math.abs(sideBend) > maxLat) {
         const excessSide = sideBend > 0 ? sideBend - maxLat : sideBend + maxLat;
-        const corr = excessSide * l2 * Math.min(0.65, effStiff);
-        const cx = rx * corr, cy = ry * corr, cz = rz * corr;
-        pc.x -= cx; pc.y -= cy; pc.z -= cz;
-        pc.px -= cx; pc.py -= cy; pc.pz -= cz;
+        const k = excessSide * Math.min(0.62, effStiff);
+        dx -= rx * k; dy -= ry * k; dz -= rz * k;
+        modified = true;
+      }
+      if (modified) {
+        const nLen = Math.hypot(dx, dy, dz);
+        if (nLen > 1e-4) {
+          dx /= nLen; dy /= nLen; dz /= nLen;
+        }
       }
     }
 
-    // 2. Maximum bend angle clamp (tightened slightly while shot-stiffening)
+    // 2. Maximum bend angle clamp (strictly angular slerp/lerp + re-normalize so bone length `l2` never shrinks!)
     const minCosEff = stiffenMult > 1.05 ? Math.min(0.85, h.minCos + 0.28 * (stiffenMult - 1)) : h.minCos;
-    const cosAng = d1x * d2x + d1y * d2y + d1z * d2z;
+    const cosAng = d1x * dx + d1y * dy + d1z * dz;
     if (cosAng < minCosEff) {
-      const blend = (minCosEff - cosAng) * effStiff;
-      const tx = pb.x + d1x * l2;
-      const ty = pb.y + d1y * l2;
-      const tz = pb.z + d1z * l2;
-      const wSum = pa.invMass + pc.invMass;
-      if (wSum <= 0) continue;
-      const pull = Math.min(0.55, blend);
-      const dx = (tx - pc.x) * pull;
-      const dy = (ty - pc.y) * pull;
-      const dz = (tz - pc.z) * pull;
-      pc.x += dx; pc.y += dy; pc.z += dz;
-      pc.px += dx * 0.65; pc.py += dy * 0.65; pc.pz += dz * 0.65;
+      const pull = Math.min(0.55, (minCosEff - cosAng) * effStiff);
+      dx += (d1x - dx) * pull;
+      dy += (d1y - dy) * pull;
+      dz += (d1z - dz) * pull;
+      const nLen = Math.hypot(dx, dy, dz);
+      if (nLen > 1e-4) {
+        dx /= nLen; dy /= nLen; dz /= nLen;
+        modified = true;
+      }
+    }
+
+    if (modified) {
+      const sx = pb.x + dx * l2 - pc.x;
+      const sy = pb.y + dy * l2 - pc.y;
+      const sz = pb.z + dz * l2 - pc.z;
+      const wTotal = pc.invMass + pb.invMass;
+      if (wTotal > 1e-6) {
+        const fc = pc.invMass / wTotal;
+        const fb = pb.invMass / wTotal;
+        const cX = sx * fc, cY = sy * fc, cZ = sz * fc;
+        const bX = sx * fb, bY = sy * fb, bZ = sz * fb;
+        pc.x += cX; pc.y += cY; pc.z += cZ;
+        // 100% position-only correction with equal-and-opposite reaction: zero artificial drift or rebound!
+        pc.px += cX; pc.py += cY; pc.pz += cZ;
+        pb.x -= bX; pb.y -= bY; pb.z -= bZ;
+        pb.px -= bX; pb.py -= bY; pb.pz -= bZ;
+      }
     }
   }
   if (basis) {
@@ -705,60 +936,93 @@ function solveHingeLimits(
 }
 
 /**
- * Filtered position-only limb-to-torso and limb-to-limb self-collision solver.
- * Uses zero-velocity-injection push-out so elbows, hands, knees, and feet never pass
- * through the torso or each other and NEVER cause physics collision explosions.
+ * Filtered position-only limb-to-torso ellipsoid and segment-vs-segment limb-to-limb collision solver.
+ * Uses zero-velocity-injection push-out so elbows, forearms, hands, knees, shins, and feet never clip
+ * through the ribcage, pelvis, head, or opposite limbs and never explode.
  */
-function solveLimbTorsoExclusion(particles: VerletParticle[]): void {
+function solveLimbTorsoExclusion(particles: VerletParticle[], leftSign: 1 | -1 = 1): void {
   if (particles.length < 16) return;
   const pelvis = particles[HR.PELVIS];
   const spine = particles[HR.SPINE];
   const chest = particles[HR.CHEST];
   const head = particles[HR.HEAD];
+  const basis = computeHumanoidTorsoBasis(particles, leftSign);
 
-  // Elbows & hands pushed strictly outside spine-chest & pelvis-spine capsules
-  for (let i = 0; i < _ARM_PART_INDICES.length; i++) {
-    const idx = _ARM_PART_INDICES[i];
+  // 1. Torso exclusion (flat-chest ellipsoid when basis valid, capsule fallback otherwise)
+  const limbNodes = [
+    HR.L_ELBOW, HR.R_ELBOW, HR.L_HAND, HR.R_HAND,
+    HR.L_KNEE, HR.R_KNEE, HR.L_FOOT, HR.R_FOOT,
+  ];
+  for (let i = 0; i < limbNodes.length; i++) {
+    const idx = limbNodes[i];
     const p = particles[idx];
+    if (!p.active) continue;
+    const isFoot = idx === HR.L_FOOT || idx === HR.R_FOOT;
+    const isKnee = idx === HR.L_KNEE || idx === HR.R_KNEE;
     const isHand = idx === HR.L_HAND || idx === HR.R_HAND;
-    const ribR = isHand ? 0.24 : 0.23;
-    const hipR = isHand ? 0.22 : 0.21;
-    pushParticleOutOfCapsulePosOnly(p, spine, chest, ribR, 0.88);
-    pushParticleOutOfCapsulePosOnly(p, pelvis, spine, hipR, 0.85);
+    if (basis) {
+      const halfW = isKnee || isFoot ? 0.235 : 0.23;
+      const halfD = isKnee || isFoot ? 0.18 : 0.175;
+      pushSampleOutOfTorsoEllipsoidPosOnly(p.x, p.y, p.z, p, null, 0, spine, chest, basis, halfW, halfD, 0.90);
+      if (!isKnee) {
+        pushSampleOutOfTorsoEllipsoidPosOnly(p.x, p.y, p.z, p, null, 0, pelvis, spine, basis, 0.215, 0.165, 0.86);
+      }
+    } else {
+      pushParticleOutOfCapsulePosOnly(p, spine, chest, isKnee || isFoot ? 0.23 : 0.21, 0.88);
+      if (!isKnee) pushParticleOutOfCapsulePosOnly(p, pelvis, spine, 0.20, 0.84);
+    }
     if (isHand) pushPairPosOnly(head, p, 0.22, 0.65);
   }
 
-  // Knees & feet pushed outside torso capsules (prevents legs folding into abdomen/chest)
-  for (let i = 0; i < _LEG_PART_INDICES.length; i++) {
-    const idx = _LEG_PART_INDICES[i];
-    const p = particles[idx];
-    pushParticleOutOfCapsulePosOnly(p, spine, chest, 0.25, 0.90);
-    if (idx === HR.L_FOOT || idx === HR.R_FOOT) {
-      pushParticleOutOfCapsulePosOnly(p, pelvis, spine, 0.22, 0.84);
+  // 2. Mid-segment torso exclusion (stops forearms/shins/thighs slicing mid-shaft into torso)
+  if (basis) {
+    const limbSegs: ReadonlyArray<readonly [number, number, number, number]> = [
+      [HR.L_SHOULDER, HR.L_ELBOW, 0.22, 0.165],
+      [HR.R_SHOULDER, HR.R_ELBOW, 0.22, 0.165],
+      [HR.L_ELBOW, HR.L_HAND, 0.225, 0.17],
+      [HR.R_ELBOW, HR.R_HAND, 0.225, 0.17],
+      [HR.L_HIP, HR.L_KNEE, 0.215, 0.165],
+      [HR.R_HIP, HR.R_KNEE, 0.215, 0.165],
+      [HR.L_KNEE, HR.L_FOOT, 0.225, 0.17],
+      [HR.R_KNEE, HR.R_FOOT, 0.225, 0.17],
+    ];
+    for (let i = 0; i < limbSegs.length; i++) {
+      const [ia, ib, hw, hd] = limbSegs[i];
+      const pa = particles[ia];
+      const pb = particles[ib];
+      if (!pa.active || !pb.active) continue;
+      const mx = (pa.x + pb.x) * 0.5;
+      const my = (pa.y + pb.y) * 0.5;
+      const mz = (pa.z + pb.z) * 0.5;
+      pushSampleOutOfTorsoEllipsoidPosOnly(mx, my, mz, pa, pb, 0.5, spine, chest, basis, hw, hd, 0.82);
+      if (ia !== HR.L_HIP && ia !== HR.R_HIP) {
+        pushSampleOutOfTorsoEllipsoidPosOnly(mx, my, mz, pa, pb, 0.5, pelvis, spine, basis, 0.205, 0.155, 0.78);
+      }
     }
   }
 
-  // Non-adjacent limb-to-limb self-collision (skip parent-child bones)
-  pushPairPosOnly(particles[HR.L_KNEE], particles[HR.R_KNEE], 0.19, 0.78);
-  pushPairPosOnly(particles[HR.L_FOOT], particles[HR.R_FOOT], 0.17, 0.72);
-  pushPairPosOnly(particles[HR.L_FOOT], particles[HR.R_KNEE], 0.17, 0.60);
-  pushPairPosOnly(particles[HR.R_FOOT], particles[HR.L_KNEE], 0.17, 0.60);
+  // 3. True segment-vs-segment non-adjacent limb-to-limb self-collision (skip parent-child bones)
+  pushSegmentPairPosOnly(particles[HR.L_KNEE], particles[HR.L_FOOT], particles[HR.R_KNEE], particles[HR.R_FOOT], 0.145, 0.78);
+  pushSegmentPairPosOnly(particles[HR.L_HIP], particles[HR.L_KNEE], particles[HR.R_HIP], particles[HR.R_KNEE], 0.165, 0.68);
+  pushSegmentPairPosOnly(particles[HR.L_KNEE], particles[HR.L_FOOT], particles[HR.R_HIP], particles[HR.R_KNEE], 0.15, 0.65);
+  pushSegmentPairPosOnly(particles[HR.R_KNEE], particles[HR.R_FOOT], particles[HR.L_HIP], particles[HR.L_KNEE], 0.15, 0.65);
 
-  pushPairPosOnly(particles[HR.L_ELBOW], particles[HR.R_ELBOW], 0.24, 0.55);
-  pushPairPosOnly(particles[HR.L_HAND], particles[HR.R_HAND], 0.15, 0.62);
-  pushPairPosOnly(particles[HR.L_ELBOW], particles[HR.L_HIP], 0.18, 0.55);
-  pushPairPosOnly(particles[HR.R_ELBOW], particles[HR.R_HIP], 0.18, 0.55);
-  pushPairPosOnly(particles[HR.L_HAND], particles[HR.L_KNEE], 0.16, 0.50);
-  pushPairPosOnly(particles[HR.L_HAND], particles[HR.R_KNEE], 0.16, 0.50);
-  pushPairPosOnly(particles[HR.R_HAND], particles[HR.L_KNEE], 0.16, 0.50);
-  pushPairPosOnly(particles[HR.R_HAND], particles[HR.R_KNEE], 0.16, 0.50);
-  pushPairPosOnly(particles[HR.L_HAND], particles[HR.L_FOOT], 0.15, 0.45);
-  pushPairPosOnly(particles[HR.R_HAND], particles[HR.R_FOOT], 0.15, 0.45);
+  pushSegmentPairPosOnly(particles[HR.L_ELBOW], particles[HR.L_HAND], particles[HR.R_ELBOW], particles[HR.R_HAND], 0.125, 0.68);
+  pushSegmentPairPosOnly(particles[HR.L_ELBOW], particles[HR.L_HAND], particles[HR.L_HIP], particles[HR.L_KNEE], 0.13, 0.56);
+  pushSegmentPairPosOnly(particles[HR.L_ELBOW], particles[HR.L_HAND], particles[HR.R_HIP], particles[HR.R_KNEE], 0.13, 0.56);
+  pushSegmentPairPosOnly(particles[HR.R_ELBOW], particles[HR.R_HAND], particles[HR.L_HIP], particles[HR.L_KNEE], 0.13, 0.56);
+  pushSegmentPairPosOnly(particles[HR.R_ELBOW], particles[HR.R_HAND], particles[HR.R_HIP], particles[HR.R_KNEE], 0.13, 0.56);
+  pushSegmentPairPosOnly(particles[HR.L_ELBOW], particles[HR.L_HAND], particles[HR.L_KNEE], particles[HR.L_FOOT], 0.125, 0.52);
+  pushSegmentPairPosOnly(particles[HR.R_ELBOW], particles[HR.R_HAND], particles[HR.R_KNEE], particles[HR.R_FOOT], 0.125, 0.52);
+
+  pushPairPosOnly(particles[HR.L_ELBOW], particles[HR.R_ELBOW], 0.22, 0.52);
+  pushPairPosOnly(particles[HR.L_ELBOW], particles[HR.L_HIP], 0.17, 0.55);
+  pushPairPosOnly(particles[HR.R_ELBOW], particles[HR.R_HIP], 0.17, 0.55);
 }
 
 /**
  * Quadruped self-collision & leg-to-spine anatomical guard:
- * prevents animal legs from clipping through each other or folding upside-down through the chest.
+ * prevents animal leg segments from clipping through each other or folding through the chest.
  */
 function solveQuadrupedSelfCollision(particles: VerletParticle[], bodyRadius: number): void {
   if (particles.length < 13) return;
@@ -766,25 +1030,26 @@ function solveQuadrupedSelfCollision(particles: VerletParticle[], bodyRadius: nu
   const spine = particles[QR.SPINE];
   const chest = particles[QR.CHEST];
   const head = particles[QR.HEAD];
-  const barrelR = Math.max(0.11, bodyRadius * 0.68);
-  const legSep = Math.max(0.11, bodyRadius * 0.42);
+  const barrelR = Math.max(0.085, Math.min(bodyRadius * 0.50, spine.radius * 0.90));
+  const legSep = Math.max(0.085, Math.min(bodyRadius * 0.34, 0.14));
 
-  // Keep hooves outside torso barrel capsule
   for (let i = 0; i < 4; i++) {
-    const tip = particles[QR.LEG0_TIP + i * 2];
-    pushParticleOutOfCapsulePosOnly(tip, pelvis, chest, barrelR, 0.85);
-    pushParticleOutOfCapsulePosOnly(tip, spine, chest, barrelR * 0.92, 0.78);
+    const base = particles[QR.LEG0_BASE + i * 2];
+    const tip = particles[QR.LEG0_BASE + i * 2 + 1];
+    pushParticleOutOfCapsulePosOnly(tip, pelvis, chest, barrelR, 0.80);
+    pushParticleOutOfCapsulePosOnly(tip, spine, chest, barrelR * 0.90, 0.72);
+    if (base.active && tip.active) {
+      pushSegmentPairPosOnly(base, tip, pelvis, chest, barrelR * 0.62, 0.40, 0.04);
+    }
   }
 
-  // Head clearance from front legs and pelvis
-  pushPairPosOnly(head, particles[QR.LEG0_TIP], legSep * 1.15, 0.55);
-  pushPairPosOnly(head, particles[QR.LEG1_TIP], legSep * 1.15, 0.55);
+  pushPairPosOnly(head, particles[QR.LEG0_TIP], legSep * 1.1, 0.50);
+  pushPairPosOnly(head, particles[QR.LEG1_TIP], legSep * 1.1, 0.50);
 
-  // Opposing & same-side hoof separation (prevents scissors/pretzel legs on animal corpses)
-  pushPairPosOnly(particles[QR.LEG0_TIP], particles[QR.LEG1_TIP], legSep, 0.72);
-  pushPairPosOnly(particles[QR.LEG2_TIP], particles[QR.LEG3_TIP], legSep, 0.72);
-  pushPairPosOnly(particles[QR.LEG0_TIP], particles[QR.LEG2_TIP], legSep * 0.9, 0.55);
-  pushPairPosOnly(particles[QR.LEG1_TIP], particles[QR.LEG3_TIP], legSep * 0.9, 0.55);
+  pushPairPosOnly(particles[QR.LEG0_TIP], particles[QR.LEG1_TIP], legSep, 0.68);
+  pushPairPosOnly(particles[QR.LEG2_TIP], particles[QR.LEG3_TIP], legSep, 0.68);
+  pushPairPosOnly(particles[QR.LEG0_TIP], particles[QR.LEG2_TIP], legSep * 0.9, 0.50);
+  pushPairPosOnly(particles[QR.LEG1_TIP], particles[QR.LEG3_TIP], legSep * 0.9, 0.50);
 }
 
 /**
@@ -806,7 +1071,7 @@ function solveActiveBalanceForces(
   const chest = p[HR.CHEST];
   if (!pelvis.active || !chest.active) return;
 
-  const gY = sampleGroundY ? sampleGroundY(pelvis.x, pelvis.z) : fallbackFloorY;
+  const gY = sampleGroundY ? sampleGroundY(pelvis.x, pelvis.z, pelvis.y) : fallbackFloorY;
   const floorY = Number.isFinite(gY) && gY <= pelvis.y + 0.8 && gY >= fallbackFloorY - 120.0 ? gY : fallbackFloorY;
   const pelvisHeight = pelvis.y - floorY;
 
@@ -886,58 +1151,62 @@ function solveWorldCollisions(
     if (!p.active || p.invMass <= 0) continue;
     p.onGround = false;
 
-    // 1. Ground height collision (with sanity guard against snapping onto roofs above or abyss below)
+    // 1. Ground height collision (passes p.y as refY so overhangs/roofs above never pull ragdolls up)
     let gY = fallbackFloorY;
     if (sampleGroundY) {
-      const sampled = sampleGroundY(p.x, p.z);
+      const sampled = sampleGroundY(p.x, p.z, p.y);
       if (Number.isFinite(sampled) && sampled <= p.y + 0.85 && sampled >= fallbackFloorY - 120.0) {
         gY = sampled;
       }
     }
     const minY = gY + p.radius;
     if (p.y < minY + 0.004) {
-      const vx = p.x - p.px;
-      const vy = p.y - p.py;
-      const vz = p.z - p.pz;
       if (p.y < minY) {
         p.y = minY;
-        // Heavy damped thud rebound on real impacts only (slop deadzone eliminates slope micro-bounce)
-        if (vy < -0.065) {
-          p.py = p.y + vy * 0.10;
-        } else {
-          p.py = p.y;
-        }
+        // Zero vertical velocity cleanly: prevents both bounce AND phantom upward pop from underground constraint push-down
+        p.py = minY;
       }
-      // Strong resting friction + generous micro-velocity deadzone prevents multi-block/slope jitter
-      const friction = p.y <= minY + 0.002 ? 0.42 : 0.72;
-      const nvx = vx * friction;
-      const nvz = vz * friction;
-      p.px = p.x - (Math.abs(nvx) < 0.002 ? 0 : nvx);
-      p.pz = p.z - (Math.abs(nvz) < 0.002 ? 0 : nvz);
       p.onGround = true;
     }
 
-    // 2. Optional voxel solid wall push-out (progressive smallest-escape probe prevents snapping/teleporting on slopes)
+    // 2. Progressive fine-step + binary-refined voxel solid wall push-out
     if (isSolid && isSolid(p.x, p.y, p.z)) {
+      const origX = p.x;
+      const origY = p.y;
+      const origZ = p.z;
       let escaped = false;
       for (let rIdx = 0; rIdx < _ESCAPE_RADII.length && !escaped; rIdx++) {
-        const probeDist = Math.max(_ESCAPE_RADII[rIdx], p.radius * (0.75 + rIdx * 0.55));
+        const probeDist = Math.max(_ESCAPE_RADII[rIdx], p.radius * (0.45 + rIdx * 0.48));
+        const prevDist = rIdx === 0 ? 0 : Math.max(_ESCAPE_RADII[rIdx - 1], p.radius * (0.45 + (rIdx - 1) * 0.48));
         for (let d = 0; d < _ESCAPE_DIRS.length; d++) {
           const dir = _ESCAPE_DIRS[d];
-          const tx = p.x + dir[0] * probeDist;
-          const ty = p.y + dir[1] * probeDist;
-          const tz = p.z + dir[2] * probeDist;
+          const tx = origX + dir[0] * probeDist;
+          const ty = origY + dir[1] * probeDist;
+          const tz = origZ + dir[2] * probeDist;
+          if (dir[1] > 0 && ty > origY + 0.35) continue;
           if (!isSolid(tx, ty, tz)) {
-            const vx = p.x - p.px;
-            const vy = p.y - p.py;
-            const vz = p.z - p.pz;
-            p.x = tx;
-            p.y = ty;
-            p.z = tz;
-            // Heavy damping on block escape stops repeated ping-pong jitter on corners & steps
-            p.px = p.x - (Math.abs(vx) < 0.002 ? 0 : vx * 0.22);
-            p.py = p.y - (Math.abs(vy) < 0.002 ? 0 : vy * 0.22);
-            p.pz = p.z - (Math.abs(vz) < 0.002 ? 0 : vz * 0.22);
+            // Binary refine between solid prevDist and clear probeDist for exact wall-face contact
+            let lo = prevDist;
+            let hi = probeDist;
+            for (let b = 0; b < 3; b++) {
+              const mid = (lo + hi) * 0.5;
+              if (isSolid(origX + dir[0] * mid, origY + dir[1] * mid, origZ + dir[2] * mid)) lo = mid;
+              else hi = mid;
+            }
+            const vx = origX - p.px;
+            const vy = origY - p.py;
+            const vz = origZ - p.pz;
+            p.x = origX + dir[0] * hi;
+            p.y = origY + dir[1] * hi;
+            p.z = origZ + dir[2] * hi;
+            // Cancel velocity into the wall & strongly damp tangential slide so corners never ping-pong
+            const vn = vx * dir[0] + vy * dir[1] + vz * dir[2];
+            const remVx = (vx - (vn < 0 ? vn * dir[0] : 0)) * 0.45;
+            const remVy = (vy - (vn < 0 ? vn * dir[1] : 0)) * 0.45;
+            const remVz = (vz - (vn < 0 ? vn * dir[2] : 0)) * 0.45;
+            p.px = p.x - (Math.abs(remVx) < 0.0005 ? 0 : remVx);
+            p.py = p.y - (Math.abs(remVy) < 0.0005 ? 0 : remVy);
+            p.pz = p.z - (Math.abs(remVz) < 0.0005 ? 0 : remVz);
             if (dir[1] > 0) p.onGround = true;
             escaped = true;
             break;
@@ -945,12 +1214,161 @@ function solveWorldCollisions(
         }
       }
       if (!escaped) {
-        // Fallback: gently arrest penetration without throwing the bone
         p.x = p.px;
         p.y = Math.max(minY, p.py);
         p.z = p.pz;
       }
     }
+  }
+}
+
+const _startX = new Float64Array(24);
+const _startY = new Float64Array(24);
+const _startZ = new Float64Array(24);
+let _preComSpdH = 0;
+let _preTotalKE = 0;
+
+function captureSubstepStartPositions(particles: VerletParticle[]): void {
+  const n = Math.min(particles.length, _startX.length);
+  for (let i = 0; i < n; i++) {
+    const p = particles[i];
+    _startX[i] = p.x;
+    _startY[i] = p.y;
+    _startZ[i] = p.z;
+  }
+}
+
+/**
+ * Captures horizontal CoM speed and total kinetic energy AFTER gravity + drag integration
+ * (and active balance forces), right before passive constraints/hinges/exclusions run.
+ * Passive constraints may dissipate or redirect energy, never create it out of thin air.
+ */
+function capturePostIntegrateEnergy(particles: VerletParticle[]): void {
+  const n = Math.min(particles.length, _startX.length);
+  let sumM = 0;
+  let sumMx = 0;
+  let sumMz = 0;
+  let sumKE = 0;
+  for (let i = 0; i < n; i++) {
+    const p = particles[i];
+    if (!p.active || p.invMass <= 0) continue;
+    const vx = p.x - p.px;
+    const vy = p.y - p.py;
+    const vz = p.z - p.pz;
+    const m = 1 / p.invMass;
+    sumM += m;
+    sumMx += vx * m;
+    sumMz += vz * m;
+    sumKE += m * (vx * vx + vy * vy + vz * vz);
+  }
+  _preComSpdH = sumM > 1e-6 ? Math.hypot(sumMx / sumM, sumMz / sumM) : 0;
+  _preTotalKE = sumKE;
+}
+
+/**
+ * Position-Based Dynamics velocity reconciliation:
+ * sets implicit Verlet velocity (x - px) to the TRUE net displacement across the substep.
+ * Also enforces passive conservation: internal constraints/hinges/exclusions can NEVER
+ * accelerate the body's horizontal center-of-mass speed above its pre-solve speed.
+ */
+function reconcilePbdVelocities(particles: VerletParticle[]): void {
+  const n = Math.min(particles.length, _startX.length);
+  const maxStepDisp = 0.18;
+  let sumM = 0;
+  let sumMx = 0;
+  let sumMz = 0;
+  for (let i = 0; i < n; i++) {
+    const p = particles[i];
+    if (!p.active || p.invMass <= 0) continue;
+    let dx = p.x - _startX[i];
+    let dy = p.y - _startY[i];
+    let dz = p.z - _startZ[i];
+    const dispSq = dx * dx + dy * dy + dz * dz;
+    if (dispSq > maxStepDisp * maxStepDisp) {
+      const s = maxStepDisp / Math.sqrt(dispSq);
+      dx *= s; dy *= s; dz *= s;
+    }
+    p.px = p.x - dx;
+    p.pz = p.z - dz;
+    p.py = p.onGround ? p.y : p.y - dy;
+    const m = 1 / p.invMass;
+    sumM += m;
+    sumMx += dx * m;
+    sumMz += dz * m;
+  }
+  if (sumM > 1e-6) {
+    const cvx = sumMx / sumM;
+    const cvz = sumMz / sumM;
+    const postComSpdH = Math.hypot(cvx, cvz);
+    if (postComSpdH > _preComSpdH + 1e-5) {
+      // Remove excess horizontal CoM velocity injected by one-sided hinges/contacts
+      const excess = (postComSpdH - _preComSpdH) / postComSpdH;
+      const exX = cvx * excess;
+      const exZ = cvz * excess;
+      for (let i = 0; i < n; i++) {
+        const p = particles[i];
+        if (!p.active || p.invMass <= 0) continue;
+        p.px += exX;
+        p.pz += exZ;
+      }
+    }
+    // Enforce passive kinetic-energy conservation: hinges/exclusions can NEVER launch limbs faster than pre-solve KE
+    let postKE = 0;
+    for (let i = 0; i < n; i++) {
+      const p = particles[i];
+      if (!p.active || p.invMass <= 0) continue;
+      const vx = p.x - p.px;
+      const vy = p.y - p.py;
+      const vz = p.z - p.pz;
+      postKE += (1 / p.invMass) * (vx * vx + vy * vy + vz * vz);
+    }
+    if (postKE > _preTotalKE + 1e-10) {
+      const keScale = Math.sqrt(_preTotalKE / postKE);
+      for (let i = 0; i < n; i++) {
+        const p = particles[i];
+        if (!p.active || p.invMass <= 0) continue;
+        p.px = p.x - (p.x - p.px) * keScale;
+        p.py = p.y - (p.y - p.py) * keScale;
+        p.pz = p.z - (p.z - p.pz) * keScale;
+      }
+    }
+  }
+}
+
+/**
+ * Single-pass Coulomb static + dynamic ground friction executed ONCE per substep.
+ */
+function applyGroundFriction(particles: VerletParticle[], subDt: number, gravity: number): void {
+  const staticThresh = 0.48; // m/s below which grounded flesh locks still
+  const maxDynamicDecel = 0.94 * gravity * subDt;
+  const invDt = 1 / Math.max(1e-4, subDt);
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    if (!p.active || p.invMass <= 0 || !p.onGround) continue;
+    const dx = p.x - p.px;
+    const dz = p.z - p.pz;
+    const vT = Math.hypot(dx, dz) * invDt;
+    if (vT <= staticThresh) {
+      p.px = p.x;
+      p.pz = p.z;
+    } else {
+      const nextVT = Math.max(0, vT - maxDynamicDecel);
+      const ratio = nextVT / vT;
+      p.px = p.x - dx * ratio;
+      p.pz = p.z - dz * ratio;
+    }
+    p.py = p.y;
+  }
+}
+
+function rescaleParticleVelocities(particles: VerletParticle[], ratio: number): void {
+  if (!Number.isFinite(ratio) || ratio <= 0 || Math.abs(ratio - 1) < 1e-6) return;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    if (!p.active || p.invMass <= 0) continue;
+    p.px = p.x - (p.x - p.px) * ratio;
+    p.py = p.y - (p.y - p.py) * ratio;
+    p.pz = p.z - (p.z - p.pz) * ratio;
   }
 }
 
@@ -961,18 +1379,15 @@ function integrateParticles(
   airDrag: number,
 ): void {
   const dtSq = dt * dt;
+  const maxDisp = 0.20;
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     if (!p.active || p.invMass <= 0) continue;
-    const vx = (p.x - p.px) * airDrag;
-    const vy = (p.y - p.py) * airDrag;
-    const vz = (p.z - p.pz) * airDrag;
-    // Clamp per-step displacement so extreme impulses never tunnel or explode constraints
-    const maxDisp = 0.28;
-    const dispSq = vx * vx + vy * vy + vz * vz;
-    let dvx = vx;
-    let dvy = vy;
-    let dvz = vz;
+    const drag = p.onGround ? Math.min(airDrag, 0.96) : airDrag;
+    let dvx = (p.x - p.px) * drag;
+    let dvy = (p.y - p.py) * drag;
+    let dvz = (p.z - p.pz) * drag;
+    const dispSq = dvx * dvx + dvy * dvy + dvz * dvz;
     if (dispSq > maxDisp * maxDisp) {
       const s = maxDisp / Math.sqrt(dispSq);
       dvx *= s;
@@ -988,18 +1403,46 @@ function integrateParticles(
   }
 }
 
-function maxParticleMoveSq(particles: VerletParticle[]): number {
+function computeParticleSpeeds(particles: VerletParticle[], subDt: number): {
+  maxSpeed: number;
+  avgSpeed: number;
+  groundedCount: number;
+  activeCount: number;
+} {
   let maxSq = 0;
+  let sumSpd = 0;
+  let groundedCount = 0;
+  let activeCount = 0;
+  const invDt = 1 / Math.max(1e-4, subDt);
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
-    if (!p.active || p.invMass <= 0) continue;
+    if (!p.active) continue;
+    activeCount++;
+    if (p.onGround) groundedCount++;
+    if (p.invMass <= 0) continue;
     const dx = p.x - p.px;
     const dy = p.y - p.py;
     const dz = p.z - p.pz;
     const s = dx * dx + dy * dy + dz * dz;
     if (s > maxSq) maxSq = s;
+    sumSpd += Math.sqrt(s) * invDt;
   }
-  return maxSq;
+  return {
+    maxSpeed: Math.sqrt(maxSq) * invDt,
+    avgSpeed: activeCount > 0 ? sumSpd / activeCount : 0,
+    groundedCount,
+    activeCount,
+  };
+}
+
+function applyLowSpeedSleepDamping(particles: VerletParticle[], factor: number): void {
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    if (!p.active || p.invMass <= 0) continue;
+    p.px = p.x - (p.x - p.px) * factor;
+    p.py = p.y - (p.y - p.py) * factor;
+    p.pz = p.z - (p.z - p.pz) * factor;
+  }
 }
 
 function freezeParticles(particles: VerletParticle[]): void {
@@ -1146,24 +1589,24 @@ export function createHumanoidRagdoll(
   const kneeBendZ = 0.08 * fallBack;
 
   const particles: VerletParticle[] = new Array(16);
-  particles[HR.PELVIS] = makePt(0, dims.pelvisY, 0, 2.4, 0.14);
+  particles[HR.PELVIS] = makePt(0, dims.pelvisY, 0, 2.2, 0.14);
   particles[HR.SPINE] = makePt(0, dims.spineY, 0, 2.0, 0.13);
-  particles[HR.CHEST] = makePt(0, dims.chestY, 0, 2.3, 0.14);
+  particles[HR.CHEST] = makePt(0, dims.chestY, 0, 2.1, 0.14);
   particles[HR.HEAD] = makePt(0, dims.headY, 0.02, 1.15, 0.135);
 
-  particles[HR.L_SHOULDER] = makePt(ls * dims.shoulderX, dims.shoulderY, 0, 0.9, 0.10);
-  particles[HR.R_SHOULDER] = makePt(-ls * dims.shoulderX, dims.shoulderY, 0, 0.9, 0.10);
-  particles[HR.L_ELBOW] = makePt(ls * (dims.shoulderX + armSplayX), dims.shoulderY - dims.upperArmLen, elbowBendZ, 0.65, 0.085);
-  particles[HR.R_ELBOW] = makePt(-ls * (dims.shoulderX + armSplayX * 0.9), dims.shoulderY - dims.upperArmLen, elbowBendZ * 0.8, 0.65, 0.085);
-  particles[HR.L_HAND] = makePt(ls * (dims.shoulderX + armSplayX * 1.4), dims.shoulderY - dims.upperArmLen - dims.foreArmLen, elbowBendZ * 1.5, 0.45, 0.075);
-  particles[HR.R_HAND] = makePt(-ls * (dims.shoulderX + armSplayX * 1.3), dims.shoulderY - dims.upperArmLen - dims.foreArmLen, elbowBendZ * 1.2, 0.45, 0.075);
+  particles[HR.L_SHOULDER] = makePt(ls * dims.shoulderX, dims.shoulderY, 0, 0.95, 0.10);
+  particles[HR.R_SHOULDER] = makePt(-ls * dims.shoulderX, dims.shoulderY, 0, 0.95, 0.10);
+  particles[HR.L_ELBOW] = makePt(ls * (dims.shoulderX + armSplayX), dims.shoulderY - dims.upperArmLen, elbowBendZ, 0.85, 0.085);
+  particles[HR.R_ELBOW] = makePt(-ls * (dims.shoulderX + armSplayX * 0.9), dims.shoulderY - dims.upperArmLen, elbowBendZ * 0.8, 0.85, 0.085);
+  particles[HR.L_HAND] = makePt(ls * (dims.shoulderX + armSplayX * 1.4), dims.shoulderY - dims.upperArmLen - dims.foreArmLen, elbowBendZ * 1.5, 0.65, 0.075);
+  particles[HR.R_HAND] = makePt(-ls * (dims.shoulderX + armSplayX * 1.3), dims.shoulderY - dims.upperArmLen - dims.foreArmLen, elbowBendZ * 1.2, 0.65, 0.075);
 
-  particles[HR.L_HIP] = makePt(ls * dims.hipX, dims.hipY, 0, 1.1, 0.105);
-  particles[HR.R_HIP] = makePt(-ls * dims.hipX, dims.hipY, 0, 1.1, 0.105);
-  particles[HR.L_KNEE] = makePt(ls * (dims.hipX + 0.03), dims.hipY - dims.thighLen, kneeBendZ, 0.85, 0.095);
-  particles[HR.R_KNEE] = makePt(-ls * (dims.hipX + 0.03), dims.hipY - dims.thighLen, kneeBendZ * 0.7, 0.85, 0.095);
-  particles[HR.L_FOOT] = makePt(ls * (dims.hipX + 0.06), dims.hipY - dims.thighLen - dims.shinLen, kneeBendZ * 0.5, 0.65, 0.085);
-  particles[HR.R_FOOT] = makePt(-ls * (dims.hipX + 0.06), dims.hipY - dims.thighLen - dims.shinLen, -kneeBendZ * 0.4, 0.65, 0.085);
+  particles[HR.L_HIP] = makePt(ls * dims.hipX, dims.hipY, 0, 1.15, 0.105);
+  particles[HR.R_HIP] = makePt(-ls * dims.hipX, dims.hipY, 0, 1.15, 0.105);
+  particles[HR.L_KNEE] = makePt(ls * (dims.hipX + 0.03), dims.hipY - dims.thighLen, kneeBendZ, 1.0, 0.095);
+  particles[HR.R_KNEE] = makePt(-ls * (dims.hipX + 0.03), dims.hipY - dims.thighLen, kneeBendZ * 0.7, 1.0, 0.095);
+  particles[HR.L_FOOT] = makePt(ls * (dims.hipX + 0.06), dims.hipY - dims.thighLen - dims.shinLen, kneeBendZ * 0.5, 0.85, 0.085);
+  particles[HR.R_FOOT] = makePt(-ls * (dims.hipX + 0.06), dims.hipY - dims.thighLen - dims.shinLen, -kneeBendZ * 0.4, 0.85, 0.085);
 
   // Primary bone constraints
   const constraints: VerletConstraint[] = [];
@@ -1313,6 +1756,11 @@ export function createHumanoidRagdoll(
     freezeParticles(rg.particles);
     rg.settled = true;
     rg.settleTime = 1;
+    if (rg.settledFloorY === undefined) {
+      const pel = rg.particles[HR.PELVIS];
+      const sFloor = sampleGroundY ? sampleGroundY(pel.x, pel.z, pel.y) : rg.originY;
+      rg.settledFloorY = Number.isFinite(sFloor) ? sFloor : rg.originY;
+    }
   }
 
   syncHumanoidDerived(rg);
@@ -1398,19 +1846,20 @@ function applyWaterBuoyancyAndSplash(
         p.py = p.y - vy * 0.35 * dt;
       }
 
-      // Strong viscous water drag damps fall momentum and lets corpses drift gently
+      // Strong viscous water drag scaled cleanly to any substep dt
       const vx = p.x - p.px;
       const vyStep = p.y - p.py;
       const vz = p.z - p.pz;
-      const dampH = 0.88;
-      const dampV = 0.72;
+      const dtScale = dt * 60;
+      const dampH = Math.pow(0.88, dtScale);
+      const dampV = Math.pow(0.72, dtScale);
       p.px = p.x - vx * dampH;
       p.py = p.y - vyStep * dampV;
       p.pz = p.z - vz * dampH;
 
       // Keep subtle floating bob alive
-      if (subDepth > 0.001 && Math.abs(vyStep) < 0.003) {
-        p.py -= Math.sin(_ragdollWaveTime * 2.6 + i * 0.9) * 0.0006;
+      if (subDepth > 0.001 && Math.abs(vyStep) < 0.003 * dtScale) {
+        p.py -= Math.sin(_ragdollWaveTime * 2.6 + i * 0.9) * 0.0006 * dtScale;
       }
     }
   }
@@ -1479,79 +1928,121 @@ export function stepHumanoidRagdoll(
     }
   }
 
-  const clampedDt = Math.min(0.033, Math.max(0.004, Number.isFinite(dt) ? dt : 1 / 60));
-  rg.lastStepDt = clampedDt;
-  if (rg.joltTimer > 0) rg.joltTimer = Math.max(0, rg.joltTimer - clampedDt);
-  if (rg.shotStiffenTimer > 0) rg.shotStiffenTimer = Math.max(0, rg.shotStiffenTimer - clampedDt);
+  const incomingDt = Math.min(_RAGDOLL_FIXED_DT * 4, Math.max(0, Number.isFinite(dt) ? dt : _RAGDOLL_FIXED_DT));
+  let accum = (rg.accumDt ?? 0) + incomingDt;
 
   if (rg.settled && !rg.inWater) {
+    rg.accumDt = 0;
     syncHumanoidDerived(rg);
     return { poseE: 1, passedFlat: true };
   }
 
-  const stiffActive = rg.shotStiffenTimer > 0;
-  const stiffFrac = stiffActive ? Math.min(1, rg.shotStiffenTimer / 0.36) : 0;
-  const gravity = 19.6 * (0.88 + 0.12 * rg.mass);
-  // Brief muscular stiffening while being shot (prevents instant limp noodle flopping)
-  const airDrag = stiffActive ? 0.94 - stiffFrac * 0.035 : 0.982;
-  const hingeStiffMult = stiffActive ? 1.0 + stiffFrac * 0.45 : 1.0;
+  let ticks = 0;
   const fallbackFloorY = rg.originY + localFloorOffsetY;
+  while (accum + 1e-6 >= _RAGDOLL_FIXED_DT && ticks < 4) {
+    accum = Math.max(0, accum - _RAGDOLL_FIXED_DT);
+    ticks++;
 
-  integrateParticles(rg.particles, clampedDt, gravity, airDrag);
-  const waterInfo = applyWaterBuoyancyAndSplash(rg, clampedDt, sampleWaterY, 1.05);
-  if (!waterInfo.anySubmerged) {
-    solveActiveBalanceForces(rg, clampedDt, fallbackFloorY, sampleGroundY);
-  } else {
-    rg.activeBalanceTimer = 0;
-    rg.balanceEnergy = 0;
-  }
-  for (let pass = 0; pass < 4; pass++) {
-    solveConstraints(rg.particles, rg.constraints, pass === 0 ? 6 : 3);
-    solveHingeLimits(rg.particles, rg.hinges, rg.leftSign, hingeStiffMult);
-    solveLimbTorsoExclusion(rg.particles);
-    solveWorldCollisions(rg.particles, fallbackFloorY, sampleGroundY, isSolid);
-  }
-  // Final constraint + limb-exclusion + hinge pass guarantees rigid bone lengths & realistic joints
-  solveConstraints(rg.particles, rg.constraints, 4);
-  solveHingeLimits(rg.particles, rg.hinges, rg.leftSign, hingeStiffMult);
-  solveLimbTorsoExclusion(rg.particles);
-  for (let i = 0; i < rg.particles.length; i++) {
-    const p = rg.particles[i];
-    if (!p.active || p.invMass <= 0) continue;
-    const gY = sampleGroundY ? sampleGroundY(p.x, p.z) : fallbackFloorY;
-    const safeGy = Number.isFinite(gY) && gY <= p.y + 0.85 && gY >= fallbackFloorY - 120.0 ? gY : fallbackFloorY;
-    const minY = safeGy + p.radius;
-    if (p.y <= minY + 0.008) {
-      if (p.y < minY) {
-        p.y = minY;
-        p.py = Math.max(p.py, minY);
+    if (rg.joltTimer > 0) rg.joltTimer = Math.max(0, rg.joltTimer - _RAGDOLL_FIXED_DT);
+    if (rg.shotStiffenTimer > 0) rg.shotStiffenTimer = Math.max(0, rg.shotStiffenTimer - _RAGDOLL_FIXED_DT);
+
+    const stiffActive = rg.shotStiffenTimer > 0;
+    const stiffFrac = stiffActive ? Math.min(1, rg.shotStiffenTimer / 0.36) : 0;
+    const gravity = 19.6 * (0.88 + 0.12 * rg.mass);
+    const frameDrag = stiffActive ? 0.94 - stiffFrac * 0.035 : 0.982;
+    const subAirDrag = Math.pow(frameDrag, 1 / _RAGDOLL_SUBSTEPS);
+    const hingeStiffMult = stiffActive ? 1.0 + stiffFrac * 0.45 : 1.0;
+
+    // Rescale implicit Verlet velocity when transitioning from legacy dt (e.g. create/impulse 1/60s) to SUB_DT
+    const prevDt = rg.lastStepDt || _RAGDOLL_FIXED_DT;
+    if (Math.abs(prevDt - _RAGDOLL_SUB_DT) > 1e-6) {
+      rescaleParticleVelocities(rg.particles, _RAGDOLL_SUB_DT / prevDt);
+      rg.lastStepDt = _RAGDOLL_SUB_DT;
+    }
+
+    for (let sub = 0; sub < _RAGDOLL_SUBSTEPS; sub++) {
+      captureSubstepStartPositions(rg.particles);
+      integrateParticles(rg.particles, _RAGDOLL_SUB_DT, gravity, subAirDrag);
+      const waterInfo = applyWaterBuoyancyAndSplash(rg, _RAGDOLL_SUB_DT, sampleWaterY, 1.05);
+      if (!waterInfo.anySubmerged) {
+        solveActiveBalanceForces(rg, _RAGDOLL_SUB_DT, fallbackFloorY, sampleGroundY);
+        capturePostIntegrateEnergy(rg.particles);
+      } else {
+        rg.activeBalanceTimer = 0;
+        rg.balanceEnergy = 0;
       }
-      p.onGround = true;
+
+      for (let pass = 0; pass < 4; pass++) {
+        solveConstraints(rg.particles, rg.constraints, pass === 0 ? 6 : 3, false);
+        solveHingeLimits(rg.particles, rg.hinges, rg.leftSign, hingeStiffMult);
+        solveLimbTorsoExclusion(rg.particles, rg.leftSign);
+        // Re-lock exact primary bone lengths after exclusion/hinge separation
+        solveConstraints(rg.particles, rg.constraints, 2, true);
+        solveWorldCollisions(rg.particles, fallbackFloorY, sampleGroundY, isSolid);
+      }
+      // Final primary bone length pass guarantees strict rigidity without shortening
+      solveConstraints(rg.particles, rg.constraints, 4, true);
+      for (let i = 0; i < rg.particles.length; i++) {
+        const p = rg.particles[i];
+        if (!p.active || p.invMass <= 0) continue;
+        const gY = sampleGroundY ? sampleGroundY(p.x, p.z, p.y) : fallbackFloorY;
+        const safeGy = Number.isFinite(gY) && gY <= p.y + 0.85 && gY >= fallbackFloorY - 120.0 ? gY : fallbackFloorY;
+        const minY = safeGy + p.radius;
+        if (p.y <= minY + 0.006) {
+          if (p.y < minY) {
+            p.y = minY;
+            p.py = minY;
+          }
+          p.onGround = true;
+        }
+      }
+      if (!waterInfo.anySubmerged) {
+        reconcilePbdVelocities(rg.particles);
+        applyGroundFriction(rg.particles, _RAGDOLL_SUB_DT, gravity);
+      }
+      sanitizeFiniteParticles(rg.particles, rg.originX, fallbackFloorY, rg.originZ);
+
+      const spSub = computeParticleSpeeds(rg.particles, _RAGDOLL_SUB_DT);
+      if (!waterInfo.anySubmerged && spSub.maxSpeed < 0.55 && spSub.groundedCount >= 2) {
+        const damp = spSub.groundedCount >= 4 && spSub.maxSpeed < 0.45 ? 0.46 : spSub.maxSpeed < 0.28 && spSub.groundedCount >= 3 ? 0.58 : 0.76;
+        applyLowSpeedSleepDamping(rg.particles, damp);
+        // Kill tiny vertical micro-bounce/shake on resting limbs
+        for (let i = 0; i < rg.particles.length; i++) {
+          const p = rg.particles[i];
+          if (!p.active || p.invMass <= 0) continue;
+          if (p.onGround && Math.abs(p.y - p.py) < 0.02) {
+            p.py = p.y;
+          }
+        }
+      }
+    }
+
+    rg.slopePitch += (targetSlopePitch - rg.slopePitch) * Math.min(1, _RAGDOLL_FIXED_DT * 8);
+    rg.slopeRoll += (targetSlopeRoll - rg.slopeRoll) * Math.min(1, _RAGDOLL_FIXED_DT * 8);
+
+    const sp = computeParticleSpeeds(rg.particles, _RAGDOLL_SUB_DT);
+    if (
+      !rg.inWater &&
+      sp.maxSpeed < 0.22 &&
+      sp.avgSpeed < 0.08 &&
+      sp.groundedCount >= Math.min(3, sp.activeCount) &&
+      rg.joltTimer <= 0
+    ) {
+      rg.settleTime += _RAGDOLL_FIXED_DT;
+      if (rg.settleTime >= 0.16) {
+        freezeParticles(rg.particles);
+        rg.settled = true;
+        const pel = rg.particles[HR.PELVIS];
+        const sFloor = sampleGroundY ? sampleGroundY(pel.x, pel.z, pel.y) : fallbackFloorY;
+        rg.settledFloorY = Number.isFinite(sFloor) ? sFloor : fallbackFloorY;
+        accum = 0;
+        break;
+      }
+    } else {
+      rg.settleTime = 0;
     }
   }
-  sanitizeFiniteParticles(rg.particles, rg.originX, fallbackFloorY, rg.originZ);
-
-  rg.slopePitch += (targetSlopePitch - rg.slopePitch) * Math.min(1, clampedDt * 8);
-  rg.slopeRoll += (targetSlopeRoll - rg.slopeRoll) * Math.min(1, clampedDt * 8);
-
-  const maxMoveSq = maxParticleMoveSq(rg.particles);
-  let groundedCount = 0;
-  let activeCount = 0;
-  for (let i = 0; i < rg.particles.length; i++) {
-    if (!rg.particles[i].active) continue;
-    activeCount++;
-    if (rg.particles[i].onGround) groundedCount++;
-  }
-
-  if (maxMoveSq < 0.00004 && groundedCount >= Math.min(3, activeCount) && rg.joltTimer <= 0) {
-    rg.settleTime += clampedDt;
-    if (rg.settleTime >= 0.22) {
-      freezeParticles(rg.particles);
-      rg.settled = true;
-    }
-  } else {
-    rg.settleTime = 0;
-  }
+  rg.accumDt = accum;
 
   syncHumanoidDerived(rg);
   const flatFrac = Math.min(1, Math.abs(rg.rx) / (Math.PI * 0.5));
@@ -1573,7 +2064,7 @@ export function applyHumanoidRagdollImpulse(
   hy?: number,
   hz?: number,
 ): void {
-  const dt = Math.max(0.008, Math.min(0.025, rg.lastStepDt || 1 / 60));
+  const dt = Math.max(0.004, Math.min(0.025, rg.lastStepDt || _RAGDOLL_SUB_DT));
   const invMass = 1 / Math.max(0.55, rg.mass);
   const ix = Math.max(-8.5, Math.min(8.5, Number.isFinite(worldIx) ? worldIx : 0)) * invMass;
   const iy = Math.max(-4.0, Math.min(5.5, Number.isFinite(worldIy) ? worldIy : 0)) * invMass;
@@ -1854,6 +2345,12 @@ export function createQuadrupedRagdoll(
     freezeParticles(rg.particles);
     rg.settled = true;
     rg.settleTime = 1;
+    if (rg.settledFloorY === undefined) {
+      const cIdx = rg.isSnake ? 2 : QR.SPINE;
+      const ctr = rg.particles[cIdx];
+      const sFloor = sampleGroundY ? sampleGroundY(ctr.x, ctr.z, ctr.y) : rg.originY;
+      rg.settledFloorY = Number.isFinite(sFloor) ? sFloor : rg.originY;
+    }
   }
 
   syncQuadrupedDerived(rg);
@@ -1872,66 +2369,113 @@ export function stepQuadrupedRagdoll(
   sampleWaterY?: WaterSampleFn,
 ): { poseE: number; passedFlat: boolean } {
   if (severed) applySeveredQuadruped(rg, severed);
-  const clampedDt = Math.min(0.033, Math.max(0.004, Number.isFinite(dt) ? dt : 1 / 60));
-  rg.lastStepDt = clampedDt;
-  if (rg.joltTimer > 0) rg.joltTimer = Math.max(0, rg.joltTimer - clampedDt);
-  if (rg.shotStiffenTimer > 0) rg.shotStiffenTimer = Math.max(0, rg.shotStiffenTimer - clampedDt);
+  const incomingDt = Math.min(_RAGDOLL_FIXED_DT * 4, Math.max(0, Number.isFinite(dt) ? dt : _RAGDOLL_FIXED_DT));
+  let accum = (rg.accumDt ?? 0) + incomingDt;
 
   if (rg.settled && !rg.inWater) {
+    rg.accumDt = 0;
     syncQuadrupedDerived(rg);
     return { poseE: 1, passedFlat: true };
   }
 
-  const stiffActive = rg.shotStiffenTimer > 0;
-  const stiffFrac = stiffActive ? Math.min(1, rg.shotStiffenTimer / 0.34) : 0;
-  const gravity = 19.6 * (0.88 + 0.12 * rg.mass);
-  const airDrag = stiffActive ? 0.94 - stiffFrac * 0.03 : 0.982;
-  const hingeStiffMult = stiffActive ? 1.0 + stiffFrac * 0.40 : 1.0;
+  let ticks = 0;
   const fallbackFloorY = rg.originY + localFloorOffsetY;
+  while (accum + 1e-6 >= _RAGDOLL_FIXED_DT && ticks < 4) {
+    accum = Math.max(0, accum - _RAGDOLL_FIXED_DT);
+    ticks++;
 
-  integrateParticles(rg.particles, clampedDt, gravity, airDrag);
-  applyWaterBuoyancyAndSplash(rg, clampedDt, sampleWaterY, rg.isSnake ? 1.15 : 1.0);
-  for (let pass = 0; pass < 4; pass++) {
-    solveConstraints(rg.particles, rg.constraints, pass === 0 ? 6 : 3);
-    if (rg.hinges.length > 0) solveHingeLimits(rg.particles, rg.hinges, 1, hingeStiffMult);
-    if (!rg.isSnake) solveQuadrupedSelfCollision(rg.particles, rg.bodyRadius);
-    solveWorldCollisions(rg.particles, fallbackFloorY, sampleGroundY, isSolid);
-  }
-  solveConstraints(rg.particles, rg.constraints, 4);
-  if (!rg.isSnake) solveQuadrupedSelfCollision(rg.particles, rg.bodyRadius);
-  for (let i = 0; i < rg.particles.length; i++) {
-    const p = rg.particles[i];
-    if (!p.active || p.invMass <= 0) continue;
-    const gY = sampleGroundY ? sampleGroundY(p.x, p.z) : fallbackFloorY;
-    const safeGy = Number.isFinite(gY) && gY <= p.y + 0.85 && gY >= fallbackFloorY - 120.0 ? gY : fallbackFloorY;
-    const minY = safeGy + p.radius;
-    if (p.y <= minY + 0.008) {
-      if (p.y < minY) {
-        p.y = minY;
-        p.py = Math.max(p.py, minY);
+    if (rg.joltTimer > 0) rg.joltTimer = Math.max(0, rg.joltTimer - _RAGDOLL_FIXED_DT);
+    if (rg.shotStiffenTimer > 0) rg.shotStiffenTimer = Math.max(0, rg.shotStiffenTimer - _RAGDOLL_FIXED_DT);
+
+    const stiffActive = rg.shotStiffenTimer > 0;
+    const stiffFrac = stiffActive ? Math.min(1, rg.shotStiffenTimer / 0.34) : 0;
+    const gravity = 19.6 * (0.88 + 0.12 * rg.mass);
+    const frameDrag = stiffActive ? 0.94 - stiffFrac * 0.03 : 0.982;
+    const subAirDrag = Math.pow(frameDrag, 1 / _RAGDOLL_SUBSTEPS);
+    const hingeStiffMult = stiffActive ? 1.0 + stiffFrac * 0.40 : 1.0;
+
+    const prevDt = rg.lastStepDt || _RAGDOLL_FIXED_DT;
+    if (Math.abs(prevDt - _RAGDOLL_SUB_DT) > 1e-6) {
+      rescaleParticleVelocities(rg.particles, _RAGDOLL_SUB_DT / prevDt);
+      rg.lastStepDt = _RAGDOLL_SUB_DT;
+    }
+
+    for (let sub = 0; sub < _RAGDOLL_SUBSTEPS; sub++) {
+      captureSubstepStartPositions(rg.particles);
+      integrateParticles(rg.particles, _RAGDOLL_SUB_DT, gravity, subAirDrag);
+      const waterInfo = applyWaterBuoyancyAndSplash(rg, _RAGDOLL_SUB_DT, sampleWaterY, rg.isSnake ? 1.15 : 1.0);
+      if (!waterInfo.anySubmerged) {
+        capturePostIntegrateEnergy(rg.particles);
       }
-      p.onGround = true;
+      for (let pass = 0; pass < 4; pass++) {
+        solveConstraints(rg.particles, rg.constraints, pass === 0 ? 6 : 3, false);
+        if (rg.hinges.length > 0) solveHingeLimits(rg.particles, rg.hinges, 1, hingeStiffMult);
+        if (!rg.isSnake) solveQuadrupedSelfCollision(rg.particles, rg.bodyRadius);
+        solveConstraints(rg.particles, rg.constraints, 2, true);
+        solveWorldCollisions(rg.particles, fallbackFloorY, sampleGroundY, isSolid);
+      }
+      solveConstraints(rg.particles, rg.constraints, 4, true);
+      for (let i = 0; i < rg.particles.length; i++) {
+        const p = rg.particles[i];
+        if (!p.active || p.invMass <= 0) continue;
+        const gY = sampleGroundY ? sampleGroundY(p.x, p.z, p.y) : fallbackFloorY;
+        const safeGy = Number.isFinite(gY) && gY <= p.y + 0.85 && gY >= fallbackFloorY - 120.0 ? gY : fallbackFloorY;
+        const minY = safeGy + p.radius;
+        if (p.y <= minY + 0.006) {
+          if (p.y < minY) {
+            p.y = minY;
+            p.py = minY;
+          }
+          p.onGround = true;
+        }
+      }
+      if (!waterInfo.anySubmerged) {
+        reconcilePbdVelocities(rg.particles);
+        applyGroundFriction(rg.particles, _RAGDOLL_SUB_DT, gravity);
+      }
+      sanitizeFiniteParticles(rg.particles, rg.originX, fallbackFloorY, rg.originZ);
+
+      const spSub = computeParticleSpeeds(rg.particles, _RAGDOLL_SUB_DT);
+      if (!waterInfo.anySubmerged && spSub.maxSpeed < 0.55 && spSub.groundedCount >= 2) {
+        const damp = spSub.groundedCount >= 4 && spSub.maxSpeed < 0.45 ? 0.46 : spSub.maxSpeed < 0.28 && spSub.groundedCount >= 3 ? 0.58 : 0.76;
+        applyLowSpeedSleepDamping(rg.particles, damp);
+        for (let i = 0; i < rg.particles.length; i++) {
+          const p = rg.particles[i];
+          if (!p.active || p.invMass <= 0) continue;
+          if (p.onGround && Math.abs(p.y - p.py) < 0.02) {
+            p.py = p.y;
+          }
+        }
+      }
+    }
+
+    rg.slopePitch += (targetSlopePitch - rg.slopePitch) * Math.min(1, _RAGDOLL_FIXED_DT * 8);
+    rg.slopeRoll += (targetSlopeRoll - rg.slopeRoll) * Math.min(1, _RAGDOLL_FIXED_DT * 8);
+
+    const sp = computeParticleSpeeds(rg.particles, _RAGDOLL_SUB_DT);
+    if (
+      !rg.inWater &&
+      sp.maxSpeed < 0.22 &&
+      sp.avgSpeed < 0.08 &&
+      sp.groundedCount >= Math.min(2, sp.activeCount) &&
+      rg.joltTimer <= 0
+    ) {
+      rg.settleTime += _RAGDOLL_FIXED_DT;
+      if (rg.settleTime >= 0.16) {
+        freezeParticles(rg.particles);
+        rg.settled = true;
+        const cIdx = rg.isSnake ? 2 : QR.SPINE;
+        const ctr = rg.particles[cIdx];
+        const sFloor = sampleGroundY ? sampleGroundY(ctr.x, ctr.z, ctr.y) : fallbackFloorY;
+        rg.settledFloorY = Number.isFinite(sFloor) ? sFloor : fallbackFloorY;
+        accum = 0;
+        break;
+      }
+    } else {
+      rg.settleTime = 0;
     }
   }
-  sanitizeFiniteParticles(rg.particles, rg.originX, fallbackFloorY, rg.originZ);
-
-  rg.slopePitch += (targetSlopePitch - rg.slopePitch) * Math.min(1, clampedDt * 8);
-  rg.slopeRoll += (targetSlopeRoll - rg.slopeRoll) * Math.min(1, clampedDt * 8);
-
-  const maxMoveSq = maxParticleMoveSq(rg.particles);
-  let groundedCount = 0;
-  for (let i = 0; i < rg.particles.length; i++) {
-    if (rg.particles[i].active && rg.particles[i].onGround) groundedCount++;
-  }
-  if (maxMoveSq < 0.000045 && groundedCount >= 2 && rg.joltTimer <= 0) {
-    rg.settleTime += clampedDt;
-    if (rg.settleTime >= 0.22) {
-      freezeParticles(rg.particles);
-      rg.settled = true;
-    }
-  } else {
-    rg.settleTime = 0;
-  }
+  rg.accumDt = accum;
 
   syncQuadrupedDerived(rg);
   const flatFrac = rg.isSnake ? 1 : Math.min(1, Math.abs(rg.rz) / 1.2);
@@ -1948,7 +2492,7 @@ export function applyQuadrupedRagdollImpulse(
   hy?: number,
   hz?: number,
 ): void {
-  const dt = Math.max(0.008, Math.min(0.025, rg.lastStepDt || 1 / 60));
+  const dt = Math.max(0.004, Math.min(0.025, rg.lastStepDt || _RAGDOLL_SUB_DT));
   const invMass = 1 / Math.max(0.55, rg.mass);
   const ix = Math.max(-7.5, Math.min(7.5, Number.isFinite(worldIx) ? worldIx : 0)) * invMass;
   const iy = Math.max(-3.5, Math.min(5.0, Number.isFinite(worldIy) ? worldIy : 0)) * invMass;

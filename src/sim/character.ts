@@ -65,6 +65,10 @@ export interface CharacterBiometrics {
   radBufferMsv?: number; // KI prophylactic radiation buffer
   crashPenaltyTimer?: number; // post-stimulant energy crash
   pendingCrashTimer?: number; // countdown until post-stimulant crash begins
+  hoursWithoutSleep?: number; // cumulative awake hours (24h drowsy, 48h pass-out risk, 72h+ fatal)
+  daysWithoutSleep?: number; // derived days awake (hoursWithoutSleep / 24)
+  sleepPct?: number; // 100 = rested, 0 = lethal sleep deprivation
+  passOutCount?: number; // number of involuntary blackouts suffered since last sleep
 }
 
 export interface CharacterState {
@@ -236,6 +240,10 @@ export function createInitialCharacter(x: number, y: number, z: number, yaw = 0)
       staminaBoostTimer: 0,
       radBufferMsv: 0,
       crashPenaltyTimer: 0,
+      hoursWithoutSleep: 0,
+      daysWithoutSleep: 0,
+      sleepPct: 100,
+      passOutCount: 0,
     },
   };
 }
@@ -1161,6 +1169,26 @@ export function stepCharacterBiometrics(
     bio.stamina = Math.max(0, bio.stamina - 6.5 * dt);
     bio.zones.head.hp = Math.max(0, bio.zones.head.hp - 1.45 * dt);
     bio.zones.thorax.hp = Math.max(0, bio.zones.thorax.hp - 1.25 * dt);
+  }
+
+  // Sleep deprivation progression (days awake without rest -> drowsy -> pass-out -> fatal exhaustion)
+  // Scaled so survival days feel meaningful: ~12 real seconds = 1 game hour (~4.8 min/day), accelerated gracefully
+  const prevHours = bio.hoursWithoutSleep ?? 0;
+  const awakeHours = Math.max(0, prevHours + dt / 18.0);
+  bio.hoursWithoutSleep = awakeHours;
+  bio.daysWithoutSleep = awakeHours / 24;
+  bio.sleepPct = Math.max(0, Math.min(100, 100 - (awakeHours / 72) * 100));
+
+  if (awakeHours >= 24) {
+    // Drowsy (1–2 days): slower stamina recovery
+    const drowsyRatio = Math.min(1, (awakeHours - 24) / 24);
+    bio.stamina = Math.max(0, bio.stamina - drowsyRatio * 1.4 * dt);
+  }
+  if (awakeHours >= 72) {
+    // Critical 3+ days awake: heart/organ exhaustion can kill the player!
+    const critScale = Math.min(3.0, 1 + (awakeHours - 72) / 24);
+    bio.zones.thorax.hp = Math.max(0, bio.zones.thorax.hp - 1.35 * critScale * dt);
+    bio.zones.head.hp = Math.max(0, bio.zones.head.hp - 1.15 * critScale * dt);
   }
 
   // Reachable loss condition (never clamped invulnerable!)

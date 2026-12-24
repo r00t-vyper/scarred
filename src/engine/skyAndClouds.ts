@@ -37,6 +37,7 @@ const _cloudMat4 = new THREE.Matrix4();
 const _cloudPos = new THREE.Vector3();
 const _cloudScale = new THREE.Vector3();
 const _cloudQuat = new THREE.Quaternion();
+const _basisUpRef = new THREE.Vector3();
 
 export type CloudQuality = 'off' | 'flat' | 'low' | 'medium' | 'high';
 
@@ -48,8 +49,12 @@ export class WyomingSkyAndClouds {
     uHorizonColor: { value: THREE.Color };
     uGroundColor: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
+    uSunRayRight: { value: THREE.Vector3 };
+    uSunRayOrtho: { value: THREE.Vector3 };
     uSunColor: { value: THREE.Color };
     uMoonDir: { value: THREE.Vector3 };
+    uMoonRight: { value: THREE.Vector3 };
+    uMoonUp: { value: THREE.Vector3 };
     uNightFactor: { value: number };
     uMoonIllum: { value: number };
     uMoonPhaseIdx: { value: number };
@@ -68,7 +73,6 @@ export class WyomingSkyAndClouds {
   private cloudQuality: CloudQuality = 'high';
   private hasInitialized = false;
   private skyElapsed = 0;
-  private cloudFlushAccum = 0;
   private cloudOffsetX = 0;
   private cloudOffsetZ = 0;
   private lastSunSnapX = NaN;
@@ -77,15 +81,25 @@ export class WyomingSkyAndClouds {
   private lastSunFx = NaN;
   private lastSunFy = NaN;
   private lastSunFz = NaN;
+  private readonly baseZenithColor = new THREE.Color(0x246cd1);
+  private readonly baseHorizonColor = new THREE.Color(0xcde3f7);
+  private readonly baseSunColor = new THREE.Color(0xfff6dc);
+  private readonly baseSceneBg = new THREE.Color(0xd6e6f5);
+  private baseSunIntensity = 4.45;
+  private baseHemiIntensity = 0.64;
 
   constructor(scene: THREE.Scene) {
     this.skyUniforms = {
-      uZenithColor: { value: new THREE.Color(0x4c6b88) },
-      uHorizonColor: { value: new THREE.Color(0x9eacb4) },
-      uGroundColor: { value: new THREE.Color(0x94a3ab) },
+      uZenithColor: { value: new THREE.Color(0x246cd1) },
+      uHorizonColor: { value: new THREE.Color(0xcde3f7) },
+      uGroundColor: { value: new THREE.Color(0xc4d4e3) },
       uSunDir: { value: new THREE.Vector3(0.68, 0.48, -0.55).normalize() },
-      uSunColor: { value: new THREE.Color(0xf2ead9) },
+      uSunRayRight: { value: new THREE.Vector3(0.63, 0, 0.78).normalize() },
+      uSunRayOrtho: { value: new THREE.Vector3(-0.37, 0.88, 0.30).normalize() },
+      uSunColor: { value: new THREE.Color(0xfff6dc) },
       uMoonDir: { value: new THREE.Vector3(-0.68, -0.48, 0.55).normalize() },
+      uMoonRight: { value: new THREE.Vector3(-0.63, 0, -0.78).normalize() },
+      uMoonUp: { value: new THREE.Vector3(-0.37, 0.88, 0.30).normalize() },
       uNightFactor: { value: 0.0 },
       uMoonIllum: { value: 0.5 },
       uMoonPhaseIdx: { value: 4 },
@@ -111,8 +125,12 @@ export class WyomingSkyAndClouds {
         uniform vec3 uHorizonColor;
         uniform vec3 uGroundColor;
         uniform vec3 uSunDir;
+        uniform vec3 uSunRayRight;
+        uniform vec3 uSunRayOrtho;
         uniform vec3 uSunColor;
         uniform vec3 uMoonDir;
+        uniform vec3 uMoonRight;
+        uniform vec3 uMoonUp;
         uniform float uNightFactor;
         uniform float uMoonIllum;
         uniform float uMoonPhaseIdx;
@@ -158,16 +176,13 @@ export class WyomingSkyAndClouds {
           }
 
           // Warm golden sun halo, crisp corona, glowing disc & guarded crepuscular sunrays
-          float halo = pow(sunDot, 7.5) * 0.52 * sunAbove * (1.0 - uNightFactor * 0.7);
-          float corona = pow(sunDot, 72.0) * 0.88 * sunAbove;
-          float core = smoothstep(0.9978, 0.9991, sunDot) * 2.15 * sunAbove;
+          float halo = pow(sunDot, 5.2) * 0.72 * sunAbove * (1.0 - uNightFactor * 0.7);
+          float corona = pow(sunDot, 42.0) * 1.25 * sunAbove;
+          float core = smoothstep(0.9958, 0.9984, sunDot) * 2.85 * sunAbove;
           float sunRays = 0.0;
           if (sunAbove > 0.001 && uNightFactor < 0.99 && sunDot > 0.42) {
-            vec3 rayUp = abs(sDir.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-            vec3 rayRight = normalize(cross(rayUp, sDir));
-            vec3 rayOrtho = cross(sDir, rayRight);
             vec3 rel = dir - sDir * dot(dir, sDir);
-            float rayAng = atan(dot(rel, rayOrtho), dot(rel, rayRight));
+            float rayAng = atan(dot(rel, uSunRayOrtho), dot(rel, uSunRayRight));
             float rayWave = 0.5 + 0.5 * sin(rayAng * 9.0 + uTime * 0.08);
             float rayWave2 = 0.5 + 0.5 * sin(rayAng * 15.0 - uTime * 0.05 + 1.7);
             float rm = rayWave * 0.62 + rayWave2 * 0.38;
@@ -181,7 +196,7 @@ export class WyomingSkyAndClouds {
           if (h > 0.02 && uStarVisibility > 0.04) {
             float elevFade = smoothstep(0.02, 0.24, h) * uStarVisibility;
             // Subtle galactic Milky Way ribbon arcing overhead
-            float galPlane = abs(dot(dir, normalize(vec3(0.54, 0.42, -0.73))));
+            float galPlane = abs(dot(dir, vec3(0.5389, 0.4191, -0.7285)));
             float milky = exp(-galPlane * galPlane * 16.0) * 0.075 * elevFade;
             float dust = starHash(floor(dir * 26.0)) * 0.5 + 0.5;
             col += vec3(0.42, 0.50, 0.68) * milky * dust;
@@ -212,10 +227,7 @@ export class WyomingSkyAndClouds {
           float moonHalo = moonDot > 0.5 ? pow(moonDot, 18.0) * (0.14 + uMoonIllum * 0.26) * max(0.18, uNightFactor) * moonAbove : 0.0;
           float moonDisc = smoothstep(0.9980, 0.9988, moonDot) * moonAbove;
           if (moonDisc > 0.01 && h > -0.02) {
-            vec3 upRef = abs(mDir.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-            vec3 rightAxis = normalize(cross(upRef, mDir));
-            vec3 upAxis = normalize(cross(mDir, rightAxis));
-            vec2 mUv = vec2(dot(dir - mDir, rightAxis), dot(dir - mDir, upAxis)) / 0.056;
+            vec2 mUv = vec2(dot(dir - mDir, uMoonRight), dot(dir - mDir, uMoonUp)) / 0.056;
             float phaseNorm = uMoonPhaseIdx / 4.0 - 1.0; // -1 new .. 0 full .. +1 waning
             float shade = smoothstep(-0.32 + abs(phaseNorm) * 0.84, -0.10 + abs(phaseNorm) * 0.84, mUv.x * (phaseNorm >= 0.0 ? -1.0 : 1.0) + 0.55);
             float litDisc = mix(shade, 1.0, clamp(uMoonIllum * 1.15 - 0.15, 0.0, 1.0));
@@ -362,6 +374,9 @@ export class WyomingSkyAndClouds {
       }
       this.flatCloudInst.count = fi;
       this.flatCloudInst.instanceMatrix.needsUpdate = true;
+      this.cloudOffsetX = 0;
+      this.cloudOffsetZ = 0;
+      this.cloudGroup.position.set(0, 0, 0);
       return;
     }
 
@@ -455,6 +470,13 @@ export class WyomingSkyAndClouds {
     const sy = Math.sin(orbitAngle) * Math.cos(latTilt);
     const sz = Math.sin(orbitAngle) * Math.sin(latTilt) + 0.18;
     this.skyUniforms.uSunDir.value.set(sx, sy, sz).normalize();
+    {
+      const sd = this.skyUniforms.uSunDir.value;
+      if (Math.abs(sd.y) > 0.92) _basisUpRef.set(1, 0, 0);
+      else _basisUpRef.set(0, 1, 0);
+      this.skyUniforms.uSunRayRight.value.crossVectors(_basisUpRef, sd).normalize();
+      this.skyUniforms.uSunRayOrtho.value.crossVectors(sd, this.skyUniforms.uSunRayRight.value);
+    }
 
     // Moon sits opposite the Sun with slight lunar nodal inclination so full/gibbous moon shines clearly across the sky
     const moonAngle = orbitAngle + Math.PI + (moonIdx - 4) * 0.08;
@@ -462,6 +484,13 @@ export class WyomingSkyAndClouds {
     const my = Math.sin(moonAngle) * Math.cos(latTilt * 0.85);
     const mz = Math.sin(moonAngle) * Math.sin(latTilt * 0.85) - 0.14;
     this.skyUniforms.uMoonDir.value.set(mx, my, mz).normalize();
+    {
+      const md = this.skyUniforms.uMoonDir.value;
+      if (Math.abs(md.y) > 0.95) _basisUpRef.set(1, 0, 0);
+      else _basisUpRef.set(0, 1, 0);
+      this.skyUniforms.uMoonRight.value.crossVectors(_basisUpRef, md).normalize();
+      this.skyUniforms.uMoonUp.value.crossVectors(md, this.skyUniforms.uMoonRight.value).normalize();
+    }
 
     // Smooth continuous sun/moon shadow-caster rotation (eliminates discrete 2.5-min shadow snapping!)
     const activeOrbit = isNightHour ? orbitAngle + Math.PI + (moonIdx - 4) * 0.08 : orbitAngle;
@@ -536,17 +565,18 @@ export class WyomingSkyAndClouds {
     // Vibrant Wyoming autumn atmospheric palette: crisp sapphire-cobalt zenith,
     // warm golden-apricot horizon, and sky-matched exponential distance fog that smoothly veils
     // low-LOD transitions into the skyline.
-    let zenith = 0x3b6a9c;
-    let horizon = 0xd2b38f;
-    let sunCol = 0xffe4b8;
-    let hemiSky = 0x7c9cb8;
-    let hemiGnd = 0x2b2119;
-    let fogHex = 0xcbb08e;
-    let fogDensity = 0.0132;
-    let sunInt = 3.35;
-    let hemiInt = 0.54;
-    let topHex = 0xf2e4cf;
-    let baseHex = 0x867a72;
+    // Default 'clear' (Clear Skies): crisp daylight with light atmospheric weather fog.
+    let zenith = 0x456e94;
+    let horizon = 0xcad2d6;
+    let sunCol = 0xffe8c8;
+    let hemiSky = 0x86a1b5;
+    let hemiGnd = 0x2a241e;
+    let fogHex = 0xc6cdd1;
+    let fogDensity = 0.0155;
+    let sunInt = 2.95;
+    let hemiInt = 0.52;
+    let topHex = 0xe6e6e2;
+    let baseHex = 0x889096;
 
     if (isNightHour) {
       zenith = isFullMoon ? 0x0b1626 : 0x060b13;
@@ -609,17 +639,17 @@ export class WyomingSkyAndClouds {
       topHex = 0xbec5c9;
       baseHex = 0x636c73;
     } else if (isSunny) {
-      zenith = 0x2968b8;
-      horizon = 0xe6cda6;
-      sunCol = 0xfff2c9;
-      hemiSky = 0x82b2e0;
-      hemiGnd = 0x33281b;
-      fogHex = 0xd8c39f;
-      fogDensity = 0.0108;
-      sunInt = 4.15;
-      hemiInt = 0.58;
-      topHex = 0xfff8ea;
-      baseHex = 0x9ea8b0;
+      zenith = 0x1678f2;
+      horizon = 0xf2e9ca;
+      sunCol = 0xffd22e;
+      hemiSky = 0x9cd0ff;
+      hemiGnd = 0x6b501e;
+      fogHex = 0xebe0be;
+      fogDensity = 0.0022;
+      sunInt = 5.65;
+      hemiInt = 0.72;
+      topHex = 0xfffce6;
+      baseHex = 0xc8d2da;
     } else if (isSquall) {
       zenith = 0x202c36;
       horizon = 0x45525d;
@@ -685,31 +715,37 @@ export class WyomingSkyAndClouds {
     const lerpRate = this.hasInitialized ? Math.min(1, dt * 1.4) : 1.0;
     this.hasInitialized = true;
     const tmpCol = _skyScratchColor;
-    this.skyUniforms.uZenithColor.value.lerp(tmpCol.setHex(zenith), lerpRate);
-    this.skyUniforms.uHorizonColor.value.lerp(tmpCol.setHex(horizon), lerpRate);
-    this.skyUniforms.uGroundColor.value.lerp(tmpCol.setHex(fogHex), lerpRate);
-    this.skyUniforms.uSunColor.value.lerp(tmpCol.setHex(sunCol), lerpRate);
+    // Update un-flashed base targets so lightning flashes NEVER accumulate across frames (Pass 2.2)
+    this.baseZenithColor.lerp(tmpCol.setHex(zenith), lerpRate);
+    this.baseHorizonColor.lerp(tmpCol.setHex(horizon), lerpRate);
+    this.baseSunColor.lerp(tmpCol.setHex(sunCol), lerpRate);
+    this.baseSceneBg.lerp(tmpCol.setHex(fogHex), lerpRate);
+    this.baseSunIntensity += (sunInt - this.baseSunIntensity) * lerpRate;
+    this.baseHemiIntensity += (hemiInt - this.baseHemiIntensity) * lerpRate;
 
-    sunLight.color.lerp(tmpCol.setHex(sunCol), lerpRate);
-    sunLight.intensity += (sunInt - sunLight.intensity) * lerpRate;
+    this.skyUniforms.uZenithColor.value.copy(this.baseZenithColor);
+    this.skyUniforms.uHorizonColor.value.copy(this.baseHorizonColor);
+    this.skyUniforms.uGroundColor.value.lerp(tmpCol.setHex(fogHex), lerpRate);
+    this.skyUniforms.uSunColor.value.copy(this.baseSunColor);
+
+    sunLight.color.copy(this.baseSunColor);
+    sunLight.intensity = this.baseSunIntensity;
     hemiLight.color.lerp(tmpCol.setHex(hemiSky), lerpRate);
     hemiLight.groundColor.lerp(tmpCol.setHex(hemiGnd), lerpRate);
-    hemiLight.intensity += (hemiInt - hemiLight.intensity) * lerpRate;
+    hemiLight.intensity = this.baseHemiIntensity;
+    sceneBg.copy(this.baseSceneBg);
 
-    // Dramatic lightning flash kick for thunder/squall strikes
+    // Dramatic lightning flash kick for thunder/squall strikes (non-accumulating offset)
     if (lightningFlash > 0.01) {
       const f = Math.max(0, Math.min(1, lightningFlash));
-      sunLight.intensity += f * 5.2;
+      sunLight.intensity = this.baseSunIntensity + f * 5.2;
       sunLight.color.lerp(tmpCol.setHex(0xdceeff), f * 0.85);
-      hemiLight.intensity += f * 1.45;
+      hemiLight.intensity = this.baseHemiIntensity + f * 1.45;
       this.skyUniforms.uZenithColor.value.lerp(tmpCol.setHex(0xa8c8ea), f * 0.65);
       this.skyUniforms.uHorizonColor.value.lerp(tmpCol.setHex(0xddeeff), f * 0.72);
+      sceneBg.lerp(tmpCol.setHex(0xcce2f5), Math.min(0.65, f * 0.55));
     }
 
-    sceneBg.lerp(tmpCol.setHex(fogHex), lerpRate);
-    if (lightningFlash > 0.01) {
-      sceneBg.lerp(tmpCol.setHex(0xcce2f5), Math.min(0.65, lightningFlash * 0.55));
-    }
     fog.color.copy(sceneBg);
     fog.density += (fogDensity - fog.density) * lerpRate;
 
@@ -741,8 +777,8 @@ export class WyomingSkyAndClouds {
           break;
         }
       }
-      this.cloudFlushAccum += dt;
-      if (wrapped || this.cloudFlushAccum >= 2.0) {
+      // Pass 4.3: Only rebuild & upload instanced cloud matrices when a cluster wraps
+      if (wrapped) {
         for (const c of this.clouds) {
           c.x += this.cloudOffsetX;
           c.z += this.cloudOffsetZ;
@@ -755,7 +791,6 @@ export class WyomingSkyAndClouds {
             c.z = cameraPos.z + ((((dz + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
           }
         }
-        this.cloudFlushAccum = 0;
         this.flushCloudInstances();
       }
     }

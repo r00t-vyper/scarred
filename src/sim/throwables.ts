@@ -256,3 +256,75 @@ export function computeBlastDamageFalloff(
   const f = 1 - distanceM / radiusM;
   return Math.round(peakDamage * Math.pow(f, 1.35));
 }
+
+export interface TrajectoryPoint {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface ThrowableTrajectoryResult {
+  points: TrajectoryPoint[];
+  hitPoint: TrajectoryPoint;
+  landed: boolean;
+  flightSec: number;
+  /** True if fuse detonates mid-air before hitting ground/wall. */
+  airburst: boolean;
+}
+
+/**
+ * Predicts the exact parabolic launch trajectory (and first impact / airburst point)
+ * using the same gravity, throw speed, upward boost & swept voxel collision as active throwables.
+ */
+export function computeThrowableTrajectory(
+  kind: ThrowableKind,
+  originX: number,
+  originY: number,
+  originZ: number,
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  powerMult: number,
+  isSolidWorld: (wx: number, wy: number, wz: number) => boolean,
+  maxSteps = 44,
+  stepDt = 0.055,
+): ThrowableTrajectoryResult {
+  const sim = createActiveThrowable(0, kind, originX, originY, originZ, dirX, dirY, dirZ, 'player', powerMult);
+  const points: TrajectoryPoint[] = [{ x: originX, y: originY, z: originZ }];
+  let landed = false;
+  let airburst = false;
+  let flightSec = 0;
+
+  for (let i = 0; i < maxSteps; i++) {
+    const prevX = sim.x;
+    const prevY = sim.y;
+    const prevZ = sim.z;
+    const res = stepActiveThrowable(sim, stepDt, isSolidWorld);
+    flightSec += stepDt;
+    if (res.detonated) {
+      airburst = true;
+      points.push({ x: sim.x, y: sim.y, z: sim.z });
+      break;
+    }
+    if (res.bounced || sim.resting) {
+      landed = true;
+      points.push({
+        x: (prevX + sim.x) * 0.5,
+        y: Math.max(sim.y, prevY * 0.5 + sim.y * 0.5),
+        z: (prevZ + sim.z) * 0.5,
+      });
+      break;
+    }
+    points.push({ x: sim.x, y: sim.y, z: sim.z });
+  }
+
+  const last = points[points.length - 1] ?? { x: originX, y: originY, z: originZ };
+  return {
+    points,
+    hitPoint: last,
+    landed,
+    flightSec,
+    airburst,
+  };
+}
+

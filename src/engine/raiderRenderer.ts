@@ -537,7 +537,7 @@ export class RaiderSceneRenderer {
     raiders: RaiderEntity[],
     playerX?: number,
     playerZ?: number,
-    sampleGroundY?: (wx: number, wz: number) => number,
+    sampleGroundY?: (wx: number, wz: number, refY?: number) => number,
     isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -558,6 +558,20 @@ export class RaiderSceneRenderer {
         const dz = r.z - playerZ;
         if (dx * dx + dz * dz > cullDistSq) {
           node.root.visible = false;
+          if (!r.alive && node.ragdoll && !node.ragdoll.settled) {
+            const rg = node.ragdoll;
+            const slope = sampleBodySlope(
+              rg.originX, rg.originY, rg.originZ, rg.entityYaw,
+              rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+              0.68, 0.28, sampleGroundY,
+            );
+            stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, r.severedLimbs);
+            if (rg.settled) {
+              node.root.position.set(rg.originX, rg.originY, rg.originZ);
+              node.root.rotation.y = rg.entityYaw;
+              applyHumanoidVerletToRig(rg, node.root, node, 0.78);
+            }
+          }
           continue;
         }
       }
@@ -646,6 +660,13 @@ export class RaiderSceneRenderer {
         node.alertPip.visible = false;
         node.muzzleFlash.sprite.visible = false;
         node.lastMuzzleActive = false;
+        if (node.root.userData._cachedWCode !== '__dead__') {
+          node.root.userData._cachedWCode = '__dead__';
+          node.root.userData._cachedWKey = undefined;
+          for (const k in node.weaponGroups) {
+            node.weaponGroups[k as RaiderWeaponKey].visible = false;
+          }
+        }
 
         if (!rg) {
           const alreadyLongDead = r.koTimer > 2.2;
@@ -680,15 +701,18 @@ export class RaiderSceneRenderer {
           }
         }
 
+        node.root.position.set(rg.originX, rg.originY, rg.originZ);
+        node.root.rotation.y = rg.entityYaw;
+
         const slope = sampleBodySlope(
-          r.x, r.y, r.z, r.yaw,
+          rg.originX, rg.originY, rg.originZ, rg.entityYaw,
           rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
           0.68, 0.28, sampleGroundY,
         );
         if (rg.settled) {
-          if (sampleGroundY) {
-            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ);
-            if (Number.isFinite(gUnder) && Math.abs((rg.pelvisWorldY - 0.14) - gUnder) > 0.16) {
+          if (sampleGroundY && rg.settledFloorY !== undefined) {
+            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ, rg.pelvisWorldY);
+            if (Number.isFinite(gUnder) && Math.abs(gUnder - rg.settledFloorY) > 0.18) {
               rg.settled = false;
               rg.settleTime = 0;
             }
@@ -698,12 +722,12 @@ export class RaiderSceneRenderer {
 
         stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
         applyHumanoidVerletToRig(rg, node.root, node, 0.78);
-        const sx = rg.pelvisWorldX - r.x;
-        const sz = rg.pelvisWorldZ - r.z;
-        const cosY = Math.cos(r.yaw);
-        const sinY = Math.sin(r.yaw);
+        const sx = rg.pelvisWorldX - rg.originX;
+        const sz = rg.pelvisWorldZ - rg.originZ;
+        const cosY = Math.cos(rg.entityYaw);
+        const sinY = Math.sin(rg.entityYaw);
         snapShadowPlaneToGround(
-          node.shadow, r.x, r.y, r.z, r.yaw,
+          node.shadow, rg.originX, rg.originY, rg.originZ, rg.entityYaw,
           sx * cosY - sz * sinY, sx * sinY + sz * cosY,
           1.18, 2.02, -rg.rz, sampleGroundY,
         );

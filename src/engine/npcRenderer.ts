@@ -829,7 +829,7 @@ export class NpcSceneRenderer {
     playerX: number,
     playerZ: number,
     timeSec: number,
-    sampleGroundY?: (wx: number, wz: number) => number,
+    sampleGroundY?: (wx: number, wz: number, refY?: number) => number,
     isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -854,6 +854,21 @@ export class NpcSceneRenderer {
       const cdz = npc.z - playerZ;
       if (cdx * cdx + cdz * cdz > npcCullSq) {
         node.root.visible = false;
+        const isDeadNpc = (npc as FrontierNpc & { alive?: boolean }).alive === false;
+        if (isDeadNpc && node.ragdoll && !node.ragdoll.settled) {
+          const rg = node.ragdoll;
+          const slope = sampleBodySlope(
+            rg.originX, rg.originY, rg.originZ, rg.entityYaw,
+            rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+            0.68, 0.28, sampleGroundY,
+          );
+          stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, npc.severedLimbs);
+          if (rg.settled) {
+            node.root.position.set(rg.originX, rg.originY, rg.originZ);
+            node.root.rotation.set(0, rg.entityYaw, 0);
+            applyHumanoidVerletToRig(rg, node.root, node, 0.78);
+          }
+        }
         continue;
       }
       node.root.visible = true;
@@ -933,17 +948,27 @@ export class NpcSceneRenderer {
           );
           node.ragdoll = rg;
         }
+        if (node.lastWeaponKey !== '') {
+          node.lastWeaponKey = '';
+          for (let wi = 0; wi < WEAPON_GROUP_KEYS.length; wi++) {
+            node.weaponGroups[WEAPON_GROUP_KEYS[wi]].visible = false;
+          }
+        }
+        node.muzzleFlash.sprite.visible = false;
+
+        node.root.position.set(rg.originX, rg.originY, rg.originZ);
+        node.root.rotation.set(0, rg.entityYaw, 0);
 
         const slope = sampleBodySlope(
-          npc.x, npc.y, npc.z, npc.yaw,
+          rg.originX, rg.originY, rg.originZ, rg.entityYaw,
           rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
           0.68, 0.28, sampleGroundY,
         );
         if (rg.settled) {
-          // Wake ragdoll if terrain underneath was excavated or changed
-          if (sampleGroundY) {
-            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ);
-            if (Number.isFinite(gUnder) && Math.abs((rg.pelvisWorldY - 0.14) - gUnder) > 0.16) {
+          // Wake ragdoll only if terrain height under pelvis genuinely changed (excavation/collapse)
+          if (sampleGroundY && rg.settledFloorY !== undefined) {
+            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ, rg.pelvisWorldY);
+            if (Number.isFinite(gUnder) && Math.abs(gUnder - rg.settledFloorY) > 0.18) {
               rg.settled = false;
               rg.settleTime = 0;
             }
@@ -956,14 +981,14 @@ export class NpcSceneRenderer {
         stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
         applyHumanoidVerletToRig(rg, node.root, node, 0.78);
         if (node.shadow) {
-          const sx = rg.pelvisWorldX - npc.x;
-          const sz = rg.pelvisWorldZ - npc.z;
-          const cosY = Math.cos(npc.yaw);
-          const sinY = Math.sin(npc.yaw);
+          const sx = rg.pelvisWorldX - rg.originX;
+          const sz = rg.pelvisWorldZ - rg.originZ;
+          const cosY = Math.cos(rg.entityYaw);
+          const sinY = Math.sin(rg.entityYaw);
           const lx = sx * cosY - sz * sinY;
           const lz = sx * sinY + sz * cosY;
           snapShadowPlaneToGround(
-            node.shadow, npc.x, npc.y, npc.z, npc.yaw,
+            node.shadow, rg.originX, rg.originY, rg.originZ, rg.entityYaw,
             lx, lz,
             1.15, 1.95, -rg.rz, sampleGroundY,
           );

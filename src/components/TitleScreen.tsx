@@ -102,7 +102,8 @@ type MenuView = 'main' | 'singleplayer' | 'multiplayer' | 'settings' | 'quit';
 
 const WEATHER_OPTIONS: Array<{ value: StartingWeatherChoice; label: string }> = [
   { value: 'random', label: 'Random Weather' },
-  { value: 'clear', label: 'Clear Skies' },
+  { value: 'sunny', label: 'Sunny — Bright & Vibrant' },
+  { value: 'clear', label: 'Clear Skies — Light Fog' },
   { value: 'fog', label: 'Timber Fog — Dense Haze' },
   { value: 'chinook', label: 'Dry Gale — High Crosswinds' },
   { value: 'squall', label: 'Rain Squall — Stormfront' },
@@ -162,7 +163,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [difficulty, setDifficulty] = useState<DifficultyMode>('frontier');
   const [lootDifficulty, setLootDifficulty] = useState<'scarce' | 'balanced' | 'plentiful' | 'hardcore'>('balanced');
   const [pvpEnabled, setPvpEnabled] = useState(false);
-  const [weatherPreset, setWeatherPreset] = useState<StartingWeatherChoice>('clear');
+  const [weatherPreset, setWeatherPreset] = useState<StartingWeatherChoice>('sunny');
   const [startingTime, setStartingTime] = useState<StartingTimeChoice>('afternoon');
   const [startingBiome, setStartingBiome] = useState<StartingBiomeChoice>('random');
   const [characterProfileId, setCharacterProfileId] = useState<string | null>(null);
@@ -199,7 +200,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   React.useEffect(() => {
     if (view !== 'singleplayer' && view !== 'multiplayer') return;
     const previewBiome: BiomeId = startingBiome === 'random' ? 'conifer_forest' : startingBiome;
-    const previewWeather: WeatherPreset = weatherPreset === 'random' ? 'clear' : weatherPreset;
+    const previewWeather: WeatherPreset = weatherPreset === 'random' ? 'sunny' : weatherPreset;
     onPreviewEnvironmentChange?.(previewBiome, previewWeather);
   }, [view, startingBiome, weatherPreset, onPreviewEnvironmentChange]);
 

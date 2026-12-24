@@ -811,16 +811,28 @@ export class RagdollWorld {
             if (tSpd > 1e-5) {
               const normalImpulse = Math.max(0.15, -vn + Math.abs(prof.gravityY) * h);
               const staticThresh = mu.staticMu * normalImpulse;
-              const dampT = tSpd < staticThresh ? 0.72 : Math.min(0.65, (mu.dynamicMu * normalImpulse) / tSpd);
-              fVecX = -tx * dampT;
-              fVecY = -ty * dampT;
-              fVecZ = -tz * dampT;
-              b.linVel.x += fVecX;
-              b.linVel.y += fVecY;
-              b.linVel.z += fVecZ;
-              b.angVel.x *= 0.85;
-              b.angVel.y *= 0.85;
-              b.angVel.z *= 0.85;
+              if (tSpd < 0.08 && tSpd < staticThresh) {
+                fVecX = -tx;
+                fVecY = -ty;
+                fVecZ = -tz;
+                b.linVel.x += fVecX;
+                b.linVel.y += fVecY;
+                b.linVel.z += fVecZ;
+                b.angVel.x *= 0.65;
+                b.angVel.y *= 0.65;
+                b.angVel.z *= 0.65;
+              } else {
+                const dampT = tSpd < staticThresh ? 0.78 : Math.min(0.72, (mu.dynamicMu * normalImpulse) / tSpd);
+                fVecX = -tx * dampT;
+                fVecY = -ty * dampT;
+                fVecZ = -tz * dampT;
+                b.linVel.x += fVecX;
+                b.linVel.y += fVecY;
+                b.linVel.z += fVecZ;
+                b.angVel.x *= 0.85;
+                b.angVel.y *= 0.85;
+                b.angVel.z *= 0.85;
+              }
             }
 
             if (step === substeps - 1 && inst.contacts.length < 48) {

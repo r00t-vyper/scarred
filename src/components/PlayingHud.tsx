@@ -125,7 +125,7 @@ const HudPulseLayers = React.memo<{ goreSplashUrls: string[] }>(({ goreSplashUrl
         if (s.shotVignetteTimer > 0.005) {
           const a = Math.min(0.42, (s.shotVignetteTimer / 0.22) * s.shotVignetteIntensity);
           shotEl.style.display = 'block';
-          shotEl.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) 56%, rgba(10,12,15,${a.toFixed(3)}) 100%)`;
+          shotEl.style.opacity = a.toFixed(3);
         } else {
           shotEl.style.display = 'none';
         }
@@ -134,11 +134,9 @@ const HudPulseLayers = React.memo<{ goreSplashUrls: string[] }>(({ goreSplashUrl
       if (adsEl) {
         if (s.adsFireVignette > 0.008) {
           const av = Math.min(0.62, Math.max(0, s.adsFireVignette));
-          const innerPct = (58 - av * 26).toFixed(1);
-          const edgeAlpha = (av * 0.92).toFixed(3);
-          const midAlpha = (av * 0.26).toFixed(3);
           adsEl.style.display = 'block';
-          adsEl.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) ${innerPct}%, rgba(6,8,11,${midAlpha}) 78%, rgba(4,5,8,${edgeAlpha}) 100%)`;
+          adsEl.style.opacity = (av * 0.92).toFixed(3);
+          adsEl.style.transform = `scale(${(1.16 - av * 0.16).toFixed(3)})`;
         } else {
           adsEl.style.display = 'none';
         }
@@ -149,19 +147,13 @@ const HudPulseLayers = React.memo<{ goreSplashUrls: string[] }>(({ goreSplashUrl
           const ca = Math.min(1, s.chromaticAberration);
           const shiftPx = (ca * 5.0).toFixed(1);
           const shiftY = (ca * 1.1).toFixed(1);
-          const alpha = (ca * 0.17).toFixed(3);
-          const alphaInner = (ca * 0.055).toFixed(3);
           cw.style.display = 'block';
+          cw.style.opacity = ca.toFixed(3);
           if (chromRedRef.current) {
             chromRedRef.current.style.transform = `translate3d(-${shiftPx}px, ${shiftY}px, 0)`;
-            chromRedRef.current.style.boxShadow = `inset 18px 0 64px rgba(255, 48, 68, ${alpha}), inset -8px 0 42px rgba(255, 48, 68, ${alphaInner})`;
           }
           if (chromCyanRef.current) {
             chromCyanRef.current.style.transform = `translate3d(${shiftPx}px, -${shiftY}px, 0)`;
-            chromCyanRef.current.style.boxShadow = `inset -18px 0 64px rgba(56, 218, 255, ${alpha}), inset 8px 0 42px rgba(56, 218, 255, ${alphaInner})`;
-          }
-          if (chromVigRef.current) {
-            chromVigRef.current.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(12,8,18,${(ca * 0.16).toFixed(3)}) 100%)`;
           }
         } else {
           cw.style.display = 'none';
@@ -188,12 +180,46 @@ const HudPulseLayers = React.memo<{ goreSplashUrls: string[] }>(({ goreSplashUrl
 
   return (
     <>
-      <div ref={shotRef} className="pointer-events-none fixed inset-0" style={{ display: 'none' }} />
-      <div ref={adsRef} className="pointer-events-none fixed inset-0" style={{ display: 'none' }} />
-      <div ref={chromWrapRef} className="pointer-events-none fixed inset-0 overflow-hidden" style={{ display: 'none' }}>
-        <div ref={chromRedRef} className="absolute inset-0" style={{ mixBlendMode: 'screen' }} />
-        <div ref={chromCyanRef} className="absolute inset-0" style={{ mixBlendMode: 'screen' }} />
-        <div ref={chromVigRef} className="absolute inset-0" />
+      <div
+        ref={shotRef}
+        className="pointer-events-none fixed inset-0 will-change-[opacity]"
+        style={{
+          display: 'none',
+          background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 56%, rgba(10,12,15,1) 100%)',
+        }}
+      />
+      <div
+        ref={adsRef}
+        className="pointer-events-none fixed inset-0 will-change-[opacity,transform]"
+        style={{
+          display: 'none',
+          background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 42%, rgba(6,8,11,0.32) 78%, rgba(4,5,8,1) 100%)',
+        }}
+      />
+      <div ref={chromWrapRef} className="pointer-events-none fixed inset-0 overflow-hidden will-change-[opacity]" style={{ display: 'none' }}>
+        <div
+          ref={chromRedRef}
+          className="absolute inset-0 will-change-transform"
+          style={{
+            mixBlendMode: 'screen',
+            boxShadow: 'inset 18px 0 64px rgba(255, 48, 68, 0.17), inset -8px 0 42px rgba(255, 48, 68, 0.055)',
+          }}
+        />
+        <div
+          ref={chromCyanRef}
+          className="absolute inset-0 will-change-transform"
+          style={{
+            mixBlendMode: 'screen',
+            boxShadow: 'inset -18px 0 64px rgba(56, 218, 255, 0.17), inset 8px 0 42px rgba(56, 218, 255, 0.055)',
+          }}
+        />
+        <div
+          ref={chromVigRef}
+          className="absolute inset-0"
+          style={{
+            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(12,8,18,0.16) 100%)',
+          }}
+        />
       </div>
       <div
         ref={bloodRef}
@@ -292,7 +318,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           : getIsometricItemIconUrl(
               getItemIconUrl(slot),
               resolveIsoStyleForItem({
-                category: slot.kind === 'weapon' ? 'weapon' : slot.kind === 'food' ? 'food_water' : undefined,
+                category: slot.kind === 'weapon' || slot.kind === 'throwable' ? 'weapon' : slot.kind === 'food' ? 'food_water' : undefined,
                 weaponCode: slot.weaponCode,
                 code: slot.id,
                 name: slot.label,
@@ -897,10 +923,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               <div
                 key={m.id}
                 data-testid={`world-marker-${m.kind}`}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 ${
+                className={`absolute left-0 top-0 flex flex-col items-center gap-0.5 will-change-transform ${
                   m.offscreen ? 'opacity-80' : 'opacity-95'
                 }`}
-                style={{ left: `${m.screenX}%`, top: `${m.screenY}%` }}
+                style={{
+                  transform: `translate3d(${m.screenX.toFixed(2)}vw, ${m.screenY.toFixed(2)}vh, 0) translate(-50%, -50%)`,
+                }}
               >
                 {m.kind === 'airdrop' ? (
                   <span
@@ -1746,6 +1774,21 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         >
           <span className="font-mono text-sm uppercase tracking-[0.35em] text-[#e6d7bd]">
             RESTING UNTIL MORNING…
+          </span>
+        </div>
+      )}
+
+      {/* Sleep Deprivation Involuntary Pass-Out Blackout Overlay */}
+      {(hud.sleepPassOutAlpha ?? 0) > 0.01 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center gap-2 bg-[#060504]"
+          style={{ opacity: Math.max(0, Math.min(1, hud.sleepPassOutAlpha ?? 0)) }}
+        >
+          <span className="font-mono text-sm uppercase tracking-[0.32em] text-[#e69a5c]">
+            {(hud.hoursWithoutSleep ?? 0) >= 72 ? 'CRITICAL EXHAUSTION — COLLAPSING' : 'PASSED OUT FROM EXHAUSTION'}
+          </span>
+          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#9b8d79]">
+            {Math.floor((hud.hoursWithoutSleep ?? 0) / 24)}d {Math.floor((hud.hoursWithoutSleep ?? 0) % 24)}h awake — find a bedroll to sleep
           </span>
         </div>
       )}

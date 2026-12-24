@@ -894,12 +894,13 @@ function findGroundedNpcSpot(
       } else if (!world.isColumnGenerated(cx, cz)) {
         continue;
       }
-      const gy = world.getGroundHeightAt(tx, tz);
+      const gy = world.getStandableTerrainHeightAt(tx, tz);
       const vx = Math.floor(tx / VOXEL_SIZE);
       const vy = Math.max(0, Math.floor((gy - 0.1) / VOXEL_SIZE));
       const vz = Math.floor(tz / VOXEL_SIZE);
       const floorId = world.getBlock(vx, vy, vz);
       if (!isNaturalGroundBlock(floorId)) continue;
+      if (vy > 3 && !world.isSolid(vx, vy - 1, vz)) continue;
       if (world.getBlock(vx, vy + 1, vz) === BLOCK_IDS.SNOWMELT_WATER) continue;
       if (!world.collidesBox(tx, gy + 0.06, tz, Math.min(0.24, radius), height)) {
         return { x: tx, y: gy, z: tz };
@@ -1786,6 +1787,11 @@ export function stepInfectedAI(
 
   // Helper: settle gravity on non-moving states (eat, windup, recover, stagger, close idle)
   const applySimpleGravity = (inf: InfectedEntity, npcRadius: number) => {
+    if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(inf.x / 8), Math.floor(inf.z / 8))) {
+      infectedSimpleGroundCache.delete(inf.id);
+      inf.vy = 0;
+      return;
+    }
     const distSq = (inf.x - player.x) * (inf.x - player.x) + (inf.z - player.z) * (inf.z - player.z);
     let cached = infectedSimpleGroundCache.get(inf.id);
     if (!cached || distSq <= 1600 || ((inf.id + infectedAiTick) & 3) === 0) {

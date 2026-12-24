@@ -377,6 +377,13 @@ export function createWytexGpuResources(maxAnisotropy: number): WytexGpuResource
   const roughData = new Uint8Array(atlasW * atlasH * 4);
 
   const tileHeights = new Float32Array(res * res);
+  const drySurfaceCtx = {
+    wetness: 0,
+    snowDust: 0,
+    fireChar: 0,
+    bloodSplatter: 0,
+    isUpwardFace: false,
+  };
 
   for (let tileId = 0; tileId < archive.header.tileCount; tileId++) {
     const col = tileId % ATLAS_COLS;
@@ -386,13 +393,7 @@ export function createWytexGpuResources(maxAnisotropy: number): WytexGpuResource
     // Pass 1: Sample albedo + tile-local heightfield + roughness
     for (let ty = 0; ty < res; ty++) {
       for (let tx = 0; tx < res; tx++) {
-        const px = evaluateWytexSurface(archive, tileId, tx, ty, {
-          wetness: 0,
-          snowDust: 0,
-          fireChar: 0,
-          bloodSplatter: 0,
-          isUpwardFace: false,
-        });
+        const px = evaluateWytexSurface(archive, tileId, tx, ty, drySurfaceCtx);
         const idx = tileId * res * res + ty * res + tx;
         const ch = unpackWytexChannel(archive.texelPackedChannels[idx]);
         // Combine microHeight and luminance so wood planks, bricks, stone cracks pop cleanly in normal map
@@ -566,11 +567,12 @@ float wyValueNoise(vec2 p) {
   };
   solidMaterial.customProgramCacheKey = () => 'wytex-terrain-blend-v4';
 
-  // Dedicated Z-fight-free LOD terrain material (polygonOffset pushes distant rings strictly behind LOD0)
+  // Dedicated Z-fight-free LOD terrain material (polygonOffset pushes distant rings strictly behind LOD0, DoubleSide prevents twisted-ridge backface holes)
   const lodMaterial = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     map: albedoTexture,
     vertexColors: true,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 3,
     polygonOffsetUnits: 3,
@@ -581,6 +583,7 @@ float wyValueNoise(vec2 p) {
     color: 0xffffff,
     map: albedoTexture,
     vertexColors: true,
+    side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 4,
     polygonOffsetUnits: 4,
@@ -1531,7 +1534,13 @@ function finishAccum(
     const hx = bounds.maxX - cx;
     const hy = bounds.maxY - cy;
     const hz = bounds.maxZ - cz;
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(hx * hx + hy * hy + hz * hz));
+    const r = Math.sqrt(hx * hx + hy * hy + hz * hz);
+    if (geo.boundingSphere) {
+      geo.boundingSphere.center.set(cx, cy, cz);
+      geo.boundingSphere.radius = r;
+    } else {
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+    }
   } else {
     geo.computeBoundingSphere();
   }
@@ -1603,6 +1612,7 @@ const CAVE_ATLAS_GLOW_TILE: Record<number, number> = {
 // Reusable scratch arrays for zero-allocation terrain blend priority tallying (major chunk-meshing FPS gain!)
 const _blendIds = new Int32Array(8);
 const _blendCounts = new Int32Array(8);
+const _blendNbCache = new Int32Array(9);
 
 function computeTerrainBlendForFacePadded(
   world: HalfVoxelWorld,
@@ -1622,9 +1632,11 @@ function computeTerrainBlendForFacePadded(
   let bestScore = -1;
   let used = 0;
   for (let oz = -1; oz <= 1; oz++) {
+    const rowOff = (oz + 1) * 3;
     for (let ox = -1; ox <= 1; ox++) {
       if (ox === 0 && oz === 0) continue;
       const b0 = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + ox, vy, vz + oz);
+      _blendNbCache[rowOff + (ox + 1)] = b0;
       if (b0 === BLOCK_IDS.AIR || b0 === selfBlockId || !world.isNaturalTerrainBlock(b0)) continue;
       const nbPrio = getTerrainBlendPriority(b0);
       // Strict one-way priority dominance eliminates seam fighting and inverted borders
@@ -1657,11 +1669,11 @@ function computeTerrainBlendForFacePadded(
 
   for (let c = 0; c < 4; c++) {
     const corner = face.corners[c];
-    const sx = corner[0] === 0 ? -1 : 1;
-    const sz = corner[2] === 0 ? -1 : 1;
-    const n1 = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + sx, vy, vz) === bestBlock ? 1 : 0;
-    const n2 = getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy, vz + sz) === bestBlock ? 1 : 0;
-    const n3 = getPaddedBlock(world, baseVx, baseVy, baseVz, vx + sx, vy, vz + sz) === bestBlock ? 1 : 0;
+    const xi = corner[0] === 0 ? 0 : 2;
+    const zi = corner[2] === 0 ? 0 : 6;
+    const n1 = _blendNbCache[3 + xi] === bestBlock ? 1 : 0;
+    const n2 = _blendNbCache[zi + 1] === bestBlock ? 1 : 0;
+    const n3 = _blendNbCache[zi + xi] === bestBlock ? 1 : 0;
     const hits = n1 + n2 + n3;
     _blendWeights[c] = hits === 0 ? 0 : hits === 1 ? 0.34 : hits === 2 ? 0.52 : 0.68;
   }
@@ -3406,12 +3418,12 @@ export function buildLodTerrainRing(
   const spanM = step * VOXEL_SIZE;
 
   const sampleCache = _lodSampleCache;
-  if (sampleCache.size > 32000) {
-    // FIFO evict oldest 8000 entries to preserve hot nearby terrain samples
+  if (sampleCache.size > 28000) {
+    // Small-batch FIFO eviction avoids burst stalls while moving across terrain rings
     let evicted = 0;
     for (const k of sampleCache.keys()) {
       sampleCache.delete(k);
-      if (++evicted >= 8000) break;
+      if (++evicted >= 256) break;
     }
   }
   const sampleCached = (sx: number, sz: number) => {
@@ -3627,10 +3639,10 @@ export function buildLodTerrainRing(
         const nb = sampleCached(vx + ox + (step >> 1), vzLocal + oz + (step >> 1));
         const nbEffVy = nb.vy < waterLevelVy ? waterLevelVy : nb.vy;
         const nbTopY = (nbEffVy + (nb.vy < waterLevelVy ? 0.88 : 1.0)) * VOXEL_SIZE - ySinkM;
-        if (!nbActive || (!useSmoothCorners && nbTopY < topY - 0.08)) {
+        if (!nbActive || (!useSmoothCorners && nbTopY < topY - 0.08) || (useSmoothCorners && nb.vy < waterLevelVy)) {
           const dropY = !nbActive
-            ? Math.max(0, Math.min(yNW, yNE, ySE, ySW) - Math.max(6.0, step * VOXEL_SIZE * 1.6))
-            : Math.max(botY, nbTopY - VOXEL_SIZE * 1.8);
+            ? 0
+            : Math.max(botY, nbTopY - VOXEL_SIZE * 2.2);
           const edgeY0 = sideIdx === 0 ? ySW : sideIdx === 1 ? yNE : sideIdx === 2 ? ySE : yNW;
           const edgeY1 = sideIdx === 0 ? ySE : sideIdx === 1 ? yNW : sideIdx === 2 ? yNE : ySW;
           const dropM = Math.max(edgeY0, edgeY1) - dropY;
@@ -3929,7 +3941,8 @@ export function buildLodFoliageAndStructures(
       const toneVar = 0.88 + (((jHash >>> 16) & 255) / 255) * 0.22;
 
       const wx = (vx + 0.5) * VOXEL_SIZE + jitterX;
-      const wy = (gy + 1) * VOXEL_SIZE - 0.12;
+      // Anchor LOD tree trunks below smoothed coarse terrain elevation so slopes never show floating trunks
+      const wy = (gy + 1) * VOXEL_SIZE - (detailFraction <= 0.25 ? 1.85 : 0.95);
       const wz = (vz + 0.5) * VOXEL_SIZE + jitterZ;
       const hM = hint.heightVox * VOXEL_SIZE;
       const rM = hint.crownR * VOXEL_SIZE * (detailFraction <= 0.2 ? 1.32 : 1.14);

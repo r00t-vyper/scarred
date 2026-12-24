@@ -1256,7 +1256,7 @@ export class InfectedSceneRenderer {
     _sunDir?: THREE.Vector3,
     playerX?: number,
     playerZ?: number,
-    sampleGroundY?: (wx: number, wz: number) => number,
+    sampleGroundY?: (wx: number, wz: number, refY?: number) => number,
     isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1282,6 +1282,33 @@ export class InfectedSceneRenderer {
         const dz = inf.z - playerZ;
         if (dx * dx + dz * dz > cullDistSq) {
           node.root.visible = false;
+          if (!inf.alive && node.ragdoll && !node.ragdoll.settled) {
+            const rg = node.ragdoll;
+            const slope = sampleBodySlope(
+              rg.originX, rg.originY, rg.originZ, rg.entityYaw,
+              rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+              0.68, 0.28, sampleGroundY,
+            );
+            stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, inf.severedLimbs);
+            if (rg.settled) {
+              node.root.position.set(rg.originX, rg.originY, rg.originZ);
+              node.root.rotation.y = rg.entityYaw;
+              applyHumanoidVerletToRig(rg, node.root, {
+                bodyGroup: node.bodyGroup,
+                pelvis: node.pelvis,
+                torsoPivot: node.torsoPivot,
+                headPivot: node.neckPivot,
+                leftArm: node.leftShoulder,
+                leftElbow: node.leftElbow,
+                rightArm: node.rightShoulder,
+                rightElbow: node.rightElbow,
+                leftLeg: node.leftHip,
+                leftKnee: node.leftKnee,
+                rightLeg: node.rightHip,
+                rightKnee: node.rightKnee,
+              }, 0.74);
+            }
+          }
           continue;
         }
       }
@@ -1375,16 +1402,19 @@ export class InfectedSceneRenderer {
           }
         }
 
+        node.root.position.set(rg.originX, rg.originY, rg.originZ);
+        node.root.rotation.y = rg.entityYaw;
+
         const slope = sampleBodySlope(
-          inf.x, inf.y, inf.z, inf.yaw,
+          rg.originX, rg.originY, rg.originZ, rg.entityYaw,
           rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
           0.68, 0.28, sampleGroundY,
         );
 
         if (rg.settled) {
-          if (sampleGroundY) {
-            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ);
-            if (Number.isFinite(gUnder) && Math.abs((rg.pelvisWorldY - 0.14) - gUnder) > 0.16) {
+          if (sampleGroundY && rg.settledFloorY !== undefined) {
+            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ, rg.pelvisWorldY);
+            if (Number.isFinite(gUnder) && Math.abs(gUnder - rg.settledFloorY) > 0.18) {
               rg.settled = false;
               rg.settleTime = 0;
             }
@@ -1394,13 +1424,13 @@ export class InfectedSceneRenderer {
 
         stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
         applyHumanoidVerletToRig(rg, node.root, rigBones, 0.74);
-        const sx = rg.pelvisWorldX - inf.x;
-        const sz = rg.pelvisWorldZ - inf.z;
-        const cosY = Math.cos(inf.yaw);
-        const sinY = Math.sin(inf.yaw);
+        const sx = rg.pelvisWorldX - rg.originX;
+        const sz = rg.pelvisWorldZ - rg.originZ;
+        const cosY = Math.cos(rg.entityYaw);
+        const sinY = Math.sin(rg.entityYaw);
         snapShadowPlaneToGround(
           node.shadowDisc,
-          inf.x, inf.y, inf.z, inf.yaw,
+          rg.originX, rg.originY, rg.originZ, rg.entityYaw,
           sx * cosY - sz * sinY, sx * sinY + sz * cosY,
           1.20, 1.88, -rg.rz,
           sampleGroundY,

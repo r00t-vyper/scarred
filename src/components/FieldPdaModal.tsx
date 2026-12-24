@@ -1,10 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { FRONTIER_PLANT_GUIDE } from '../sim/npcs';
+import { SKILL_META, SkillId, getMaterialDiscoveryTier } from '../sim/progression';
+import { type CustomTeamDef } from '../sim/teams';
 import { HudSnapshot } from '../sim/uiTypes';
+import { TeamFlagEditorModal } from './TeamFlagEditorModal';
 import { WorldMapModal } from './WorldMapModal';
 
-export type FieldPdaTab = 'map' | 'status' | 'journal' | 'database';
+export type FieldPdaTab = 'map' | 'status' | 'biometrics' | 'skills' | 'team' | 'journal' | 'database';
+
+const SKILL_ORDER: SkillId[] = [
+  'endurance',
+  'zombies',
+  'hunting',
+  'woodcutting',
+  'crafting',
+  'cooking',
+  'perception',
+];
 
 interface FieldPdaModalProps {
   hud: HudSnapshot;
@@ -12,6 +25,9 @@ interface FieldPdaModalProps {
   onSetWaypoint: (x: number, z: number, label: string) => void;
   onClearWaypoint: () => void;
   onFastTravel: (poiId: string) => void;
+  onCreateCustomTeam?: (team: CustomTeamDef) => void;
+  onJoinCustomTeam?: (teamId: string | null) => void;
+  onUpdateCustomTeam?: (team: CustomTeamDef) => void;
   onClose: () => void;
 }
 
@@ -128,6 +144,9 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
   onSetWaypoint,
   onClearWaypoint,
   onFastTravel,
+  onCreateCustomTeam,
+  onJoinCustomTeam,
+  onUpdateCustomTeam,
   onClose,
 }) => {
   const [tab, setTab] = useState<FieldPdaTab>(initialTab);
@@ -185,9 +204,17 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
   const tabs: Array<{ id: FieldPdaTab; label: string; iconSrc: string }> = [
     { id: 'map', label: 'Map', iconSrc: '/assets/ui/pda/icon_target.png' },
     { id: 'status', label: 'Status', iconSrc: '/assets/ui/pda/icon_heart.png' },
+    { id: 'biometrics', label: 'Biometrics', iconSrc: '/assets/ui/pda/icon_warn.png' },
+    { id: 'skills', label: 'Skills', iconSrc: '/assets/ui/pda/icon_bolt.png' },
+    { id: 'team', label: 'Team', iconSrc: '/assets/ui/pda/icon_pin.png' },
     { id: 'journal', label: 'Journal', iconSrc: '/assets/ui/pda/icon_pack.png' },
     { id: 'database', label: 'Database', iconSrc: '/assets/ui/pda/icon_signal.png' },
   ];
+  const sleepPct = Math.max(0, Math.min(100, Math.round(hud.sleepPct ?? hud.bio?.sleepPct ?? 100)));
+  const awakeHours = hud.hoursWithoutSleep ?? hud.bio?.hoursWithoutSleep ?? 0;
+  const awakeDays = Math.floor(awakeHours / 24);
+  const awakeRemHours = Math.floor(awakeHours % 24);
+  const sleepWarn = hud.sleepWarningLevel ?? (awakeHours >= 72 ? 3 : awakeHours >= 48 ? 2 : awakeHours >= 24 ? 1 : 0);
 
   const activeEffects: string[] = [];
   if (hud.psilocybinActive) activeEffects.push(`Psilocybin ${Math.ceil(hud.psilocybinSec)}s`);
@@ -197,6 +224,9 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
   if ((hud.hotMealBuffSec ?? 0) > 0) activeEffects.push(`Warm Meal ${Math.ceil(hud.hotMealBuffSec ?? 0)}s`);
   if ((hud.foodPoisoning ?? 0) > 5) activeEffects.push(`Food Poisoning ${Math.round(hud.foodPoisoning ?? 0)}%`);
   if ((hud.infection ?? 0) > 5) activeEffects.push(`Infection ${Math.round(hud.infection ?? 0)}%`);
+  if (sleepWarn === 3) activeEffects.push('Critical Sleep Deprivation (Fatal Risk)');
+  else if (sleepWarn === 2) activeEffects.push('Severe Exhaustion (Pass-Out Risk)');
+  else if (sleepWarn === 1) activeEffects.push('Drowsy (Stamina Penalty)');
 
   return (
     <div
@@ -288,7 +318,7 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
 
         {/* Beveled Steel & Phosphor CRT Button Strip */}
         <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 bg-[#1c1916] px-3 py-2">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {tabs.map((t) => {
               const active = tab === t.id;
               return (
@@ -299,7 +329,7 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
                   onClick={() => setTab(t.id)}
                   className={`${
                     active ? 'pda-btn-crt' : 'pda-btn-steel'
-                  } flex h-9 items-center gap-1.5 px-4 font-mono text-[11px] font-bold tracking-[0.12em] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4ade80]`}
+                  } flex h-8 items-center gap-1.5 px-2.5 sm:px-3 font-mono text-[10.5px] font-bold tracking-[0.08em] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4ade80]`}
                 >
                   <img
                     src={t.iconSrc}
@@ -407,26 +437,11 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
                         iconSrc="/assets/ui/pda/icon_drop.png"
                       />
                       <SpriteMeterBar label="Oxygen" value={hud.oxygenPct ?? 100} />
-                      <div className="pda-crt-panel flex min-w-0 flex-col justify-center px-2.5 py-2">
-                        <div className="mb-1.5 flex items-center justify-between gap-1 font-mono text-[10px]">
-                          <span className="truncate text-[#9ae6b4]">Pulse Strip</span>
-                          <span className="shrink-0 font-bold tabular-nums text-[#86efac]">{bloodPct}%</span>
-                        </div>
-                        <div className="flex h-3.5 items-center justify-between gap-1">
-                          {Array.from({ length: 10 }, (_, idx) => {
-                            const lit = (idx + 1) * 10 <= bloodPct;
-                            const col = bloodPct >= 45 ? 'bg-[#4ade80] border-[#86efac]' : 'bg-[#f87171] border-[#fecaca]';
-                            return (
-                              <span
-                                key={idx}
-                                className={`h-full flex-1 rounded-[1px] border ${
-                                  lit ? col : 'bg-[#102418] border-[#1f4d32]'
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                      </div>
+                      <SpriteMeterBar
+                        label={`Rest (${awakeDays}d ${awakeRemHours}h)`}
+                        value={sleepPct}
+                        iconSrc="/assets/ui/pda/icon_warn.png"
+                      />
                     </div>
                   </div>
 
@@ -513,6 +528,237 @@ export const FieldPdaModal: React.FC<FieldPdaModalProps> = ({
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'biometrics' && (
+              <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto pr-0.5">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <SpriteMeterBar
+                    label="Blood Volume"
+                    value={bloodPct}
+                    iconSrc="/assets/ui/pda/icon_heart.png"
+                  />
+                  <SpriteMeterBar
+                    label="Hydration"
+                    value={hud.bio?.hydration ?? 100}
+                    iconSrc="/assets/ui/pda/icon_drop.png"
+                  />
+                  <SpriteMeterBar
+                    label="Nutrition"
+                    value={caloriesPct}
+                    iconSrc="/assets/ui/pda/icon_pack.png"
+                  />
+                  <SpriteMeterBar
+                    label={`Sleep (${awakeDays}d ${awakeRemHours}h)`}
+                    value={sleepPct}
+                    iconSrc="/assets/ui/pda/icon_warn.png"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 font-mono">
+                  <div className="pda-crt-panel p-2.5">
+                    <div className="text-[9.5px] text-[#6ec992]">Core Temp</div>
+                    <div className="mt-0.5 text-lg font-bold tabular-nums text-[#ecfdf5]">
+                      {coreTemp.toFixed(1)}°C
+                    </div>
+                    <div className="text-[9px] text-[#9ae6b4]">
+                      {coreTemp < 35.5 ? 'Hypothermic' : coreTemp > 38.2 ? 'Hyperthermic' : 'Stable'}
+                    </div>
+                  </div>
+                  <div className="pda-crt-panel p-2.5">
+                    <div className="text-[9.5px] text-[#6ec992]">Radiation Dose</div>
+                    <div className="mt-0.5 text-lg font-bold tabular-nums text-[#ecfdf5]">
+                      {(hud.bio?.radiationMsv ?? 0).toFixed(1)} mSv
+                    </div>
+                    <div className="text-[9px] text-[#9ae6b4]">
+                      Shield {Math.round((hud.gearStats?.totalRadProtection ?? 0) * 100)}%
+                    </div>
+                  </div>
+                  <div className="pda-crt-panel p-2.5">
+                    <div className="text-[9.5px] text-[#6ec992]">Heart Rate</div>
+                    <div className="mt-0.5 text-lg font-bold tabular-nums text-[#ecfdf5]">
+                      {heartRate} bpm
+                    </div>
+                    <div className="text-[9px] text-[#9ae6b4]">Blood {Math.round(hud.bio?.bloodMl ?? 5000)} mL</div>
+                  </div>
+                  <div className="pda-crt-panel p-2.5">
+                    <div className="text-[9.5px] text-[#6ec992]">Awake Streak</div>
+                    <div
+                      className={`mt-0.5 text-lg font-bold tabular-nums ${
+                        sleepWarn >= 3 ? 'text-[#fca5a5]' : sleepWarn === 2 ? 'text-[#fcd34d]' : 'text-[#ecfdf5]'
+                      }`}
+                    >
+                      {awakeDays}d {awakeRemHours}h
+                    </div>
+                    <div className="text-[9px] text-[#9ae6b4]">
+                      {sleepWarn >= 3
+                        ? 'FATAL RISK — Sleep!'
+                        : sleepWarn === 2
+                          ? 'Pass-Out Blackouts'
+                          : sleepWarn === 1
+                            ? 'Drowsy (-Stamina)'
+                            : `Blackouts: ${hud.bio?.passOutCount ?? 0}`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pda-crt-panel p-3">
+                  <div className="mb-2.5 flex items-center justify-between border-b border-[#1c5c36] pb-1.5 font-mono">
+                    <span className="text-xs font-bold tracking-[0.12em] text-[#86efac]">
+                      9-Zone Anatomical Telemetry
+                    </span>
+                    <span className="text-[10px] text-[#9ae6b4]">
+                      Armor Rating:{' '}
+                      <strong className="text-[#ecfdf5]">
+                        {Math.round((hud.gearStats?.totalArmor ?? 0) * 100)}%
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {Object.entries(hud.bio.zones).map(([k, zn]) => {
+                      const hp = Math.max(0, Math.min(100, Math.round(zn.hp)));
+                      const barTone =
+                        zn.bleeding > 0 || hp < 35 ? 'red' : hp < 70 ? 'amber' : 'green';
+                      return (
+                        <div key={k} className="pda-crt-panel p-2.5 font-mono">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="truncate text-[10px] font-bold uppercase tracking-wider text-[#9ae6b4]">
+                              {k.replace(/([A-Z])/g, ' $1')}
+                            </span>
+                            <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#ecfdf5]">
+                              {hp}/100
+                            </span>
+                          </div>
+                          <div className="pda-bar-trough mt-1.5 h-2.5 w-full overflow-hidden p-[1px]">
+                            <div
+                              className={`h-full ${BAR_FILL_CLASS[barTone]}`}
+                              style={{ width: `${hp}%` }}
+                            />
+                          </div>
+                          <div className="mt-1 text-[9px] uppercase">
+                            {zn.bleeding > 0 ? (
+                              <span className="font-bold text-[#fca5a5]">Bleeding</span>
+                            ) : zn.fractured ? (
+                              <span className="font-bold text-[#fcd34d]">Fractured</span>
+                            ) : (
+                              <span className="text-[#6ec992]">Intact</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === 'skills' && (() => {
+              const disc = getMaterialDiscoveryTier(hud.skills);
+              const discPct = disc.next
+                ? Math.min(100, Math.round((disc.score / Math.max(1, disc.next.requiredScore)) * 100))
+                : 100;
+              return (
+                <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto pr-0.5 font-mono">
+                  <div className="pda-crt-panel p-3.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div>
+                        <div className="text-[9.5px] uppercase tracking-[0.14em] text-[#6ec992]">
+                          Field Progression · Tier {disc.current.tier}
+                        </div>
+                        <h3 className="mt-0.5 text-lg font-bold tracking-[0.1em] text-[#ecfdf5]">
+                          {disc.current.title}
+                        </h3>
+                      </div>
+                      <span className="pda-steel-slot px-2.5 py-1 text-[11px] font-bold tabular-nums text-[#86efac]">
+                        Score {disc.score}{disc.next ? ` / ${disc.next.requiredScore}` : ' · MAX'}
+                      </span>
+                    </div>
+                    <div className="pda-bar-trough mt-2.5 h-3.5 w-full overflow-hidden p-[1px]">
+                      <div
+                        className="pda-bar-fill-green h-full transition-[width] duration-150"
+                        style={{ width: `${Math.max(2, discPct)}%` }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#9ae6b4]">
+                      <span>
+                        {disc.current.description}
+                        {disc.current.bonusChance > 0
+                          ? ` (+${Math.round(disc.current.bonusChance * 100)}% rare discovery)`
+                          : ''}
+                      </span>
+                      {disc.next && (
+                        <span className="text-[#86efac]">
+                          Next: {disc.next.title} ({disc.next.requiredScore})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {SKILL_ORDER.map((id) => {
+                      const meta = SKILL_META[id];
+                      const st = hud.skills[id];
+                      const pct =
+                        st.level >= 10
+                          ? 100
+                          : Math.min(100, Math.round((st.xp / Math.max(1, st.nextLevelXp)) * 100));
+                      return (
+                        <div key={id} className="pda-crt-panel p-3">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="truncate text-xs font-bold uppercase tracking-[0.1em] text-[#ecfdf5]">
+                              {meta.label}
+                            </span>
+                            <span className="shrink-0 text-[11px] font-bold tabular-nums text-[#86efac]">
+                              Lv. {st.level} / 10
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[9.5px] leading-snug text-[#9ae6b4]">
+                            {meta.description}
+                          </p>
+                          <div className="pda-bar-trough mt-2 h-3 w-full overflow-hidden p-[1px]">
+                            <div
+                              className="pda-bar-fill-green h-full transition-[width] duration-150"
+                              style={{ width: `${Math.max(2, pct)}%` }}
+                            />
+                          </div>
+                          <div className="mt-1 flex justify-between text-[9px] text-[#6ec992]">
+                            <span>{st.level >= 10 ? 'MASTERED' : `${Math.round(st.xp)} / ${st.nextLevelXp} XP`}</span>
+                            <span className="tabular-nums">{pct}%</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {tab === 'team' && (
+              <div className="h-full min-h-0 overflow-y-auto pr-0.5">
+                <div className="mx-auto max-w-3xl">
+                  <div className="mb-2.5 flex items-center justify-between border-b border-[#1c5c36] pb-1.5 font-mono">
+                    <div className="pda-ribbon flex h-8 items-center px-4">
+                      <span className="text-[11px] font-bold tracking-[0.12em] text-[#f5ece0] whitespace-nowrap">
+                        Squad &amp; Flag Registry
+                      </span>
+                    </div>
+                    <span className="hidden text-[10px] text-[#6ec992] sm:inline">
+                      16×16 Armband &amp; Territory Emblem
+                    </span>
+                  </div>
+                  <TeamFlagEditorModal
+                    embedded
+                    variant="pda"
+                    playerName={hud.characterName}
+                    playerId={hud.mpJoinAddress ? 'mp_self' : 'local'}
+                    teams={hud.customTeams ?? []}
+                    activeTeamId={hud.activeCustomTeamId ?? null}
+                    onCreateTeam={(t) => onCreateCustomTeam?.(t)}
+                    onJoinTeam={(id) => onJoinCustomTeam?.(id)}
+                    onUpdateActiveTeam={(t) => onUpdateCustomTeam?.(t)}
+                  />
                 </div>
               </div>
             )}

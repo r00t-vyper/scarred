@@ -1,11 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
-  Award,
   Backpack,
-  Flag,
   Hammer,
-  HeartPulse,
   RotateCw,
   Save,
   Watch,
@@ -38,12 +35,10 @@ import { getBackpackStorageInfo, resolveItemGearId } from '../sim/inventory';
 import { getExpansionIconDataUrl } from '../engine/proceduralAssets';
 import { PLAYER_OUTFIT_COLORS } from '../sim/netProtocol';
 import { TEAM_DEFINITIONS, getTeamColorHex, type CustomTeamDef, type TeamId } from '../sim/teams';
-import { SKILL_META, SkillId, getMaterialDiscoveryTier } from '../sim/progression';
 import { HudSnapshot } from '../sim/uiTypes';
 import { UI_ASSETS } from '../sim/uiAssetPaths';
 import { DecodedWytexArchive } from '../sim/wytex';
 import { PlayerRig } from '../engine/playerRig';
-import { TeamFlagEditorModal } from './TeamFlagEditorModal';
 
 const EQUIP_SLOT_SILHOUETTE: Record<EquipmentPaneSlot, string> = {
   head: UI_ASSETS.eqHead,
@@ -87,17 +82,7 @@ interface EquipmentModalProps {
   onClose: () => void;
 }
 
-type ModalTab = 'equipment' | 'skills' | 'crafting' | 'medical' | 'team';
-
-const SKILL_ORDER: SkillId[] = [
-  'endurance',
-  'zombies',
-  'hunting',
-  'woodcutting',
-  'crafting',
-  'cooking',
-  'perception',
-];
+type ModalTab = 'equipment' | 'crafting';
 
 const LEFT_GEAR_ORDER: EquipmentPaneSlot[] = [
   'head',
@@ -142,9 +127,11 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   onSplitInventorySlot,
   onClose,
 }) => {
-  const [tab, setTab] = useState<ModalTab>(initialTab ?? hud.preferredDrawerTab ?? 'equipment');
+  const initialSafeTab: ModalTab =
+    (initialTab ?? hud.preferredDrawerTab) === 'crafting' ? 'crafting' : 'equipment';
+  const [tab, setTab] = useState<ModalTab>(initialSafeTab);
   const [craftFilter, setCraftFilter] = useState<'all' | WorkstationKind>(
-    (initialTab ?? hud.preferredDrawerTab) === 'crafting' && hud.nearCraftingBench
+    initialSafeTab === 'crafting' && hud.nearCraftingBench
       ? hud.nearCraftingBench
       : 'all',
   );
@@ -158,7 +145,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
 
   useEffect(() => {
     const next = initialTab ?? hud.preferredDrawerTab;
-    if (next) {
+    if (next === 'equipment' || next === 'crafting') {
       setTab(next);
       if (next === 'crafting' && hud.nearCraftingBench) {
         setCraftFilter(hud.nearCraftingBench);
@@ -683,14 +670,11 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
           </div>
         </div>
 
-        {/* 5-TAB RIVETED NAVIGATION BAR */}
-        <div role="tablist" aria-label="Field Kit tabs" className="grid grid-cols-5 gap-1.5 bg-[#24201c] px-3 pt-2 border-b-2 border-[#7b5236]">
+        {/* 2-TAB RIVETED NAVIGATION BAR (Skills, Biometrics & Team moved to Field PDA [P]) */}
+        <div role="tablist" aria-label="Field Kit tabs" className="grid grid-cols-2 gap-1.5 bg-[#24201c] px-3 pt-2 border-b-2 border-[#7b5236]">
           {[
             { id: 'equipment' as const, label: 'Equipment', icon: Backpack },
-            { id: 'skills' as const, label: 'Skills', icon: Award },
             { id: 'crafting' as const, label: 'Workbench', icon: Hammer },
-            { id: 'medical' as const, label: 'Biometrics', icon: HeartPulse },
-            { id: 'team' as const, label: 'Team & Flag', icon: Flag },
           ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -748,14 +732,9 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                     <div className="border-l border-[#473f37] pl-2">
                       <div className="flex items-center justify-between font-mono text-[8px] font-bold uppercase tracking-[0.1em] text-[#b8aa98]">
                         <span>Team Armband</span>
-                        <button
-                          type="button"
-                          onClick={() => setTab('team')}
-                          className="text-[#e08a4c] hover:underline cursor-pointer"
-                          title="Open 16×16 Team & Flag Editor"
-                        >
-                          Edit
-                        </button>
+                        <span className="text-[7px] text-[#9b8f82]" title="Edit custom team & flag inside Field PDA [P]">
+                          PDA [P]
+                        </span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         <button
@@ -1247,96 +1226,6 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
             </div>
           )}
 
-          {/* SKILLS TAB */}
-          {tab === 'skills' && (() => {
-            const disc = getMaterialDiscoveryTier(hud.skills);
-            const discPct = disc.next
-              ? Math.min(100, Math.round((disc.score / Math.max(1, disc.next.requiredScore)) * 100))
-              : 100;
-            return (
-              <div className="space-y-3">
-                <div className="scarred-kit-section p-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div>
-                      <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#b0a395]">
-                        Field Progression &middot; Tier {disc.current.tier}
-                      </div>
-                      <h3 className="font-display text-2xl font-bold uppercase tracking-[0.14em] text-[#f4eadb]">
-                        {disc.current.title}
-                      </h3>
-                    </div>
-                    <span className="font-mono-tabular text-xs font-bold text-[#e08253]">
-                      Score {disc.score}
-                      {disc.next ? ` / ${disc.next.requiredScore}` : ' · MAX'}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 scarred-bar-track h-2.5 w-full">
-                    <div
-                      className="scarred-bar-fill-rust h-full origin-left transition-transform"
-                      style={{ transform: `scaleX(${discPct / 100})` }}
-                    />
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#b8aa98]">
-                    <span>
-                      {disc.current.description}
-                      {disc.current.bonusChance > 0
-                        ? ` (+${Math.round(disc.current.bonusChance * 100)}% rare discovery)`
-                        : ''}
-                    </span>
-                    {disc.next && (
-                      <span className="text-[#e08a4c]">
-                        Next: {disc.next.title} ({disc.next.requiredScore})
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {SKILL_ORDER.map((id) => {
-                    const meta = SKILL_META[id];
-                    const st = hud.skills[id];
-                    const pct =
-                      st.level >= 10
-                        ? 100
-                        : Math.min(100, Math.round((st.xp / Math.max(1, st.nextLevelXp)) * 100));
-                    return (
-                      <div key={id} className="scarred-gear-card p-3">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="font-display text-lg font-bold uppercase tracking-[0.12em] text-[#f2e8d9]">
-                            {meta.label}
-                          </span>
-                          <span
-                            className="font-mono-tabular text-xs font-bold"
-                            style={{ color: meta.color }}
-                          >
-                            Lv. {st.level} / 10
-                          </span>
-                        </div>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#b0a395]">
-                          {meta.description}
-                        </p>
-                        <div className="mt-2 scarred-bar-track h-2 w-full">
-                          <div
-                            className="h-full origin-left transition-transform"
-                            style={{ transform: `scaleX(${pct / 100})`, backgroundColor: meta.color }}
-                          />
-                        </div>
-                        <div className="mt-1 flex justify-between font-mono-tabular text-[9px] text-[#9b8f82]">
-                          <span>
-                            {st.level >= 10
-                              ? 'Mastered'
-                              : `${Math.round(st.xp)} / ${st.nextLevelXp} XP`}
-                          </span>
-                          <span>{pct}%</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
           {/* WORKBENCH / CRAFTING TAB */}
           {tab === 'crafting' && (
             <div className="space-y-3">
@@ -1449,140 +1338,6 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
             </div>
           )}
 
-          {/* BIOMETRICS & CONDITION TAB */}
-          {tab === 'medical' && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[
-                  {
-                    label: 'Blood Volume',
-                    value: `${Math.round(hud.bio.bloodMl)} mL`,
-                    sub: `${Math.round((hud.bio.bloodMl / 5000) * 100)}% capacity`,
-                    pct: hud.bio.bloodMl / 5000,
-                    color: '#d95448',
-                  },
-                  {
-                    label: 'Core Temperature',
-                    value: `${hud.bio.coreTempC.toFixed(1)}°C`,
-                    sub:
-                      hud.bio.coreTempC < 35.5
-                        ? 'Hypothermic'
-                        : hud.bio.coreTempC > 38.2
-                          ? 'Hyperthermic'
-                          : 'Stable',
-                    pct: (hud.bio.coreTempC - 32) / 9,
-                    color: '#89bddb',
-                  },
-                  {
-                    label: 'Radiation Dose',
-                    value: `${hud.bio.radiationMsv.toFixed(1)} mSv`,
-                    sub: `${Math.round(hud.gearStats.totalRadProtection * 100)}% suit shield`,
-                    pct: Math.min(1, hud.bio.radiationMsv / 1000),
-                    color: '#86db6c',
-                  },
-                  {
-                    label: 'Energy & Hydration',
-                    value: `${Math.round(hud.bio.hydration)}% H2O`,
-                    sub: `${Math.round(hud.bio.calories)} kcal reserve`,
-                    pct: hud.bio.hydration / 100,
-                    color: '#e08253',
-                  },
-                ].map((stat) => (
-                  <div key={stat.label} className="scarred-gear-card p-3">
-                    <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#b0a395]">
-                      {stat.label}
-                    </div>
-                    <div
-                      className="mt-1 font-display text-2xl font-bold tracking-wide"
-                      style={{ color: stat.color }}
-                    >
-                      {stat.value}
-                    </div>
-                    <div className="mt-2 scarred-bar-track h-1.5 w-full">
-                      <div
-                        className="h-full origin-left"
-                        style={{
-                          transform: `scaleX(${Math.max(0.02, Math.min(1, stat.pct))})`,
-                          backgroundColor: stat.color,
-                        }}
-                      />
-                    </div>
-                    <div className="mt-1 font-mono-tabular text-[9px] text-[#9b8f82]">
-                      {stat.sub}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="scarred-kit-section p-3.5">
-                <div className="mb-2.5 flex items-center justify-between border-b border-[#443b33] pb-1.5">
-                  <h3 className="font-display text-lg font-bold uppercase tracking-[0.14em] text-[#f2e8d9]">
-                    9-Zone Anatomical Condition
-                  </h3>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#b0a395]">
-                    Armor Rating:{' '}
-                    <strong className="text-[#9ec98d]">
-                      {Math.round(hud.gearStats.totalArmor * 100)}%
-                    </strong>
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {Object.entries(hud.bio.zones).map(([k, zn]) => {
-                    const hp = Math.round(zn.hp);
-                    const pct = Math.max(0, Math.min(1, hp / 100));
-                    const barColor =
-                      zn.bleeding > 0 || hp < 35
-                        ? '#d95448'
-                        : hp < 70
-                          ? '#d99e48'
-                          : '#74a86e';
-                    return (
-                      <div key={k} className="scarred-gear-card p-2.5">
-                        <div className="flex items-baseline justify-between">
-                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#d8cbb9]">
-                            {k.replace(/([A-Z])/g, ' $1')}
-                          </span>
-                          <span className="font-mono-tabular text-xs font-bold text-[#f2e8d9]">
-                            {hp}/100
-                          </span>
-                        </div>
-                        <div className="mt-1.5 scarred-bar-track h-2 w-full">
-                          <div
-                            className="h-full origin-left"
-                            style={{ transform: `scaleX(${pct})`, backgroundColor: barColor }}
-                          />
-                        </div>
-                        <div className="mt-1 flex items-center gap-3 font-mono text-[9px] uppercase">
-                          {zn.bleeding > 0 ? (
-                            <span className="font-bold text-[#eb6358]">Bleeding</span>
-                          ) : zn.fractured ? (
-                            <span className="font-bold text-[#e6a44e]">Fractured</span>
-                          ) : (
-                            <span className="text-[#8fc487]">Intact</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {tab === 'team' && (
-            <div className="mx-auto max-w-3xl">
-              <TeamFlagEditorModal
-                embedded
-                playerName={hud.characterName}
-                playerId={hud.mpJoinAddress ? 'mp_self' : 'local'}
-                teams={hud.customTeams ?? []}
-                activeTeamId={hud.activeCustomTeamId ?? null}
-                onCreateTeam={(t) => onCreateCustomTeam?.(t)}
-                onJoinTeam={(id) => onJoinCustomTeam?.(id)}
-                onUpdateActiveTeam={(t) => onUpdateCustomTeam?.(t)}
-              />
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -2750,8 +2750,17 @@ export class WorldPropsRenderer {
         this.fireflyCol[i * 3 + 1] = Math.min(1, 1.0 * flash);
         this.fireflyCol[i * 3 + 2] = Math.min(1, 0.36 * flash);
       }
-      this.fireflies.geometry.attributes.position.needsUpdate = true;
-      this.fireflies.geometry.attributes.color.needsUpdate = true;
+      if (dt > 0 && this.fireflyAgents.length > 0) {
+        const floatCount = this.fireflyAgents.length * 3;
+        const posAttr = this.fireflies.geometry.attributes.position as THREE.BufferAttribute;
+        const colAttr = this.fireflies.geometry.attributes.color as THREE.BufferAttribute;
+        posAttr.clearUpdateRanges();
+        posAttr.addUpdateRange(0, floatCount);
+        posAttr.needsUpdate = true;
+        colAttr.clearUpdateRanges();
+        colAttr.addUpdateRange(0, floatCount);
+        colAttr.needsUpdate = true;
+      }
     } else if (targetOp === 0) {
       this.fireflyMat.opacity = 0;
       this.fireflies.visible = false;

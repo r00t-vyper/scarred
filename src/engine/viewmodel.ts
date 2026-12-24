@@ -111,6 +111,7 @@ export type HotbarSlotMode =
   | 'build'
   | 'medkit'
   | 'bedroll'
+  | 'binoculars'
   | 'bicycle'
   | 'moped'
   | 'kayak';
@@ -319,6 +320,14 @@ export interface ViewmodelUpdateParams {
   /** True angular sway from ScopeSwayController for authentic collimated optic reticle parallax */
   scopeSwayYawRad?: number;
   scopeSwayPitchRad?: number;
+  /** One-handed equipped throwable kind when held in hotbar */
+  throwableHold?: 'none' | 'dynamite' | 'frag_grenade';
+  /** 0..1 windup charge progress while holding LMB on a throwable */
+  throwChargeAlpha?: number;
+  /** 0..1 binoculars opacity multiplier (used to smoothly fade out viewmodel when PiP is disabled) */
+  binocularsOpacity?: number;
+  /** 1..0 forward follow-through timer right after releasing a throwable */
+  throwReleaseAlpha?: number;
 }
 
 interface EjectedShell {
@@ -467,6 +476,10 @@ export class ViewmodelRig {
   private readonly cuffMat: THREE.MeshStandardMaterial;
   private readonly gloveMat: THREE.MeshStandardMaterial;
   private readonly skinMat: THREE.MeshStandardMaterial;
+  private readonly binoFadeMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly binoBaseOpacities: number[] = [];
+  private lastBinoOpacity = 1;
+  private binoRaiseAlpha = 0;
   private lastSkinHex = -1;
   private dynamicSkinTex: THREE.CanvasTexture | null = null;
   private lastClothingKey = '';
@@ -2056,6 +2069,132 @@ export class ViewmodelRig {
     bedroll.position.set(-0.04, -0.04, -0.26);
     bedroll.rotation.set(0.14, 0.18, -0.06);
 
+    // --- 24c. High-Detail Tactical Field Binoculars (right-hand grip, gun-grade PBR materials & lenses) ---
+    const binoculars = new THREE.Group();
+    const binoArmorMat = oliveCrate.clone();
+    binoArmorMat.color.setHex(0x3a403a);
+    binoArmorMat.roughness = 0.92;
+    binoArmorMat.metalness = 0.08;
+    const binoRubberMat = leatherGripMat.clone();
+    binoRubberMat.color.setHex(0x232629);
+    binoRubberMat.roughness = 0.94;
+    binoRubberMat.metalness = 0.05;
+    const binoSteelMat = darkSteel.clone();
+    binoSteelMat.color.setHex(0x2b3036);
+    binoSteelMat.metalness = 0.68;
+    const binoAlloyMat = matteAlloy.clone();
+    binoAlloyMat.color.setHex(0x646c73);
+    binoAlloyMat.metalness = 0.56;
+    const binoBrassMat = brassAccent.clone();
+    binoBrassMat.metalness = 0.78;
+    const binoObjLensMat = new THREE.MeshStandardMaterial({
+      color: 0x0b2a36,
+      emissive: 0x0e4f52,
+      emissiveIntensity: 0.42,
+      roughness: 0.08,
+      metalness: 0.92,
+    });
+    const binoEyeLensMat = new THREE.MeshStandardMaterial({
+      color: 0x0f2538,
+      emissive: 0x1e4d6b,
+      emissiveIntensity: 0.32,
+      roughness: 0.06,
+      metalness: 0.95,
+    });
+    this.binoFadeMaterials.push(
+      binoArmorMat, binoRubberMat, binoSteelMat, binoAlloyMat, binoBrassMat, binoObjLensMat, binoEyeLensMat,
+    );
+    for (const bm of this.binoFadeMaterials) this.binoBaseOpacities.push(1.0);
+
+    const tubeHalfSep = 0.036;
+    for (const side of [-1, 1] as const) {
+      const tx = side * tubeHalfSep;
+      // Main stepped barrel (objective bell -> tapered mid-tube -> prism housing -> eyepiece neck)
+      const objBell = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.027, 0.068, 16), binoArmorMat);
+      objBell.rotation.x = Math.PI / 2;
+      objBell.position.set(tx, 0, -0.082);
+      const objBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.0305, 0.0305, 0.012, 16), binoSteelMat);
+      objBezel.rotation.x = Math.PI / 2;
+      objBezel.position.set(tx, 0, -0.114);
+      const objRim = new THREE.Mesh(new THREE.CylinderGeometry(0.0272, 0.0272, 0.008, 16), binoRubberMat);
+      objRim.rotation.x = Math.PI / 2;
+      objRim.position.set(tx, 0, -0.12);
+      const objLens = new THREE.Mesh(new THREE.CylinderGeometry(0.0245, 0.0245, 0.004, 16), binoObjLensMat);
+      objLens.rotation.x = Math.PI / 2;
+      objLens.position.set(tx, 0, -0.111);
+      const objRingTrim = new THREE.Mesh(new THREE.TorusGeometry(0.0278, 0.0018, 6, 18), binoAlloyMat);
+      objRingTrim.position.set(tx, 0, -0.106);
+
+      const midTube = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.0225, 0.072, 16), binoArmorMat);
+      midTube.rotation.x = Math.PI / 2;
+      midTube.position.set(tx, 0, -0.018);
+
+      // Tactile rubber armor grip ribs wrapped around each barrel
+      for (let ri = 0; ri < 3; ri++) {
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.0282 - ri * 0.0008, 0.0282 - ri * 0.0008, 0.009, 14), binoRubberMat);
+        rib.rotation.x = Math.PI / 2;
+        rib.position.set(tx, 0, -0.046 + ri * 0.022);
+        binoculars.add(rib);
+      }
+      // Subtle molded thumb-rest / side grip bolster
+      const gripBolster = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.024, 0.056), binoRubberMat);
+      gripBolster.position.set(tx + side * 0.024, -0.006, -0.016);
+
+      // Machined prism housing collar & eyepiece tube
+      const prismCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.0235, 0.0235, 0.028, 14), binoSteelMat);
+      prismCollar.rotation.x = Math.PI / 2;
+      prismCollar.position.set(tx, 0, 0.028);
+      const diopterRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0205, 0.0205, 0.016, 14), side === 1 ? binoBrassMat : binoAlloyMat);
+      diopterRing.rotation.x = Math.PI / 2;
+      diopterRing.position.set(tx, 0, 0.046);
+      const eyeCup = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0195, 0.022, 16), binoRubberMat);
+      eyeCup.rotation.x = Math.PI / 2;
+      eyeCup.position.set(tx, 0, 0.064);
+      const eyeLens = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.0165, 0.004, 16), binoEyeLensMat);
+      eyeLens.rotation.x = Math.PI / 2;
+      eyeLens.position.set(tx, 0, 0.058);
+
+      // Side strap lug & steel D-ring
+      const lug = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.012, 0.016), binoSteelMat);
+      lug.position.set(tx + side * 0.026, 0.012, 0.012);
+      const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.007, 0.0014, 6, 10), binoAlloyMat);
+      dRing.rotation.y = Math.PI / 2;
+      dRing.position.set(tx + side * 0.032, 0.012, 0.012);
+
+      // Lower dovetail rail ridge / plate
+      const underPlate = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.068), binoSteelMat);
+      underPlate.position.set(tx, -0.025, -0.034);
+
+      binoculars.add(
+        objBell, objBezel, objRim, objLens, objRingTrim,
+        midTube, gripBolster, prismCollar, diopterRing, eyeCup, eyeLens,
+        lug, dRing, underPlate,
+      );
+    }
+
+    // Center articulated hinge bridge, tension cap & knurled focus wheel
+    const bridgeFront = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.018, 0.022), binoSteelMat);
+    bridgeFront.position.set(0, 0.004, -0.056);
+    const bridgeRear = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.016, 0.020), binoSteelMat);
+    bridgeRear.position.set(0, 0.006, 0.018);
+    const hingeAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.118, 12), binoSteelMat);
+    hingeAxle.rotation.x = Math.PI / 2;
+    hingeAxle.position.set(0, 0.006, -0.022);
+    const tripodCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.010, 12), binoBrassMat);
+    tripodCap.rotation.x = Math.PI / 2;
+    tripodCap.position.set(0, 0.006, -0.084);
+    const focusWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.028, 16), binoRubberMat);
+    focusWheel.rotation.x = Math.PI / 2;
+    focusWheel.position.set(0, 0.016, -0.012);
+    const focusRingF = new THREE.Mesh(new THREE.TorusGeometry(0.0162, 0.0018, 6, 16), binoAlloyMat);
+    focusRingF.position.set(0, 0.016, -0.024);
+    const focusRingB = new THREE.Mesh(new THREE.TorusGeometry(0.0162, 0.0018, 6, 16), binoAlloyMat);
+    focusRingB.position.set(0, 0.016, 0.0);
+    // Top spec plate with brass rivets
+    const specPlate = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.004, 0.016), binoBrassMat);
+    specPlate.position.set(0.036, 0.0265, -0.018);
+    binoculars.add(bridgeFront, bridgeRear, hingeAxle, tripodCap, focusWheel, focusRingF, focusRingB, specPlate);
+
     // --- 25. First-Person Bicycle Handlebars ---
     const bikeBars = new THREE.Group();
     const bStem = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), darkSteel);
@@ -2255,6 +2394,7 @@ export class ViewmodelRig {
       build,
       medkit,
       bedroll,
+      binoculars,
       bicycle: bikeBars,
       moped: mopedBars,
       kayak: kayakPaddle,
@@ -2438,6 +2578,14 @@ export class ViewmodelRig {
         leftPos: [-0.22, -0.085, -0.14],
         leftRot: [0.22, 0.34, -0.16],
         leftVisible: true,
+        adsY: 0,
+      },
+      binoculars: {
+        rightPos: [0.062, -0.062, 0.022],
+        rightRot: [0.16, -0.24, 0.06],
+        leftPos: [-0.08, -0.12, -0.09],
+        leftRot: [0.22, -0.22, -0.08],
+        leftVisible: false,
         adsY: 0,
       },
     };
@@ -2984,9 +3132,14 @@ export class ViewmodelRig {
       isBlocking = false,
       scopeSwayYawRad = 0,
       scopeSwayPitchRad = 0,
+      throwableHold = 'none',
+      throwChargeAlpha = 0,
+      throwReleaseAlpha = 0,
+      binocularsOpacity = 1,
     } = params;
+    const isOneHandThrowable = throwableHold !== 'none' && this.activeMode === 'medkit';
     if (this.activeMode === 'medkit') {
-      this.setConsumableKey(consumableKey);
+      this.setConsumableKey(isOneHandThrowable ? throwableHold : consumableKey);
     }
     this.wristWatchGroup.visible = Boolean(watchEquipped) && !(this.activeMode === 'hunting_bow' && this.adsAlpha > 0.25);
 
@@ -3053,12 +3206,17 @@ export class ViewmodelRig {
       ((isSprinting && !ads && !isSwimming && !onLadder && reloadAlpha <= 0 ? 1 : 0) - this.sprintAlpha) *
       (1 - Math.exp(-sprintRate * dt));
 
+    const isBinoculars = this.activeMode === 'binoculars';
+    const targetBinoRaise = isBinoculars && ads && !isSwimming && !onLadder && !isSprinting && this.drawDelayTimer <= 0 ? 1 : 0;
+    this.binoRaiseAlpha += (targetBinoRaise - this.binoRaiseAlpha) * (1 - Math.exp(-15 * dt));
+
     const targetAds = ads && isFirearm && !isSwimming && !onLadder && reloadAlpha <= 0 && this.drawDelayTimer <= 0 ? 1 : 0;
     // Ultra-responsive ADS snap (HL2/CS feel)
     this.adsAlpha += (targetAds - this.adsAlpha) * (1 - Math.exp(-20 * adsSpeedMult * dt));
     const canBlock =
       isBlocking &&
       !isFirearm &&
+      !isBinoculars &&
       !isSwimming &&
       !onLadder &&
       reloadAlpha <= 0 &&
@@ -3777,6 +3935,37 @@ export class ViewmodelRig {
         eatRx = 0.38 * raise + chew * 3.4;
         eatRz = 0.18 * raise;
       }
+    } else if (isOneHandThrowable) {
+      // One-handed throwable stance: right hand carries dynamite/grenade upright on the right,
+      // coils overhead as charge builds, and whips sharply forward & down on release!
+      if (throwReleaseAlpha > 0.001) {
+        const snap = 1 - throwReleaseAlpha; // 0 at release -> 1 follow-through
+        const ease = Math.sin(snap * Math.PI * 0.5);
+        eatX = 0.14 - 0.24 * ease;
+        eatY = 0.14 - 0.36 * ease;
+        eatZ = 0.06 - 0.22 * ease;
+        eatRx = 0.72 - 1.68 * ease;
+        eatRy = -0.28 + 0.44 * ease;
+        eatRz = -0.24 + 0.42 * ease;
+      } else if (throwChargeAlpha > 0.001) {
+        const c = Math.min(1, throwChargeAlpha);
+        const coil = Math.sin(c * Math.PI * 0.5);
+        const tremor = Math.sin(timeSec * 18.0) * 0.004 * c;
+        eatX = 0.08 + 0.07 * coil + tremor;
+        eatY = 0.01 + 0.15 * coil;
+        eatZ = 0.02 + 0.08 * coil;
+        eatRx = 0.10 + 0.68 * coil;
+        eatRy = -0.10 - 0.22 * coil;
+        eatRz = -0.06 - 0.22 * coil;
+      } else {
+        // Confident one-handed ready pose tucked comfortably to the right
+        eatX = 0.085;
+        eatY = 0.015 + Math.sin(timeSec * 2.1) * 0.006;
+        eatZ = 0.02;
+        eatRx = 0.10;
+        eatRy = -0.08;
+        eatRz = -0.04 + Math.sin(timeSec * 1.2) * 0.025;
+      }
     } else if (activeAnimKind !== 'none' && this.activeMode === 'medkit') {
       // Gentle living idle hold sway for consumables
       eatY = 0.012 + Math.sin(timeSec * 1.9) * 0.005;
@@ -3811,17 +4000,59 @@ export class ViewmodelRig {
       }
     }
 
+    let binoX = 0;
+    let binoY = 0;
+    let binoZ = 0;
+    let binoRx = 0;
+    let binoRy = 0;
+    let binoRz = 0;
+    if (isBinoculars && this.binoRaiseAlpha > 0.002) {
+      const ba = this.binoRaiseAlpha;
+      const eased = ba * ba * (3 - 2 * ba);
+      binoX = -hipX * eased;
+      binoY = -hipY * eased;
+      binoZ = (-0.115 - hipZ) * eased;
+      binoRx = 0.015 * eased;
+      binoRy = 0.04 * eased;
+      binoRz = -0.02 * eased;
+    }
+
     this.weaponPivot.position.set(
-      px + switchDip * 0.032 + shoveX + eatX + blkX,
-      py - switchDip * 0.165 + shoveY + eatY + blkY,
-      pz + switchDip * 0.055 + shoveZ + eatZ + blkZ,
+      px + switchDip * 0.032 + shoveX + eatX + blkX + binoX,
+      py - switchDip * 0.165 + shoveY + eatY + blkY + binoY,
+      pz + switchDip * 0.055 + shoveZ + eatZ + blkZ + binoZ,
     );
     this.weaponPivot.rotation.set(
-      rotX - switchDip * 0.44 + shoveRx + eatRx + blkRx,
-      rotY - switchDip * 0.08 + shoveRy + eatRy + blkRy,
-      rotZ + switchDip * 0.16 + shoveRz + eatRz + blkRz,
+      rotX - switchDip * 0.44 + shoveRx + eatRx + blkRx + binoRx,
+      rotY - switchDip * 0.08 + shoveRy + eatRy + blkRy + binoRy,
+      rotZ + switchDip * 0.16 + shoveRz + eatRz + blkRz + binoRz,
     );
-    this.weaponPivot.visible = hideHands < 0.16 && Math.max(this.swimAlpha, this.ladderAlpha) < 0.12 && !scopedHideViewmodel;
+    const clampedBinoOp = Math.max(0, Math.min(1, isBinoculars ? binocularsOpacity : 1));
+    if (Math.abs(clampedBinoOp - this.lastBinoOpacity) > 0.008) {
+      this.lastBinoOpacity = clampedBinoOp;
+      const needTrans = clampedBinoOp < 0.992;
+      for (let i = 0; i < this.binoFadeMaterials.length; i++) {
+        const bm = this.binoFadeMaterials[i];
+        bm.transparent = needTrans;
+        bm.opacity = this.binoBaseOpacities[i] * clampedBinoOp;
+        bm.depthWrite = !needTrans;
+      }
+      // Fade right hand/sleeve subtly along with binoculars when PiP is disabled
+      const hideHandForFade = isBinoculars && clampedBinoOp < 0.992;
+      this.sleeveMat.transparent = hideHandForFade;
+      this.sleeveMat.opacity = clampedBinoOp;
+      this.cuffMat.transparent = hideHandForFade;
+      this.cuffMat.opacity = clampedBinoOp;
+      this.gloveMat.transparent = hideHandForFade;
+      this.gloveMat.opacity = clampedBinoOp;
+      this.skinMat.transparent = hideHandForFade;
+      this.skinMat.opacity = clampedBinoOp;
+    }
+    this.weaponPivot.visible =
+      hideHands < 0.16 &&
+      Math.max(this.swimAlpha, this.ladderAlpha) < 0.12 &&
+      !scopedHideViewmodel &&
+      (!isBinoculars || clampedBinoOp > 0.025);
     this.attachmentMountGroup.visible = isFirearm;
     if (this.activeCollimatedMat) {
       this.activeCollimatedMat.uniforms.uAds.value = this.adsAlpha;
@@ -3927,21 +4158,26 @@ export class ViewmodelRig {
     const isFistGuard = this.activeMode === 'empty_hand' && this.blockAlpha > 0.005;
     const fg = isFistGuard ? this.blockAlpha : 0;
     const fgWave = fg * Math.sin(timeSec * 3.1) * 0.008;
+    const throwArmShiftX = isOneHandThrowable ? (throwReleaseAlpha > 0.01 ? -0.04 * (1 - throwReleaseAlpha) : 0.065 + throwChargeAlpha * 0.04) : 0;
+    const throwArmShiftY = isOneHandThrowable ? (throwReleaseAlpha > 0.01 ? 0.06 * throwReleaseAlpha - 0.10 * (1 - throwReleaseAlpha) : 0.01 + throwChargeAlpha * 0.075) : 0;
+    const throwArmShiftZ = isOneHandThrowable ? (throwReleaseAlpha > 0.01 ? -0.14 * (1 - throwReleaseAlpha) : throwChargeAlpha * 0.06) : 0;
+    const throwArmRotX = isOneHandThrowable ? (throwReleaseAlpha > 0.01 ? 0.55 - 1.15 * (1 - throwReleaseAlpha) : throwChargeAlpha * 0.42) : 0;
     this.rightGripArm.position.set(
-      pose.rightPos[0] - fg * 0.095,
-      pose.rightPos[1] + bowDrawLiftY + fg * 0.165 + fgWave + (isBike ? Math.abs(bobOffsetY) * 0.06 : isKayak ? strokeCos * 0.025 : (this.activeMode === 'slingshot' || this.activeMode === 'slingshot_pro') ? -bowDrawAlpha * 0.012 : 0),
-      pose.rightPos[2] + drawArmPull + kayakArmShiftR + fg * -0.055,
+      pose.rightPos[0] - fg * 0.095 + throwArmShiftX,
+      pose.rightPos[1] + bowDrawLiftY + fg * 0.165 + fgWave + throwArmShiftY + (isBike ? Math.abs(bobOffsetY) * 0.06 : isKayak ? strokeCos * 0.025 : (this.activeMode === 'slingshot' || this.activeMode === 'slingshot_pro') ? -bowDrawAlpha * 0.012 : 0),
+      pose.rightPos[2] + drawArmPull + kayakArmShiftR + fg * -0.055 + throwArmShiftZ,
     );
     this.rightGripArm.rotation.set(
-      pose.rightRot[0] + fg * 0.42 + (isKayak ? strokeCos * 0.08 : 0),
+      pose.rightRot[0] + fg * 0.42 + throwArmRotX + (isKayak ? strokeCos * 0.08 : 0),
       pose.rightRot[1] + fg * 0.28,
-      pose.rightRot[2] + fg * 0.22,
+      pose.rightRot[2] + fg * 0.22 - (isOneHandThrowable ? throwChargeAlpha * 0.18 : 0),
     );
 
     const leftReloadDrop = reloadAlpha > 0.12 && reloadAlpha < 0.85 ? Math.sin(((reloadAlpha - 0.12) / 0.73) * Math.PI) * 0.14 : 0;
     const hideLeftForLight =
       !isBike && !isKayak && !isFistGuard && lightOn && activeLight !== 'none' && !scopedHideViewmodel && this.adsAlpha < 0.6;
-    this.leftGripArm.visible = (pose.leftVisible || isFistGuard) && !hideLeftForLight;
+    // Keep throwables strictly one-handed (right hand only; hide left arm!)
+    this.leftGripArm.visible = (pose.leftVisible || isFistGuard) && !hideLeftForLight && !isOneHandThrowable;
     this.leftGripArm.position.set(
       pose.leftPos[0] + fg * 0.035,
       pose.leftPos[1] - leftReloadDrop + fg * 0.155 - fgWave + (isBike ? Math.abs(bobOffsetY) * 0.06 : isKayak ? -strokeCos * 0.025 : 0),

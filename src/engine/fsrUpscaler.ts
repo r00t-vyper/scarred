@@ -138,6 +138,8 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
   uniform sampler2D tPrevMotion;
   uniform vec2 uInputSize;
   uniform vec2 uOutputSize;
+  uniform vec2 uInputTexel;
+  uniform vec2 uOutputTexel;
   uniform float uHasHistory;
   uniform float uResetHistory;
   uniform float uFloatMotion;
@@ -180,7 +182,7 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     return sanitizeHdr(texture2D(tColor, clamp(uv, vec2(0.0005), vec2(0.9995))).rgb);
   }
 
-  vec3 sampleHistoryCatmullRom(sampler2D tex, vec2 uv, vec2 texSize) {
+  vec3 sampleHistoryCatmullRom(sampler2D tex, vec2 uv, vec2 texSize, vec2 invSize) {
     vec2 samplePos = uv * texSize;
     vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
     vec2 f = samplePos - texPos1;
@@ -193,7 +195,6 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     vec2 w12 = w1 + w2;
     vec2 offset12 = w2 / max(w12, vec2(1e-5));
 
-    vec2 invSize = 1.0 / max(texSize, vec2(1.0));
     vec2 tc0  = (texPos1 - 1.0) * invSize;
     vec2 tc3  = (texPos1 + 2.0) * invSize;
     vec2 tc12 = (texPos1 + offset12) * invSize;
@@ -221,10 +222,10 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
       return;
     }
 
-    vec2 inTexel = 1.0 / max(uInputSize, vec2(1.0));
-    vec3 currentHdr = vec3(0.0);
+    vec2 inTexel = uInputTexel;
+    vec3 currentC = vec3(0.0);
 
-    // 3x3 YCoCg variance bounding box in Karis-compressed space (reuse center tap)
+    // 3x3 YCoCg variance bounding box in Karis-compressed space (reuse center compressHdr tap)
     vec3 m1 = vec3(0.0);
     vec3 m2 = vec3(0.0);
     vec3 nMin = vec3(1e5);
@@ -241,8 +242,9 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     for (int oy = -1; oy <= 1; oy++) {
       for (int ox = -1; ox <= 1; ox++) {
         vec3 tap = sampleInput(vUv + vec2(float(ox), float(oy)) * inTexel);
-        if (ox == 0 && oy == 0) currentHdr = tap;
-        vec3 s = rgbToYCoCg(compressHdr(tap));
+        vec3 cTap = compressHdr(tap);
+        if (ox == 0 && oy == 0) currentC = cTap;
+        vec3 s = rgbToYCoCg(cTap);
         m1 += s;
         m2 += s * s;
         nMin = min(nMin, s);
@@ -256,19 +258,21 @@ const FSR3_TEMPORAL_FRAG = /* glsl */ `
     vec3 clipMin = max(nMin, mu - sigma * gamma);
     vec3 clipMax = min(nMax, mu + sigma * gamma);
 
-    vec3 historyHdr = sampleHistoryCatmullRom(tHistory, clamp(prevUv, vec2(0.0), vec2(1.0)), uOutputSize);
+    vec3 historyHdr = sampleHistoryCatmullRom(tHistory, clamp(prevUv, vec2(0.0), vec2(1.0)), uOutputSize, uOutputTexel);
     vec3 historyYcc = clamp(rgbToYCoCg(compressHdr(historyHdr)), clipMin, clipMax);
     vec3 clampedHistory = yCoCgToRgb(historyYcc);
 
-    float prevDepth = texture2D(tPrevMotion, clamp(prevUv, vec2(0.0), vec2(1.0))).z;
-    float relDepth = abs(curDepth - prevDepth) / max(min(curDepth, prevDepth), 0.0015);
+    float disocc = 0.0;
+    if (uFloatMotion > 0.5) {
+      float prevDepth = texture2D(tPrevMotion, clamp(prevUv, vec2(0.0), vec2(1.0))).z;
+      float relDepth = abs(curDepth - prevDepth) / max(min(curDepth, prevDepth), 0.0015);
+      disocc = smoothstep(0.06, 0.18, relDepth) * (curDepth < 0.999 ? 1.0 : 0.0);
+    }
     float velMag = length(vel);
-    float disocc = smoothstep(0.06, 0.18, relDepth) * (curDepth < 0.999 ? 1.0 : 0.0);
 
     float baseAlpha = mix(0.88, 0.56, clamp(velMag * 24.0, 0.0, 1.0));
     float historyWeight = (inBounds && motionValid > 0.5) ? baseAlpha * (1.0 - disocc * 0.9) : 0.0;
 
-    vec3 currentC = compressHdr(currentHdr);
     vec3 resultHdr = decompressHdr(mix(currentC, clampedHistory, historyWeight));
     gl_FragColor = vec4(resultHdr, 1.0);
   }
@@ -322,20 +326,20 @@ const FSR3_FRAMEGEN_FRAG = /* glsl */ `
     float curDepth = best.z;
     float motionValid = best.w;
 
-    // Nearest forward-order frame prevents double-exposure ghosting on cuts & whips
-    vec3 fallback = sanitizeHdr(
-      uBlendPhase < 0.5
-        ? texture2D(tPrevAccum, vUv).rgb
-        : texture2D(tCurAccum, vUv).rgb
-    );
-
-    // Mask viewmodel strictly by center pixel depth so background edge avoids a 1px halo
+    // Mask viewmodel BEFORE fetching fallback so viewmodel pixels do 2 fetches instead of 3 (Pass 3.2)
     if (uMaskViewmodel > 0.5 && centerM.z * uCameraFar < 0.92) {
       vec3 cPrevVm = sanitizeHdr(texture2D(tPrevAccum, vUv).rgb);
       vec3 cCurVm  = sanitizeHdr(texture2D(tCurAccum, vUv).rgb);
       gl_FragColor = vec4(mix(cPrevVm, cCurVm, uBlendPhase), 1.0);
       return;
     }
+
+    // Nearest forward-order frame prevents double-exposure ghosting on cuts & whips
+    vec3 fallback = sanitizeHdr(
+      uBlendPhase < 0.5
+        ? texture2D(tPrevAccum, vUv).rgb
+        : texture2D(tCurAccum, vUv).rgb
+    );
 
     float rawVLen = length(vel);
     // Smoothly disable warp on extreme mouse whips instead of hard-clamping ghost streaks
@@ -387,6 +391,7 @@ const FSR3_RCAS_FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D tInput;
   uniform vec2 uOutputSize;
+  uniform vec2 uOutputTexel;
   uniform float uSharpness;
   uniform float uExposure;
   varying vec2 vUv;
@@ -421,7 +426,7 @@ const FSR3_RCAS_FRAG = /* glsl */ `
   }
 
   void main() {
-    vec2 texel = 1.0 / max(uOutputSize, vec2(1.0));
+    vec2 texel = uOutputTexel;
     // Run RCAS contrast-adaptive sharpening in cheap Reinhard-compressed linear space
     // and apply ACES + linear->sRGB only once on the final output pixel (5x faster!).
     vec3 cH = fetchHdr(vUv);
@@ -484,7 +489,17 @@ export class Fsr3TemporalUpscaler {
   private sharpness = 0.65;
   private exposure = 1.0;
   private lastMaskViewmodel = 0.0;
+  private lastCameraNear = -1;
   private lastCameraFar = 380;
+  private lastMotionNear = -1;
+  private lastMotionFar = -1;
+  private lastMotionMask = -1;
+  private readonly renderResult = {
+    inputWidth: 0,
+    inputHeight: 0,
+    frameGenActive: false,
+    deferredPresent: false,
+  };
 
   private inputW = 0;
   private inputH = 0;
@@ -557,6 +572,8 @@ export class Fsr3TemporalUpscaler {
         tPrevMotion: { value: null },
         uInputSize: { value: new THREE.Vector2(1, 1) },
         uOutputSize: { value: new THREE.Vector2(1, 1) },
+        uInputTexel: { value: new THREE.Vector2(1, 1) },
+        uOutputTexel: { value: new THREE.Vector2(1, 1) },
         uHasHistory: { value: 0 },
         uResetHistory: { value: 0 },
         uFloatMotion: { value: floatFlag },
@@ -591,6 +608,7 @@ export class Fsr3TemporalUpscaler {
       uniforms: {
         tInput: { value: null },
         uOutputSize: { value: new THREE.Vector2(1, 1) },
+        uOutputTexel: { value: new THREE.Vector2(1, 1) },
         uSharpness: { value: this.sharpness },
         uExposure: { value: this.exposure },
       },
@@ -782,8 +800,25 @@ export class Fsr3TemporalUpscaler {
 
     this.temporalMat.uniforms.uInputSize.value.set(safeInW, safeInH);
     this.temporalMat.uniforms.uOutputSize.value.set(safeOutW, safeOutH);
+    this.temporalMat.uniforms.uInputTexel.value.set(1 / safeInW, 1 / safeInH);
+    this.temporalMat.uniforms.uOutputTexel.value.set(1 / safeOutW, 1 / safeOutH);
     this.frameGenMat.uniforms.uInputTexel.value.set(1 / safeInW, 1 / safeInH);
     this.rcasMat.uniforms.uOutputSize.value.set(safeOutW, safeOutH);
+    this.rcasMat.uniforms.uOutputTexel.value.set(1 / safeOutW, 1 / safeOutH);
+    // Bind tDepth once when targets are created (Pass 3.7)
+    this.motionMat.uniforms.tDepth.value = this.sceneRt.depthTexture;
+    this.lastMotionNear = -1;
+    this.lastMotionFar = -1;
+    this.lastMotionMask = -1;
+  }
+
+  private syncExposure(): void {
+    const nextExp = this.explicitExposure
+      ? this.exposure
+      : (this.renderer.toneMappingExposure || this.exposure);
+    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExp) > 1e-4) {
+      this.rcasMat.uniforms.uExposure.value = nextExp;
+    }
   }
 
   /**
@@ -808,13 +843,8 @@ export class Fsr3TemporalUpscaler {
     const inH = Math.max(90, Math.round(outHeightPx * clampedScale));
     this.ensureTargets(inW, inH, outWidthPx, outHeightPx);
 
-    // Sync exposure with renderer only when changed
-    const nextExp = this.explicitExposure
-      ? this.exposure
-      : (this.renderer.toneMappingExposure || this.exposure);
-    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExp) > 1e-4) {
-      this.rcasMat.uniforms.uExposure.value = nextExp;
-    }
+    // Sync exposure with renderer only when changed (Pass 3.6)
+    this.syncExposure();
 
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
@@ -847,83 +877,94 @@ export class Fsr3TemporalUpscaler {
     camera.projectionMatrix.elements[8] += (jx * 2.0) / inW;
     camera.projectionMatrix.elements[9] += (jy * 2.0) / inH;
 
-    // 1. Render 3D scene with HDR color + hardware depth at internal resolution (always restore camera matrix!)
+    let frameGenActive = false;
+    let deferredPresent = false;
+    // Wrap passes 1-4 in one try/finally so autoClear, projectionMatrix, and prevTarget are ALWAYS restored (Pass 3.5)
     try {
+      // 1. Render 3D scene with HDR color + hardware depth at internal resolution
       this.renderer.setRenderTarget(this.sceneRt);
       this.renderer.render(scene, camera);
+      camera.projectionMatrix.copy(this.savedProj);
+
+      const curIdx = this.pingIdx;
+      const prevIdx = 1 - curIdx;
+      const curMotionRt = this.motionRts[curIdx]!;
+      const prevMotionRt = this.motionRts[prevIdx]!;
+      const curAccumRt = this.accumRts[curIdx]!;
+      const prevAccumRt = this.accumRts[prevIdx]!;
+
+      this.lastMaskViewmodel = opts?.maskViewmodel ? 1.0 : 0.0;
+      this.lastCameraNear = camera.near;
+      this.lastCameraFar = camera.far;
+
+      // Fullscreen quad passes write every pixel — disable redundant clears
+      this.renderer.autoClear = false;
+
+      // 2. Compute screen-space motion vectors from depth + camera reprojection (tDepth bound in ensureTargets)
+      this.motionMat.uniforms.uInvViewProj.value.copy(this.invViewProj);
+      this.motionMat.uniforms.uPrevViewProj.value.copy(
+        this.hasHistory && !resetHistory ? this.prevViewProj : this.curViewProj,
+      );
+      this.motionMat.uniforms.uCurCamPos.value.copy(this.curCamPos);
+      this.motionMat.uniforms.uJitterUv.value.set(jitterUvX, jitterUvY);
+      if (this.lastMotionNear !== this.lastCameraNear) {
+        this.lastMotionNear = this.lastCameraNear;
+        this.motionMat.uniforms.uCameraNear.value = this.lastCameraNear;
+      }
+      if (this.lastMotionFar !== this.lastCameraFar) {
+        this.lastMotionFar = this.lastCameraFar;
+        this.motionMat.uniforms.uCameraFar.value = this.lastCameraFar;
+      }
+      if (this.lastMotionMask !== this.lastMaskViewmodel) {
+        this.lastMotionMask = this.lastMaskViewmodel;
+        this.motionMat.uniforms.uMaskViewmodel.value = this.lastMaskViewmodel;
+      }
+      this.quadMesh.material = this.motionMat;
+      this.renderer.setRenderTarget(curMotionRt);
+      this.renderer.render(this.quadScene, this.quadCamera);
+
+      // 3. Temporal Super Resolution accumulation (Catmull-Rom + Karis HDR + YCoCg clamp)
+      this.temporalMat.uniforms.tColor.value = this.sceneRt!.texture;
+      this.temporalMat.uniforms.tHistory.value = prevAccumRt.texture;
+      this.temporalMat.uniforms.tMotion.value = curMotionRt.texture;
+      this.temporalMat.uniforms.tPrevMotion.value = prevMotionRt.texture;
+      this.temporalMat.uniforms.uHasHistory.value = this.hasHistory && !resetHistory ? 1.0 : 0.0;
+      this.temporalMat.uniforms.uResetHistory.value = resetHistory ? 1.0 : 0.0;
+      this.quadMesh.material = this.temporalMat;
+      this.renderer.setRenderTarget(curAccumRt);
+      this.renderer.render(this.quadScene, this.quadCamera);
+
+      const nextHasTwoFrames = this.hasHistory && !resetHistory;
+      frameGenActive = this.frameGenMode !== 'off' && nextHasTwoFrames;
+      deferredPresent = Boolean(opts?.deferPresent && frameGenActive);
+
+      // 4. Present immediately unless caller is running forward-ordered FG interpolation first
+      if (!deferredPresent) {
+        this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
+        this.quadMesh.material = this.rcasMat;
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.quadScene, this.quadCamera);
+      }
+
+      this.prevViewProj.copy(this.curViewProj);
+      this.prevCamPos.copy(this.curCamPos);
+      this.prevCamFwd.copy(this.curCamFwd);
+      this.hasTwoFrames = nextHasTwoFrames;
+      this.hasHistory = true;
+      this.lastRealIdx = curIdx;
+      this.lastPrevIdx = prevIdx;
+      this.pingIdx = prevIdx;
     } finally {
       camera.projectionMatrix.copy(this.savedProj);
+      this.renderer.autoClear = prevAutoClear;
+      this.renderer.setRenderTarget(prevTarget);
     }
 
-    const curIdx = this.pingIdx;
-    const prevIdx = 1 - curIdx;
-    const curMotionRt = this.motionRts[curIdx]!;
-    const prevMotionRt = this.motionRts[prevIdx]!;
-    const curAccumRt = this.accumRts[curIdx]!;
-    const prevAccumRt = this.accumRts[prevIdx]!;
-
-    this.lastMaskViewmodel = opts?.maskViewmodel ? 1.0 : 0.0;
-    this.lastCameraFar = camera.far;
-
-    // Fullscreen quad passes write every pixel — disable redundant clears
-    this.renderer.autoClear = false;
-
-    // 2. Compute screen-space motion vectors from depth + camera reprojection
-    this.motionMat.uniforms.tDepth.value = this.sceneRt!.depthTexture;
-    this.motionMat.uniforms.uInvViewProj.value.copy(this.invViewProj);
-    this.motionMat.uniforms.uPrevViewProj.value.copy(
-      this.hasHistory && !resetHistory ? this.prevViewProj : this.curViewProj,
-    );
-    this.motionMat.uniforms.uCurCamPos.value.copy(this.curCamPos);
-    this.motionMat.uniforms.uJitterUv.value.set(jitterUvX, jitterUvY);
-    this.motionMat.uniforms.uCameraNear.value = camera.near;
-    this.motionMat.uniforms.uCameraFar.value = camera.far;
-    this.motionMat.uniforms.uMaskViewmodel.value = this.lastMaskViewmodel;
-    this.quadMesh.material = this.motionMat;
-    this.renderer.setRenderTarget(curMotionRt);
-    this.renderer.render(this.quadScene, this.quadCamera);
-
-    // 3. Temporal Super Resolution accumulation (Catmull-Rom + Karis HDR + YCoCg clamp)
-    this.temporalMat.uniforms.tColor.value = this.sceneRt!.texture;
-    this.temporalMat.uniforms.tHistory.value = prevAccumRt.texture;
-    this.temporalMat.uniforms.tMotion.value = curMotionRt.texture;
-    this.temporalMat.uniforms.tPrevMotion.value = prevMotionRt.texture;
-    this.temporalMat.uniforms.uHasHistory.value = this.hasHistory && !resetHistory ? 1.0 : 0.0;
-    this.temporalMat.uniforms.uResetHistory.value = resetHistory ? 1.0 : 0.0;
-    this.quadMesh.material = this.temporalMat;
-    this.renderer.setRenderTarget(curAccumRt);
-    this.renderer.render(this.quadScene, this.quadCamera);
-
-    const nextHasTwoFrames = this.hasHistory && !resetHistory;
-    const frameGenActive = this.frameGenMode !== 'off' && nextHasTwoFrames;
-    const deferredPresent = Boolean(opts?.deferPresent && frameGenActive);
-
-    // 4. Present immediately unless caller is running forward-ordered FG interpolation first
-    if (!deferredPresent) {
-      this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
-      this.quadMesh.material = this.rcasMat;
-      this.renderer.setRenderTarget(null);
-      this.renderer.render(this.quadScene, this.quadCamera);
-    }
-
-    this.prevViewProj.copy(this.curViewProj);
-    this.prevCamPos.copy(this.curCamPos);
-    this.prevCamFwd.copy(this.curCamFwd);
-    this.hasTwoFrames = nextHasTwoFrames;
-    this.hasHistory = true;
-    this.lastRealIdx = curIdx;
-    this.lastPrevIdx = prevIdx;
-    this.pingIdx = prevIdx;
-
-    this.renderer.autoClear = prevAutoClear;
-    this.renderer.setRenderTarget(prevTarget);
-
-    return {
-      inputWidth: this.inputW,
-      inputHeight: this.inputH,
-      frameGenActive,
-      deferredPresent,
-    };
+    this.renderResult.inputWidth = this.inputW;
+    this.renderResult.inputHeight = this.inputH;
+    this.renderResult.frameGenActive = frameGenActive;
+    this.renderResult.deferredPresent = deferredPresent;
+    return this.renderResult;
   }
 
   /**
@@ -939,20 +980,16 @@ export class Fsr3TemporalUpscaler {
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
-
-    const nextExpReal = this.explicitExposure
-      ? this.exposure
-      : (this.renderer.toneMappingExposure || this.exposure);
-    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExpReal) > 1e-4) {
-      this.rcasMat.uniforms.uExposure.value = nextExpReal;
+    try {
+      this.syncExposure();
+      this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
+      this.quadMesh.material = this.rcasMat;
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.quadScene, this.quadCamera);
+    } finally {
+      this.renderer.autoClear = prevAutoClear;
+      this.renderer.setRenderTarget(prevTarget);
     }
-    this.rcasMat.uniforms.tInput.value = curAccumRt.texture;
-    this.quadMesh.material = this.rcasMat;
-    this.renderer.setRenderTarget(null);
-    this.renderer.render(this.quadScene, this.quadCamera);
-
-    this.renderer.autoClear = prevAutoClear;
-    this.renderer.setRenderTarget(prevTarget);
     return true;
   }
 
@@ -972,12 +1009,7 @@ export class Fsr3TemporalUpscaler {
     this.renderer.autoClear = false;
 
     const clampedPhase = Math.max(0.05, Math.min(0.95, blendPhase));
-    const nextExpFg = this.explicitExposure
-      ? this.exposure
-      : (this.renderer.toneMappingExposure || this.exposure);
-    if (Math.abs(this.rcasMat.uniforms.uExposure.value - nextExpFg) > 1e-4) {
-      this.rcasMat.uniforms.uExposure.value = nextExpFg;
-    }
+    this.syncExposure();
 
     this.frameGenMat.uniforms.tPrevAccum.value = prevAccumRt.texture;
     this.frameGenMat.uniforms.tCurAccum.value = curAccumRt.texture;

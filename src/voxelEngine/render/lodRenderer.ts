@@ -43,6 +43,7 @@ interface GpuChunkEntry {
   readonly bucketCounts: Int32Array;
   readonly totalQuads: number;
   uploadTimeSec: number;
+  listIdx: number;
 }
 
 interface MultiDrawExt {
@@ -89,6 +90,8 @@ export class WebGL2LodRenderer implements IRenderBackend {
   private readonly mega: MegaBufferAllocator;
   private readonly multiDraw: MultiDrawExt | null;
   private readonly chunks = new Map<string, GpuChunkEntry>();
+  private readonly chunkList: GpuChunkEntry[] = [];
+  private readonly visibleChunks: GpuChunkEntry[] = [];
   private debugMode: DebugMode = DebugMode.Standard;
 
   // Uniform locations
@@ -184,19 +187,45 @@ export class WebGL2LodRenderer implements IRenderBackend {
     this.debugMode = mode;
   }
 
+  private putChunkEntry(entry: GpuChunkEntry): void {
+    const existing = this.chunks.get(entry.key);
+    if (existing) {
+      entry.listIdx = existing.listIdx;
+      this.chunkList[existing.listIdx] = entry;
+    } else {
+      entry.listIdx = this.chunkList.length;
+      this.chunkList.push(entry);
+    }
+    this.chunks.set(entry.key, entry);
+  }
+
+  private deleteChunkEntry(key: string): GpuChunkEntry | undefined {
+    const existing = this.chunks.get(key);
+    if (!existing) return undefined;
+    this.chunks.delete(key);
+    const idx = existing.listIdx;
+    const lastIdx = this.chunkList.length - 1;
+    if (idx !== lastIdx) {
+      const moved = this.chunkList[lastIdx]!;
+      moved.listIdx = idx;
+      this.chunkList[idx] = moved;
+    }
+    this.chunkList.pop();
+    return existing;
+  }
+
   uploadChunk(output: ChunkBuildOutput): boolean {
     const key = chunkKey(output.lod, output.cx, output.cy, output.cz);
     // Replace existing slot atomically after uploading new buffer
     const existing = this.chunks.get(key);
 
     if (output.kind !== ChunkKind.Mixed || output.quadCount === 0) {
-      if (existing) {
-        if (existing.handle > 0) this.mega.free(existing.handle);
-        this.chunks.delete(key);
+      if (existing && existing.handle > 0) {
+        this.mega.free(existing.handle);
       }
       const scale = 1 << output.lod;
       const worldSize = CHUNK_SIZE * scale;
-      this.chunks.set(key, {
+      this.putChunkEntry({
         key,
         lod: output.lod,
         cx: output.cx,
@@ -214,6 +243,7 @@ export class WebGL2LodRenderer implements IRenderBackend {
         bucketCounts: new Int32Array(BUCKET_COUNT),
         totalQuads: 0,
         uploadTimeSec: this.lastTimeSec,
+        listIdx: 0,
       });
       return true;
     }
@@ -228,7 +258,7 @@ export class WebGL2LodRenderer implements IRenderBackend {
 
     const scale = 1 << output.lod;
     const worldSize = CHUNK_SIZE * scale;
-    this.chunks.set(key, {
+    this.putChunkEntry({
       key,
       lod: output.lod,
       cx: output.cx,
@@ -246,16 +276,16 @@ export class WebGL2LodRenderer implements IRenderBackend {
       bucketCounts: new Int32Array(output.bucketCounts),
       totalQuads: output.quadCount,
       uploadTimeSec: this.lastTimeSec,
+      listIdx: 0,
     });
     return true;
   }
 
   removeChunk(lod: number, cx: number, cy: number, cz: number): void {
     const key = chunkKey(lod, cx, cy, cz);
-    const existing = this.chunks.get(key);
+    const existing = this.deleteChunkEntry(key);
     if (!existing) return;
     if (existing.handle > 0) this.mega.free(existing.handle);
-    this.chunks.delete(key);
   }
 
   private extractFrustumPlanes(m: Float32Array): void {
@@ -330,6 +360,29 @@ export class WebGL2LodRenderer implements IRenderBackend {
     let chunksUniformSkipped = 0;
     let bucketsCulled = 0;
 
+    // Single zero-allocation frustum cull pass before all 3 render passes
+    const allChunks = this.chunkList;
+    const vis = this.visibleChunks;
+    let visCount = 0;
+    for (let i = 0; i < allChunks.length; i++) {
+      const c = allChunks[i]!;
+      if (c.kind !== ChunkKind.Mixed || c.handle <= 0) {
+        chunksUniformSkipped++;
+        continue;
+      }
+      const x0 = c.worldMinX;
+      const y0 = c.worldMinY;
+      const z0 = c.worldMinZ;
+      if (!this.aabbInFrustum(x0, y0, z0, x0 + c.worldSize, y0 + c.worldSize, z0 + c.worldSize)) {
+        quadsCulled += c.totalQuads;
+        continue;
+      }
+      vis[visCount++] = c;
+    }
+
+    const megaBuf = this.mega.getBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, megaBuf);
+
     // Pass 0 (Opaque) + Pass 1 (Cutout), then Pass 2 (Translucent)
     for (let pass = 0; pass < 3; pass++) {
       if (pass === PassKind.Translucent) {
@@ -341,21 +394,14 @@ export class WebGL2LodRenderer implements IRenderBackend {
         gl.depthMask(true);
       }
 
-      this.chunks.forEach((c) => {
-        if (c.kind !== ChunkKind.Mixed || c.handle <= 0) {
-          if (pass === 0) chunksUniformSkipped++;
-          return;
-        }
+      for (let vi = 0; vi < visCount; vi++) {
+        const c = vis[vi]!;
         const x0 = c.worldMinX;
         const y0 = c.worldMinY;
         const z0 = c.worldMinZ;
         const x1 = x0 + c.worldSize;
         const y1 = y0 + c.worldSize;
         const z1 = z0 + c.worldSize;
-        if (!this.aabbInFrustum(x0, y0, z0, x1, y1, z1)) {
-          if (pass === 0) quadsCulled += c.totalQuads;
-          return;
-        }
 
         const baseQuadOff = this.mega.getOffsetQuads(c.handle);
         let chunkDrewAny = false;
@@ -388,7 +434,6 @@ export class WebGL2LodRenderer implements IRenderBackend {
           }
 
           const byteStart = (baseQuadOff + c.bucketOffsets[bIdx]!) * 8;
-          gl.bindBuffer(gl.ARRAY_BUFFER, this.mega.getBuffer());
           gl.vertexAttribIPointer(0, 2, gl.UNSIGNED_INT, 8, byteStart);
           gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0, cnt);
           drawCalls++;
@@ -396,7 +441,7 @@ export class WebGL2LodRenderer implements IRenderBackend {
         }
 
         if (chunkDrewAny && pass === 0) chunksRendered++;
-      });
+      }
     }
 
     gl.disable(gl.BLEND);
@@ -429,6 +474,8 @@ export class WebGL2LodRenderer implements IRenderBackend {
   dispose(): void {
     const gl = this.gl;
     this.chunks.clear();
+    this.chunkList.length = 0;
+    this.visibleChunks.length = 0;
     this.mega.dispose();
     gl.deleteTexture(this.paletteTex);
     gl.deleteTexture(this.materialTex);

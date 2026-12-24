@@ -682,13 +682,16 @@ export function isValidNaturalAnimalSpawn(
 ): { ok: boolean; groundY: number } {
   const vx = Math.floor(x / VOXEL_SIZE);
   const vz = Math.floor(z / VOXEL_SIZE);
-  const groundY = world.getGroundHeightAt(x, z);
+  const groundY = world.getStandableTerrainHeightAt(x, z);
   if (isNuclearAreaForWildlife(world, x, z, 22)) {
     return { ok: false, groundY };
   }
   const belowVy = Math.floor((groundY - 0.08) / VOXEL_SIZE);
   const belowBlock = world.getBlock(vx, belowVy, vz);
   if (belowBlock === BLOCK_IDS.AIR || belowBlock === BLOCK_IDS.SNOWMELT_WATER) {
+    return { ok: false, groundY };
+  }
+  if (belowVy > 3 && !world.isSolid(vx, belowVy - 1, vz)) {
     return { ok: false, groundY };
   }
   if (!world.isNaturalTerrainBlock(belowBlock)) {
@@ -1314,10 +1317,14 @@ export function stepWildlifeAndBirds(
       }
       a.vx *= Math.exp(-9 * dt);
       a.vz *= Math.exp(-9 * dt);
-      const stagFloor = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, stagRad * 0.7), 0.54);
-      const stagWater = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-      const stagInWater = stagWater > 0 && stagWater - stagFloor > 0.35;
-      resolveEntityVerticalMove(a, stagInWater ? Math.max(stagFloor, stagWater - 0.38) : stagFloor, 0.54, stagInWater, dt);
+      if (!world.hasColumnGenerator || world.isColumnGenerated(Math.floor(a.x / 8), Math.floor(a.z / 8))) {
+        const stagFloor = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, stagRad * 0.7), 0.54);
+        const stagWater = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        const stagInWater = stagWater > 0 && stagWater - stagFloor > 0.35;
+        resolveEntityVerticalMove(a, stagInWater ? Math.max(stagFloor, stagWater - 0.38) : stagFloor, 0.54, stagInWater, dt);
+      } else {
+        a.vy = 0;
+      }
       continue;
     }
     if (!a.alive) {
@@ -1969,6 +1976,11 @@ export function stepWildlifeAndBirds(
           }
         }
         const applyWildlifeIdleGravity = () => {
+          if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(a.x / 8), Math.floor(a.z / 8))) {
+            wildlifeGroundCache.delete(a.id);
+            a.vy = 0;
+            return;
+          }
           let gCache = wildlifeGroundCache.get(a.id);
           const dxC = gCache ? a.x - gCache.x : 99;
           const dzC = gCache ? a.z - gCache.z : 99;
@@ -2023,6 +2035,11 @@ export function stepWildlifeAndBirds(
     } else {
       a.vx = 0;
       a.vz = 0;
+      if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(a.x / 8), Math.floor(a.z / 8))) {
+        wildlifeGroundCache.delete(a.id);
+        a.vy = 0;
+        continue;
+      }
       let gCache = wildlifeGroundCache.get(a.id);
       const dxC = gCache ? a.x - gCache.x : 99;
       const dzC = gCache ? a.z - gCache.z : 99;

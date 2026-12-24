@@ -36,6 +36,7 @@ interface ActiveImpactDecal {
 
 const MAX_BLOOD_DECALS = 64;
 const MAX_IMPACT_DECALS = 96;
+const MAX_WALL_DECALS_PER_KIND = 160;
 
 function makePixelTexture(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -475,6 +476,13 @@ export class WorldDecalManager {
   private readonly footprintTex: THREE.CanvasTexture;
   private readonly wallTextures: Record<WallDecalPlacement['kind'], THREE.CanvasTexture>;
   private readonly wallMats: Record<WallDecalPlacement['kind'], THREE.MeshLambertMaterial>;
+  private readonly wallInstanced: Record<WallDecalPlacement['kind'], THREE.InstancedMesh>;
+  private readonly wallCounts: Record<WallDecalPlacement['kind'], number> = {
+    note: 0, painting: 0, poster: 0, map: 0, warning: 0,
+  };
+  private readonly wallCursors: Record<WallDecalPlacement['kind'], number> = {
+    note: 0, painting: 0, poster: 0, map: 0, warning: 0,
+  };
   private readonly seenWallKeys = new Set<string>();
   private readonly bloodGeo = new THREE.PlaneGeometry(0.46, 0.46);
   private readonly impactGeo = new THREE.PlaneGeometry(1, 1);
@@ -528,6 +536,11 @@ export class WorldDecalManager {
   }> = [];
   private footInstCursor = 0;
   private pawInstCursor = 0;
+  private footMaxCount = 0;
+  private pawMaxCount = 0;
+  private bloodActiveMax: number[] = [];
+  private impactActiveMax: number[] = [];
+  private trackMaxCount = 0;
   private readonly tireTrackInstanced: THREE.InstancedMesh;
   private readonly tireTrackMat: THREE.MeshLambertMaterial;
   private readonly tireTrackSlots: Array<{
@@ -603,6 +616,19 @@ export class WorldDecalManager {
       map: makeWallMat('map'),
       warning: makeWallMat('warning'),
     };
+    this.wallInstanced = {
+      note: new THREE.InstancedMesh(this.wallGeo, this.wallMats.note, MAX_WALL_DECALS_PER_KIND),
+      painting: new THREE.InstancedMesh(this.wallGeo, this.wallMats.painting, MAX_WALL_DECALS_PER_KIND),
+      poster: new THREE.InstancedMesh(this.wallGeo, this.wallMats.poster, MAX_WALL_DECALS_PER_KIND),
+      map: new THREE.InstancedMesh(this.wallGeo, this.wallMats.map, MAX_WALL_DECALS_PER_KIND),
+      warning: new THREE.InstancedMesh(this.wallGeo, this.wallMats.warning, MAX_WALL_DECALS_PER_KIND),
+    };
+    for (const kind of Object.keys(this.wallInstanced) as WallDecalPlacement['kind'][]) {
+      const wInst = this.wallInstanced[kind];
+      wInst.count = 0;
+      wInst.frustumCulled = false;
+      this.wallGroup.add(wInst);
+    }
     for (let i = 0; i < this.bloodTextures.length; i++) {
       const mat = new THREE.MeshLambertMaterial({
         map: this.bloodTextures[i],
@@ -614,7 +640,7 @@ export class WorldDecalManager {
         polygonOffsetUnits: -3,
       });
       const inst = new THREE.InstancedMesh(this.bloodGeo, mat, MAX_BLOOD_DECALS);
-      inst.count = MAX_BLOOD_DECALS;
+      inst.count = 0;
       inst.frustumCulled = false;
       for (let j = 0; j < MAX_BLOOD_DECALS; j++) {
         inst.setMatrixAt(j, this.hiddenMatrix);
@@ -625,6 +651,7 @@ export class WorldDecalManager {
       this.bloodInstanced.push(inst);
       this.bloodTexCursors.push(0);
       this.bloodDirty.push(false);
+      this.bloodActiveMax.push(0);
     }
 
     // Batched InstancedMesh pools for bullet (0..2) and melee (3..4) impact decals (5 draw calls vs 96)
@@ -641,7 +668,7 @@ export class WorldDecalManager {
         polygonOffsetUnits: -3,
       });
       const inst = new THREE.InstancedMesh(this.impactGeo, mat, MAX_IMPACT_DECALS);
-      inst.count = MAX_IMPACT_DECALS;
+      inst.count = 0;
       inst.frustumCulled = false;
       for (let j = 0; j < MAX_IMPACT_DECALS; j++) {
         inst.setMatrixAt(j, this.hiddenMatrix);
@@ -654,6 +681,7 @@ export class WorldDecalManager {
       this.impactInstanced.push(inst);
       this.impactTexCursors.push(0);
       this.impactDirty.push(false);
+      this.impactActiveMax.push(0);
     }
 
     this.footMat = new THREE.MeshLambertMaterial({
@@ -667,7 +695,7 @@ export class WorldDecalManager {
       polygonOffsetUnits: -2,
     });
     this.footInstanced = new THREE.InstancedMesh(this.footprintGeo, this.footMat, 128);
-    this.footInstanced.count = 128;
+    this.footInstanced.count = 0;
     this.footInstanced.frustumCulled = false;
     for (let j = 0; j < 128; j++) {
       this.footInstanced.setMatrixAt(j, this.hiddenMatrix);
@@ -688,7 +716,7 @@ export class WorldDecalManager {
       polygonOffsetUnits: -2,
     });
     this.pawInstanced = new THREE.InstancedMesh(this.footprintGeo, this.pawMat, 128);
-    this.pawInstanced.count = 128;
+    this.pawInstanced.count = 0;
     this.pawInstanced.frustumCulled = false;
     for (let j = 0; j < 128; j++) {
       this.pawInstanced.setMatrixAt(j, this.hiddenMatrix);
@@ -709,7 +737,7 @@ export class WorldDecalManager {
       polygonOffsetUnits: -2,
     });
     this.tireTrackInstanced = new THREE.InstancedMesh(this.tireTrackGeo, this.tireTrackMat, 96);
-    this.tireTrackInstanced.count = 96;
+    this.tireTrackInstanced.count = 0;
     this.tireTrackInstanced.frustumCulled = false;
     for (let j = 0; j < 96; j++) {
       this.tireTrackInstanced.setMatrixAt(j, this.hiddenMatrix);
@@ -725,34 +753,52 @@ export class WorldDecalManager {
   }
 
   loadWallDecals(placements: WallDecalPlacement[]): void {
-    // Clear existing wall decals (shared wallMats stay alive until dispose())
-    while (this.wallGroup.children.length > 0) {
-      this.wallGroup.remove(this.wallGroup.children[0]);
+    // Reset all 5 instanced wall decal pools (shared materials/geometries stay alive until dispose())
+    for (const kind of Object.keys(this.wallInstanced) as WallDecalPlacement['kind'][]) {
+      this.wallCounts[kind] = 0;
+      this.wallCursors[kind] = 0;
+      this.wallInstanced[kind].count = 0;
     }
     this.seenWallKeys.clear();
     this.appendWallDecals(placements);
   }
 
   appendWallDecals(placements: WallDecalPlacement[]): void {
-    const MAX_WALL_DECALS = 512;
-    for (const p of placements) {
+    const d = this.dummyObj;
+    const touched: Record<WallDecalPlacement['kind'], [number, number]> = {
+      note: [1e9, -1], painting: [1e9, -1], poster: [1e9, -1], map: [1e9, -1], warning: [1e9, -1],
+    };
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
       const key = `${p.kind}:${Math.round(p.x * 10)},${Math.round(p.y * 10)},${Math.round(p.z * 10)}`;
       if (this.seenWallKeys.has(key)) continue;
       this.seenWallKeys.add(key);
 
-      if (this.wallGroup.children.length >= MAX_WALL_DECALS) {
-        const oldest = this.wallGroup.children[0];
-        if (oldest) this.wallGroup.remove(oldest);
-        const firstKey = this.seenWallKeys.values().next().value;
-        if (firstKey !== undefined && firstKey !== key) this.seenWallKeys.delete(firstKey);
+      const inst = this.wallInstanced[p.kind];
+      const slotIdx = this.wallCursors[p.kind];
+      this.wallCursors[p.kind] = (slotIdx + 1) % MAX_WALL_DECALS_PER_KIND;
+      if (this.wallCounts[p.kind] < MAX_WALL_DECALS_PER_KIND) {
+        this.wallCounts[p.kind]++;
+        inst.count = this.wallCounts[p.kind];
       }
-
-      const mesh = new THREE.Mesh(this.wallGeo, this.wallMats[p.kind]);
       const scale = p.kind === 'painting' || p.kind === 'map' ? 1.25 : p.kind === 'note' ? 0.72 : 0.96;
-      mesh.scale.set(scale, scale, 1);
-      mesh.position.set(p.x + p.nx * 0.015, p.y, p.z + p.nz * 0.015);
-      mesh.lookAt(p.x + p.nx * 2, p.y, p.z + p.nz * 2);
-      this.wallGroup.add(mesh);
+      d.scale.set(scale, scale, 1);
+      d.position.set(p.x + p.nx * 0.015, p.y, p.z + p.nz * 0.015);
+      d.lookAt(p.x + p.nx * 2, p.y, p.z + p.nz * 2);
+      d.updateMatrix();
+      inst.setMatrixAt(slotIdx, d.matrix);
+      const rng = touched[p.kind];
+      if (slotIdx < rng[0]) rng[0] = slotIdx;
+      if (slotIdx > rng[1]) rng[1] = slotIdx;
+    }
+    for (const kind of Object.keys(touched) as WallDecalPlacement['kind'][]) {
+      const [lo, hi] = touched[kind];
+      if (hi >= lo) {
+        const attr = this.wallInstanced[kind].instanceMatrix;
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(lo * 16, (hi - lo + 1) * 16);
+        attr.needsUpdate = true;
+      }
     }
   }
 
@@ -802,6 +848,8 @@ export class WorldDecalManager {
       if (slot.active) {
         const oldInst = this.bloodInstanced[slot.texIdx];
         oldInst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        oldInst.instanceMatrix.clearUpdateRanges();
+        oldInst.instanceMatrix.addUpdateRange(slot.instIdx * 16, 16);
         oldInst.instanceMatrix.needsUpdate = true;
       }
       const instIdx = this.bloodTexCursors[texIdx] % MAX_BLOOD_DECALS;
@@ -825,6 +873,12 @@ export class WorldDecalManager {
 
     const inst = this.bloodInstanced[texIdx];
     inst.setMatrixAt(slot.instIdx, d.matrix);
+    if (slot.instIdx + 1 > this.bloodActiveMax[texIdx]) {
+      this.bloodActiveMax[texIdx] = slot.instIdx + 1;
+      inst.count = this.bloodActiveMax[texIdx];
+    }
+    inst.instanceMatrix.clearUpdateRanges();
+    inst.instanceMatrix.addUpdateRange(slot.instIdx * 16, 16);
     inst.instanceMatrix.needsUpdate = true;
   }
 
@@ -893,6 +947,8 @@ export class WorldDecalManager {
       if (slot.active) {
         const oldInst = this.impactInstanced[slot.poolIdx];
         oldInst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        oldInst.instanceMatrix.clearUpdateRanges();
+        oldInst.instanceMatrix.addUpdateRange(slot.instIdx * 16, 16);
         oldInst.instanceMatrix.needsUpdate = true;
       }
       slot.poolIdx = poolIdx;
@@ -909,8 +965,18 @@ export class WorldDecalManager {
     const inst = this.impactInstanced[poolIdx];
     inst.setMatrixAt(instIdx, d.matrix);
     inst.setColorAt(instIdx, this.tmpColor.setHex(spec.decalTint));
+    if (instIdx + 1 > this.impactActiveMax[poolIdx]) {
+      this.impactActiveMax[poolIdx] = instIdx + 1;
+      inst.count = this.impactActiveMax[poolIdx];
+    }
+    inst.instanceMatrix.clearUpdateRanges();
+    inst.instanceMatrix.addUpdateRange(instIdx * 16, 16);
     inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    if (inst.instanceColor) {
+      inst.instanceColor.clearUpdateRanges();
+      inst.instanceColor.addUpdateRange(instIdx * 3, 3);
+      inst.instanceColor.needsUpdate = true;
+    }
   }
 
   spawnFootprint(
@@ -935,16 +1001,6 @@ export class WorldDecalManager {
             : isWet
               ? 0x241a12
               : 0x3b2f22;
-    const baseOpacity =
-      surface === 'snow'
-        ? 0.58
-        : surface === 'mud'
-          ? isWet ? 0.68 : 0.54
-          : surface === 'sand'
-            ? isWet ? 0.36 : 0.24
-            : isWet
-              ? 0.58
-              : 0.34;
     const isPaw = Boolean(opts?.isPaw);
     const maxAge = surface === 'sand' ? 18 : surface === 'snow' ? 32 : 26;
     const baseScale = isPaw ? 0.72 : 1.0;
@@ -960,6 +1016,8 @@ export class WorldDecalManager {
       if (slot.active) {
         const oldInst = slot.isPaw ? this.pawInstanced : this.footInstanced;
         oldInst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
+        oldInst.instanceMatrix.clearUpdateRanges();
+        oldInst.instanceMatrix.addUpdateRange(slot.instIdx * 16, 16);
         oldInst.instanceMatrix.needsUpdate = true;
       }
       const instIdx = isPaw ? (this.pawInstCursor++ % MAX_FOOT) : (this.footInstCursor++ % MAX_FOOT);
@@ -989,13 +1047,32 @@ export class WorldDecalManager {
     const inst = isPaw ? this.pawInstanced : this.footInstanced;
     inst.setMatrixAt(slot.instIdx, d.matrix);
     inst.setColorAt(slot.instIdx, this.tmpColor.setHex(tint));
+    if (isPaw) {
+      if (slot.instIdx + 1 > this.pawMaxCount) {
+        this.pawMaxCount = slot.instIdx + 1;
+        inst.count = this.pawMaxCount;
+      }
+    } else if (slot.instIdx + 1 > this.footMaxCount) {
+      this.footMaxCount = slot.instIdx + 1;
+      inst.count = this.footMaxCount;
+    }
+    inst.instanceMatrix.clearUpdateRanges();
+    inst.instanceMatrix.addUpdateRange(slot.instIdx * 16, 16);
     inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    if (inst.instanceColor) {
+      inst.instanceColor.clearUpdateRanges();
+      inst.instanceColor.addUpdateRange(slot.instIdx * 3, 3);
+      inst.instanceColor.needsUpdate = true;
+    }
   }
 
   update(dt: number): void {
     let footDirty = false;
     let pawDirty = false;
+    let footMin = 1e9;
+    let footMax = -1;
+    let pawMin = 1e9;
+    let pawMax = -1;
     const d = this.dummyObj;
     for (let i = 0; i < this.footSlots.length; i++) {
       const slot = this.footSlots[i];
@@ -1005,8 +1082,15 @@ export class WorldDecalManager {
       if (slot.age >= slot.maxAge) {
         slot.active = false;
         inst.setMatrixAt(slot.instIdx, this.hiddenMatrix);
-        if (slot.isPaw) pawDirty = true;
-        else footDirty = true;
+        if (slot.isPaw) {
+          pawDirty = true;
+          if (slot.instIdx < pawMin) pawMin = slot.instIdx;
+          if (slot.instIdx > pawMax) pawMax = slot.instIdx;
+        } else {
+          footDirty = true;
+          if (slot.instIdx < footMin) footMin = slot.instIdx;
+          if (slot.instIdx > footMax) footMax = slot.instIdx;
+        }
         continue;
       }
       const fadeStart = slot.maxAge * 0.55;
@@ -1017,8 +1101,15 @@ export class WorldDecalManager {
         d.scale.setScalar(Math.max(0.01, slot.baseScale * t));
         d.updateMatrix();
         inst.setMatrixAt(slot.instIdx, d.matrix);
-        if (slot.isPaw) pawDirty = true;
-        else footDirty = true;
+        if (slot.isPaw) {
+          pawDirty = true;
+          if (slot.instIdx < pawMin) pawMin = slot.instIdx;
+          if (slot.instIdx > pawMax) pawMax = slot.instIdx;
+        } else {
+          footDirty = true;
+          if (slot.instIdx < footMin) footMin = slot.instIdx;
+          if (slot.instIdx > footMax) footMax = slot.instIdx;
+        }
       }
     }
     const flushRange = (inst: THREE.InstancedMesh, minIdx: number, maxIdx: number) => {
@@ -1028,8 +1119,8 @@ export class WorldDecalManager {
       attr.addUpdateRange(minIdx * 16, (maxIdx - minIdx + 1) * 16);
       attr.needsUpdate = true;
     };
-    if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
-    if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
+    if (footDirty) flushRange(this.footInstanced, footMin, footMax);
+    if (pawDirty) flushRange(this.pawInstanced, pawMin, pawMax);
     const impactDirty = this.impactDirty;
     if (this.impactMinIdx.length !== this.impactInstanced.length) {
       this.impactMinIdx = new Int32Array(this.impactInstanced.length);
@@ -1169,8 +1260,18 @@ export class WorldDecalManager {
     d.updateMatrix();
     this.tireTrackInstanced.setMatrixAt(idx, d.matrix);
     this.tireTrackInstanced.setColorAt(idx, this.tmpColor.setHex(tint));
+    if (idx + 1 > this.trackMaxCount) {
+      this.trackMaxCount = idx + 1;
+      this.tireTrackInstanced.count = this.trackMaxCount;
+    }
+    this.tireTrackInstanced.instanceMatrix.clearUpdateRanges();
+    this.tireTrackInstanced.instanceMatrix.addUpdateRange(idx * 16, 16);
     this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
-    if (this.tireTrackInstanced.instanceColor) this.tireTrackInstanced.instanceColor.needsUpdate = true;
+    if (this.tireTrackInstanced.instanceColor) {
+      this.tireTrackInstanced.instanceColor.clearUpdateRanges();
+      this.tireTrackInstanced.instanceColor.addUpdateRange(idx * 3, 3);
+      this.tireTrackInstanced.instanceColor.needsUpdate = true;
+    }
   }
 
   removeDecalsAtVoxel(vx: number, vy: number, vz: number): void {
@@ -1181,49 +1282,89 @@ export class WorldDecalManager {
     const minZ = vz * 0.5 - 0.05;
     const maxZ = (vz + 1) * 0.5 + 0.05;
 
+    const flushAttr = (inst: THREE.InstancedMesh, lo: number, hi: number) => {
+      if (hi < lo) return;
+      inst.instanceMatrix.clearUpdateRanges();
+      inst.instanceMatrix.addUpdateRange(lo * 16, (hi - lo + 1) * 16);
+      inst.instanceMatrix.needsUpdate = true;
+    };
+    if (this.bloodMinIdx.length !== this.bloodInstanced.length) {
+      this.bloodMinIdx = new Int32Array(this.bloodInstanced.length);
+      this.bloodMaxIdx = new Int32Array(this.bloodInstanced.length);
+    }
+    for (let i = 0; i < this.bloodDirty.length; i++) {
+      this.bloodDirty[i] = false;
+      this.bloodMinIdx[i] = 1e9;
+      this.bloodMaxIdx[i] = -1;
+    }
     for (const b of this.bloodSlots) {
       if (b.active && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY && b.z >= minZ && b.z <= maxZ) {
         b.active = false;
-        const inst = this.bloodInstanced[b.texIdx];
-        inst.setMatrixAt(b.instIdx, this.hiddenMatrix);
-        inst.instanceMatrix.needsUpdate = true;
+        this.bloodInstanced[b.texIdx].setMatrixAt(b.instIdx, this.hiddenMatrix);
+        this.bloodDirty[b.texIdx] = true;
+        if (b.instIdx < this.bloodMinIdx[b.texIdx]) this.bloodMinIdx[b.texIdx] = b.instIdx;
+        if (b.instIdx > this.bloodMaxIdx[b.texIdx]) this.bloodMaxIdx[b.texIdx] = b.instIdx;
       }
     }
+    for (let i = 0; i < this.bloodDirty.length; i++) {
+      if (this.bloodDirty[i]) flushAttr(this.bloodInstanced[i], this.bloodMinIdx[i], this.bloodMaxIdx[i]);
+    }
+    if (this.impactMinIdx.length !== this.impactInstanced.length) {
+      this.impactMinIdx = new Int32Array(this.impactInstanced.length);
+      this.impactMaxIdx = new Int32Array(this.impactInstanced.length);
+    }
     const impactDirty = this.impactDirty;
-    for (let i = 0; i < impactDirty.length; i++) impactDirty[i] = false;
+    for (let i = 0; i < impactDirty.length; i++) {
+      impactDirty[i] = false;
+      this.impactMinIdx[i] = 1e9;
+      this.impactMaxIdx[i] = -1;
+    }
     for (const imp of this.impactPool) {
       if (imp.active && imp.x >= minX && imp.x <= maxX && imp.y >= minY && imp.y <= maxY && imp.z >= minZ && imp.z <= maxZ) {
         imp.active = false;
         this.impactInstanced[imp.poolIdx].setMatrixAt(imp.instIdx, this.hiddenMatrix);
         impactDirty[imp.poolIdx] = true;
+        if (imp.instIdx < this.impactMinIdx[imp.poolIdx]) this.impactMinIdx[imp.poolIdx] = imp.instIdx;
+        if (imp.instIdx > this.impactMaxIdx[imp.poolIdx]) this.impactMaxIdx[imp.poolIdx] = imp.instIdx;
       }
     }
     for (let i = 0; i < impactDirty.length; i++) {
-      if (impactDirty[i]) this.impactInstanced[i].instanceMatrix.needsUpdate = true;
+      if (impactDirty[i]) flushAttr(this.impactInstanced[i], this.impactMinIdx[i], this.impactMaxIdx[i]);
     }
     let footDirty = false;
     let pawDirty = false;
+    let fMin = 1e9, fMax = -1, pMin = 1e9, pMax = -1;
     for (const f of this.footSlots) {
       if (f.active && f.x >= minX && f.x <= maxX && f.y >= minY && f.y <= maxY && f.z >= minZ && f.z <= maxZ) {
         f.active = false;
         const inst = f.isPaw ? this.pawInstanced : this.footInstanced;
         inst.setMatrixAt(f.instIdx, this.hiddenMatrix);
-        if (f.isPaw) pawDirty = true;
-        else footDirty = true;
+        if (f.isPaw) {
+          pawDirty = true;
+          if (f.instIdx < pMin) pMin = f.instIdx;
+          if (f.instIdx > pMax) pMax = f.instIdx;
+        } else {
+          footDirty = true;
+          if (f.instIdx < fMin) fMin = f.instIdx;
+          if (f.instIdx > fMax) fMax = f.instIdx;
+        }
       }
     }
-    if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
-    if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
+    if (footDirty) flushAttr(this.footInstanced, fMin, fMax);
+    if (pawDirty) flushAttr(this.pawInstanced, pMin, pMax);
     let trackDirty = false;
+    let tMin = 1e9, tMax = -1;
     for (let i = 0; i < this.tireTrackSlots.length; i++) {
       const t = this.tireTrackSlots[i];
       if (t.active && t.x >= minX && t.x <= maxX && t.y >= minY && t.y <= maxY && t.z >= minZ && t.z <= maxZ) {
         t.active = false;
         this.tireTrackInstanced.setMatrixAt(i, this.hiddenMatrix);
         trackDirty = true;
+        if (i < tMin) tMin = i;
+        if (i > tMax) tMax = i;
       }
     }
-    if (trackDirty) this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
+    if (trackDirty) flushAttr(this.tireTrackInstanced, tMin, tMax);
   }
 
   clearBlood(): void {
@@ -1233,8 +1374,10 @@ export class WorldDecalManager {
     for (let i = 0; i < this.bloodInstanced.length; i++) {
       const inst = this.bloodInstanced[i];
       for (let j = 0; j < MAX_BLOOD_DECALS; j++) inst.setMatrixAt(j, this.hiddenMatrix);
+      inst.count = 0;
       inst.instanceMatrix.needsUpdate = true;
       this.bloodTexCursors[i] = 0;
+      this.bloodActiveMax[i] = 0;
     }
     for (const imp of this.impactPool) {
       imp.active = false;
@@ -1243,8 +1386,10 @@ export class WorldDecalManager {
     for (let i = 0; i < this.impactInstanced.length; i++) {
       const inst = this.impactInstanced[i];
       for (let j = 0; j < MAX_IMPACT_DECALS; j++) inst.setMatrixAt(j, this.hiddenMatrix);
+      inst.count = 0;
       inst.instanceMatrix.needsUpdate = true;
       this.impactTexCursors[i] = 0;
+      this.impactActiveMax[i] = 0;
     }
     for (const f of this.footSlots) {
       f.active = false;
@@ -1254,6 +1399,8 @@ export class WorldDecalManager {
       this.footInstanced.setMatrixAt(j, this.hiddenMatrix);
       this.pawInstanced.setMatrixAt(j, this.hiddenMatrix);
     }
+    this.footInstanced.count = 0;
+    this.pawInstanced.count = 0;
     this.footInstanced.instanceMatrix.needsUpdate = true;
     this.pawInstanced.instanceMatrix.needsUpdate = true;
     for (const t of this.tireTrackSlots) {
@@ -1262,12 +1409,16 @@ export class WorldDecalManager {
     for (let j = 0; j < 96; j++) {
       this.tireTrackInstanced.setMatrixAt(j, this.hiddenMatrix);
     }
+    this.tireTrackInstanced.count = 0;
     this.tireTrackInstanced.instanceMatrix.needsUpdate = true;
     this.bloodCursor = 0;
     this.impactCursor = 0;
     this.footCursor = 0;
     this.footInstCursor = 0;
     this.pawInstCursor = 0;
+    this.footMaxCount = 0;
+    this.pawMaxCount = 0;
+    this.trackMaxCount = 0;
     this.trackCursor = 0;
   }
 
@@ -1295,6 +1446,7 @@ export class WorldDecalManager {
     this.footInstanced.dispose();
     this.pawInstanced.dispose();
     this.tireTrackInstanced.dispose();
+    for (const wInst of Object.values(this.wallInstanced)) wInst.dispose();
     while (this.wallGroup.children.length > 0) {
       this.wallGroup.remove(this.wallGroup.children[0]);
     }

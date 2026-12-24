@@ -64,97 +64,128 @@ interface StuckArrowRecord {
   attachedParent: THREE.Object3D;
   spawnTimeSec: number;
   isWorld: boolean;
+  isBolt: boolean;
+}
+
+function appendColoredBox(
+  posArr: number[],
+  normArr: number[],
+  colArr: number[],
+  idxArr: number[],
+  w: number,
+  h: number,
+  d: number,
+  ox: number,
+  oy: number,
+  oz: number,
+  rotZ: number,
+  hex: number,
+): void {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (rotZ !== 0) g.rotateZ(rotZ);
+  g.translate(ox, oy, oz);
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const idx = g.getIndex();
+  const baseVert = posArr.length / 3;
+  const r = ((hex >> 16) & 255) / 255;
+  const gr = ((hex >> 8) & 255) / 255;
+  const b = (hex & 255) / 255;
+  for (let i = 0; i < pos.count; i++) {
+    posArr.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+    normArr.push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+    colArr.push(r, gr, b);
+  }
+  if (idx) {
+    for (let i = 0; i < idx.count; i++) idxArr.push(baseVert + idx.getX(i));
+  }
+  g.dispose();
+}
+
+function buildMergedProjectileGeo(isBolt: boolean): THREE.BufferGeometry {
+  const posArr: number[] = [];
+  const normArr: number[] = [];
+  const colArr: number[] = [];
+  const idxArr: number[] = [];
+  const len = isBolt ? 0.46 : 0.78;
+  const half = len * 0.5;
+  // Shaft
+  appendColoredBox(
+    posArr, normArr, colArr, idxArr,
+    isBolt ? 0.024 : 0.022, isBolt ? 0.024 : 0.022, len,
+    0, 0, 0, 0, isBolt ? 0x262b30 : 0x8f663a,
+  );
+  // Steel broadhead
+  appendColoredBox(posArr, normArr, colArr, idxArr, 0.044, 0.018, 0.09, 0, 0, half + 0.02, 0, 0xbac4cd);
+  // Nock
+  appendColoredBox(
+    posArr, normArr, colArr, idxArr,
+    0.028, 0.028, 0.032, 0, 0, -half - 0.008, 0, isBolt ? 0xc23c2f : 0xe6dfd0,
+  );
+  // 3 fletching vanes spaced 120° around shaft tail
+  for (let i = 0; i < 3; i++) {
+    const ang = (i * Math.PI * 2) / 3;
+    const r = 0.026;
+    appendColoredBox(
+      posArr, normArr, colArr, idxArr,
+      0.008, 0.068, 0.14,
+      Math.sin(ang) * r, Math.cos(ang) * r, -half + 0.08,
+      -ang, i === 0 ? 0xc23c2f : 0xe6dfd0,
+    );
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colArr, 3));
+  geo.setIndex(idxArr);
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 export class StuckArrowManager {
   private readonly scene: THREE.Scene;
   private readonly maxArrows: number;
   private readonly arrows: StuckArrowRecord[] = [];
-  private readonly sharedGeos: THREE.BufferGeometry[] = [];
-  private readonly sharedMats: THREE.Material[] = [];
-
-  private readonly shaftGeoArrow: THREE.BoxGeometry;
-  private readonly shaftGeoBolt: THREE.BoxGeometry;
-  private readonly headGeo: THREE.BoxGeometry;
-  private readonly vaneGeo: THREE.BoxGeometry;
-  private readonly nockGeo: THREE.BoxGeometry;
-
-  private readonly woodMat: THREE.MeshStandardMaterial;
-  private readonly carbonMat: THREE.MeshStandardMaterial;
-  private readonly steelMat: THREE.MeshStandardMaterial;
-  private readonly featherRedMat: THREE.MeshStandardMaterial;
-  private readonly featherWhiteMat: THREE.MeshStandardMaterial;
+  private readonly arrowPool: THREE.Group[] = [];
+  private readonly boltPool: THREE.Group[] = [];
+  private readonly mergedArrowGeo: THREE.BufferGeometry;
+  private readonly mergedBoltGeo: THREE.BufferGeometry;
+  private readonly sharedMat: THREE.MeshStandardMaterial;
+  private readonly tmpWorldPos = new THREE.Vector3();
+  private readonly tmpWorldDir = new THREE.Vector3();
+  private readonly tmpZAxis = new THREE.Vector3(0, 0, 1);
+  private readonly tmpWorldQ = new THREE.Quaternion();
+  private readonly tmpParentQ = new THREE.Quaternion();
 
   constructor(scene: THREE.Scene, maxArrows = 96) {
     this.scene = scene;
     this.maxArrows = maxArrows;
-
-    // Oriented along local +Z (tip at +Z/2, nock/fletching at -Z/2)
-    this.shaftGeoArrow = new THREE.BoxGeometry(0.022, 0.022, 0.78);
-    this.shaftGeoBolt = new THREE.BoxGeometry(0.024, 0.024, 0.46);
-    this.headGeo = new THREE.BoxGeometry(0.044, 0.018, 0.09);
-    this.vaneGeo = new THREE.BoxGeometry(0.008, 0.068, 0.14);
-    this.nockGeo = new THREE.BoxGeometry(0.028, 0.028, 0.032);
-    this.sharedGeos.push(
-      this.shaftGeoArrow,
-      this.shaftGeoBolt,
-      this.headGeo,
-      this.vaneGeo,
-      this.nockGeo,
-    );
-
-    this.woodMat = new THREE.MeshStandardMaterial({ color: 0x8f663a, roughness: 0.85, metalness: 0.05 });
-    this.carbonMat = new THREE.MeshStandardMaterial({ color: 0x262b30, roughness: 0.55, metalness: 0.25 });
-    this.steelMat = new THREE.MeshStandardMaterial({ color: 0xbac4cd, roughness: 0.35, metalness: 0.8 });
-    this.featherRedMat = new THREE.MeshStandardMaterial({ color: 0xc23c2f, roughness: 0.9, metalness: 0.0 });
-    this.featherWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.9, metalness: 0.0 });
-    this.sharedMats.push(
-      this.woodMat,
-      this.carbonMat,
-      this.steelMat,
-      this.featherRedMat,
-      this.featherWhiteMat,
-    );
+    this.mergedArrowGeo = buildMergedProjectileGeo(false);
+    this.mergedBoltGeo = buildMergedProjectileGeo(true);
+    this.sharedMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.18,
+    });
   }
 
-  private buildArrowGroup(isBolt: boolean): THREE.Group {
+  private acquireArrowGroup(isBolt: boolean): THREE.Group {
+    const pool = isBolt ? this.boltPool : this.arrowPool;
+    const reused = pool.pop();
+    if (reused) return reused;
     const g = new THREE.Group();
-    const len = isBolt ? 0.46 : 0.78;
-    const half = len * 0.5;
-
-    const shaft = new THREE.Mesh(
-      isBolt ? this.shaftGeoBolt : this.shaftGeoArrow,
-      isBolt ? this.carbonMat : this.woodMat,
-    );
-    shaft.castShadow = false;
-    shaft.receiveShadow = false;
-    shaft.userData.ignoreRaycast = true;
-    g.add(shaft);
-
-    const head = new THREE.Mesh(this.headGeo, this.steelMat);
-    head.position.set(0, 0, half + 0.02);
-    head.userData.ignoreRaycast = true;
-    g.add(head);
-
-    const nock = new THREE.Mesh(this.nockGeo, isBolt ? this.featherRedMat : this.featherWhiteMat);
-    nock.position.set(0, 0, -half - 0.008);
-    nock.userData.ignoreRaycast = true;
-    g.add(nock);
-
-    // 3 fletching vanes spaced 120° around shaft tail
-    for (let i = 0; i < 3; i++) {
-      const vane = new THREE.Mesh(
-        this.vaneGeo,
-        i === 0 ? this.featherRedMat : this.featherWhiteMat,
-      );
-      const ang = (i * Math.PI * 2) / 3;
-      const r = 0.026;
-      vane.position.set(Math.sin(ang) * r, Math.cos(ang) * r, -half + 0.08);
-      vane.rotation.z = -ang;
-      vane.userData.ignoreRaycast = true;
-      g.add(vane);
-    }
+    const mesh = new THREE.Mesh(isBolt ? this.mergedBoltGeo : this.mergedArrowGeo, this.sharedMat);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.userData.ignoreRaycast = true;
+    g.add(mesh);
     return g;
+  }
+
+  private releaseArrowGroup(rec: StuckArrowRecord): void {
+    rec.group.parent?.remove(rec.group);
+    const pool = rec.isBolt ? this.boltPool : this.arrowPool;
+    if (pool.length < this.maxArrows) pool.push(rec.group);
   }
 
   /**
@@ -186,25 +217,23 @@ export class StuckArrowManager {
       opts.embedFraction ?? 0.5,
     );
 
-    const group = this.buildArrowGroup(isBolt);
-    const worldPos = new THREE.Vector3(xform.posX, xform.posY, xform.posZ);
-    const worldDir = new THREE.Vector3(xform.dirX, xform.dirY, xform.dirZ);
-    const qWorld = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), worldDir);
+    const group = this.acquireArrowGroup(isBolt);
+    this.tmpWorldPos.set(xform.posX, xform.posY, xform.posZ);
+    this.tmpWorldDir.set(xform.dirX, xform.dirY, xform.dirZ);
+    this.tmpWorldQ.setFromUnitVectors(this.tmpZAxis, this.tmpWorldDir);
 
     const parent = opts.attachTarget ?? this.scene;
     const isWorld = parent === this.scene;
 
     if (isWorld) {
-      group.position.copy(worldPos);
-      group.quaternion.copy(qWorld);
+      group.position.copy(this.tmpWorldPos);
+      group.quaternion.copy(this.tmpWorldQ);
     } else {
       parent.updateMatrixWorld(true);
-      const localPos = worldPos.clone();
-      parent.worldToLocal(localPos);
-      const parentWorldQ = new THREE.Quaternion();
-      parent.getWorldQuaternion(parentWorldQ);
-      group.position.copy(localPos);
-      group.quaternion.copy(parentWorldQ.invert().multiply(qWorld));
+      parent.worldToLocal(this.tmpWorldPos);
+      parent.getWorldQuaternion(this.tmpParentQ);
+      group.position.copy(this.tmpWorldPos);
+      group.quaternion.copy(this.tmpParentQ.invert().multiply(this.tmpWorldQ));
     }
 
     parent.add(group);
@@ -213,11 +242,12 @@ export class StuckArrowManager {
       attachedParent: parent,
       spawnTimeSec: opts.timeSec ?? 0,
       isWorld,
+      isBolt,
     });
 
     while (this.arrows.length > this.maxArrows) {
       const oldest = this.arrows.shift();
-      oldest?.group.parent?.remove(oldest.group);
+      if (oldest) this.releaseArrowGroup(oldest);
     }
   }
 
@@ -228,7 +258,7 @@ export class StuckArrowManager {
       const expired = maxAgeSec > 0 && timeSec - a.spawnTimeSec > maxAgeSec;
       const orphaned = !a.isWorld && !a.attachedParent.parent;
       if (expired || orphaned) {
-        a.group.parent?.remove(a.group);
+        this.releaseArrowGroup(a);
         this.arrows.splice(i, 1);
       }
     }
@@ -236,16 +266,17 @@ export class StuckArrowManager {
 
   clear(): void {
     for (const a of this.arrows) {
-      a.group.parent?.remove(a.group);
+      this.releaseArrowGroup(a);
     }
     this.arrows.length = 0;
   }
 
   dispose(): void {
     this.clear();
-    for (const g of this.sharedGeos) g.dispose();
-    for (const m of this.sharedMats) m.dispose();
-    this.sharedGeos.length = 0;
-    this.sharedMats.length = 0;
+    this.arrowPool.length = 0;
+    this.boltPool.length = 0;
+    this.mergedArrowGeo.dispose();
+    this.mergedBoltGeo.dispose();
+    this.sharedMat.dispose();
   }
 }

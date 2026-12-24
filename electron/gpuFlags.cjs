@@ -96,8 +96,8 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
     ['enable-accelerated-2d-canvas', null],
   ];
 
-  // Keep renderer responsive during MP hosting / uncapped mode without forcing unnecessary background burn
-  if (!prefs.vsyncEnabled || prefs.nvidiaReflex !== 'off') {
+  // Keep renderer responsive only during explicit uncapped mode or active MP hosting
+  if (!prefs.vsyncEnabled || prefs.mpHosting === true) {
     switches.push(['disable-renderer-backgrounding', null]);
     switches.push(['disable-background-timer-throttling', null]);
     switches.push(['disable-backgrounding-occluded-windows', null]);

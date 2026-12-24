@@ -383,6 +383,7 @@ export function formatTerrariaDeathMessage(
   if (c === 'dehydration') return `${name} dried up in the wastes.`;
   if (c === 'hypothermia') return `${name} froze solid.`;
   if (c === 'drowning') return `${name} ran out of air.`;
+  if (c === 'exhaustion' || c === 'sleep') return `${name} collapsed from fatal exhaustion.`;
   if (c === 'explosion') return `${name} was blown to bits.`;
   if (c === 'fire') return `${name} went up in flames.`;
   if (c === 'pvp') return detail ? `${name} was eliminated by ${detail}.` : `${name} lost a gunfight.`;

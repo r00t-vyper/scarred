@@ -523,7 +523,7 @@ export class RemotePlayerRenderer {
 
       if (!p.alive) {
         const sampleGroundY = world
-          ? (wx: number, wz: number) => world.getSupportFloorY(wx, node.renderY + 1.4, wz, 0.22, 0.6)
+          ? (wx: number, wz: number, refY?: number) => world.getSupportFloorY(wx, (refY ?? node.renderY) + 0.55, wz, 0.22, 0.6)
           : undefined;
         const isSolid = world
           ? (vx: number, vy: number, vz: number) => world.isSolid(vx, vy, vz)
@@ -556,17 +556,28 @@ export class RemotePlayerRenderer {
           );
           node.ragdoll = rg;
         }
-        const slope = sampleBodySlope(
-          node.renderX, node.renderY, node.renderZ, node.renderYaw + Math.PI,
-          rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
-          0.55, 0.35, sampleGroundY,
-        );
-        stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, p.severedLimbs);
-        applyHumanoidVerletToRig(rg, node.root, node.rig);
+        node.root.position.set(rg.originX, rg.originY, rg.originZ);
+        node.root.rotation.y = rg.entityYaw;
+        if (rg.settled && sampleGroundY && rg.settledFloorY !== undefined) {
+          const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ, rg.pelvisWorldY);
+          if (Number.isFinite(gUnder) && Math.abs(gUnder - rg.settledFloorY) > 0.18) {
+            rg.settled = false;
+            rg.settleTime = 0;
+          }
+        }
+        if (!rg.settled) {
+          const slope = sampleBodySlope(
+            rg.originX, rg.originY, rg.originZ, rg.entityYaw,
+            rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
+            0.55, 0.35, sampleGroundY,
+          );
+          stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, p.severedLimbs);
+          applyHumanoidVerletToRig(rg, node.root, node.rig);
+        }
         node.parachuteGroup.visible = false;
         node.lightCone.visible = false;
         node.nameSprite.position.y = 0.92;
-        const distD = Math.hypot(node.renderX - camX, node.renderY + 0.92 - camY, node.renderZ - camZ);
+        const distD = Math.hypot(rg.pelvisWorldX - camX, rg.pelvisWorldY + 0.92 - camY, rg.pelvisWorldZ - camZ);
         const fadeD = distD < 34 ? 1.0 : Math.max(0, 1 - (distD - 34) / 28);
         node.nameSprite.visible = node.losVisible && fadeD > 0.04;
         continue;

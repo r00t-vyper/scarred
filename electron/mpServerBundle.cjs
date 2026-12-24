@@ -27634,7 +27634,36 @@ var BLOCK_IDS = {
   WATER_TOWER_STRUT: 434,
   WATER_TOWER_CATWALK: 435,
   WATER_TOWER_ROOF_PANEL: 436,
-  WATER_TOWER_PIPE: 437
+  WATER_TOWER_PIPE: 437,
+  // 2-block-tall frontier vegetation blocks (appended safely to preserve existing IDs)
+  TALL_PRAIRIE_REED: 438,
+  TALL_WILD_WHEAT: 439,
+  TALL_WOODLAND_FERN: 440,
+  TALL_YARROW: 441,
+  TALL_SAGEBRUSH: 442,
+  TALL_RABBITBRUSH: 443,
+  // AAA Cave Overhaul subterranean rock, bioluminescence, geode & mine blocks
+  CAVE_SLATE: 444,
+  DEEP_BASALT: 445,
+  CALCITE_BLOCK: 446,
+  AMETHYST_CRYSTAL: 447,
+  GLOW_LICHEN: 448,
+  CAVE_MOSS_BLOCK: 449,
+  MAGMA_CRUST: 450,
+  SULFUR_CRYSTAL: 451,
+  CAVE_MUSHROOM_CAP: 452,
+  MINE_TIMBER_BRACE: 453,
+  // Half-height geological rock, cave, and roof slabs (support top/bottom half & slab-to-full merging)
+  WIND_RIVER_GRANITE_SLAB: 454,
+  CAVE_STONE_SLAB: 455,
+  CAVE_SLATE_SLAB: 456,
+  DEEP_BASALT_SLAB: 457,
+  LIMESTONE_SLAB: 458,
+  SANDSTONE_SLAB: 459,
+  ALPINE_SCREE_SLAB: 460,
+  COBBLESTONE_SLAB: 461,
+  CEDAR_SHINGLE_SLAB: 462,
+  SLATE_ROOF_SLAB: 463
 };
 var WYTEX_TILES = {
   GRANITE: 0,
@@ -27762,7 +27791,9 @@ var WYTEX_TILES = {
   WATER_TOWER_STRUT: 122,
   WATER_TOWER_CATWALK: 123,
   WATER_TOWER_ROOF_PANEL: 124,
-  WATER_TOWER_PIPE: 125
+  WATER_TOWER_PIPE: 125,
+  TALL_GRASS_BOTTOM: 126,
+  TALL_GRASS_TOP: 127
 };
 function keJoules(massGrams, velocityMs) {
   const mKg = massGrams / 1e3;
@@ -28448,16 +28479,16 @@ function buildMasterCatalog() {
     },
     {
       code: "wpn_300blk_suppressed",
-      name: "Backcountry Patrol .300 Suppressed",
+      name: "Backcountry Patrol .300 Carbine",
       category: "weapons_ammo",
-      subcategory: "Suppressed Carbines",
+      subcategory: "Carbines",
       massKg: 3.3,
       volumeL: 4.8,
       durability: 100,
       thermalInsulationClo: 0,
       hardness: 7.8,
       acousticLossDb: 0,
-      summary: "Subsonic 220gr handloads paired with titanium baffle suppressor \u2014 eliminates supersonic N-wave crack.",
+      summary: "Subsonic 220gr .300 BLK carbine ready for a threaded baffle suppressor.",
       firearm: {
         action: "semi",
         caliber: ".300 BLK Subsonic",
@@ -28465,7 +28496,7 @@ function buildMasterCatalog() {
         barrelLengthM: 0.42,
         muzzleVelocityMs: 312,
         bulletMassG: 14.3,
-        suppressed: true,
+        suppressed: false,
         subsonic: true,
         rpm: 380,
         adsFov: 38,
@@ -30728,7 +30759,327 @@ var EXTRA_BLOCK_TRAITS = /* @__PURE__ */ new Map([
     maxHp: 2800,
     penetrationResistanceJ: 4100,
     ricochetFactor: 0.3
-  }]
+  }],
+  [BLOCK_IDS.TALL_PRAIRIE_REED, {
+    densityKgM3: 48,
+    compressiveLimitKpa: 28,
+    shearLimitKpa: 16,
+    tensileTransferRatio: 0.08,
+    frictionMu: 0.62,
+    thermalConductivity: 0.07,
+    ignitionTempK: 525,
+    fuelEnergyKj: 1600,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isFoliage: true,
+    isCutout: true,
+    isTallPlant: true,
+    requiresGroundSupport: true,
+    stealthCover: 0.72,
+    wytexTileId: WYTEX_TILES.TALL_GRASS,
+    tintHex: 11058822,
+    maxHp: 16,
+    penetrationResistanceJ: 12,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.TALL_WILD_WHEAT, {
+    densityKgM3: 44,
+    compressiveLimitKpa: 24,
+    shearLimitKpa: 14,
+    tensileTransferRatio: 0.08,
+    frictionMu: 0.6,
+    thermalConductivity: 0.07,
+    ignitionTempK: 510,
+    fuelEnergyKj: 1700,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isFoliage: true,
+    isCutout: true,
+    isTallPlant: true,
+    requiresGroundSupport: true,
+    stealthCover: 0.68,
+    wytexTileId: WYTEX_TILES.TALL_GRASS,
+    tintHex: 14468474,
+    maxHp: 14,
+    penetrationResistanceJ: 10,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.TALL_WOODLAND_FERN, {
+    densityKgM3: 42,
+    compressiveLimitKpa: 26,
+    shearLimitKpa: 15,
+    tensileTransferRatio: 0.08,
+    frictionMu: 0.62,
+    thermalConductivity: 0.07,
+    ignitionTempK: 520,
+    fuelEnergyKj: 1500,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isFoliage: true,
+    isCutout: true,
+    isTallPlant: true,
+    requiresGroundSupport: true,
+    stealthCover: 0.74,
+    wytexTileId: WYTEX_TILES.BRACKEN_FERN,
+    tintHex: 9022830,
+    maxHp: 15,
+    penetrationResistanceJ: 11,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.TALL_YARROW, {
+    densityKgM3: 36,
+    compressiveLimitKpa: 20,
+    shearLimitKpa: 12,
+    tensileTransferRatio: 0.06,
+    frictionMu: 0.6,
+    thermalConductivity: 0.07,
+    ignitionTempK: 515,
+    fuelEnergyKj: 1400,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isFoliage: true,
+    isCutout: true,
+    isTallPlant: true,
+    requiresGroundSupport: true,
+    stealthCover: 0.56,
+    wytexTileId: WYTEX_TILES.FLOWER_YARROW,
+    maxHp: 12,
+    penetrationResistanceJ: 8,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.TALL_SAGEBRUSH, {
+    densityKgM3: 110,
+    compressiveLimitKpa: 45,
+    shearLimitKpa: 25,
+    tensileTransferRatio: 0.12,
+    frictionMu: 0.65,
+    thermalConductivity: 0.08,
+    ignitionTempK: 515,
+    fuelEnergyKj: 2800,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isFoliage: true,
+    isCutout: true,
+    isTallPlant: true,
+    requiresGroundSupport: true,
+    stealthCover: 0.76,
+    wytexTileId: WYTEX_TILES.TALL_GRASS,
+    tintHex: 9414808,
+    maxHp: 22,
+    penetrationResistanceJ: 18,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.TALL_RABBITBRUSH, {
+    densityKgM3: 98,
+    compressiveLimitKpa: 42,
+    shearLimitKpa: 22,
+    tensileTransferRatio: 0.11,
+    frictionMu: 0.65,
+    thermalConductivity: 0.08,
+    ignitionTempK: 512,
+    fuelEnergyKj: 2600,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isFoliage: true,
+    isCutout: true,
+    isTallPlant: true,
+    requiresGroundSupport: true,
+    stealthCover: 0.72,
+    wytexTileId: WYTEX_TILES.TALL_GRASS,
+    tintHex: 13152854,
+    maxHp: 20,
+    penetrationResistanceJ: 16,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.CAVE_SLATE, {
+    densityKgM3: 2740,
+    compressiveLimitKpa: 108e3,
+    shearLimitKpa: 18500,
+    tensileTransferRatio: 0.2,
+    frictionMu: 0.56,
+    thermalConductivity: 1.9,
+    ignitionTempK: 1900,
+    fuelEnergyKj: 0,
+    radiationMu: 0.18,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.SHALE,
+    maxHp: 118,
+    penetrationResistanceJ: 580,
+    ricochetFactor: 0.35
+  }],
+  [BLOCK_IDS.DEEP_BASALT, {
+    densityKgM3: 2980,
+    compressiveLimitKpa: 124e3,
+    shearLimitKpa: 22e3,
+    tensileTransferRatio: 0.24,
+    frictionMu: 0.64,
+    thermalConductivity: 1.7,
+    ignitionTempK: 2e3,
+    fuelEnergyKj: 0,
+    radiationMu: 0.22,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.BASALT,
+    maxHp: 142,
+    penetrationResistanceJ: 720,
+    ricochetFactor: 0.44
+  }],
+  [BLOCK_IDS.CALCITE_BLOCK, {
+    densityKgM3: 2560,
+    compressiveLimitKpa: 76e3,
+    shearLimitKpa: 12200,
+    tensileTransferRatio: 0.14,
+    frictionMu: 0.52,
+    thermalConductivity: 2.1,
+    ignitionTempK: 1800,
+    fuelEnergyKj: 0,
+    radiationMu: 0.1,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.LIMESTONE,
+    maxHp: 88,
+    penetrationResistanceJ: 360,
+    ricochetFactor: 0.28
+  }],
+  [BLOCK_IDS.AMETHYST_CRYSTAL, {
+    densityKgM3: 2650,
+    compressiveLimitKpa: 32e3,
+    shearLimitKpa: 5800,
+    tensileTransferRatio: 0.12,
+    frictionMu: 0.28,
+    thermalConductivity: 1.4,
+    ignitionTempK: 1700,
+    fuelEnergyKj: 0,
+    radiationMu: 0.08,
+    isSolid: false,
+    isWalkThrough: true,
+    emitsLight: true,
+    wytexTileId: WYTEX_TILES.CAVE_CRYSTAL,
+    tintHex: 12742399,
+    maxHp: 38,
+    penetrationResistanceJ: 120,
+    ricochetFactor: 0.18
+  }],
+  [BLOCK_IDS.GLOW_LICHEN, {
+    densityKgM3: 24,
+    compressiveLimitKpa: 12,
+    shearLimitKpa: 8,
+    tensileTransferRatio: 0.04,
+    frictionMu: 0.4,
+    thermalConductivity: 0.08,
+    ignitionTempK: 560,
+    fuelEnergyKj: 400,
+    radiationMu: 0.02,
+    isSolid: false,
+    isWalkThrough: true,
+    isCutout: true,
+    emitsLight: true,
+    wytexTileId: WYTEX_TILES.CAVE_CRYSTAL,
+    tintHex: 8058079,
+    maxHp: 10,
+    penetrationResistanceJ: 4,
+    ricochetFactor: 0
+  }],
+  [BLOCK_IDS.CAVE_MOSS_BLOCK, {
+    densityKgM3: 1180,
+    compressiveLimitKpa: 4800,
+    shearLimitKpa: 920,
+    tensileTransferRatio: 0.08,
+    frictionMu: 0.72,
+    thermalConductivity: 0.32,
+    ignitionTempK: 540,
+    fuelEnergyKj: 900,
+    radiationMu: 0.04,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.MOSSY_CAVE_STONE,
+    maxHp: 34,
+    penetrationResistanceJ: 90,
+    ricochetFactor: 0.06
+  }],
+  [BLOCK_IDS.MAGMA_CRUST, {
+    densityKgM3: 2820,
+    compressiveLimitKpa: 94e3,
+    shearLimitKpa: 15800,
+    tensileTransferRatio: 0.16,
+    frictionMu: 0.58,
+    thermalConductivity: 3.4,
+    ignitionTempK: 2200,
+    fuelEnergyKj: 0,
+    radiationMu: 0.14,
+    isSolid: true,
+    emitsLight: true,
+    wytexTileId: WYTEX_TILES.SCORIA,
+    tintHex: 16747576,
+    maxHp: 96,
+    penetrationResistanceJ: 460,
+    ricochetFactor: 0.25
+  }],
+  [BLOCK_IDS.SULFUR_CRYSTAL, {
+    densityKgM3: 2070,
+    compressiveLimitKpa: 18e3,
+    shearLimitKpa: 4200,
+    tensileTransferRatio: 0.1,
+    frictionMu: 0.42,
+    thermalConductivity: 0.24,
+    ignitionTempK: 505,
+    fuelEnergyKj: 8200,
+    radiationMu: 0.06,
+    isSolid: false,
+    isWalkThrough: true,
+    wytexTileId: WYTEX_TILES.GOLD_ORE,
+    tintHex: 15127628,
+    maxHp: 28,
+    penetrationResistanceJ: 80,
+    ricochetFactor: 0.1
+  }],
+  [BLOCK_IDS.CAVE_MUSHROOM_CAP, {
+    densityKgM3: 480,
+    compressiveLimitKpa: 1800,
+    shearLimitKpa: 420,
+    tensileTransferRatio: 0.12,
+    frictionMu: 0.48,
+    thermalConductivity: 0.14,
+    ignitionTempK: 560,
+    fuelEnergyKj: 1200,
+    radiationMu: 0.03,
+    isSolid: true,
+    emitsLight: true,
+    wytexTileId: WYTEX_TILES.CAVE_CRYSTAL,
+    tintHex: 7493832,
+    maxHp: 24,
+    penetrationResistanceJ: 45,
+    ricochetFactor: 0.04
+  }],
+  [BLOCK_IDS.MINE_TIMBER_BRACE, {
+    densityKgM3: 680,
+    compressiveLimitKpa: 32e3,
+    shearLimitKpa: 9200,
+    tensileTransferRatio: 0.42,
+    frictionMu: 0.64,
+    thermalConductivity: 0.16,
+    ignitionTempK: 560,
+    fuelEnergyKj: 14500,
+    radiationMu: 0.05,
+    isSolid: true,
+    wytexTileId: WYTEX_TILES.TIMBER_POST,
+    maxHp: 68,
+    penetrationResistanceJ: 240,
+    ricochetFactor: 0.12
+  }],
+  [BLOCK_IDS.WIND_RIVER_GRANITE_SLAB, makeRoadSlabTrait(WYTEX_TILES.GRANITE)],
+  [BLOCK_IDS.CAVE_STONE_SLAB, makeRoadSlabTrait(WYTEX_TILES.CAVE_STONE)],
+  [BLOCK_IDS.CAVE_SLATE_SLAB, makeRoadSlabTrait(WYTEX_TILES.SHALE, 6054768)],
+  [BLOCK_IDS.DEEP_BASALT_SLAB, makeRoadSlabTrait(WYTEX_TILES.BASALT, 4539980)],
+  [BLOCK_IDS.LIMESTONE_SLAB, makeRoadSlabTrait(WYTEX_TILES.LIMESTONE)],
+  [BLOCK_IDS.SANDSTONE_SLAB, makeRoadSlabTrait(WYTEX_TILES.SANDSTONE)],
+  [BLOCK_IDS.ALPINE_SCREE_SLAB, makeRoadSlabTrait(WYTEX_TILES.ALPINE_SCREE)],
+  [BLOCK_IDS.COBBLESTONE_SLAB, makeRoadSlabTrait(WYTEX_TILES.COBBLESTONE, 11052188)],
+  [BLOCK_IDS.CEDAR_SHINGLE_SLAB, makeRoadSlabTrait(WYTEX_TILES.SHINGLE_ROOF)],
+  [BLOCK_IDS.SLATE_ROOF_SLAB, makeRoadSlabTrait(WYTEX_TILES.SLATE_ROOF)]
 ]);
 var EXTRA_BLOCK_NAMES = /* @__PURE__ */ new Map([
   [BLOCK_IDS.LODGEPOLE_LOG_SLAB, "Lodgepole Root Slab"],
@@ -30761,8 +31112,58 @@ var EXTRA_BLOCK_NAMES = /* @__PURE__ */ new Map([
   [BLOCK_IDS.WATER_TOWER_STRUT, "Water Tower Steel Strut"],
   [BLOCK_IDS.WATER_TOWER_CATWALK, "Water Tower Grate Catwalk"],
   [BLOCK_IDS.WATER_TOWER_ROOF_PANEL, "Water Tower Roof Sheet"],
-  [BLOCK_IDS.WATER_TOWER_PIPE, "Water Tower Riser Pipe"]
+  [BLOCK_IDS.WATER_TOWER_PIPE, "Water Tower Riser Pipe"],
+  [BLOCK_IDS.TALL_PRAIRIE_REED, "Tall Prairie Reed"],
+  [BLOCK_IDS.TALL_WILD_WHEAT, "Tall Wild Wheatgrass"],
+  [BLOCK_IDS.TALL_WOODLAND_FERN, "Tall Woodland Fern"],
+  [BLOCK_IDS.TALL_YARROW, "Tall Yarrow Wildflower"],
+  [BLOCK_IDS.TALL_SAGEBRUSH, "Tall Silver Sagebrush"],
+  [BLOCK_IDS.TALL_RABBITBRUSH, "Tall Rubber Rabbitbrush"],
+  [BLOCK_IDS.CAVE_SLATE, "Cave Slate"],
+  [BLOCK_IDS.DEEP_BASALT, "Deep Basalt"],
+  [BLOCK_IDS.CALCITE_BLOCK, "Karst Calcite Stone"],
+  [BLOCK_IDS.AMETHYST_CRYSTAL, "Banded Quartz Vein"],
+  [BLOCK_IDS.GLOW_LICHEN, "Damp Cave Moss Patch"],
+  [BLOCK_IDS.CAVE_MOSS_BLOCK, "Mossy Cave Stone"],
+  [BLOCK_IDS.MAGMA_CRUST, "Iron-Stained Basalt"],
+  [BLOCK_IDS.SULFUR_CRYSTAL, "Ochre Mineral Crust"],
+  [BLOCK_IDS.CAVE_MUSHROOM_CAP, "Cave Shelf Stone"],
+  [BLOCK_IDS.MINE_TIMBER_BRACE, "Mine Shaft Timber Brace"],
+  [BLOCK_IDS.WIND_RIVER_GRANITE_SLAB, "Granite Rock Slab"],
+  [BLOCK_IDS.CAVE_STONE_SLAB, "Cave Stone Slab"],
+  [BLOCK_IDS.CAVE_SLATE_SLAB, "Cave Slate Slab"],
+  [BLOCK_IDS.DEEP_BASALT_SLAB, "Deep Basalt Slab"],
+  [BLOCK_IDS.LIMESTONE_SLAB, "Limestone Slab"],
+  [BLOCK_IDS.SANDSTONE_SLAB, "Sandstone Slab"],
+  [BLOCK_IDS.ALPINE_SCREE_SLAB, "Alpine Scree Slab"],
+  [BLOCK_IDS.COBBLESTONE_SLAB, "Cobblestone Slab"],
+  [BLOCK_IDS.CEDAR_SHINGLE_SLAB, "Cedar Shingle Roof Slab"],
+  [BLOCK_IDS.SLATE_ROOF_SLAB, "Slate Roof Slab"]
 ]);
+var SLAB_TO_FULL_BLOCK = {
+  [BLOCK_IDS.WIND_RIVER_GRANITE_SLAB]: BLOCK_IDS.WIND_RIVER_GRANITE,
+  [BLOCK_IDS.CAVE_STONE_SLAB]: BLOCK_IDS.CAVE_STONE,
+  [BLOCK_IDS.CAVE_SLATE_SLAB]: BLOCK_IDS.CAVE_SLATE,
+  [BLOCK_IDS.DEEP_BASALT_SLAB]: BLOCK_IDS.DEEP_BASALT,
+  [BLOCK_IDS.LIMESTONE_SLAB]: BLOCK_IDS.WET_LIMESTONE,
+  [BLOCK_IDS.SANDSTONE_SLAB]: BLOCK_IDS.RED_DESERT_SANDSTONE,
+  [BLOCK_IDS.ALPINE_SCREE_SLAB]: BLOCK_IDS.ALPINE_SCREE,
+  [BLOCK_IDS.COBBLESTONE_SLAB]: BLOCK_IDS.COBBLESTONE_WALL,
+  [BLOCK_IDS.CEDAR_SHINGLE_SLAB]: BLOCK_IDS.CEDAR_SHINGLE_ROOF,
+  [BLOCK_IDS.SLATE_ROOF_SLAB]: BLOCK_IDS.SLATE_ROOF_TILE,
+  [BLOCK_IDS.ASPHALT_HIGHWAY_SLAB]: BLOCK_IDS.ASPHALT_HIGHWAY,
+  [BLOCK_IDS.CRACKED_ASPHALT_SLAB]: BLOCK_IDS.ASPHALT_HIGHWAY,
+  [BLOCK_IDS.CREEK_GRAVEL_SLAB]: BLOCK_IDS.CREEK_GRAVEL,
+  [BLOCK_IDS.PACKED_RANCH_DIRT_SLAB]: BLOCK_IDS.HIGH_PLAINS_LOAM,
+  [BLOCK_IDS.POURED_CONCRETE_SLAB]: BLOCK_IDS.POURED_CONCRETE,
+  [BLOCK_IDS.LODGEPOLE_LOG_SLAB]: BLOCK_IDS.LODGEPOLE_LOG,
+  [BLOCK_IDS.PONDEROSA_LOG_SLAB]: BLOCK_IDS.PONDEROSA_LOG,
+  [BLOCK_IDS.QUAKING_ASPEN_LOG_SLAB]: BLOCK_IDS.QUAKING_ASPEN_LOG,
+  [BLOCK_IDS.SILVER_BIRCH_LOG_SLAB]: BLOCK_IDS.SILVER_BIRCH_LOG,
+  [BLOCK_IDS.RED_CEDAR_LOG_SLAB]: BLOCK_IDS.RED_CEDAR_LOG,
+  [BLOCK_IDS.COTTONWOOD_LOG_SLAB]: BLOCK_IDS.PLAINS_COTTONWOOD_LOG,
+  [BLOCK_IDS.ENGELMANN_SPRUCE_LOG_SLAB]: BLOCK_IDS.ENGELMANN_SPRUCE_LOG
+};
 function getBlockCatalogItem(blockId) {
   const existing = blockByBlockId.get(blockId);
   if (existing) return existing;
@@ -30938,12 +31339,300 @@ var GUARD_SIDEARM_9MM_ITEM = {
     scopeType: "iron"
   }
 };
+var EXTRA_STD_FIREARMS = {
+  wpn_ridgeback_700_270_std: {
+    id: 2006,
+    code: "wpn_ridgeback_700_270_std",
+    name: "Ridgeback .270 Bolt",
+    category: "weapons_ammo",
+    subcategory: "Bolt-Action Rifles",
+    massKg: 3.4,
+    volumeL: 4.8,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8.1,
+    acousticLossDb: 0,
+    summary: "Classic flat-shooting .270 Winchester hunting bolt rifle with walnut stock.",
+    firearm: { action: "bolt", caliber: ".270 Win", magCapacity: 4, barrelLengthM: 0.56, muzzleVelocityMs: 910, bulletMassG: 8.4, suppressed: false, subsonic: false, rpm: 42, adsFov: 36, recoilImpulseNs: 13.8, baseSway: 36e-4, spreadRad: 12e-4, scopeType: "iron" }
+  },
+  wpn_creekline_243_bolt_std: {
+    id: 2007,
+    code: "wpn_creekline_243_bolt_std",
+    name: "Creekline .243 Bolt Rifle",
+    category: "weapons_ammo",
+    subcategory: "Bolt-Action Rifles",
+    massKg: 3.1,
+    volumeL: 4.5,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.9,
+    acousticLossDb: 0,
+    summary: "Light-recoiling .243 Winchester ranch bolt rifle tuned for varmint and deer.",
+    firearm: { action: "bolt", caliber: ".243 Win", magCapacity: 5, barrelLengthM: 0.53, muzzleVelocityMs: 895, bulletMassG: 6.2, suppressed: false, subsonic: false, rpm: 46, adsFov: 38, recoilImpulseNs: 10.6, baseSway: 32e-4, spreadRad: 14e-4, scopeType: "iron" }
+  },
+  wpn_apex_t3_308_bolt_std: {
+    id: 2008,
+    code: "wpn_apex_t3_308_bolt_std",
+    name: "Apex T3 .308 Bolt Rifle",
+    category: "weapons_ammo",
+    subcategory: "Bolt-Action Rifles",
+    massKg: 3.8,
+    volumeL: 5.2,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8.4,
+    acousticLossDb: 0,
+    summary: "Free-floated synthetic .308 Winchester precision bolt rifle built for ridge shots.",
+    firearm: { action: "bolt", caliber: ".308 Win", magCapacity: 5, barrelLengthM: 0.61, muzzleVelocityMs: 840, bulletMassG: 10.9, suppressed: false, subsonic: false, rpm: 40, adsFov: 34, recoilImpulseNs: 14.4, baseSway: 31e-4, spreadRad: 9e-4, scopeType: "iron" }
+  },
+  wpn_summit_mk5_300_mag_std: {
+    id: 2009,
+    code: "wpn_summit_mk5_300_mag_std",
+    name: "Summit Mk5 .300 Mag Rifle",
+    category: "weapons_ammo",
+    subcategory: "Bolt-Action Rifles",
+    massKg: 4.3,
+    volumeL: 5.6,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8.6,
+    acousticLossDb: 0,
+    summary: "Long-range .300 Win Mag alpine bolt rifle packing punishing elk-stopping energy.",
+    firearm: { action: "bolt", caliber: ".300 Win Mag", magCapacity: 4, barrelLengthM: 0.66, muzzleVelocityMs: 930, bulletMassG: 12.3, suppressed: false, subsonic: false, rpm: 34, adsFov: 32, recoilImpulseNs: 17.5, baseSway: 39e-4, spreadRad: 8e-4, scopeType: "iron" }
+  },
+  wpn_timber_110_6_5mm_std: {
+    id: 2010,
+    code: "wpn_timber_110_6_5mm_std",
+    name: "Timber 110 6.5mm Bolt",
+    category: "weapons_ammo",
+    subcategory: "Bolt-Action Rifles",
+    massKg: 3.55,
+    volumeL: 4.9,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8.2,
+    acousticLossDb: 0,
+    summary: "High-BC 6.5mm Creedmoor timberline bolt rifle prized for wind resistance.",
+    firearm: { action: "bolt", caliber: "6.5mm Creedmoor", magCapacity: 5, barrelLengthM: 0.58, muzzleVelocityMs: 865, bulletMassG: 9.1, suppressed: false, subsonic: false, rpm: 44, adsFov: 35, recoilImpulseNs: 11.9, baseSway: 3e-3, spreadRad: 1e-3, scopeType: "iron" }
+  },
+  wpn_ironwood_45_70_lever_std: {
+    id: 2011,
+    code: "wpn_ironwood_45_70_lever_std",
+    name: "Ironwood .45-70 Lever Rifle",
+    category: "weapons_ammo",
+    subcategory: "Lever-Action Carbines",
+    massKg: 3.4,
+    volumeL: 4.4,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8,
+    acousticLossDb: 0,
+    summary: "Heavy brush-clearing .45-70 Government lever gun built for grizzly defense.",
+    firearm: { action: "lever", caliber: ".45-70 Gov", magCapacity: 5, barrelLengthM: 0.47, muzzleVelocityMs: 635, bulletMassG: 21, suppressed: false, subsonic: false, rpm: 82, adsFov: 44, recoilImpulseNs: 15.8, baseSway: 34e-4, spreadRad: 24e-4, scopeType: "iron" }
+  },
+  wpn_ranch_boss_44_mag_std: {
+    id: 2012,
+    code: "wpn_ranch_boss_44_mag_std",
+    name: "Ranch Boss .44 Mag Lever",
+    category: "weapons_ammo",
+    subcategory: "Lever-Action Carbines",
+    massKg: 2.95,
+    volumeL: 3.9,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.7,
+    acousticLossDb: 0,
+    summary: "Handy .44 Magnum saddle carbine with brass receiver band and fast loop action.",
+    firearm: { action: "lever", caliber: ".44 Magnum", magCapacity: 8, barrelLengthM: 0.42, muzzleVelocityMs: 530, bulletMassG: 15.6, suppressed: false, subsonic: false, rpm: 105, adsFov: 46, recoilImpulseNs: 11.2, baseSway: 29e-4, spreadRad: 28e-4, scopeType: "iron" }
+  },
+  wpn_drifter_1873_357_std: {
+    id: 2013,
+    code: "wpn_drifter_1873_357_std",
+    name: "Drifter .357 Lever",
+    category: "weapons_ammo",
+    subcategory: "Lever-Action Carbines",
+    massKg: 3.05,
+    volumeL: 4,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.6,
+    acousticLossDb: 0,
+    summary: "Frontier 1873 pattern lever rifle sharing .357 Magnum cartridges with ranch wheelguns.",
+    firearm: { action: "lever", caliber: ".357 Magnum", magCapacity: 10, barrelLengthM: 0.48, muzzleVelocityMs: 515, bulletMassG: 10.2, suppressed: false, subsonic: false, rpm: 118, adsFov: 46, recoilImpulseNs: 8.6, baseSway: 28e-4, spreadRad: 25e-4, scopeType: "iron" }
+  },
+  wpn_fieldmaster_12ga_pump_std: {
+    id: 2014,
+    code: "wpn_fieldmaster_12ga_pump_std",
+    name: "Fieldmaster 12ga Pump",
+    category: "weapons_ammo",
+    subcategory: "Shotguns",
+    massKg: 3.3,
+    volumeL: 4.5,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.8,
+    acousticLossDb: 0,
+    summary: "Long-barreled 12-gauge pump field shotgun throwing tight buckshot patterns.",
+    firearm: { action: "pump", caliber: "12ga Buckshot", magCapacity: 5, barrelLengthM: 0.71, muzzleVelocityMs: 410, bulletMassG: 3.5, pellets: 8, suppressed: false, subsonic: false, rpm: 64, adsFov: 48, recoilImpulseNs: 15.2, baseSway: 33e-4, spreadRad: 0.042, scopeType: "iron" }
+  },
+  wpn_upland_20ga_pump_std: {
+    id: 2015,
+    code: "wpn_upland_20ga_pump_std",
+    name: "Upland 20ga Pump Shotgun",
+    category: "weapons_ammo",
+    subcategory: "Shotguns",
+    massKg: 2.75,
+    volumeL: 4.1,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.4,
+    acousticLossDb: 0,
+    summary: "Featherweight 20-gauge upland pump shotgun with brisk handling and mild kick.",
+    firearm: { action: "pump", caliber: "20ga Buckshot", magCapacity: 5, barrelLengthM: 0.66, muzzleVelocityMs: 395, bulletMassG: 2.8, pellets: 7, suppressed: false, subsonic: false, rpm: 76, adsFov: 50, recoilImpulseNs: 11.4, baseSway: 28e-4, spreadRad: 0.046, scopeType: "iron" }
+  },
+  wpn_stage_coach_12ga_sxs_std: {
+    id: 2016,
+    code: "wpn_stage_coach_12ga_sxs_std",
+    name: "Stage Coach 12ga SxS",
+    category: "weapons_ammo",
+    subcategory: "Shotguns",
+    massKg: 2.9,
+    volumeL: 3.6,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.5,
+    acousticLossDb: 0,
+    summary: "Short side-by-side double-barrel 12-gauge stagecoach scattergun with twin triggers.",
+    firearm: { action: "double_barrel", caliber: "12ga Buckshot", magCapacity: 2, barrelLengthM: 0.51, muzzleVelocityMs: 390, bulletMassG: 3.6, pellets: 9, suppressed: false, subsonic: false, rpm: 180, adsFov: 52, recoilImpulseNs: 16.5, baseSway: 31e-4, spreadRad: 0.056, scopeType: "iron" }
+  },
+  wpn_timberline_22_lr_ranch_std: {
+    id: 2017,
+    code: "wpn_timberline_22_lr_ranch_std",
+    name: "Timberline .22 LR Ranch",
+    category: "weapons_ammo",
+    subcategory: "Rimfire & Small Game",
+    massKg: 2.35,
+    volumeL: 3.4,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 6.9,
+    acousticLossDb: 0,
+    summary: "Quiet, accurate tube-fed .22 LR ranch rifle for small game and camp defense.",
+    firearm: { action: "semi", caliber: ".22 LR", magCapacity: 15, barrelLengthM: 0.47, muzzleVelocityMs: 365, bulletMassG: 2.6, suppressed: false, subsonic: false, rpm: 320, adsFov: 44, recoilImpulseNs: 1.8, baseSway: 21e-4, spreadRad: 21e-4, scopeType: "iron" }
+  },
+  wpn_ranch_carbine_223_std: {
+    id: 2018,
+    code: "wpn_ranch_carbine_223_std",
+    name: "Ranch Carbine .223",
+    category: "weapons_ammo",
+    subcategory: "Carbines",
+    massKg: 3.1,
+    volumeL: 4.2,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8,
+    acousticLossDb: 0,
+    summary: "Wood-stocked semi-automatic .223 Remington utility carbine favored by ranchers.",
+    firearm: { action: "semi", caliber: ".223 Rem", magCapacity: 20, barrelLengthM: 0.46, muzzleVelocityMs: 920, bulletMassG: 4, suppressed: false, subsonic: false, rpm: 400, adsFov: 40, recoilImpulseNs: 6.8, baseSway: 26e-4, spreadRad: 19e-4, scopeType: "iron" }
+  },
+  wpn_scout_m14_308_std: {
+    id: 2019,
+    code: "wpn_scout_m14_308_std",
+    name: "Scout .308 Battle Rifle",
+    category: "weapons_ammo",
+    subcategory: "Marksman Rifles",
+    massKg: 4.2,
+    volumeL: 5.1,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8.4,
+    acousticLossDb: 0,
+    summary: "Compact forward-rail .308 Winchester battle rifle with heavy gas-operated punch.",
+    firearm: { action: "semi", caliber: ".308 Win", magCapacity: 20, barrelLengthM: 0.46, muzzleVelocityMs: 810, bulletMassG: 10, suppressed: false, subsonic: false, rpm: 320, adsFov: 36, recoilImpulseNs: 12.6, baseSway: 33e-4, spreadRad: 18e-4, scopeType: "iron" }
+  },
+  wpn_marshal_12ga_riot_std: {
+    id: 2020,
+    code: "wpn_marshal_12ga_riot_std",
+    name: "Marshal 12ga Riot Shotgun",
+    category: "weapons_ammo",
+    subcategory: "Shotguns",
+    massKg: 3.15,
+    volumeL: 4.1,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8,
+    acousticLossDb: 0,
+    summary: "Short cylinder-bore 12-gauge cruiser shotgun with high-capacity tube magazine.",
+    firearm: { action: "pump", caliber: "12ga Buckshot", magCapacity: 7, barrelLengthM: 0.47, muzzleVelocityMs: 400, bulletMassG: 3.5, pellets: 8, suppressed: false, subsonic: false, rpm: 74, adsFov: 50, recoilImpulseNs: 15.6, baseSway: 31e-4, spreadRad: 0.052, scopeType: "iron" }
+  },
+  wpn_deputy_p17_9mm_std: {
+    id: 2021,
+    code: "wpn_deputy_p17_9mm_std",
+    name: "Deputy P17 9mm Pistol",
+    category: "weapons_ammo",
+    subcategory: "Revolvers & Sidearms",
+    massKg: 0.88,
+    volumeL: 1,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.4,
+    acousticLossDb: 0,
+    summary: "Polymer-frame 17-round 9\xD719mm county duty pistol with crisp reset trigger.",
+    firearm: { action: "semi", caliber: "9\xD719mm", magCapacity: 17, barrelLengthM: 0.11, muzzleVelocityMs: 360, bulletMassG: 8, suppressed: false, subsonic: false, rpm: 440, adsFov: 56, recoilImpulseNs: 3.5, baseSway: 24e-4, spreadRad: 46e-4, scopeType: "iron" }
+  },
+  wpn_sheriff_p22_40_cal_std: {
+    id: 2022,
+    code: "wpn_sheriff_p22_40_cal_std",
+    name: "Sheriff P22 .40 Pistol",
+    category: "weapons_ammo",
+    subcategory: "Revolvers & Sidearms",
+    massKg: 0.96,
+    volumeL: 1.05,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.6,
+    acousticLossDb: 0,
+    summary: "All-metal .40 S&W lawman sidearm balancing firm recoil with heavy barrier power.",
+    firearm: { action: "semi", caliber: ".40 S&W", magCapacity: 12, barrelLengthM: 0.115, muzzleVelocityMs: 345, bulletMassG: 11.7, suppressed: false, subsonic: false, rpm: 380, adsFov: 55, recoilImpulseNs: 4.8, baseSway: 26e-4, spreadRad: 44e-4, scopeType: "iron" }
+  },
+  wpn_trailhawk_44_mag_std: {
+    id: 2023,
+    code: "wpn_trailhawk_44_mag_std",
+    name: "Trailhawk .44 Mag Revolver",
+    category: "weapons_ammo",
+    subcategory: "Revolvers & Sidearms",
+    massKg: 1.32,
+    volumeL: 1.3,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 8,
+    acousticLossDb: 0,
+    summary: "Heavy stainless 6-inch .44 Magnum wheelgun carried by backcountry guides.",
+    firearm: { action: "semi", caliber: ".44 Magnum", magCapacity: 6, barrelLengthM: 0.15, muzzleVelocityMs: 420, bulletMassG: 15.6, suppressed: false, subsonic: false, rpm: 145, adsFov: 54, recoilImpulseNs: 9.8, baseSway: 31e-4, spreadRad: 36e-4, scopeType: "iron" }
+  },
+  wpn_frontier_wheelgun_45_std: {
+    id: 2024,
+    code: "wpn_frontier_wheelgun_45_std",
+    name: "Frontier .45 Revolver",
+    category: "weapons_ammo",
+    subcategory: "Revolvers & Sidearms",
+    massKg: 1.18,
+    volumeL: 1.2,
+    durability: 100,
+    thermalInsulationClo: 0,
+    hardness: 7.7,
+    acousticLossDb: 0,
+    summary: "Single-action inspired .45 Colt six-shooter with color-case-hardened frame.",
+    firearm: { action: "semi", caliber: ".45 Colt", magCapacity: 6, barrelLengthM: 0.14, muzzleVelocityMs: 310, bulletMassG: 16.2, suppressed: false, subsonic: false, rpm: 155, adsFov: 55, recoilImpulseNs: 8.2, baseSway: 29e-4, spreadRad: 4e-3, scopeType: "iron" }
+  }
+};
 function getCatalogItemByCode(code) {
   if (code === "wpn_slingshot") return SLINGSHOT_CATALOG_ITEM;
   if (code === "wpn_slingshot_pro") return SLINGSHOT_PRO_CATALOG_ITEM;
   if (code === "wpn_trail_kit_22_revolver_std") return TRAIL_KIT_22_REV_ITEM;
   if (code === "wpn_guard_dmr_7_62_std") return GUARD_DMR_762_ITEM;
   if (code === "wpn_guard_sidearm_9mm_std") return GUARD_SIDEARM_9MM_ITEM;
+  if (EXTRA_STD_FIREARMS[code]) return EXTRA_STD_FIREARMS[code];
   return itemByCode.get(code);
 }
 
@@ -30951,17 +31640,25 @@ function getCatalogItemByCode(code) {
 var VOXEL_SIZE = 0.5;
 var SUBCHUNK_SIZE = 16;
 var SUBCHUNK_VOL = SUBCHUNK_SIZE * SUBCHUNK_SIZE * SUBCHUNK_SIZE;
-var WORLD_VY = 128;
+var WORLD_VY = 256;
 var CHUNKS_Y = WORLD_VY / SUBCHUNK_SIZE;
 function isWaterPermeableBlock(blockId) {
   return blockId === BLOCK_IDS.STALACTITE || blockId === BLOCK_IDS.STALAGMITE || blockId === BLOCK_IDS.CAVE_CRYSTAL;
 }
 function div16(v) {
-  return Math.floor(v / 16);
+  return v >> 4;
 }
 function mod16(v) {
-  return (v % 16 + 16) % 16;
+  return v & 15;
 }
+var WATER_N_DIRS = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+  [0, 0, 1],
+  [0, 0, -1]
+];
 var CHUNK_BIAS = 8388608;
 var VOXEL_BIAS = 2097152;
 function chunkId(cx, cy, cz) {
@@ -31134,22 +31831,30 @@ var HalfVoxelWorld = class {
     // Tracked special emitters & dynamic queues (with O(1) packed-voxel index maps)
     this.blockFacings = /* @__PURE__ */ new Map();
     // 0=N(-Z), 1=S(+Z), 2=E(+X), 3=W(-X)
+    /** Top/bottom half orientation for placed half-slabs (default absent = 'bottom'). */
+    this.slabHalves = /* @__PURE__ */ new Map();
     this.campfireVoxels = [];
     this.campfireIndexMap = /* @__PURE__ */ new Map();
     this.radiationSources = [];
     /** Multi-part solid AABB colliders for world props (HL-482 plane) and furniture/crates */
     this.extraColliders = [];
     this.extraColliderCols = /* @__PURE__ */ new Map();
+    this.ladderZones = [];
     this.surfaceYCache = /* @__PURE__ */ new Map();
     this.radiationIndexMap = /* @__PURE__ */ new Map();
     this.waterFlowQueue = [];
     this.leafDecayQueue = [];
+    this.leafDecayKeys = /* @__PURE__ */ new Set();
     this.berryRegrowQueue = [];
     /** Packed keys of player-placed blocks; prevents auto-slabs from forming around player builds. */
     this.playerPlacedVoxels = /* @__PURE__ */ new Set();
     this.dynamicSlabCache = /* @__PURE__ */ new Map();
     // Optional procedural column generator bound by worldGen.ts for infinite on-demand streaming!
     this.columnGenerator = null;
+    this.analyticalHeightSampler = null;
+  }
+  removeLeafDecayKey(vx, vy, vz) {
+    this.leafDecayKeys.delete(packedVoxelKey(vx, vy, vz));
   }
   markPlayerPlaced(vx, vy, vz) {
     this.playerPlacedVoxels.add(packedVoxelKey(vx, vy, vz));
@@ -31176,6 +31881,9 @@ var HalfVoxelWorld = class {
   isUnbreakableAt(_vx, vy, _vz) {
     return vy <= 1;
   }
+  setAnalyticalHeightSampler(fn) {
+    this.analyticalHeightSampler = fn;
+  }
   get hasColumnGenerator() {
     return this.columnGenerator !== null;
   }
@@ -31185,6 +31893,18 @@ var HalfVoxelWorld = class {
   }
   getBlockFacing(vx, vy, vz) {
     return this.blockFacings.get(packedVoxelKey(vx, vy, vz));
+  }
+  setSlabHalf(vx, vy, vz, half) {
+    const k = packedVoxelKey(vx, vy, vz);
+    if (half === "top") this.slabHalves.set(k, "top");
+    else this.slabHalves.delete(k);
+    this.markDirtyIfLoaded(div16(vx), div16(vy), div16(vz));
+  }
+  getSlabHalf(vx, vy, vz) {
+    return this.slabHalves.get(packedVoxelKey(vx, vy, vz)) === "top" ? "top" : "bottom";
+  }
+  clearSlabHalf(vx, vy, vz) {
+    this.slabHalves.delete(packedVoxelKey(vx, vy, vz));
   }
   inBounds(_vx, vy, _vz) {
     return vy >= 0 && vy < this.sizeY;
@@ -31333,6 +32053,9 @@ var HalfVoxelWorld = class {
     if (!changed) return false;
     const vKey = packedVoxelKey(vx, vy, vz);
     this.blockFacings.delete(vKey);
+    if (blockId === BLOCK_IDS.AIR) {
+      this.slabHalves.delete(vKey);
+    }
     if (this.surfaceYCache.size > 0) {
       this.surfaceYCache.delete(voxelColKey(vx, vz));
     }
@@ -31410,15 +32133,10 @@ var HalfVoxelWorld = class {
           const hadWater = sc.waterLevel ? sc.getWaterLevel(lx, ly, lz) > 0 : false;
           if (sc.waterLevel) sc.setWaterLevel(lx, ly, lz, 0);
           if (markNeighbors && (blockId === BLOCK_IDS.AIR || hadWater)) {
-            const nDirs = [
-              [1, 0, 0],
-              [-1, 0, 0],
-              [0, 1, 0],
-              [0, -1, 0],
-              [0, 0, 1],
-              [0, 0, -1]
-            ];
-            for (const [dx, dy, dz] of nDirs) {
+            for (let di = 0; di < 6; di++) {
+              const dx = WATER_N_DIRS[di][0];
+              const dy = WATER_N_DIRS[di][1];
+              const dz = WATER_N_DIRS[di][2];
               if (this.getBlock(vx + dx, vy + dy, vz + dz) === BLOCK_IDS.SNOWMELT_WATER) {
                 this.waterFlowQueue.push({ vx: vx + dx, vy: vy + dy, vz: vz + dz });
               }
@@ -31926,7 +32644,8 @@ var HalfVoxelWorld = class {
           if (!tr?.isTreeLeaf) continue;
           visited.add(k);
           if (!isConnectedToLog(vx, vy, vz)) {
-            if (!this.leafDecayQueue.some((e) => e.vx === vx && e.vy === vy && e.vz === vz)) {
+            if (!this.leafDecayKeys.has(k)) {
+              this.leafDecayKeys.add(k);
               this.leafDecayQueue.push({ vx, vy, vz, timer: 0.35 + Math.random() * 2.2 });
             }
           }
@@ -31966,6 +32685,12 @@ var HalfVoxelWorld = class {
       for (let vy = vy0; vy <= vy1; vy++) {
         const tr = getBlockTrait(this.getBlock(vx, vy, vz));
         if (tr?.isLadder) return true;
+      }
+    }
+    for (let i = 0; i < this.ladderZones.length; i++) {
+      const lz = this.ladderZones[i];
+      if (x >= lz.minX && x <= lz.maxX && z >= lz.minZ && z <= lz.maxZ && y + 1.48 >= lz.minY && y - 0.08 <= lz.maxY) {
+        return true;
       }
     }
     return false;
@@ -32016,6 +32741,28 @@ var HalfVoxelWorld = class {
     if (this.getBlock(vx, vy, vz) !== BLOCK_IDS.AIR) return save(BLOCK_IDS.AIR);
     const belowId = this.getBlock(vx, vy - 1, vz);
     if (!this.isNaturalTerrainBlock(belowId)) return save(BLOCK_IDS.AIR);
+    let hasNaturalStepUp = false;
+    const nOffsets = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+    for (let i = 0; i < 4; i++) {
+      const nx = vx + nOffsets[i][0];
+      const nz = vz + nOffsets[i][1];
+      const nb = this.getBlock(nx, vy, nz);
+      if (nb === BLOCK_IDS.AIR) continue;
+      if (nb === BLOCK_IDS.SNOWMELT_WATER || nb === BLOCK_IDS.NUCLEAR_SLUDGE) return save(BLOCK_IDS.AIR);
+      if (this.isNaturalTerrainBlock(nb)) {
+        if (!this.isSolid(nx, vy + 1, nz)) {
+          hasNaturalStepUp = true;
+        }
+      } else if (this.isSolid(nx, vy, nz)) {
+        return save(BLOCK_IDS.AIR);
+      }
+    }
+    if (!hasNaturalStepUp) return save(BLOCK_IDS.AIR);
     if (this.playerPlacedVoxels.size > 0) {
       for (let dy = -1; dy <= 1; dy++) {
         for (let dz = -1; dz <= 1; dz++) {
@@ -32048,28 +32795,7 @@ var HalfVoxelWorld = class {
         if (nBelow !== BLOCK_IDS.AIR && this.isArchitecturalBlock(nBelow)) return save(BLOCK_IDS.AIR);
       }
     }
-    let hasNaturalStepUp = false;
-    const nOffsets = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1]
-    ];
-    for (let i = 0; i < 4; i++) {
-      const nx = vx + nOffsets[i][0];
-      const nz = vz + nOffsets[i][1];
-      const nb = this.getBlock(nx, vy, nz);
-      if (nb === BLOCK_IDS.AIR) continue;
-      if (nb === BLOCK_IDS.SNOWMELT_WATER || nb === BLOCK_IDS.NUCLEAR_SLUDGE) return save(BLOCK_IDS.AIR);
-      if (this.isNaturalTerrainBlock(nb)) {
-        if (!this.isSolid(nx, vy + 1, nz)) {
-          hasNaturalStepUp = true;
-        }
-      } else if (this.isSolid(nx, vy, nz)) {
-        return save(BLOCK_IDS.AIR);
-      }
-    }
-    return save(hasNaturalStepUp ? belowId : BLOCK_IDS.AIR);
+    return save(belowId);
   }
   /**
    * Exact top surface elevation (meters) of voxel (vx, vy, vz), returning:
@@ -32082,8 +32808,10 @@ var HalfVoxelWorld = class {
     const id = this.getBlock(vx, vy, vz);
     if (id !== BLOCK_IDS.AIR) {
       const tr = getBlockTrait(id);
-      if (tr?.isSlab) return (vy + 0.5) * VOXEL_SIZE;
-      if (this.isSolid(vx, vy, vz)) return (vy + 1) * VOXEL_SIZE;
+      if (tr?.isSlab) {
+        return (vy + (this.getSlabHalf(vx, vy, vz) === "top" ? 1 : 0.5)) * VOXEL_SIZE;
+      }
+      if (tr ? tr.isSolid : true) return (vy + 1) * VOXEL_SIZE;
     }
     if (this.getDynamicTerrainSlabBlock(vx, vy, vz) !== BLOCK_IDS.AIR) {
       return (vy + 0.5) * VOXEL_SIZE;
@@ -32092,14 +32820,19 @@ var HalfVoxelWorld = class {
   }
   /**
    * Exact top surface elevation (meters) at a specific world XZ point inside voxel (vx, vy, vz),
-   * accurately stepping stairs (0.25m lower tread / 0.5m upper riser) and slabs (0.25m).
+   * accurately stepping stairs (0.25m lower tread / 0.5m upper riser) and top/bottom slabs.
    */
-  getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ) {
+  getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ, ignoreCanopy = false) {
     if (vy < 0 || vy >= this.sizeY) return -1;
     const id = this.getBlock(vx, vy, vz);
     if (id !== BLOCK_IDS.AIR) {
       const tr = getBlockTrait(id);
-      if (tr?.isSlab) return (vy + 0.5) * VOXEL_SIZE;
+      if (ignoreCanopy && (tr?.isTreeLeaf || tr?.isFoliage)) {
+        return -1;
+      }
+      if (tr?.isSlab) {
+        return (vy + (this.getSlabHalf(vx, vy, vz) === "top" ? 1 : 0.5)) * VOXEL_SIZE;
+      }
       if (tr?.isStair) {
         const fx = worldX - vx * VOXEL_SIZE;
         const fz = worldZ - vz * VOXEL_SIZE;
@@ -32108,7 +32841,7 @@ var HalfVoxelWorld = class {
         const onUpper = facing === 0 && fz <= half || facing === 1 && fz >= half || facing === 2 && fx >= half || facing === 3 && fx <= half;
         return (vy + (onUpper ? 1 : 0.5)) * VOXEL_SIZE;
       }
-      if (this.isSolid(vx, vy, vz)) return (vy + 1) * VOXEL_SIZE;
+      if (tr ? tr.isSolid : true) return (vy + 1) * VOXEL_SIZE;
     }
     if (this.getDynamicTerrainSlabBlock(vx, vy, vz) !== BLOCK_IDS.AIR) {
       return (vy + 0.5) * VOXEL_SIZE;
@@ -32119,7 +32852,10 @@ var HalfVoxelWorld = class {
    * Exact highest supporting floor surface Y (including dynamic 0.25m terrain slabs & stepped stairs!)
    * across an entity's horizontal footprint [x±radius, z±radius] at or below `currentY + maxStepUpM`.
    */
-  getSupportFloorY(worldX, currentY, worldZ, radius, maxStepUpM = 0.54) {
+  getSupportFloorY(worldX, currentY, worldZ, radius, maxStepUpM = 0.54, ignoreCanopy = false) {
+    if (!Number.isFinite(worldX) || !Number.isFinite(currentY) || !Number.isFinite(worldZ) || !Number.isFinite(radius)) {
+      return 0;
+    }
     const minVx = Math.floor((worldX - radius) / VOXEL_SIZE);
     const maxVx = Math.floor((worldX + radius) / VOXEL_SIZE);
     const minVz = Math.floor((worldZ - radius) / VOXEL_SIZE);
@@ -32133,11 +32869,22 @@ var HalfVoxelWorld = class {
         const cx = Math.max(worldX - radius, Math.min(worldX + radius, (vx + 0.5) * VOXEL_SIZE));
         const cz = Math.max(worldZ - radius, Math.min(worldZ + radius, (vz + 0.5) * VOXEL_SIZE));
         for (let vy = startVy; vy >= minScanVy; vy--) {
-          const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, cx, cz);
+          const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, cx, cz, ignoreCanopy);
           if (topY >= 0 && topY <= maxTopY + 5e-3) {
             if (topY > bestY) bestY = topY;
             break;
           }
+        }
+      }
+    }
+    if (bestY < 0 && minScanVy > 0) {
+      const centerVx = Math.floor(worldX / VOXEL_SIZE);
+      const centerVz = Math.floor(worldZ / VOXEL_SIZE);
+      for (let vy = minScanVy - 1; vy >= 0; vy--) {
+        const topY = this.getVoxelSurfaceTopAt(centerVx, vy, centerVz, worldX, worldZ, ignoreCanopy);
+        if (topY >= 0 && topY <= maxTopY + 5e-3) {
+          bestY = topY;
+          break;
         }
       }
     }
@@ -32153,7 +32900,7 @@ var HalfVoxelWorld = class {
           if (!col) continue;
           for (let i = 0; i < col.length; i++) {
             const b = col[i];
-            if (b.maxY <= bestY || b.maxY < minFootY || b.maxY > maxTopY + 0.02) continue;
+            if (b.maxY <= bestY || b.maxY < minFootY || b.maxY > maxTopY + 0.06) continue;
             if (pMaxX <= b.minX || pMinX >= b.maxX || pMaxZ <= b.minZ || pMinZ >= b.maxZ) continue;
             bestY = b.maxY;
           }
@@ -32163,11 +32910,25 @@ var HalfVoxelWorld = class {
     if (bestY >= 0) return bestY;
     const cvx = Math.floor(worldX / VOXEL_SIZE);
     const cvz = Math.floor(worldZ / VOXEL_SIZE);
-    for (let vy = minScanVy - 1; vy >= 0; vy--) {
-      const topY = this.getVoxelSurfaceTopAt(cvx, vy, cvz, worldX, worldZ);
-      if (topY >= 0 && topY <= maxTopY + 5e-3) return topY;
+    if (this.hasColumnGenerator && !this.isColumnGenerated(Math.floor(cvx / 16), Math.floor(cvz / 16))) {
+      if (this.analyticalHeightSampler) {
+        const anaVy = this.analyticalHeightSampler(cvx, cvz);
+        if (Number.isFinite(anaVy)) return Math.max(VOXEL_SIZE, (anaVy + 1) * VOXEL_SIZE);
+      }
+      return Math.max(VOXEL_SIZE, currentY - 0.14);
     }
-    return VOXEL_SIZE;
+    for (let vz = minVz; vz <= maxVz; vz++) {
+      for (let vx = minVx; vx <= maxVx; vx++) {
+        for (let vy = minScanVy - 1; vy >= 0; vy--) {
+          const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ);
+          if (topY >= 0 && topY <= maxTopY + 5e-3) {
+            if (topY > bestY) bestY = topY;
+            break;
+          }
+        }
+      }
+    }
+    return bestY >= 0 ? bestY : VOXEL_SIZE;
   }
   setExtraColliders(boxes) {
     this.extraColliders = boxes;
@@ -32214,6 +32975,15 @@ var HalfVoxelWorld = class {
   }
   getExtraColliders() {
     return this.extraColliders;
+  }
+  setLadderZones(zones) {
+    this.ladderZones = zones.slice();
+  }
+  addLadderZones(zones) {
+    for (let i = 0; i < zones.length; i++) this.ladderZones.push(zones[i]);
+  }
+  getLadderZones() {
+    return this.ladderZones;
   }
   /**
    * Returns top water surface elevation (meters) if there is water at (worldX, worldZ)
@@ -32282,9 +33052,10 @@ var HalfVoxelWorld = class {
           if (id !== BLOCK_IDS.AIR) {
             const tr = getBlockTrait(id);
             if (tr?.isSlab) {
-              const slabBot = vy * VOXEL_SIZE;
-              const slabTop = (vy + 0.5) * VOXEL_SIZE;
-              if (topY > slabBot && botY < slabTop - 0.02) return true;
+              const isTop = this.getSlabHalf(vx, vy, vz) === "top";
+              const slabBot = (vy + (isTop ? 0.5 : 0)) * VOXEL_SIZE;
+              const slabTop = (vy + (isTop ? 1 : 0.5)) * VOXEL_SIZE;
+              if (topY > slabBot + 0.01 && botY < slabTop - 0.02) return true;
             } else if (tr?.isStair) {
               const wx = vx * VOXEL_SIZE;
               const wy = vy * VOXEL_SIZE;
@@ -32305,11 +33076,10 @@ var HalfVoxelWorld = class {
               const halfThick = 0.09;
               const nX = getBlockTrait(this.getBlock(vx + 1, vy, vz))?.isFence || getBlockTrait(this.getBlock(vx - 1, vy, vz))?.isFence || this.isSolid(vx + 1, vy, vz) || this.isSolid(vx - 1, vy, vz);
               const nZ = getBlockTrait(this.getBlock(vx, vy, vz + 1))?.isFence || getBlockTrait(this.getBlock(vx, vy, vz - 1))?.isFence || this.isSolid(vx, vy, vz + 1) || this.isSolid(vx, vy, vz - 1);
-              const fMinX = nX && !nZ ? vx * VOXEL_SIZE : cx - halfThick;
-              const fMaxX = nX && !nZ ? (vx + 1) * VOXEL_SIZE : cx + halfThick;
-              const fMinZ = nZ && !nX ? vz * VOXEL_SIZE : cz - halfThick;
-              const fMaxZ = nZ && !nX ? (vz + 1) * VOXEL_SIZE : cz + halfThick;
-              if (pMaxX > fMinX && pMinX < fMaxX && pMaxZ > fMinZ && pMinZ < fMaxZ) {
+              const hitPost = pMaxX > cx - halfThick && pMinX < cx + halfThick && pMaxZ > cz - halfThick && pMinZ < cz + halfThick;
+              const hitX = nX && pMaxX > vx * VOXEL_SIZE && pMinX < (vx + 1) * VOXEL_SIZE && pMaxZ > cz - halfThick && pMinZ < cz + halfThick;
+              const hitZ = nZ && pMaxX > cx - halfThick && pMinX < cx + halfThick && pMaxZ > vz * VOXEL_SIZE && pMinZ < (vz + 1) * VOXEL_SIZE;
+              if (hitPost || hitX || hitZ) {
                 return true;
               }
             } else if (tr?.isBarricade) {
@@ -32322,7 +33092,7 @@ var HalfVoxelWorld = class {
               if (pMaxX > bMinX && pMinX < bMaxX && pMaxZ > bMinZ && pMinZ < bMaxZ) {
                 return true;
               }
-            } else if (this.isSolid(vx, vy, vz)) {
+            } else if (tr ? tr.isSolid : true) {
               return true;
             }
           }
@@ -32341,7 +33111,7 @@ var HalfVoxelWorld = class {
           if (!col) continue;
           for (let i = 0; i < col.length; i++) {
             const b = col[i];
-            if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.02) {
+            if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.12) {
               return true;
             }
           }
@@ -32369,6 +33139,29 @@ var HalfVoxelWorld = class {
       }
     }
     return VOXEL_SIZE;
+  }
+  /**
+   * Returns world-space Y height (meters) of the highest true walkable terrain/floor surface at (worldX, worldZ),
+   * skipping tree canopies, logs, roofs, fences, water-tower panels, barricades, and thin overhangs.
+   */
+  getStandableTerrainHeightAt(worldX, worldZ) {
+    const vx = Math.floor(worldX / VOXEL_SIZE);
+    const vz = Math.floor(worldZ / VOXEL_SIZE);
+    for (let vy = this.sizeY - 2; vy >= 0; vy--) {
+      const id = this.getBlock(vx, vy, vz);
+      if (id !== BLOCK_IDS.AIR) {
+        if (isNonGroundCanopyOrRoofBlock(id)) continue;
+        const tr = getBlockTrait(id);
+        if (tr && !tr.isSolid) continue;
+        if (vy > 3 && !this.isSolid(vx, vy - 1, vz)) continue;
+        const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ, true);
+        if (topY >= 0) return topY;
+      }
+      if (this.getDynamicTerrainSlabBlock(vx, vy, vz) !== BLOCK_IDS.AIR) {
+        return (vy + 0.5) * VOXEL_SIZE;
+      }
+    }
+    return this.getGroundHeightAt(worldX, worldZ);
   }
   /**
    * Local floor height query near an entity's current Y — includes dynamic 0.25m terrain slabs & stairs and
@@ -32403,7 +33196,9 @@ var HalfVoxelWorld = class {
    */
   raycast(ox, oy, oz, dx, dy, dz, maxDistM, includeFoliage = false, includeOpenDoors = false) {
     const lenSq = dx * dx + dy * dy + dz * dz;
-    if (lenSq < 1e-12) return null;
+    if (!Number.isFinite(ox) || !Number.isFinite(oy) || !Number.isFinite(oz) || !Number.isFinite(lenSq) || lenSq < 1e-12 || !Number.isFinite(maxDistM) || maxDistM <= 0) {
+      return null;
+    }
     const len = Math.sqrt(lenSq);
     const ndx = dx / len;
     const ndy = dy / len;
@@ -32428,10 +33223,23 @@ var HalfVoxelWorld = class {
     let nx = 0;
     let ny = 0;
     let nz = 0;
+    let lastCx = 2147483647;
+    let lastCy = 2147483647;
+    let lastCz = 2147483647;
+    let lastSc;
     for (let i = 0; i < 360; i++) {
       if (t > maxT) return null;
       if (this.inBounds(vx, vy, vz)) {
-        const blockId = this.getBlock(vx, vy, vz);
+        const cx = vx >> 4;
+        const cy = vy >> 4;
+        const cz = vz >> 4;
+        if (cx !== lastCx || cy !== lastCy || cz !== lastCz) {
+          lastCx = cx;
+          lastCy = cy;
+          lastCz = cz;
+          lastSc = this.chunkMap.get(chunkId(cx, cy, cz));
+        }
+        const blockId = lastSc ? lastSc.getBlock(vx & 15, vy & 15, vz & 15) : BLOCK_IDS.AIR;
         if (blockId !== BLOCK_IDS.AIR) {
           const trait = getBlockTrait(blockId);
           const hitMatch = trait && !trait.isLiquid && (trait.isSolid || trait.isBarricade || includeFoliage && (trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isTrap) || includeOpenDoors && (trait.isDoor || trait.isTrapdoor || trait.isLadder));
@@ -32659,19 +33467,28 @@ function collectConnectedDoorVoxels(world, startVx, startVy, startVz, maxVoxels 
   }
   return result;
 }
-function findSafeTerrainSpawnY(world, x, z, radius = 0.3, height = 1.72, preferMaxY = 48) {
+function isNonGroundCanopyOrRoofBlock(bid) {
+  const tr = getBlockTrait(bid);
+  return Boolean(
+    tr?.isTreeLeaf || tr?.isTreeLog || tr?.isFoliage || tr?.isStair || tr?.isFence || bid === BLOCK_IDS.CEDAR_SHINGLE_ROOF || bid === BLOCK_IDS.SLATE_ROOF_TILE || bid === BLOCK_IDS.CORRUGATED_TIN_SHEET || bid === BLOCK_IDS.CEDAR_ROOF_STAIRS || bid === BLOCK_IDS.SLATE_ROOF_STAIRS || bid === BLOCK_IDS.WATER_TOWER_ROOF_PANEL || bid === BLOCK_IDS.WATER_TOWER_CATWALK || bid === BLOCK_IDS.WATER_TOWER_TANK_PANEL || bid === BLOCK_IDS.WATER_TOWER_RUST_PANEL || bid === BLOCK_IDS.SPLIT_RAIL_FENCE || bid === BLOCK_IDS.CHAINLINK_FENCE || bid === BLOCK_IDS.WHITE_PICKET_FENCE || bid === BLOCK_IDS.PLANK_BARRICADE || bid === BLOCK_IDS.SANDBAG_BARRICADE || bid === 178 || // Standing-Seam Tin Roof
+    bid === 179 || // Dark Pine Shingle Roof
+    bid === 177
+    // Terracotta Ridge Cap
+  );
+}
+function findSafeTerrainSpawnY(world, x, z, radius = 0.3, height = 1.72, preferMaxY = Number.POSITIVE_INFINITY) {
   const probe = (px, pz) => {
     world.ensureColumn(Math.floor(px / 8), Math.floor(pz / 8));
     const vx = Math.floor(px / VOXEL_SIZE);
     const vz = Math.floor(pz / VOXEL_SIZE);
-    const topVy = Math.min(world.sizeY - 5, Math.floor(preferMaxY / VOXEL_SIZE));
+    const topVy = Number.isFinite(preferMaxY) ? Math.min(world.sizeY - 5, Math.floor(preferMaxY / VOXEL_SIZE)) : world.sizeY - 5;
     for (let vy = topVy; vy >= 2; vy--) {
       if (world.isSolid(vx, vy, vz)) {
         const bid = world.getBlock(vx, vy, vz);
-        const tr = getBlockTrait(bid);
-        if (tr?.isTreeLeaf || tr?.isTreeLog || tr?.isStair || bid === BLOCK_IDS.CEDAR_SHINGLE_ROOF || bid === BLOCK_IDS.SLATE_ROOF_TILE || bid === BLOCK_IDS.CORRUGATED_TIN_SHEET || bid === 178 || // Standing-Seam Tin Roof
-        bid === 179 || // Dark Pine Shingle Roof
-        bid === 177) {
+        if (isNonGroundCanopyOrRoofBlock(bid)) {
+          continue;
+        }
+        if (vy > 3 && !world.isSolid(vx, vy - 1, vz)) {
           continue;
         }
         const candY = (vy + 1) * VOXEL_SIZE;
@@ -32693,7 +33510,7 @@ function findSafeTerrainSpawnY(world, x, z, radius = 0.3, height = 1.72, preferM
       if (py !== null) return { ok: true, x: ox, y: py, z: oz };
     }
   }
-  return { ok: false, x, y: world.getGroundHeightAt(x, z), z };
+  return { ok: false, x, y: world.getStandableTerrainHeightAt(x, z), z };
 }
 
 // src/sim/character.ts
@@ -32786,7 +33603,11 @@ function createInitialCharacter(x, y, z, yaw = 0) {
       infection: 0,
       staminaBoostTimer: 0,
       radBufferMsv: 0,
-      crashPenaltyTimer: 0
+      crashPenaltyTimer: 0,
+      hoursWithoutSleep: 0,
+      daysWithoutSleep: 0,
+      sleepPct: 100,
+      passOutCount: 0
     }
   };
 }
@@ -33183,6 +34004,1548 @@ function areSameJoinedTeam(teamA, teamB) {
   return a.length > 0 && a === b;
 }
 
+// src/sim/caveOverhaul.ts
+var CAVE_BIOME_PALETTES = {
+  karst_limestone: {
+    id: "karst_limestone",
+    label: "Karst Limestone Passage",
+    fogHex: 329224,
+    ambientTintHex: 1119512,
+    fogDensity: 0.055,
+    wallBlocks: [BLOCK_IDS.CAVE_STONE, BLOCK_IDS.WET_LIMESTONE, BLOCK_IDS.MADISON_LIMESTONE],
+    floorBlocks: [BLOCK_IDS.CAVE_STONE, BLOCK_IDS.CREEK_GRAVEL, BLOCK_IDS.WET_LIMESTONE],
+    dripRateMult: 1.25
+  },
+  deep_slate_rift: {
+    id: "deep_slate_rift",
+    label: "Deep Slate Fracture",
+    fogHex: 197638,
+    ambientTintHex: 856084,
+    fogDensity: 0.064,
+    wallBlocks: [BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.DEEP_BASALT, BLOCK_IDS.CAVE_STONE],
+    floorBlocks: [BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.CREEK_GRAVEL, BLOCK_IDS.DEEP_BASALT],
+    dripRateMult: 0.7
+  },
+  basalt_magma: {
+    id: "basalt_magma",
+    label: "Deep Basalt Fault",
+    fogHex: 394244,
+    ambientTintHex: 1511436,
+    fogDensity: 0.068,
+    wallBlocks: [BLOCK_IDS.DEEP_BASALT, BLOCK_IDS.COLUMBIA_BASALT, BLOCK_IDS.POWDER_RIVER_SCORIA],
+    floorBlocks: [BLOCK_IDS.DEEP_BASALT, BLOCK_IDS.COLUMBIA_BASALT, BLOCK_IDS.CAVE_SLATE],
+    dripRateMult: 0.35
+  },
+  crystal_geode: {
+    id: "crystal_geode",
+    label: "Calcite Quartz Seam",
+    fogHex: 328967,
+    ambientTintHex: 1315864,
+    fogDensity: 0.054,
+    wallBlocks: [BLOCK_IDS.CALCITE_BLOCK, BLOCK_IDS.WET_LIMESTONE, BLOCK_IDS.CAVE_SLATE],
+    floorBlocks: [BLOCK_IDS.CALCITE_BLOCK, BLOCK_IDS.CAVE_STONE, BLOCK_IDS.CAVE_SLATE],
+    dripRateMult: 0.85
+  },
+  fungal_biolume: {
+    id: "fungal_biolume",
+    label: "Damp Mossy Grotto",
+    fogHex: 263942,
+    ambientTintHex: 1054483,
+    fogDensity: 0.056,
+    wallBlocks: [BLOCK_IDS.MOSSY_CAVE_STONE, BLOCK_IDS.WET_LIMESTONE, BLOCK_IDS.CAVE_STONE],
+    floorBlocks: [BLOCK_IDS.MOSSY_CAVE_STONE, BLOCK_IDS.CREEK_GRAVEL, BLOCK_IDS.CAVE_STONE],
+    dripRateMult: 1.4
+  },
+  abandoned_mine: {
+    id: "abandoned_mine",
+    label: "Abandoned Mine Drift",
+    fogHex: 328964,
+    ambientTintHex: 1315085,
+    fogDensity: 0.058,
+    wallBlocks: [BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.WIND_RIVER_GRANITE, BLOCK_IDS.CAVE_STONE],
+    floorBlocks: [BLOCK_IDS.CREEK_GRAVEL, BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.DRY_BENTONITE_CLAY],
+    dripRateMult: 0.55
+  }
+};
+function resolveCaveRockSlab(blockId) {
+  switch (blockId) {
+    case BLOCK_IDS.CAVE_SLATE:
+    case BLOCK_IDS.MOWRY_SHALE:
+      return BLOCK_IDS.CAVE_SLATE_SLAB;
+    case BLOCK_IDS.DEEP_BASALT:
+    case BLOCK_IDS.COLUMBIA_BASALT:
+    case BLOCK_IDS.POWDER_RIVER_SCORIA:
+      return BLOCK_IDS.DEEP_BASALT_SLAB;
+    case BLOCK_IDS.WET_LIMESTONE:
+    case BLOCK_IDS.MADISON_LIMESTONE:
+    case BLOCK_IDS.CALCITE_BLOCK:
+      return BLOCK_IDS.LIMESTONE_SLAB;
+    case BLOCK_IDS.WIND_RIVER_GRANITE:
+      return BLOCK_IDS.WIND_RIVER_GRANITE_SLAB;
+    case BLOCK_IDS.RED_DESERT_SANDSTONE:
+      return BLOCK_IDS.SANDSTONE_SLAB;
+    case BLOCK_IDS.ALPINE_SCREE:
+      return BLOCK_IDS.ALPINE_SCREE_SLAB;
+    default:
+      return BLOCK_IDS.CAVE_STONE_SLAB;
+  }
+}
+function hashInt(x, y, seed) {
+  let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041);
+  n = (n ^ n >>> 13) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ n >>> 16) >>> 0) / 4294967295;
+}
+function valueNoise2D(x, z, seed) {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hashInt(ix, iz, seed);
+  const b = hashInt(ix + 1, iz, seed);
+  const c = hashInt(ix, iz + 1, seed);
+  const d = hashInt(ix + 1, iz + 1, seed);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+function fbmWarp2D(vx, vz, scale, seed) {
+  const wx = vx * scale + (valueNoise2D(vx * scale * 0.6, vz * scale * 0.6, seed + 17) - 0.5) * 1.9;
+  const wz = vz * scale + (valueNoise2D(vx * scale * 0.6, vz * scale * 0.6, seed + 43) - 0.5) * 1.9;
+  const n1 = valueNoise2D(wx, wz, seed);
+  const n2 = valueNoise2D(wx * 2.03 + 7.1, wz * 2.03 - 3.7, seed + 97) * 0.5;
+  const n3 = valueNoise2D(wx * 4.1 - 2.3, wz * 4.1 + 5.9, seed + 181) * 0.25;
+  return (n1 + n2 + n3) / 1.75;
+}
+function getCaveBiomeAt(vx, vy, vz, seed) {
+  const macro = fbmWarp2D(vx, vz, 9e-3, seed + 7703);
+  const rare = fbmWarp2D(vx + 211, vz - 137, 0.018, seed + 8819);
+  if (rare > 0.78 && vy >= 10 && vy <= 76) return "abandoned_mine";
+  if (vy <= 36 && macro < 0.36) return "basalt_magma";
+  if (rare > 0.71 && vy >= 8 && vy <= 68) return "crystal_geode";
+  if (macro > 0.66 && vy <= 82) return "fungal_biolume";
+  if (macro > 0.34 && macro <= 0.48) return "deep_slate_rift";
+  return "karst_limestone";
+}
+function evaluateCaveColumn(params) {
+  const { vx, vz, gy, waterLevelVy, seed, nearRoad, distSqFromCrash } = params;
+  const segments = [];
+  if (gy < 12) return segments;
+  const regionGate = fbmWarp2D(vx + 73, vz - 91, 85e-4, seed + 2203);
+  if (regionGate < 0.45) return segments;
+  const wormFieldA = Math.abs(fbmWarp2D(vx, vz, 0.024, seed + 4409) - 0.5);
+  const wormFieldB = Math.abs(fbmWarp2D(vx + 130, vz - 95, 0.026, seed + 5507) - 0.5);
+  const hitA = wormFieldA < 0.042;
+  const hitB = wormFieldB < 0.036 && gy >= 16;
+  const ravineField = regionGate > 0.56 && gy >= 24 && !nearRoad ? Math.abs(fbmWarp2D(vx - 80, vz + 140, 0.013, seed + 6607) - 0.5) : 1;
+  const chamberField = regionGate > 0.52 && gy >= 22 ? fbmWarp2D(vx + 45, vz + 77, 0.02, seed + 7717) : 0;
+  const mineField = regionGate > 0.6 && gy >= 24 && !nearRoad ? Math.abs(fbmWarp2D(vx * 1, vz * 0.42, 0.017, seed + 10111) - 0.5) : 1;
+  const hitRavine = ravineField < 0.02;
+  const hitChamber = chamberField > 0.74;
+  const hitMine = mineField < 0.016;
+  if (!hitA && !hitB && !hitRavine && !hitChamber && !hitMine) return segments;
+  const sizeMod = 0.85 + fbmWarp2D(vx, vz, 0.022, seed + 3301) * 0.85;
+  const mouthNoise = hitA ? fbmWarp2D(vx - 31, vz + 29, 0.014, seed + 9103) : 0;
+  const poolNoise = fbmWarp2D(vx, vz, 0.055, seed + 9941);
+  const upperBase = Math.max(8, Math.round(waterLevelVy * 0.72));
+  const deepBase = Math.max(5, Math.round(waterLevelVy * 0.36));
+  const isSurfaceMouth = hitA && !nearRoad && gy >= waterLevelVy + 8 && distSqFromCrash > 2500 && regionGate > 0.58 && wormFieldA < 0.042 && mouthNoise > 0.74;
+  const mouthLift = mouthNoise > 0.64 ? Math.min(1, (mouthNoise - 0.64) / 0.16) : 0;
+  const maxCarveTop = isSurfaceMouth ? gy + 1 : Math.min(gy - 9, waterLevelVy - 4);
+  if (hitA && maxCarveTop >= 7) {
+    const upperY = Math.round(
+      (upperBase + (fbmWarp2D(vx, vz, 0.016, seed + 1231) - 0.5) * Math.min(26, waterLevelVy * 0.32)) * (1 - mouthLift) + (gy - 2) * mouthLift
+    );
+    const tNorm = 1 - wormFieldA / 0.042;
+    const rad = Math.max(2, Math.round((1.4 + tNorm * 3.8) * sizeMod));
+    const floorY = Math.max(4, upperY - Math.max(2, Math.round(rad * 0.72)));
+    const ceilY = Math.min(maxCarveTop, upperY + rad + 4);
+    if (ceilY - floorY >= 4) {
+      const caveBiome = getCaveBiomeAt(vx, Math.round((floorY + ceilY) * 0.5), vz, seed);
+      segments.push({
+        floorY,
+        ceilY,
+        caveBiome,
+        isWetPool: !isSurfaceMouth && floorY <= Math.max(8, waterLevelVy * 0.35) && poolNoise > 0.8 && wormFieldA < 0.022,
+        isEntrance: isSurfaceMouth,
+        isRavine: false,
+        isChamber: false,
+        hasMineSupport: caveBiome === "abandoned_mine" && !isSurfaceMouth && Math.abs(vx % 10) === 0,
+        drippingCeiling: !isSurfaceMouth && caveBiome !== "basalt_magma" && hashInt(vx, vz, seed + 313) > 0.78
+      });
+    }
+  }
+  if (hitB) {
+    const deepY = Math.round(deepBase + (fbmWarp2D(vx, vz, 0.018, seed + 2237) - 0.5) * Math.min(22, waterLevelVy * 0.28));
+    const tNorm = 1 - wormFieldB / 0.036;
+    const rad = Math.max(2, Math.round((1.5 + tNorm * 4.2) * sizeMod));
+    const floorY = Math.max(4, deepY - Math.max(2, Math.round(rad * 0.72)));
+    const ceilY = Math.min(Math.min(gy - 11, waterLevelVy - 7), deepY + rad + 4);
+    if (ceilY - floorY >= 4) {
+      const caveBiome = getCaveBiomeAt(vx, Math.round((floorY + ceilY) * 0.5), vz, seed);
+      segments.push({
+        floorY,
+        ceilY,
+        caveBiome,
+        isWetPool: floorY <= Math.max(7, waterLevelVy * 0.25) && poolNoise > 0.82 && wormFieldB < 0.018,
+        isEntrance: false,
+        isRavine: false,
+        isChamber: false,
+        hasMineSupport: caveBiome === "abandoned_mine" && Math.abs(vz % 10) === 0,
+        drippingCeiling: caveBiome !== "basalt_magma" && hashInt(vx, vz, seed + 619) > 0.76
+      });
+    }
+  }
+  if (hitRavine) {
+    const tNorm = 1 - ravineField / 0.02;
+    const floorY = Math.max(5, Math.round(deepBase * 0.58 + (1 - tNorm) * 4));
+    const ceilY = Math.min(gy - 11, Math.round(floorY + 12 + tNorm * 14));
+    if (ceilY - floorY >= 8) {
+      const caveBiome = getCaveBiomeAt(vx, Math.round((floorY + ceilY) * 0.5), vz, seed);
+      segments.push({
+        floorY,
+        ceilY,
+        caveBiome: caveBiome === "karst_limestone" ? "deep_slate_rift" : caveBiome,
+        isWetPool: floorY <= Math.max(7, waterLevelVy * 0.25) && poolNoise > 0.76,
+        isEntrance: false,
+        isRavine: true,
+        isChamber: false,
+        hasMineSupport: false,
+        drippingCeiling: caveBiome !== "basalt_magma" && hashInt(vx, vz, seed + 823) > 0.72
+      });
+    }
+  }
+  if (hitChamber) {
+    const lift = (chamberField - 0.74) / 0.26;
+    const floorY = Math.max(5, Math.round(deepBase + (1 - lift) * 3));
+    const ceilY = Math.min(gy - 12, Math.min(waterLevelVy - 8, Math.round(floorY + 7 + lift * 10)));
+    if (ceilY - floorY >= 6) {
+      const caveBiome = getCaveBiomeAt(vx, Math.round((floorY + ceilY) * 0.5), vz, seed);
+      segments.push({
+        floorY,
+        ceilY,
+        caveBiome,
+        isWetPool: lift > 0.55 && poolNoise > 0.78 && caveBiome !== "basalt_magma",
+        isEntrance: false,
+        isRavine: false,
+        isChamber: true,
+        hasMineSupport: false,
+        drippingCeiling: caveBiome !== "basalt_magma" && hashInt(vx, vz, seed + 991) > 0.74
+      });
+    }
+  }
+  if (hitMine) {
+    const shaftFloor = Math.max(10, Math.round(waterLevelVy * 0.52));
+    const shaftCeil = Math.min(gy - 11, shaftFloor + 7);
+    if (shaftCeil - shaftFloor >= 5) {
+      segments.push({
+        floorY: shaftFloor,
+        ceilY: shaftCeil,
+        caveBiome: "abandoned_mine",
+        isWetPool: false,
+        isEntrance: false,
+        isRavine: false,
+        isChamber: false,
+        hasMineSupport: Math.abs(vx % 10) === 0,
+        drippingCeiling: hashInt(vx, vz, seed + 1151) > 0.86
+      });
+    }
+  }
+  return segments;
+}
+
+// src/sim/terrainGen/noise.ts
+function hashString32(str, seed = 0) {
+  let h = (2166136261 ^ (seed | 0)) >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+function hashBiomeSeed(worldSeed, biomeId, salt = 0) {
+  const s1 = hashString32(biomeId, worldSeed ^ Math.imul(salt | 0, 2654435761));
+  return mix32(s1 ^ Math.imul(worldSeed | 0, 2246822507));
+}
+function hashDecoratorSeed(worldSeed, biomeId, decoratorId, cellX, cellZ) {
+  let h = hashBiomeSeed(worldSeed, biomeId, 20977);
+  h = mix32(h ^ hashString32(decoratorId, h));
+  h = mix32(h ^ Math.imul(cellX | 0, 374761393));
+  h = mix32(h ^ Math.imul(cellZ | 0, 668265263));
+  return h >>> 0;
+}
+function mix32(x) {
+  let n = x >>> 0;
+  n ^= n >>> 16;
+  n = Math.imul(n, 2146121005) >>> 0;
+  n ^= n >>> 15;
+  n = Math.imul(n, 2221713035) >>> 0;
+  n ^= n >>> 16;
+  return n >>> 0;
+}
+var GRAD2 = [
+  [1, 0],
+  [0.8660254, 0.5],
+  [0.5, 0.8660254],
+  [0, 1],
+  [-0.5, 0.8660254],
+  [-0.8660254, 0.5],
+  [-1, 0],
+  [-0.8660254, -0.5],
+  [-0.5, -0.8660254],
+  [0, -1],
+  [0.5, -0.8660254],
+  [0.8660254, -0.5]
+];
+var GRAD3 = [
+  [1, 1, 0],
+  [-1, 1, 0],
+  [1, -1, 0],
+  [-1, -1, 0],
+  [1, 0, 1],
+  [-1, 0, 1],
+  [1, 0, -1],
+  [-1, 0, -1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [0, 1, -1],
+  [0, -1, -1]
+];
+var F2 = 0.5 * (Math.sqrt(3) - 1);
+var G2 = (3 - Math.sqrt(3)) / 6;
+var F3 = 1 / 3;
+var G3 = 1 / 6;
+function gradHash2(ix, iy, seed) {
+  return mix32(Math.imul(ix | 0, 668265261) ^ Math.imul(iy | 0, 374761393) ^ Math.imul(seed | 0, 2654435761)) % GRAD2.length;
+}
+function gradHash3(ix, iy, iz, seed) {
+  return mix32(
+    Math.imul(ix | 0, 668265261) ^ Math.imul(iy | 0, 374761393) ^ Math.imul(iz | 0, 2246822507) ^ Math.imul(seed | 0, 2654435761)
+  ) % GRAD3.length;
+}
+function simplex2D(x, y, seed) {
+  const s = (x + y) * F2;
+  const i = Math.floor(x + s);
+  const j = Math.floor(y + s);
+  const t = (i + j) * G2;
+  const x0 = x - (i - t);
+  const y0 = y - (j - t);
+  const i1 = x0 > y0 ? 1 : 0;
+  const j1 = x0 > y0 ? 0 : 1;
+  const x1 = x0 - i1 + G2;
+  const y1 = y0 - j1 + G2;
+  const x2 = x0 - 1 + 2 * G2;
+  const y2 = y0 - 1 + 2 * G2;
+  let n = 0;
+  let t0 = 0.5 - x0 * x0 - y0 * y0;
+  if (t0 > 0) {
+    t0 *= t0;
+    const g = GRAD2[gradHash2(i, j, seed)];
+    n += t0 * t0 * (g[0] * x0 + g[1] * y0);
+  }
+  let t1 = 0.5 - x1 * x1 - y1 * y1;
+  if (t1 > 0) {
+    t1 *= t1;
+    const g = GRAD2[gradHash2(i + i1, j + j1, seed)];
+    n += t1 * t1 * (g[0] * x1 + g[1] * y1);
+  }
+  let t2 = 0.5 - x2 * x2 - y2 * y2;
+  if (t2 > 0) {
+    t2 *= t2;
+    const g = GRAD2[gradHash2(i + 1, j + 1, seed)];
+    n += t2 * t2 * (g[0] * x2 + g[1] * y2);
+  }
+  return Math.max(-1, Math.min(1, 70 * n));
+}
+function simplex3D(x, y, z, seed) {
+  const s = (x + y + z) * F3;
+  const i = Math.floor(x + s);
+  const j = Math.floor(y + s);
+  const k = Math.floor(z + s);
+  const t = (i + j + k) * G3;
+  const x0 = x - (i - t);
+  const y0 = y - (j - t);
+  const z0 = z - (k - t);
+  let i1 = 0, j1 = 0, k1 = 0, i2 = 0, j2 = 0, k2 = 0;
+  if (x0 >= y0) {
+    if (y0 >= z0) {
+      i1 = 1;
+      i2 = 1;
+      j2 = 1;
+    } else if (x0 >= z0) {
+      i1 = 1;
+      i2 = 1;
+      k2 = 1;
+    } else {
+      k1 = 1;
+      i2 = 1;
+      k2 = 1;
+    }
+  } else {
+    if (y0 < z0) {
+      k1 = 1;
+      j2 = 1;
+      k2 = 1;
+    } else if (x0 < z0) {
+      j1 = 1;
+      j2 = 1;
+      k2 = 1;
+    } else {
+      j1 = 1;
+      i2 = 1;
+      j2 = 1;
+    }
+  }
+  const x1 = x0 - i1 + G3, y1 = y0 - j1 + G3, z1 = z0 - k1 + G3;
+  const x2 = x0 - i2 + 2 * G3, y2 = y0 - j2 + 2 * G3, z2 = z0 - k2 + 2 * G3;
+  const x3 = x0 - 1 + 3 * G3, y3 = y0 - 1 + 3 * G3, z3 = z0 - 1 + 3 * G3;
+  let n = 0;
+  let t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
+  if (t0 > 0) {
+    t0 *= t0;
+    const g = GRAD3[gradHash3(i, j, k, seed)];
+    n += t0 * t0 * (g[0] * x0 + g[1] * y0 + g[2] * z0);
+  }
+  let t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
+  if (t1 > 0) {
+    t1 *= t1;
+    const g = GRAD3[gradHash3(i + i1, j + j1, k + k1, seed)];
+    n += t1 * t1 * (g[0] * x1 + g[1] * y1 + g[2] * z1);
+  }
+  let t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
+  if (t2 > 0) {
+    t2 *= t2;
+    const g = GRAD3[gradHash3(i + i2, j + j2, k + k2, seed)];
+    n += t2 * t2 * (g[0] * x2 + g[1] * y2 + g[2] * z2);
+  }
+  let t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
+  if (t3 > 0) {
+    t3 *= t3;
+    const g = GRAD3[gradHash3(i + 1, j + 1, k + 1, seed)];
+    n += t3 * t3 * (g[0] * x3 + g[1] * y3 + g[2] * z3);
+  }
+  return Math.max(-1, Math.min(1, 32 * n));
+}
+function fbm2D(x, z, seed, octaves = 4, lacunarity = 2.04, gain = 0.5) {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    sum += simplex2D(x * freq, z * freq, seed + i * 1013) * amp;
+    norm += amp;
+    freq *= lacunarity;
+    amp *= gain;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+function fbm3D(x, y, z, seed, octaves = 3, lacunarity = 2.05, gain = 0.5) {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    sum += simplex3D(x * freq, y * freq, z * freq, seed + i * 1361) * amp;
+    norm += amp;
+    freq *= lacunarity;
+    amp *= gain;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+function ridgedMultifractal2D(x, z, seed, octaves = 4, lacunarity = 2.1, gain = 0.52, sharpness = 2) {
+  let sum = 0;
+  let weight = 1;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    const n = simplex2D(x * freq, z * freq, seed + i * 1747);
+    let signal = Math.max(0, 1 - Math.abs(n));
+    signal = Math.pow(signal, sharpness) * weight;
+    weight = Math.max(0, Math.min(1, signal * 1.9));
+    sum += signal * amp;
+    norm += amp;
+    freq *= lacunarity;
+    amp *= gain;
+  }
+  return norm > 0 ? Math.max(0, Math.min(1, sum / norm)) : 0;
+}
+function billow2D(x, z, seed, octaves = 3, lacunarity = 2.02, gain = 0.5) {
+  let sum = 0;
+  let amp = 1;
+  let norm = 0;
+  let freq = 1;
+  for (let i = 0; i < octaves; i++) {
+    sum += Math.abs(simplex2D(x * freq, z * freq, seed + i * 1559)) * amp;
+    norm += amp;
+    freq *= lacunarity;
+    amp *= gain;
+  }
+  return norm > 0 ? Math.max(0, Math.min(1, sum / norm)) : 0;
+}
+function warp2D(x, z, seed, freq, amp, octaves = 2) {
+  const dx = fbm2D(x * freq + 17.3, z * freq - 9.1, seed + 313, octaves) * amp;
+  const dz = fbm2D(x * freq - 21.7, z * freq + 14.9, seed + 727, octaves) * amp;
+  return [x + dx, z + dz];
+}
+function warp3D(x, y, z, seed, freq, amp) {
+  const dx = simplex3D(x * freq + 13.1, y * freq - 7.3, z * freq + 5.9, seed + 409) * amp;
+  const dy = simplex3D(x * freq - 9.7, y * freq + 19.3, z * freq - 11.1, seed + 613) * amp;
+  const dz = simplex3D(x * freq + 23.5, y * freq + 3.7, z * freq - 17.9, seed + 887) * amp;
+  return [x + dx, y + dy, z + dz];
+}
+function clamp01(t) {
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+function smoothstep(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+function evalMonotonicSpline(points, x) {
+  const n = points.length;
+  if (n === 0) return 0;
+  if (n === 1 || x <= points[0].x) return points[0].y;
+  if (x >= points[n - 1].x) return points[n - 1].y;
+  let i = 0;
+  while (i < n - 2 && x > points[i + 1].x) i++;
+  const secant = (k) => {
+    const dx = Math.max(1e-6, points[k + 1].x - points[k].x);
+    return (points[k + 1].y - points[k].y) / dx;
+  };
+  const tangent = (k) => {
+    if (k === 0) return secant(0);
+    if (k === n - 1) return secant(n - 2);
+    const d0 = secant(k - 1);
+    const d1 = secant(k);
+    if (d0 * d1 <= 0) return 0;
+    return (d0 + d1) * 0.5;
+  };
+  const p0 = points[i];
+  const p1 = points[i + 1];
+  const h = Math.max(1e-6, p1.x - p0.x);
+  const d = (p1.y - p0.y) / h;
+  let m0 = tangent(i);
+  let m1 = tangent(i + 1);
+  if (Math.abs(d) < 1e-9) {
+    m0 = 0;
+    m1 = 0;
+  } else {
+    const a = m0 / d;
+    const b = m1 / d;
+    const s = a * a + b * b;
+    if (s > 9) {
+      const tScale = 3 / Math.sqrt(s);
+      m0 = tScale * a * d;
+      m1 = tScale * b * d;
+    }
+  }
+  const t = (x - p0.x) / h;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * p0.y + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * p1.y + (t3 - t2) * h * m1;
+}
+
+// src/sim/terrainGen/tectonics.ts
+var TECTONIC_CACHE_SIZE = 16384;
+var TECTONIC_CACHE_MASK = TECTONIC_CACHE_SIZE - 1;
+var tectonicCacheX = new Int32Array(TECTONIC_CACHE_SIZE);
+var tectonicCacheZ = new Int32Array(TECTONIC_CACHE_SIZE);
+var tectonicCacheSamples = new Array(TECTONIC_CACHE_SIZE);
+var tectonicCacheSeed = Number.NaN;
+var tectonicCachePreset = "";
+var tectonicCacheSeaLevel = -1;
+function sampleTectonicColumn(x, z, worldSeed, config) {
+  if (tectonicCacheSeed !== worldSeed || tectonicCachePreset !== config.presetName || tectonicCacheSeaLevel !== config.seaLevel) {
+    tectonicCacheSeed = worldSeed;
+    tectonicCachePreset = config.presetName;
+    tectonicCacheSeaLevel = config.seaLevel;
+    tectonicCacheSamples.fill(void 0);
+  }
+  const ix = Math.round(x);
+  const iz = Math.round(z);
+  const isInt = x === ix && z === iz;
+  const qx = isInt ? ix : Math.floor(x);
+  const qz = isInt ? iz : Math.floor(z);
+  const slot = (Math.imul(qx, 73856093) ^ Math.imul(qz, 19349663)) & TECTONIC_CACHE_MASK;
+  const cached = tectonicCacheSamples[slot];
+  if (cached && tectonicCacheX[slot] === qx && tectonicCacheZ[slot] === qz) {
+    return isInt ? cached : { ...cached, x, z };
+  }
+  const [wx, wz] = warp2D(qx, qz, worldSeed + 101, config.macroWarpFreq, config.macroWarpAmp, 2);
+  const continentalness = Math.max(
+    -1,
+    Math.min(1, fbm2D(wx * config.continentalFreq, wz * config.continentalFreq, worldSeed + 211, 4, 2.02, 0.5))
+  );
+  const erosion = Math.max(
+    -1,
+    Math.min(1, fbm2D(wx * config.erosionFreq + 41.3, wz * config.erosionFreq - 27.9, worldSeed + 349, 4, 2.05, 0.5))
+  );
+  const ridges = ridgedMultifractal2D(
+    wx * config.ridgeFreq - 19.7,
+    wz * config.ridgeFreq + 53.1,
+    worldSeed + 491,
+    4,
+    2.12,
+    0.52,
+    2
+  );
+  const [rwx, rwz] = warp2D(qx, qz, worldSeed + 617, config.riverWarpFreq, config.riverWarpAmp, 2);
+  const rawRiver = fbm2D(rwx * config.riverFreq, rwz * config.riverFreq, worldSeed + 733, 3, 2, 0.45);
+  const riverField = Math.min(1, Math.abs(rawRiver));
+  const contHeight = evalMonotonicSpline(config.continentalSpline, continentalness);
+  const erosionScale = evalMonotonicSpline(config.erosionReliefSpline, erosion);
+  const ridgeLift = evalMonotonicSpline(config.ridgeSpline, ridges);
+  const inlandMask = smoothstep(-0.18, 0.25, continentalness);
+  const macroHeight = contHeight + ridgeLift * erosionScale * inlandMask;
+  const reliefAmplitude = Math.max(
+    1.5,
+    evalMonotonicSpline(config.reliefAmpSpline, erosion) * (0.35 + 0.65 * inlandMask)
+  );
+  const squashingFactor = Math.max(
+    0.04,
+    evalMonotonicSpline(config.squashingSpline, erosion) * (1 - 0.35 * ridges * (1 - smoothstep(-0.5, 0.4, erosion)))
+  );
+  const jaggedness = Math.max(
+    0,
+    evalMonotonicSpline(config.jaggednessSpline, erosion) * (0.3 + 0.7 * ridges) * inlandMask
+  );
+  const rawTemp = fbm2D(wx * config.temperatureFreq + 71.9, wz * config.temperatureFreq - 63.2, worldSeed + 857, 3);
+  const elevAboveSea = Math.max(0, macroHeight - config.seaLevel);
+  const tempLapse = elevAboveSea * config.temperatureLapsePerVoxel;
+  const temperature = Math.max(-1, Math.min(1, rawTemp - tempLapse));
+  const humidity = Math.max(
+    -1,
+    Math.min(1, fbm2D(wx * config.humidityFreq - 88.4, wz * config.humidityFreq + 34.7, worldSeed + 991, 3))
+  );
+  const isCoastal = continentalness >= -0.14 && continentalness <= 0.14;
+  const isRiver = riverField < config.riverWidth && continentalness > -0.05;
+  const result = {
+    x: qx,
+    z: qz,
+    continentalness,
+    erosion,
+    ridges,
+    temperature,
+    humidity,
+    riverField,
+    isCoastal,
+    isRiver,
+    macroHeight,
+    reliefAmplitude,
+    squashingFactor,
+    jaggedness
+  };
+  tectonicCacheX[slot] = qx;
+  tectonicCacheZ[slot] = qz;
+  tectonicCacheSamples[slot] = result;
+  return isInt ? result : { ...result, x, z };
+}
+
+// src/sim/terrainGen/biomes.ts
+var LandformRegistry = class {
+  constructor() {
+    this.modules = /* @__PURE__ */ new Map();
+  }
+  register(id, fn) {
+    this.modules.set(id, fn);
+    return this;
+  }
+  get(id) {
+    return this.modules.get(id) ?? this.modules.get("RollingFbm");
+  }
+  has(id) {
+    return this.modules.has(id);
+  }
+};
+function createDefaultLandformRegistry() {
+  return new LandformRegistry().register("RidgedAlpine", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 0.012;
+    const sharp = params.sharpness ?? 2.3;
+    const [wx, wz] = warp2D(x, z, biomeSeed + 17, freq * 0.45, params.warp ?? 14, 2);
+    const spine = ridgedMultifractal2D(wx * freq, wz * freq, biomeSeed + 31, 4, 2.15, 0.54, sharp);
+    const spurs = ridgedMultifractal2D(x * freq * 2.1, z * freq * 2.1, biomeSeed + 73, 2, 2, 0.5, 1.8);
+    return (spine * 1.18 + spurs * 0.24 - 0.16) * sample.reliefAmplitude * (params.scale ?? 1.25);
+  }).register("RollingFbm", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 85e-4;
+    const n = fbm2D(x * freq, z * freq, biomeSeed + 53, 3, 2.02, 0.48);
+    return n * sample.reliefAmplitude * (params.scale ?? 0.35);
+  }).register("TerracedMesa", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 0.01;
+    const steps = params.steps ?? 5;
+    const [wx, wz] = warp2D(x, z, biomeSeed + 97, freq * 0.55, 11, 2);
+    const base = Math.max(0, Math.min(1, fbm2D(wx * freq, wz * freq, biomeSeed + 113, 3) * 0.5 + 0.5));
+    const scaled = base * steps;
+    const idx = Math.floor(scaled);
+    const frac = scaled - idx;
+    const terraced = idx + smoothstep(0.18, 0.42, frac);
+    return (terraced / steps - 0.32) * sample.reliefAmplitude * (params.scale ?? 1.05);
+  }).register("DirectionalDunes", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 0.022;
+    const windAngle = params.windAngle ?? 0.55;
+    const ca = Math.cos(windAngle);
+    const sa = Math.sin(windAngle);
+    const [wx, wz] = warp2D(x, z, biomeSeed + 131, freq * 0.35, 12, 2);
+    const u = (wx * ca + wz * sa) * freq;
+    const v = (-wx * sa + wz * ca) * freq * 0.28;
+    const crest = Math.sin(u * Math.PI * 2 + fbm2D(v, u * 0.2, biomeSeed + 157, 2) * 1.4);
+    const dune = Math.pow(0.5 + 0.5 * crest, 1.55) - 0.38;
+    return dune * sample.reliefAmplitude * (params.scale ?? 0.48);
+  }).register("FoothillsBillow", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 0.011;
+    const b = billow2D(x * freq, z * freq, biomeSeed + 191, 3, 2.02, 0.5);
+    const r = ridgedMultifractal2D(x * freq * 0.8, z * freq * 0.8, biomeSeed + 223, 2, 2, 0.48, 1.6);
+    return (b * 0.55 + r * 0.45 - 0.28) * sample.reliefAmplitude * (params.scale ?? 0.72);
+  }).register("CoastalShelf", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 0.012;
+    const shelf = fbm2D(x * freq, z * freq, biomeSeed + 263, 3);
+    const cliffBoost = (1 - smoothstep(-0.35, 0.35, sample.erosion)) * 0.42;
+    return shelf * (0.28 + cliffBoost) * sample.reliefAmplitude * (params.scale ?? 0.55);
+  }).register("AbyssalFloor", ({ x, z, sample, biomeSeed, params }) => {
+    const freq = params.freq ?? 0.01;
+    const trench = fbm2D(x * freq, z * freq, biomeSeed + 293, 3);
+    const seamount = Math.pow(Math.max(0, ridgedMultifractal2D(x * 8e-3, z * 8e-3, biomeSeed + 311, 2) - 0.62) / 0.38, 2);
+    return (trench * 0.45 + seamount * 1.4) * sample.reliefAmplitude * (params.scale ?? 0.6);
+  });
+}
+var BiomeRegistry = class {
+  constructor(biomes, fallbackBiomeId, landforms = createDefaultLandformRegistry()) {
+    this.byId = /* @__PURE__ */ new Map();
+    this.biomes = Object.freeze([...biomes]);
+    this.landforms = landforms;
+    for (let i = 0; i < this.biomes.length; i++) {
+      this.byId.set(this.biomes[i].id, i);
+    }
+    this.fallbackBiomeId = this.byId.has(fallbackBiomeId) ? fallbackBiomeId : this.biomes[0]?.id ?? "core:rolling_plains";
+  }
+  getById(id) {
+    const idx = this.byId.get(id);
+    if (idx !== void 0) return this.biomes[idx];
+    const fbIdx = this.byId.get(this.fallbackBiomeId);
+    return this.biomes[fbIdx ?? 0];
+  }
+  getIndexOrFallback(id) {
+    return this.byId.get(id) ?? this.byId.get(this.fallbackBiomeId) ?? 0;
+  }
+  has(id) {
+    return this.byId.has(id);
+  }
+};
+var BiomeRegistryBuilder = class {
+  constructor() {
+    this.defs = [];
+    this.seenIds = /* @__PURE__ */ new Set();
+    this.fallbackId = "core:rolling_plains";
+    this.landforms = createDefaultLandformRegistry();
+  }
+  setFallbackBiome(id) {
+    this.fallbackId = id;
+    return this;
+  }
+  registerLandform(id, fn) {
+    this.landforms.register(id, fn);
+    return this;
+  }
+  register(biome) {
+    if (this.seenIds.has(biome.id)) {
+      const idx = this.defs.findIndex((b) => b.id === biome.id);
+      if (idx >= 0) this.defs[idx] = biome;
+    } else {
+      this.seenIds.add(biome.id);
+      this.defs.push(biome);
+    }
+    return this;
+  }
+  build() {
+    return new BiomeRegistry(this.defs, this.fallbackId, this.landforms);
+  }
+};
+function rangePenalty(value, range) {
+  if (!range) return 0;
+  const w = range.weight ?? 1;
+  if (value >= range.min && value <= range.max) return 0;
+  const d = value < range.min ? range.min - value : value - range.max;
+  return d * d * w;
+}
+function scoreBiomeAt(biome, sample) {
+  const c = biome.climate;
+  let distSq = 0;
+  distSq += rangePenalty(sample.continentalness, c.continentalness);
+  distSq += rangePenalty(sample.erosion, c.erosion);
+  distSq += rangePenalty(sample.ridges, c.ridges);
+  distSq += rangePenalty(sample.temperature, c.temperature);
+  distSq += rangePenalty(sample.humidity, c.humidity);
+  distSq += rangePenalty(sample.macroHeight, c.elevation);
+  if (c.coastal !== void 0 && c.coastal !== sample.isCoastal) distSq += 0.35;
+  if (c.river !== void 0 && c.river !== sample.isRiver) distSq += 0.25;
+  const softness = Math.max(0.08, c.softness ?? 0.22);
+  const rarity = c.rarityWeight ?? 1;
+  return Math.exp(-distSq / softness) * rarity;
+}
+var biomeSeedCache = /* @__PURE__ */ new Map();
+function getCachedBiomeSeed(worldSeed, biomeId) {
+  const key = `${worldSeed}|${biomeId}`;
+  let s = biomeSeedCache.get(key);
+  if (s === void 0) {
+    s = hashBiomeSeed(worldSeed, biomeId);
+    if (biomeSeedCache.size > 256) biomeSeedCache.clear();
+    biomeSeedCache.set(key, s);
+  }
+  return s;
+}
+function matchBiomesForColumn(registry, sample, worldSeed, topK = 3) {
+  const k = Math.max(1, topK);
+  const topIdx = [];
+  const topScore = [];
+  const biomes = registry.biomes;
+  for (let i = 0; i < biomes.length; i++) {
+    const score = scoreBiomeAt(biomes[i], sample);
+    if (score <= 1e-5) continue;
+    let insertAt = topScore.length;
+    if (insertAt < k || score > topScore[insertAt - 1]) {
+      while (insertAt > 0 && score > topScore[insertAt - 1]) {
+        insertAt--;
+      }
+      topScore.splice(insertAt, 0, score);
+      topIdx.splice(insertAt, 0, i);
+      if (topScore.length > k) {
+        topScore.pop();
+        topIdx.pop();
+      }
+    }
+  }
+  if (topIdx.length === 0) {
+    const fb = registry.getById(registry.fallbackBiomeId);
+    const fbIdx = registry.getIndexOrFallback(fb.id);
+    return [{ biome: fb, index: fbIdx, weight: 1, seed: getCachedBiomeSeed(worldSeed, fb.id) }];
+  }
+  let total = 0;
+  for (let i = 0; i < topScore.length; i++) total += topScore[i];
+  const invTotal = 1 / total;
+  const out = new Array(topIdx.length);
+  for (let i = 0; i < topIdx.length; i++) {
+    const b = biomes[topIdx[i]];
+    out[i] = {
+      biome: b,
+      index: topIdx[i],
+      weight: topScore[i] * invTotal,
+      seed: getCachedBiomeSeed(worldSeed, b.id)
+    };
+  }
+  return out;
+}
+var _radialOffsets = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1]
+];
+function resolveBlendedBiomes(registry, sample, worldSeed, blendRadiusVoxels, sampleMacroFn) {
+  const weights = matchBiomesForColumn(registry, sample, worldSeed, 3);
+  const primary = weights[0];
+  const r = Math.max(0, blendRadiusVoxels);
+  const evalOffsetAt = (s, wList) => {
+    let off = 0;
+    for (let i = 0; i < wList.length; i++) {
+      const bw = wList[i];
+      const evaluator = registry.landforms.get(bw.biome.landformId);
+      off += evaluator({
+        x: s.x,
+        z: s.z,
+        sample: s,
+        biomeSeed: bw.seed,
+        params: bw.biome.landformParams ?? {}
+      }) * bw.weight;
+    }
+    return off;
+  };
+  let accum = evalOffsetAt(sample, weights) * 2;
+  let wSum = 2;
+  if (r >= 2) {
+    for (let i = 0; i < 4; i++) {
+      const ox = _radialOffsets[i][0] * r;
+      const oz = _radialOffsets[i][1] * r;
+      const ns = sampleMacroFn(sample.x + ox, sample.z + oz);
+      const nw = matchBiomesForColumn(registry, ns, worldSeed, 2);
+      accum += evalOffsetAt(ns, nw);
+      wSum += 1;
+    }
+  }
+  return {
+    primary,
+    weights,
+    microOffset: accum / wSum
+  };
+}
+function registerCoreStarterBiomes(builder) {
+  return builder.register({
+    id: "core:deep_ocean",
+    displayName: "Deep Ocean Basin",
+    debugColorHex: "#1b3d6e",
+    climate: {
+      continentalness: { min: -1, max: -0.22, weight: 2.2 },
+      softness: 0.14
+    },
+    landformId: "AbyssalFloor",
+    landformParams: { freq: 0.01, scale: 0.65 },
+    palette: {
+      topsoil: BLOCK_IDS.CREEK_GRAVEL,
+      subsoil: BLOCK_IDS.DEEP_BASALT,
+      moderateSlope: BLOCK_IDS.CAVE_SLATE,
+      cliffStrata: [BLOCK_IDS.DEEP_BASALT, BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.COLUMBIA_BASALT],
+      talus: BLOCK_IDS.CREEK_GRAVEL,
+      riverbed: BLOCK_IDS.CREEK_GRAVEL,
+      shoreline: BLOCK_IDS.WET_LIMESTONE,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.DEEP_BASALT_SLAB,
+      soilDepth: 2
+    },
+    decorators: [],
+    metadata: { fogHex: "#1a2f4d", waterTint: "#1d4a6e" }
+  }).register({
+    id: "core:coastal_shore",
+    displayName: "Coastal Shore & Sea Cliffs",
+    debugColorHex: "#c8b88a",
+    climate: {
+      continentalness: { min: -0.22, max: 0.1, weight: 2 },
+      coastal: true,
+      softness: 0.16
+    },
+    landformId: "CoastalShelf",
+    landformParams: { freq: 0.012, scale: 0.55 },
+    palette: {
+      topsoil: BLOCK_IDS.RED_DESERT_SAND,
+      subsoil: BLOCK_IDS.CREEK_GRAVEL,
+      moderateSlope: BLOCK_IDS.WIND_RIVER_GRANITE,
+      cliffStrata: [BLOCK_IDS.CAVE_STONE, BLOCK_IDS.WIND_RIVER_GRANITE, BLOCK_IDS.WET_LIMESTONE],
+      talus: BLOCK_IDS.CREEK_GRAVEL,
+      riverbed: BLOCK_IDS.CREEK_GRAVEL,
+      shoreline: BLOCK_IDS.RED_DESERT_SAND,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.SANDSTONE_SLAB,
+      soilDepth: 3
+    },
+    decorators: [{ decoratorId: "core:shore_pebbles", density: 0.04, maxSlope: 0.35 }]
+  }).register({
+    id: "core:rolling_plains",
+    displayName: "Rolling Frontier Plains",
+    debugColorHex: "#6c8f4b",
+    climate: {
+      continentalness: { min: 0.05, max: 0.85, weight: 1 },
+      erosion: { min: 0.05, max: 1, weight: 1.3 },
+      temperature: { min: -0.4, max: 0.6, weight: 0.6 },
+      humidity: { min: -0.25, max: 0.85, weight: 0.6 },
+      softness: 0.24
+    },
+    landformId: "RollingFbm",
+    landformParams: { freq: 85e-4, scale: 0.38 },
+    palette: {
+      topsoil: BLOCK_IDS.MEADOW_SOD,
+      subsoil: BLOCK_IDS.HIGH_PLAINS_LOAM,
+      moderateSlope: BLOCK_IDS.HIGH_PLAINS_LOAM,
+      cliffStrata: [BLOCK_IDS.WET_LIMESTONE, BLOCK_IDS.CAVE_STONE, BLOCK_IDS.WIND_RIVER_GRANITE],
+      talus: BLOCK_IDS.ALPINE_SCREE,
+      riverbed: BLOCK_IDS.CREEK_GRAVEL,
+      shoreline: BLOCK_IDS.CREEK_GRAVEL,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.WIND_RIVER_GRANITE_SLAB,
+      soilDepth: 4
+    },
+    decorators: [
+      { decoratorId: "core:ground_grass", density: 0.14, maxSlope: 0.32, minHumidity: -0.3 },
+      { decoratorId: "core:broadleaf_tree", density: 0.014, maxSlope: 0.26, minHumidity: 0 },
+      { decoratorId: "core:talus_boulder", density: 0.025, minSlope: 0.28, maxSlope: 0.68 }
+    ]
+  }).register({
+    id: "core:highland_foothills",
+    displayName: "Highland Foothills",
+    debugColorHex: "#5a7852",
+    climate: {
+      continentalness: { min: 0.1, max: 1, weight: 1 },
+      erosion: { min: -0.55, max: 0.25, weight: 1.2 },
+      ridges: { min: 0.25, max: 0.78, weight: 0.9 },
+      softness: 0.22
+    },
+    landformId: "FoothillsBillow",
+    landformParams: { freq: 0.011, scale: 0.72 },
+    palette: {
+      topsoil: BLOCK_IDS.MEADOW_SOD,
+      subsoil: BLOCK_IDS.HIGH_PLAINS_LOAM,
+      moderateSlope: BLOCK_IDS.ALPINE_SCREE,
+      cliffStrata: [BLOCK_IDS.WIND_RIVER_GRANITE, BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.CAVE_STONE],
+      talus: BLOCK_IDS.ALPINE_SCREE,
+      riverbed: BLOCK_IDS.CREEK_GRAVEL,
+      shoreline: BLOCK_IDS.CREEK_GRAVEL,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.ALPINE_SCREE_SLAB,
+      soilDepth: 3
+    },
+    decorators: [
+      { decoratorId: "core:alpine_conifer", density: 0.024, maxSlope: 0.42 },
+      { decoratorId: "core:fallen_log", density: 8e-3, maxSlope: 0.28 },
+      { decoratorId: "core:talus_boulder", density: 0.035, minSlope: 0.25, maxSlope: 0.72 }
+    ]
+  }).register({
+    id: "core:alpine_peaks",
+    displayName: "Alpine Tectonic Peaks",
+    debugColorHex: "#cfd6dc",
+    climate: {
+      continentalness: { min: 0.15, max: 1, weight: 1 },
+      erosion: { min: -1, max: -0.1, weight: 1.5 },
+      ridges: { min: 0.48, max: 1, weight: 1.6 },
+      temperature: { min: -1, max: 0.15, weight: 1 },
+      softness: 0.2
+    },
+    landformId: "RidgedAlpine",
+    landformParams: { freq: 0.013, sharpness: 2.35, scale: 1.32 },
+    palette: {
+      topsoil: BLOCK_IDS.ALPINE_SCREE,
+      subsoil: BLOCK_IDS.WIND_RIVER_GRANITE,
+      moderateSlope: BLOCK_IDS.ALPINE_SCREE,
+      cliffStrata: [BLOCK_IDS.WIND_RIVER_GRANITE, BLOCK_IDS.CAVE_SLATE, BLOCK_IDS.COLUMBIA_BASALT, BLOCK_IDS.CALCITE_BLOCK],
+      talus: BLOCK_IDS.ALPINE_SCREE,
+      riverbed: BLOCK_IDS.CREEK_GRAVEL,
+      shoreline: BLOCK_IDS.ALPINE_SCREE,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.WIND_RIVER_GRANITE_SLAB,
+      snowlineOffset: -14,
+      cliffSlopeThreshold: 0.48,
+      soilDepth: 1
+    },
+    decorators: [
+      { decoratorId: "core:stunted_treeline_pine", density: 0.01, maxSlope: 0.35, maxAltitude: 175 },
+      { decoratorId: "core:talus_boulder", density: 0.045, minSlope: 0.22, maxSlope: 0.72 }
+    ]
+  }).register({
+    id: "core:mesa_badlands",
+    displayName: "Mesa Badlands",
+    debugColorHex: "#b86842",
+    climate: {
+      continentalness: { min: 0.08, max: 1, weight: 0.9 },
+      temperature: { min: 0.22, max: 1, weight: 1.4 },
+      humidity: { min: -0.75, max: 0.05, weight: 1.2 },
+      erosion: { min: -0.35, max: 0.65, weight: 0.8 },
+      softness: 0.19
+    },
+    landformId: "TerracedMesa",
+    landformParams: { freq: 0.01, steps: 5, scale: 1.08 },
+    palette: {
+      topsoil: BLOCK_IDS.RED_DESERT_SANDSTONE,
+      subsoil: BLOCK_IDS.RED_DESERT_SANDSTONE,
+      moderateSlope: BLOCK_IDS.ALPINE_SCREE,
+      cliffStrata: [
+        BLOCK_IDS.RED_DESERT_SANDSTONE,
+        BLOCK_IDS.CALCITE_BLOCK,
+        BLOCK_IDS.POWDER_RIVER_SCORIA,
+        BLOCK_IDS.RED_DESERT_SANDSTONE,
+        BLOCK_IDS.CAVE_STONE
+      ],
+      talus: BLOCK_IDS.RED_DESERT_SAND,
+      riverbed: BLOCK_IDS.CREEK_GRAVEL,
+      shoreline: BLOCK_IDS.RED_DESERT_SAND,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.SANDSTONE_SLAB,
+      snowlineOffset: 30,
+      soilDepth: 2
+    },
+    decorators: [
+      { decoratorId: "core:talus_boulder", density: 0.032, minSlope: 0.25, maxSlope: 0.7 },
+      { decoratorId: "core:desert_shrub", density: 0.03, maxSlope: 0.3 }
+    ]
+  }).register({
+    id: "core:desert_erg",
+    displayName: "Desert Erg Dunes",
+    debugColorHex: "#d4b475",
+    climate: {
+      continentalness: { min: 0.04, max: 1, weight: 0.9 },
+      temperature: { min: 0.32, max: 1, weight: 1.4 },
+      humidity: { min: -1, max: -0.2, weight: 1.5 },
+      erosion: { min: 0.05, max: 1, weight: 0.9 },
+      softness: 0.2
+    },
+    landformId: "DirectionalDunes",
+    landformParams: { freq: 0.022, windAngle: 0.58, scale: 0.52 },
+    palette: {
+      topsoil: BLOCK_IDS.RED_DESERT_SAND,
+      subsoil: BLOCK_IDS.RED_DESERT_SANDSTONE,
+      moderateSlope: BLOCK_IDS.RED_DESERT_SANDSTONE,
+      cliffStrata: [BLOCK_IDS.RED_DESERT_SANDSTONE, BLOCK_IDS.CALCITE_BLOCK, BLOCK_IDS.CAVE_STONE],
+      talus: BLOCK_IDS.RED_DESERT_SAND,
+      riverbed: BLOCK_IDS.RED_DESERT_SAND,
+      shoreline: BLOCK_IDS.RED_DESERT_SAND,
+      snowBlock: BLOCK_IDS.SNOW_DRIFT,
+      slabRock: BLOCK_IDS.SANDSTONE_SLAB,
+      snowlineOffset: 42,
+      soilDepth: 4
+    },
+    decorators: [{ decoratorId: "core:desert_shrub", density: 0.018, maxSlope: 0.26 }]
+  });
+}
+
+// src/sim/terrainGen/density.ts
+function evaluateRiverCarve(sample, surfaceY, config) {
+  if (sample.riverField >= config.riverWidth || sample.continentalness <= -0.06) {
+    return { active: false, t: 0, bedY: 0, waterY: config.seaLevel, isTunnel: false, ceilingY: 0 };
+  }
+  const u = Math.max(0, 1 - sample.riverField / config.riverWidth);
+  const power = 1.45 + (1 - smoothstep(-0.6, 0.5, sample.erosion)) * 1.45;
+  const t = Math.pow(u, power);
+  const bedY = config.seaLevel - 4.2 * t;
+  const waterY = config.seaLevel;
+  const roofClearance = config.riverTunnelHeight * (0.65 + 0.35 * t);
+  const ceilingY = waterY + roofClearance;
+  const rockAbove = surfaceY - ceilingY;
+  const isTunnel = rockAbove >= config.minTunnelCeilingThickness;
+  return { active: true, t, bedY, waterY, isTunnel, ceilingY };
+}
+function evaluateDensity3D(x, y, z, sample, blend, worldSeed, config) {
+  const targetSurfaceY = sample.macroHeight + blend.microOffset;
+  let density = (targetSurfaceY - y) * sample.squashingFactor;
+  if (sample.jaggedness > 0.01) {
+    const [wx, wy, wz] = warp3D(x, y, z, worldSeed + 1201, config.overhangWarpFreq, config.overhangWarpAmp);
+    const overhangNoise = fbm3D(
+      wx * config.overhangFreq,
+      wy * config.overhangFreq * 0.85,
+      wz * config.overhangFreq,
+      worldSeed + 1327,
+      3,
+      2.05,
+      0.5
+    );
+    density += overhangNoise * sample.jaggedness * 3.8;
+  }
+  for (const bw of blend.weights) {
+    if (bw.biome.carvingModifier) {
+      const modded = bw.biome.carvingModifier({
+        x,
+        y,
+        z,
+        sample,
+        surfaceY: targetSurfaceY,
+        biomeSeed: bw.seed,
+        currentDensity: density
+      });
+      density += (modded - density) * bw.weight;
+    }
+  }
+  let isRiverCarve = false;
+  let isSubterraneanRiver = false;
+  const river = evaluateRiverCarve(sample, targetSurfaceY, config);
+  if (river.active) {
+    if (river.isTunnel) {
+      if (y >= river.bedY && y <= river.ceilingY) {
+        const archFrac = (y - river.bedY) / Math.max(1, river.ceilingY - river.bedY);
+        const archProfile = Math.sin(archFrac * Math.PI);
+        const carveStrength = river.t * archProfile * 6.5;
+        if (carveStrength > 0.55) {
+          density = Math.min(density, -carveStrength);
+          isRiverCarve = true;
+          isSubterraneanRiver = true;
+        }
+      }
+    } else {
+      if (y >= river.bedY - 1) {
+        const wallHeight = Math.max(0, y - river.bedY);
+        const gorgeCut = river.t * (3.6 + wallHeight * 0.55 * (1 - smoothstep(-0.3, 0.4, sample.erosion)));
+        if (y > river.bedY && gorgeCut > 0.4) {
+          density -= gorgeCut * 1.45;
+          isRiverCarve = true;
+        }
+      }
+    }
+  }
+  let isCaveCarve = false;
+  if (config.cavesEnabled && y > 3 && y < targetSurfaceY - config.caveMinRoofDepth) {
+    const oceanFade = smoothstep(-0.18, 0.14, sample.continentalness);
+    const roofFade = smoothstep(config.caveMinRoofDepth, config.caveMinRoofDepth + 14, targetSurfaceY - y);
+    const floorFade = smoothstep(2, 9, y);
+    const caveMask = oceanFade * roofFade * floorFade;
+    if (caveMask > 0.12) {
+      const [cwx, cwy, cwz] = warp3D(x, y, z, worldSeed + 2017, config.caveWarpFreq, config.caveWarpAmp);
+      const nA = simplex3D(cwx * config.caveNoodleFreq, cwy * config.caveNoodleFreq * 1.25, cwz * config.caveNoodleFreq, worldSeed + 2141);
+      const nB = simplex3D(cwx * config.caveNoodleFreq + 37.3, cwy * config.caveNoodleFreq * 1.25 - 19.1, cwz * config.caveNoodleFreq + 11.7, worldSeed + 2287);
+      const noodleDist = Math.sqrt(nA * nA + nB * nB);
+      const isNoodle = noodleDist < config.caveNoodleRadius * caveMask;
+      const cheese = fbm3D(cwx * config.caveCheeseFreq, cwy * config.caveCheeseFreq * 1.4, cwz * config.caveCheeseFreq, worldSeed + 2411, 2);
+      const isChamber = y < config.seaLevel - 8 && cheese > config.caveCheeseThreshold + (1 - caveMask) * 0.22;
+      if (isNoodle || isChamber) {
+        density = Math.min(density, -1);
+        isCaveCarve = true;
+      }
+    }
+  }
+  if (y < 6) {
+    density += (6 - y) * 3.5;
+  }
+  const topFadeStart = config.maxHeight - 18;
+  if (y > topFadeStart) {
+    const t = smoothstep(topFadeStart, config.maxHeight - 2, y);
+    density = density * (1 - t) - t * 8;
+  }
+  return {
+    density,
+    isRiverCarve,
+    isSubterraneanRiver,
+    isCaveCarve,
+    riverWaterY: river.waterY
+  };
+}
+
+// src/sim/terrainGen/surface.ts
+function sampleWarpedStrataBlock(x, y, z, strata, worldSeed, config) {
+  if (strata.length === 0) return BLOCK_IDS.WIND_RIVER_GRANITE;
+  if (strata.length === 1) return strata[0];
+  const warp = fbm3D(
+    x * config.strataWarpFreq,
+    y * config.strataWarpFreq * 0.5,
+    z * config.strataWarpFreq,
+    worldSeed + 3313,
+    2
+  ) * config.strataWarpAmp;
+  const bandCoord = Math.floor((y + warp) / Math.max(1.5, config.strataBandHeight));
+  const idx = (bandCoord % strata.length + strata.length) % strata.length;
+  return strata[idx];
+}
+function evaluateSnowRetention(y, slope, sample, snowlineOffset, config) {
+  const effectiveSnowline = config.snowlineBase + snowlineOffset + sample.temperature * 26;
+  if (y < effectiveSnowline) return false;
+  const maxSnowSlope = 0.38 + smoothstep(effectiveSnowline, effectiveSnowline + 28, y) * 0.2;
+  return slope <= maxSnowSlope;
+}
+function paintSurfaceVoxel(input) {
+  const { x, y, z, depth, slope, curvature, isUnderside, isRiverbed, sample, blend, worldSeed, config } = input;
+  const palette = blend.primary.biome.palette;
+  const soilDepth = palette.soilDepth ?? 3;
+  const cliffThresh = palette.cliffSlopeThreshold ?? 0.52;
+  if (isUnderside) {
+    const strataBlock2 = sampleWarpedStrataBlock(x, y, z, palette.cliffStrata, worldSeed, config);
+    return {
+      blockId: strataBlock2,
+      slabBlockId: palette.slabRock,
+      slabHalf: "top",
+      isSnow: false,
+      isCliffExposed: true
+    };
+  }
+  if (y <= 3) {
+    return { blockId: BLOCK_IDS.DEEP_BASALT, isSnow: false, isCliffExposed: true };
+  }
+  if (depth > soilDepth + 2) {
+    const strataBlock2 = sampleWarpedStrataBlock(x, y, z, palette.cliffStrata, worldSeed, config);
+    return { blockId: strataBlock2, isSnow: false, isCliffExposed: slope >= cliffThresh };
+  }
+  if (isRiverbed) {
+    const b = depth === 0 ? palette.riverbed : sampleWarpedStrataBlock(x, y, z, palette.cliffStrata, worldSeed, config);
+    return { blockId: b, isSnow: false, isCliffExposed: false };
+  }
+  if (y <= config.seaLevel + 1) {
+    return {
+      blockId: depth === 0 ? palette.shoreline : palette.subsoil,
+      isSnow: false,
+      isCliffExposed: false
+    };
+  }
+  if (slope >= cliffThresh) {
+    const strataBlock2 = sampleWarpedStrataBlock(x, y, z, palette.cliffStrata, worldSeed, config);
+    return {
+      blockId: strataBlock2,
+      isSnow: false,
+      isCliffExposed: true
+    };
+  }
+  const isTalusApron = slope >= cliffThresh * 0.62 && curvature > 0.08;
+  if (isTalusApron) {
+    const slabOk = depth === 0 && slope >= config.slabSlopeMin && slope <= config.slabSlopeMax;
+    return {
+      blockId: palette.talus,
+      slabBlockId: slabOk ? palette.slabRock : void 0,
+      slabHalf: slabOk ? "bottom" : void 0,
+      isSnow: false,
+      isCliffExposed: false
+    };
+  }
+  const hasSnow = depth === 0 && evaluateSnowRetention(y, slope, sample, palette.snowlineOffset ?? 0, config);
+  if (hasSnow) {
+    return {
+      blockId: palette.snowBlock,
+      isSnow: true,
+      isCliffExposed: false
+    };
+  }
+  if (depth === 0) {
+    if (slope >= cliffThresh * 0.56) {
+      const slabOk2 = slope >= config.slabSlopeMin && slope <= config.slabSlopeMax;
+      return {
+        blockId: palette.moderateSlope,
+        slabBlockId: slabOk2 ? palette.slabRock : void 0,
+        slabHalf: slabOk2 ? "bottom" : void 0,
+        isSnow: false,
+        isCliffExposed: false
+      };
+    }
+    const slabOk = slope >= config.slabSlopeMin && slope <= config.slabSlopeMax && palette.slabTopsoil !== void 0;
+    return {
+      blockId: palette.topsoil,
+      slabBlockId: slabOk ? palette.slabTopsoil : void 0,
+      slabHalf: slabOk ? "bottom" : void 0,
+      isSnow: false,
+      isCliffExposed: false
+    };
+  }
+  if (depth < soilDepth) {
+    return { blockId: palette.subsoil, isSnow: false, isCliffExposed: false };
+  }
+  const strataBlock = sampleWarpedStrataBlock(x, y, z, palette.cliffStrata, worldSeed, config);
+  return { blockId: strataBlock, isSnow: false, isCliffExposed: false };
+}
+
+// src/sim/terrainGen/decorators.ts
+var DecoratorRegistry = class {
+  constructor() {
+    this.defs = /* @__PURE__ */ new Map();
+  }
+  register(def) {
+    this.defs.set(def.id, def);
+    return this;
+  }
+  get(id) {
+    return this.defs.get(id);
+  }
+  has(id) {
+    return this.defs.has(id);
+  }
+  listIds() {
+    return [...this.defs.keys()];
+  }
+};
+function createDefaultDecoratorRegistry() {
+  return new DecoratorRegistry().register({ id: "core:ground_grass", cellSize: 2, kind: "flora" }).register({ id: "core:shore_pebbles", cellSize: 3, kind: "prop" }).register({ id: "core:desert_shrub", cellSize: 4, kind: "flora" }).register({ id: "core:broadleaf_tree", cellSize: 8, kind: "tree" }).register({ id: "core:alpine_conifer", cellSize: 7, kind: "tree" }).register({ id: "core:stunted_treeline_pine", cellSize: 9, kind: "tree" }).register({ id: "core:fallen_log", cellSize: 10, kind: "prop" }).register({ id: "core:talus_boulder", cellSize: 6, kind: "boulder" });
+}
+function passesRule(ref, ctx) {
+  if (ref.minSlope !== void 0 && ctx.slope < ref.minSlope) return false;
+  if (ref.maxSlope !== void 0 && ctx.slope > ref.maxSlope) return false;
+  if (ref.minAltitude !== void 0 && ctx.y < ref.minAltitude) return false;
+  if (ref.maxAltitude !== void 0 && ctx.y > ref.maxAltitude) return false;
+  if (ref.minHumidity !== void 0 && ctx.sample.humidity < ref.minHumidity) return false;
+  if (ref.maxCurvature !== void 0 && ctx.curvature > ref.maxCurvature) return false;
+  if (ref.minBlendWeight !== void 0 && ctx.blendWeight < ref.minBlendWeight) return false;
+  return true;
+}
+function evaluateDecoratorsAt(registry, worldSeed, blend, x, y, z, slope, curvature, sample) {
+  const actions = [];
+  const primary = blend.primary;
+  for (const ref of primary.biome.decorators) {
+    const def = registry.get(ref.decoratorId);
+    if (!def) continue;
+    const cellX = Math.floor(x / def.cellSize);
+    const cellZ = Math.floor(z / def.cellSize);
+    const seed = hashDecoratorSeed(worldSeed, primary.biome.id, def.id, cellX, cellZ);
+    const roll = (seed & 65535) / 65535;
+    if (roll > ref.density * primary.weight) continue;
+    const targetX = cellX * def.cellSize + (seed >>> 16 & 255) % def.cellSize;
+    const targetZ = cellZ * def.cellSize + (seed >>> 24 & 255) % def.cellSize;
+    if (Math.floor(x) !== targetX || Math.floor(z) !== targetZ) continue;
+    const ctx = {
+      x,
+      y,
+      z,
+      slope,
+      curvature,
+      sample,
+      seed,
+      blendWeight: primary.weight
+    };
+    if (!passesRule(ref, ctx)) continue;
+    actions.push({
+      decoratorId: def.id,
+      x,
+      y,
+      z,
+      seed,
+      scale: 0.75 + (seed >>> 8 & 255) / 255 * 0.5
+    });
+  }
+  return actions;
+}
+
+// src/sim/terrainGen/config.ts
+var BALANCED_REALISTIC_CONFIG = {
+  presetName: "BalancedRealistic",
+  seaLevel: 96,
+  maxHeight: 256,
+  snowlineBase: 162,
+  blendRadiusVoxels: 10,
+  macroWarpFreq: 22e-4,
+  macroWarpAmp: 26,
+  continentalFreq: 14e-4,
+  erosionFreq: 24e-4,
+  ridgeFreq: 28e-4,
+  temperatureFreq: 12e-4,
+  temperatureLapsePerVoxel: 85e-4,
+  humidityFreq: 15e-4,
+  riverWarpFreq: 32e-4,
+  riverWarpAmp: 18,
+  riverFreq: 22e-4,
+  riverWidth: 0.048,
+  riverTunnelHeight: 11,
+  minTunnelCeilingThickness: 9,
+  continentalSpline: [
+    { x: -1, y: 66 },
+    { x: -0.55, y: 76 },
+    { x: -0.22, y: 92 },
+    { x: -0.06, y: 95.5 },
+    { x: 0.06, y: 99 },
+    { x: 0.28, y: 106 },
+    { x: 0.58, y: 122 },
+    { x: 1, y: 142 }
+  ],
+  erosionReliefSpline: [
+    { x: -1, y: 1.05 },
+    { x: -0.45, y: 0.85 },
+    { x: 0, y: 0.42 },
+    { x: 0.45, y: 0.16 },
+    { x: 1, y: 0.07 }
+  ],
+  ridgeSpline: [
+    { x: 0, y: 0 },
+    { x: 0.35, y: 8 },
+    { x: 0.62, y: 28 },
+    { x: 0.82, y: 54 },
+    { x: 1, y: 78 }
+  ],
+  reliefAmpSpline: [
+    { x: -1, y: 26 },
+    { x: -0.4, y: 18 },
+    { x: 0.1, y: 9 },
+    { x: 0.6, y: 4.5 },
+    { x: 1, y: 2.5 }
+  ],
+  squashingSpline: [
+    { x: -1, y: 0.22 },
+    { x: -0.35, y: 0.36 },
+    { x: 0.25, y: 0.68 },
+    { x: 1, y: 0.92 }
+  ],
+  jaggednessSpline: [
+    { x: -1, y: 1.35 },
+    { x: -0.45, y: 0.85 },
+    { x: 0.05, y: 0.25 },
+    { x: 0.55, y: 0.04 },
+    { x: 1, y: 0 }
+  ],
+  overhangWarpFreq: 0.018,
+  overhangWarpAmp: 5.5,
+  overhangFreq: 0.042,
+  // Spacious, realistic geological caves — wide enough to navigate comfortably while keeping solid roofs
+  cavesEnabled: true,
+  caveMinRoofDepth: 10,
+  caveWarpFreq: 0.024,
+  caveWarpAmp: 7,
+  caveNoodleFreq: 0.036,
+  caveNoodleRadius: 0.135,
+  caveCheeseFreq: 0.022,
+  caveCheeseThreshold: 0.58,
+  strataWarpFreq: 0.01,
+  strataWarpAmp: 4.5,
+  strataBandHeight: 4,
+  slabSlopeMin: 0.16,
+  slabSlopeMax: 0.62
+};
+var EPIC_TECTONIC_CONFIG = {
+  ...BALANCED_REALISTIC_CONFIG,
+  presetName: "EpicTectonic",
+  seaLevel: 94,
+  maxHeight: 256,
+  snowlineBase: 152,
+  blendRadiusVoxels: 14,
+  riverWidth: 0.056,
+  riverTunnelHeight: 14,
+  minTunnelCeilingThickness: 8,
+  continentalSpline: [
+    { x: -1, y: 52 },
+    { x: -0.52, y: 68 },
+    { x: -0.2, y: 90 },
+    { x: -0.05, y: 94 },
+    { x: 0.08, y: 100 },
+    { x: 0.3, y: 112 },
+    { x: 0.62, y: 132 },
+    { x: 1, y: 156 }
+  ],
+  ridgeSpline: [
+    { x: 0, y: 0 },
+    { x: 0.3, y: 14 },
+    { x: 0.56, y: 40 },
+    { x: 0.78, y: 72 },
+    { x: 1, y: 96 }
+  ],
+  reliefAmpSpline: [
+    { x: -1, y: 34 },
+    { x: -0.4, y: 24 },
+    { x: 0.1, y: 12 },
+    { x: 0.6, y: 5.5 },
+    { x: 1, y: 3 }
+  ],
+  jaggednessSpline: [
+    { x: -1, y: 1.9 },
+    { x: -0.4, y: 1.2 },
+    { x: 0.08, y: 0.35 },
+    { x: 0.55, y: 0.06 },
+    { x: 1, y: 0 }
+  ]
+};
+
+// src/sim/terrainGen/index.ts
+function createTerrainPipeline(worldSeed, config = BALANCED_REALISTIC_CONFIG, customizeBiomes, customizeDecorators) {
+  const builder = registerCoreStarterBiomes(new BiomeRegistryBuilder());
+  if (customizeBiomes) customizeBiomes(builder);
+  const biomeRegistry = builder.build();
+  const decoratorRegistry = createDefaultDecoratorRegistry();
+  if (customizeDecorators) customizeDecorators(decoratorRegistry);
+  const sampleColumn = (x, z) => sampleTectonicColumn(x, z, worldSeed, config);
+  const sampleBlendedColumn = (x, z) => {
+    const sample = sampleColumn(x, z);
+    const blend = resolveBlendedBiomes(biomeRegistry, sample, worldSeed, config.blendRadiusVoxels, sampleColumn);
+    return {
+      sample,
+      blend,
+      surfaceY: sample.macroHeight + blend.microOffset
+    };
+  };
+  return {
+    worldSeed,
+    config,
+    biomeRegistry,
+    decoratorRegistry,
+    sampleColumn,
+    sampleBlendedColumn,
+    evaluateDensity: (x, y, z) => {
+      const { sample, blend } = sampleBlendedColumn(x, z);
+      return evaluateDensity3D(x, y, z, sample, blend, worldSeed, config);
+    },
+    paintVoxel: (x, y, z, surfaceY, depth, slope, curvature, isUnderside = false, isRiverbed = false) => {
+      const { sample, blend } = sampleBlendedColumn(x, z);
+      return paintSurfaceVoxel({
+        x,
+        y,
+        z,
+        surfaceY,
+        depth,
+        slope,
+        curvature,
+        isUnderside,
+        isRiverbed,
+        sample,
+        blend,
+        worldSeed,
+        config
+      });
+    },
+    getDecoratorsAt: (x, y, z, slope, curvature) => {
+      const { sample, blend } = sampleBlendedColumn(x, z);
+      return evaluateDecoratorsAt(decoratorRegistry, worldSeed, blend, x, y, z, slope, curvature, sample);
+    }
+  };
+}
+
 // src/sim/doorMetrics.ts
 function sealDoorTopGaps(world, x0, y0, z0, x1, y1, z1, lookup) {
   let filled = 0;
@@ -33292,18 +35655,17 @@ function makeProp(kind, x, y, z, yaw, label, meta) {
 function clearDoorApproach(world, doorVx, floorY, doorVz, outDx, outDz, halfWidth = 2, depth = 6, groundBlock = BLOCK_IDS.PACKED_RANCH_DIRT) {
   const perpX = outDz !== 0 ? 1 : 0;
   const perpZ = outDx !== 0 ? 1 : 0;
-  const isPavedGround = groundBlock === BLOCK_IDS.ASPHALT_HIGHWAY || groundBlock === BLOCK_IDS.CRACKED_ASPHALT || groundBlock === BLOCK_IDS.POURED_CONCRETE;
   for (let d = 1; d <= depth; d++) {
     const cx = doorVx + outDx * d;
     const cz = doorVz + outDz * d;
-    const targetGroundY = d <= 2 || isPavedGround ? floorY - 1 : Math.max(2, floorY - 1 - Math.floor((d - 2) / 2));
+    const targetGroundY = floorY - 1;
     for (let w = -halfWidth; w <= halfWidth; w++) {
       const vx = cx + perpX * w;
       const vz = cz + perpZ * w;
-      const curFloor = world.getBlock(vx, floorY - 1, vz);
-      const isProtectedFloor = curFloor === BLOCK_IDS.PINE_FLOOR_PLANK || curFloor === BLOCK_IDS.PINE_STAIRS || curFloor === BLOCK_IDS.BRICK_STAIRS || curFloor === BLOCK_IDS.CONCRETE_STAIRS || curFloor === BLOCK_IDS.COBBLESTONE_STAIRS || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY || curFloor === BLOCK_IDS.CRACKED_ASPHALT || curFloor === BLOCK_IDS.POURED_CONCRETE || curFloor === BLOCK_IDS.CREEK_GRAVEL || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY_SLAB || curFloor === BLOCK_IDS.CRACKED_ASPHALT_SLAB || curFloor === BLOCK_IDS.POURED_CONCRETE_SLAB;
+      const curFloor = world.getBlock(vx, targetGroundY, vz);
+      const isProtectedFloor = curFloor === BLOCK_IDS.PINE_FLOOR_PLANK || curFloor === BLOCK_IDS.PINE_STAIRS || curFloor === BLOCK_IDS.BRICK_STAIRS || curFloor === BLOCK_IDS.CONCRETE_STAIRS || curFloor === BLOCK_IDS.COBBLESTONE_STAIRS || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY || curFloor === BLOCK_IDS.CRACKED_ASPHALT || curFloor === BLOCK_IDS.POURED_CONCRETE || curFloor === BLOCK_IDS.REINFORCED_CONCRETE || curFloor === BLOCK_IDS.CREEK_GRAVEL || curFloor === BLOCK_IDS.TOWN_BRICK_WALL || curFloor === BLOCK_IDS.COBBLESTONE_WALL || curFloor === BLOCK_IDS.WIND_RIVER_GRANITE || curFloor === BLOCK_IDS.RED_DESERT_SANDSTONE || curFloor === BLOCK_IDS.ASPHALT_HIGHWAY_SLAB || curFloor === BLOCK_IDS.CRACKED_ASPHALT_SLAB || curFloor === BLOCK_IDS.POURED_CONCRETE_SLAB;
       if (!isProtectedFloor) {
-        for (let y = Math.max(2, targetGroundY - 3); y <= targetGroundY; y++) {
+        for (let y = Math.max(2, targetGroundY - 5); y <= targetGroundY; y++) {
           const b = world.getBlock(vx, y, vz);
           if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.SNOWMELT_WATER) {
             world.setBlock(vx, y, vz, y === targetGroundY ? groundBlock : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
@@ -33311,14 +35673,14 @@ function clearDoorApproach(world, doorVx, floorY, doorVz, outDx, outDz, halfWidt
         }
         for (let y = targetGroundY + 1; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
-          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS) {
+          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED && b !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS && b !== BLOCK_IDS.COBBLESTONE_STAIRS) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
           }
         }
       } else {
         for (let y = floorY; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
-          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED) {
+          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED && b !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
           }
         }
@@ -33401,6 +35763,50 @@ function stampBackyardShed(world, x0, z0, floorY, callbacks, hideVaultHatch = fa
     )
   );
   return { hatchVx, hatchVz };
+}
+
+// src/sim/truckSpawner.ts
+function isVehiclePoseClearOfBuildings(world, cx, groundY, cz, yaw, kind) {
+  const halfLen = kind === "moving_truck" ? 2.95 : kind === "broken_ambulance" ? 2.25 : kind === "broken_pickup" ? 2.1 : 1.95;
+  const halfWid = kind === "moving_truck" ? 1.28 : kind === "broken_ambulance" ? 1.05 : 0.98;
+  const bodyH = kind === "moving_truck" ? 2.65 : kind === "broken_ambulance" ? 2.25 : 1.65;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const baseVy = Math.floor((groundY + 0.12) / VOXEL_SIZE);
+  const maxBodyVy = Math.min(world.sizeY - 1, Math.floor((groundY + bodyH) / VOXEL_SIZE));
+  const roofCheckMaxVy = Math.min(world.sizeY - 1, baseVy + 13);
+  const xSamples = [-halfLen, -halfLen * 0.45, 0, halfLen * 0.45, halfLen];
+  const zSamples = [-halfWid, 0, halfWid];
+  for (let xi = 0; xi < xSamples.length; xi++) {
+    const lx = xSamples[xi];
+    for (let zi = 0; zi < zSamples.length; zi++) {
+      const lz = zSamples[zi];
+      const wx = cx + lx * cosY + lz * sinY;
+      const wz = cz - lx * sinY + lz * cosY;
+      const vx = Math.floor(wx / VOXEL_SIZE);
+      const vz = Math.floor(wz / VOXEL_SIZE);
+      for (let vy = baseVy + 1; vy <= maxBodyVy; vy++) {
+        const id = world.getBlock(vx, vy, vz);
+        if (id === BLOCK_IDS.AIR) continue;
+        const tr = getBlockTrait(id);
+        if (!tr) continue;
+        if (tr.isFoliage || tr.isLiquid) continue;
+        if (tr.isSolid || tr.isDoor || tr.isFence || tr.isTreeLog) {
+          return false;
+        }
+      }
+      if (xi >= 1 && xi <= 3 && zi === 1) {
+        for (let vy = maxBodyVy + 1; vy <= roofCheckMaxVy; vy++) {
+          const id = world.getBlock(vx, vy, vz);
+          if (id === BLOCK_IDS.AIR) continue;
+          const tr = getBlockTrait(id);
+          if (!tr || tr.isFoliage || tr.isLiquid) continue;
+          if (tr.isSolid) return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 // src/sim/gearRegistry.ts
@@ -37082,6 +39488,196 @@ var ATTACHMENT_REGISTRY = {
     magMult: 1.4,
     reloadSpeedMult: 1.1,
     compatibleWeapons: "all"
+  },
+  // ── 12 HIGH-QUALITY EXPANDED ATTACHMENTS (2 PER SLOT) ──
+  opt_cobra_reflex: {
+    id: "opt_cobra_reflex",
+    name: "Cobra Open-Frame Reflex",
+    shortTag: "CBR",
+    slot: "optic",
+    rarity: "rare",
+    weightKg: 0.24,
+    colorHex: "#2c3034",
+    accentHex: "#ff4838",
+    description: "Rugged eastern-bloc open-frame reflex sight offering crisp peripheral tracking and fast ADS.",
+    adsFovOverride: 49,
+    adsSpeedMult: 1.16,
+    swayMult: 0.89,
+    scopeType: "red_dot",
+    scopeVisual: "dot_amber",
+    compatibleWeapons: "all"
+  },
+  opt_elcan_1_4x: {
+    id: "opt_elcan_1_4x",
+    name: "Specter 1-4\xD7 Dual-Role Optic",
+    shortTag: "SPC",
+    slot: "optic",
+    rarity: "military",
+    weightKg: 0.48,
+    colorHex: "#6c5a3e",
+    accentHex: "#ffd166",
+    description: "Bronze-anodized armored prism optic delivering crisp 4\xD7 clarity with quick throw-lever handling.",
+    adsFovOverride: 24,
+    adsSpeedMult: 1.04,
+    swayMult: 0.84,
+    spreadMult: 0.86,
+    scopeType: "acog_4x",
+    scopeVisual: "acog_4x",
+    compatibleWeapons: "all"
+  },
+  muz_tank_brake: {
+    id: "muz_tank_brake",
+    name: "Chevron Dual-Chamber Brake",
+    shortTag: "TNK",
+    slot: "muzzle",
+    rarity: "rare",
+    weightKg: 0.34,
+    colorHex: "#373b40",
+    accentHex: "#d4a34a",
+    description: "Oversized angled-baffle brake slashing heavy recoil 34% while venting fierce side blast.",
+    recoilMult: 0.66,
+    muzzleFlashMult: 1.18,
+    soundDbDelta: 7,
+    compatibleWeapons: "all"
+  },
+  muz_osprey_can: {
+    id: "muz_osprey_can",
+    name: "Osprey Eccentric Suppressor",
+    shortTag: "OSP",
+    slot: "muzzle",
+    rarity: "military",
+    weightKg: 0.31,
+    colorHex: "#25292d",
+    accentHex: "#8da0b0",
+    description: "Offset rectangular baffle suppressor clearing iron sights while cutting flash 92% and signature sharply.",
+    soundDbDelta: -26,
+    suppressesShot: true,
+    muzzleFlashMult: 0.08,
+    recoilMult: 0.88,
+    velocityMult: 1.03,
+    compatibleWeapons: "all"
+  },
+  und_wood_dong_grip: {
+    id: "und_wood_dong_grip",
+    name: "Carved Walnut Dong Grip",
+    shortTag: "DNG",
+    slot: "underbarrel",
+    rarity: "uncommon",
+    weightKg: 0.24,
+    colorHex: "#6c4327",
+    accentHex: "#a36b3e",
+    description: "Classic frontier-carved laminate foregrip steadying rapid fire and tightening hipfire bloom.",
+    recoilMult: 0.83,
+    hipfireSpreadMult: 0.84,
+    adsSpeedMult: 0.98,
+    compatibleWeapons: "all"
+  },
+  und_tac_bipod_grip: {
+    id: "und_tac_bipod_grip",
+    name: "QD Grip-Pod Combo",
+    shortTag: "GPD",
+    slot: "underbarrel",
+    rarity: "rare",
+    weightKg: 0.39,
+    colorHex: "#33393e",
+    accentHex: "#929fa8",
+    description: "Vertical foregrip hiding spring-loaded twin bipod legs for dead-steady crouched holds.",
+    recoilMult: 0.78,
+    swayMult: 0.85,
+    crouchSwayMult: 0.62,
+    adsSpeedMult: 0.94,
+    compatibleWeapons: "all"
+  },
+  rail_dual_laser_light: {
+    id: "rail_dual_laser_light",
+    name: "Compact Laser / Light Combo",
+    shortTag: "CLL",
+    slot: "rail",
+    rarity: "rare",
+    weightKg: 0.21,
+    colorHex: "#2b3036",
+    accentHex: "#52ff8d",
+    description: "Micro rail-mounted LED weapon light stacked beneath a crisp green hipfire targeting laser.",
+    providesFlashlight: true,
+    laserColor: 5111682,
+    hipfireSpreadMult: 0.68,
+    compatibleWeapons: "all"
+  },
+  rail_amber_beacon: {
+    id: "rail_amber_beacon",
+    name: "Low-Glare Amber Task Light",
+    shortTag: "AMT",
+    slot: "rail",
+    rarity: "uncommon",
+    weightKg: 0.16,
+    colorHex: "#463f33",
+    accentHex: "#ffbe66",
+    description: "Warm amber-filtered rail beam giving soft interior illumination without harsh glare.",
+    providesFlashlight: true,
+    swayMult: 0.96,
+    compatibleWeapons: "all"
+  },
+  mag_beta_drum_100: {
+    id: "mag_beta_drum_100",
+    name: "Twin-Saddle 100rd Drum",
+    shortTag: "BTA",
+    slot: "mag",
+    rarity: "military",
+    weightKg: 1.18,
+    colorHex: "#23272b",
+    accentHex: "#cca24c",
+    description: "Dual-drum steel saddle magazine engineered for relentless suppressive fire.",
+    magBonus: 50,
+    reloadSpeedMult: 1.48,
+    adsSpeedMult: 0.82,
+    swayMult: 1.14,
+    compatibleWeapons: "all"
+  },
+  mag_bakelite_45: {
+    id: "mag_bakelite_45",
+    name: "Ribbed Bakelite 45rd Mag",
+    shortTag: "BKL",
+    slot: "mag",
+    rarity: "rare",
+    weightKg: 0.29,
+    colorHex: "#a14c22",
+    accentHex: "#d87a40",
+    description: "Lightweight burnt-orange ribbed polymer extended magazine built for rapid reloads.",
+    magBonus: 15,
+    reloadSpeedMult: 0.88,
+    adsSpeedMult: 1.04,
+    compatibleWeapons: "all"
+  },
+  stk_skeleton_dmr: {
+    id: "stk_skeleton_dmr",
+    name: "CNC Skeleton Marksman Stock",
+    shortTag: "SKD",
+    slot: "stock",
+    rarity: "military",
+    weightKg: 0.42,
+    colorHex: "#343a40",
+    accentHex: "#aeb8c2",
+    description: "Open-truss billet aluminum buttstock pairing ultra-low sway with crisp shoulder indexing.",
+    recoilMult: 0.82,
+    swayMult: 0.78,
+    crouchSwayMult: 0.7,
+    adsSpeedMult: 1.05,
+    compatibleWeapons: "all"
+  },
+  stk_leather_wrap: {
+    id: "stk_leather_wrap",
+    name: "Saddle Leather Cartridge Cuff",
+    shortTag: "LTH",
+    slot: "stock",
+    rarity: "uncommon",
+    weightKg: 0.17,
+    colorHex: "#6b4228",
+    accentHex: "#d6ae63",
+    description: "Stitched bison-leather butt cuff holding brass shells on-gun for brisk reloads and soft recoil.",
+    reloadSpeedMult: 0.86,
+    recoilMult: 0.91,
+    swayMult: 0.9,
+    compatibleWeapons: "all"
   }
 };
 var ALL_ATTACHMENT_IDS = Object.keys(ATTACHMENT_REGISTRY);
@@ -37517,6 +40113,22 @@ function makeMedicalInventoryItem(effectKind, quantity = 1) {
       color: "#5a4636",
       glyph: "ROT",
       summary: "Soft brown and bruised \u2014 cannot be eaten. Useful as compost or bait."
+    },
+    dynamite: {
+      name: "Dynamite Stick Bundle",
+      category: "medical",
+      maxStack: 8,
+      color: "#c9382e",
+      glyph: "DYN",
+      summary: "Heavy mining explosive. Carves real blast craters through rock, ore, terrain & walls. [LMB] to light & throw."
+    },
+    frag_grenade: {
+      name: "M67 Frag Grenade",
+      category: "medical",
+      maxStack: 6,
+      color: "#526640",
+      glyph: "FRG",
+      summary: "Military fragmentation grenade. Wide lethal shrapnel blast with minimal terrain cratering. [LMB] to pull pin & throw."
     }
   };
   const d = table[effectKind];
@@ -38003,7 +40615,7 @@ var LOOTABLE_FIREARM_CODES = [
 ];
 var FIREARM_DISPLAY_LABELS = {
   wpn_ranch_3006_bolt: "Basin .30-06 Bolt Rifle",
-  wpn_300blk_suppressed: "Suppressed .300 BLK Carbine",
+  wpn_300blk_suppressed: ".300 BLK Carbine",
   wpn_12ga_pump: "Ranchhand 12ga Pump Shotgun",
   wpn_3030_lever: "Saddleline .30-30 Lever Carbine",
   wpn_357_revolver: "Trailwatch .357 Revolver",
@@ -38669,7 +41281,7 @@ function generateProceduralTownPlan(cx, cz, seed, name, floorVy, forceAbandoned)
       const vBox = { minX: vx - hx, maxX: vx + hx, minZ: vz - hz, maxZ: vz + hz };
       let blocked = false;
       for (const bb of buildingBoxes) {
-        if (boxesOverlap2D(vBox, bb, 1.5)) {
+        if (boxesOverlap2D(vBox, bb, 3.5)) {
           blocked = true;
           break;
         }
@@ -38747,6 +41359,46 @@ function generateProceduralTownPlan(cx, cz, seed, name, floorVy, forceAbandoned)
       // 24 half-voxels = 12.0m matching WATER_TOWER_DIMS.catwalkHeightM
     },
     raiderPatrolPoints
+  };
+}
+function evaluateTownRescueState(npcs, zombies, previouslyAllTrappedUnderSiege, siegeRadiusM = 14) {
+  const livingNpcs = npcs.filter((n) => n.alive);
+  const trappedNpcIds = [];
+  const freeNpcIds = [];
+  const besiegingSet = /* @__PURE__ */ new Set();
+  let assistTarget = null;
+  let bestDist = Infinity;
+  for (const n of livingNpcs) {
+    if (n.trappedInside) {
+      trappedNpcIds.push(n.id);
+      const refX = n.doorX ?? n.x;
+      const refZ = n.doorZ ?? n.z;
+      for (const z of zombies) {
+        if (!z.alive) continue;
+        const d = Math.hypot(z.x - refX, z.z - refZ);
+        if (d <= siegeRadiusM) {
+          besiegingSet.add(z.id);
+          if (d < bestDist) {
+            bestDist = d;
+            assistTarget = { x: z.x, z: z.z };
+          }
+        }
+      }
+    } else {
+      freeNpcIds.push(n.id);
+    }
+  }
+  const allLivingTrapped = livingNpcs.length > 0 && trappedNpcIds.length === livingNpcs.length;
+  const besiegingZombieIds = Array.from(besiegingSet);
+  const rescueCompleted = previouslyAllTrappedUnderSiege && allLivingTrapped && besiegingZombieIds.length === 0;
+  return {
+    trappedNpcIds,
+    freeNpcIds,
+    allLivingTrapped,
+    besiegingZombieIds,
+    assistTarget: freeNpcIds.length > 0 ? assistTarget : null,
+    rescueCompleted,
+    reputationReward: rescueCompleted ? 18 : 0
   };
 }
 
@@ -38980,9 +41632,15 @@ function sampleRoadAt(vx, vz, seed) {
 }
 function pourFooting(ctx, x0, z0, x1, z1, floorY, blockId) {
   const { world } = ctx;
+  const minY = Math.max(2, floorY - 18);
   for (let z = z0; z <= z1; z++) {
     for (let x = x0; x <= x1; x++) {
-      for (let y = Math.max(2, floorY - 4); y < floorY; y++) {
+      const isEdge = x === x0 || x === x1 || z === z0 || z === z1;
+      for (let y = floorY - 1; y >= minY; y--) {
+        const cur = world.getBlock(x, y, z);
+        if (y < floorY - 4 && cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.SNOWMELT_WATER) {
+          if (!isEdge || y <= floorY - 6) break;
+        }
         world.setBlock(x, y, z, blockId, false);
       }
     }
@@ -39209,15 +41867,28 @@ function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchety
       for (let cy = 0; cy <= wallH + 5; cy++) {
         world.setBlock(x1 - 1, fY + cy, z0, chBlock, false);
       }
+      world.setBlock(x1 - 1, fY + wallH + 6, z0, BLOCK_IDS.POURED_CONCRETE, false);
     }
     if (archetype !== "southern_raised") {
+      const porchSlabBlock = theme.id === "colorado_alpine" || theme.id === "carolina_lowcountry" ? BLOCK_IDS.PINE_FLOOR_PLANK : BLOCK_IDS.POURED_CONCRETE;
       for (let ax = doorX - 1; ax <= doorX + 2; ax++) {
-        world.setBlock(ax, fY - 1, z1 + 1, theme.foundation, false);
+        for (let py = fY - 1; py >= Math.max(2, fY - 4); py--) {
+          world.setBlock(ax, py, z1 + 1, py === fY - 1 ? porchSlabBlock : theme.foundation, false);
+        }
         world.setBlock(ax, fY + 4, z1 + 1, theme.roofFlat, false);
       }
       for (let py = 0; py <= 3; py++) {
         world.setBlock(doorX - 1, fY + py, z1 + 1, theme.trimPost, false);
         world.setBlock(doorX + 2, fY + py, z1 + 1, theme.trimPost, false);
+      }
+      for (let wz = z1 + 2; wz <= z1 + 4; wz++) {
+        for (let wx = doorX; wx <= doorX + 1; wx++) {
+          for (let py = fY - 1; py >= Math.max(2, fY - 4); py--) {
+            world.setBlock(wx, py, wz, py === fY - 1 ? BLOCK_IDS.POURED_CONCRETE : theme.foundation, false);
+          }
+          world.setBlock(wx, fY, wz, BLOCK_IDS.AIR, false);
+          world.setBlock(wx, fY + 1, wz, BLOCK_IDS.AIR, false);
+        }
       }
       clearDoorApproach(world, doorX, fY, z1, 0, 1, 2, 5, groundBlock);
     }
@@ -39236,7 +41907,8 @@ function stampProceduralHouse(ctx, x0, z0, floorY, variant, biome, forcedArchety
   }
   if (detHash(x0 + 3, z0 + 9, hSeed) > 0.35) {
     for (let fx = x0 - 2; fx <= x1 + 2; fx++) {
-      if (Math.abs(fx - doorX) <= 1) continue;
+      if (fx >= doorX - 2 && fx <= doorX + 3) continue;
+      if (archetype === "ranch_bungalow" && fx >= x1) continue;
       world.setBlock(fx, floorY, z1 + 4, theme.fence, false);
     }
   }
@@ -39351,8 +42023,20 @@ function stampProceduralFarm(ctx, cx, cz, title, biome, padY) {
   const groundBlock = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : theme.groundFallback;
   const rx0 = flipX ? cx - 32 : cx + 2;
   const rz0 = cz - 8;
-  const rY = padY(rx0, rz0, rx0 + 14, rz0 + 12);
-  ctx.levelPad(rx0 - 3, rz0 - 2, rx0 + 17, rz0 + 16, rY, 20, groundBlock);
+  const bx0 = flipX ? cx + 4 : cx - 34;
+  const bz0 = cz - 12;
+  const bx1 = bx0 + 13;
+  const bz1 = bz0 + 13;
+  const midX = cx - 10;
+  const midZ = cz - 2;
+  const padMinX = Math.min(rx0, bx0) - 4;
+  const padMaxX = Math.max(rx0 + 20, bx1) + 4;
+  const padMinZ = Math.min(rz0, bz0) - 4;
+  const padMaxZ = Math.max(rz0 + 16, bz1 + 5, midZ + 9);
+  const compoundY = padY(padMinX + 4, padMinZ + 4, padMaxX - 4, padMaxZ - 4);
+  ctx.levelPad(padMinX, padMinZ, padMaxX, padMaxZ, compoundY, 22, groundBlock, 12);
+  const rY = compoundY;
+  const bY = compoundY;
   const houseRes = stampProceduralHouse(
     ctx,
     rx0,
@@ -39363,12 +42047,6 @@ function stampProceduralFarm(ctx, cx, cz, title, biome, padY) {
     theme.id === "utah_redrock" || theme.id === "nevada_high_desert" ? "desert_modern" : theme.id === "carolina_lowcountry" ? "southern_raised" : detHash(cx + 5, cz + 7, fSeed) > 0.5 ? "ranch_bungalow" : "colonial_two_story",
     groundBlock
   );
-  const bx0 = flipX ? cx + 4 : cx - 34;
-  const bz0 = cz - 12;
-  const bx1 = bx0 + 13;
-  const bz1 = bz0 + 13;
-  const bY = padY(bx0, bz0, bx1, bz1);
-  ctx.levelPad(bx0 - 2, bz0 - 2, bx1 + 2, bz1 + 4, bY, 20, groundBlock);
   pourFooting(ctx, bx0, bz0, bx1, bz1, bY, theme.foundation);
   for (let x = bx0; x <= bx1; x++) {
     for (let z = bz0; z <= bz1; z++) {
@@ -39428,10 +42106,17 @@ function stampProceduralFarm(ctx, cx, cz, title, biome, padY) {
   ctx.registerContainer(
     makeContainer("crate", "Barn Loft Supply Crate", (bx0 + 6.5) * VOXEL_SIZE, (bY + 4) * VOXEL_SIZE, (bz0 + 2.5) * VOXEL_SIZE, 0.2, "military")
   );
-  const midX = cx - 10;
-  const midZ = cz - 2;
-  const midY = padY(midX - 5, midZ - 5, midX + 5, midZ + 5);
-  ctx.levelPad(midX - 6, midZ - 6, midX + 6, midZ + 8, midY, 18, groundBlock);
+  const midY = compoundY;
+  const laneMinX = Math.min(bDoorX, rx0 + 6);
+  const laneMaxX = Math.max(bDoorX, rx0 + 6);
+  for (let lx = laneMinX; lx <= laneMaxX; lx++) {
+    world.setBlock(lx, compoundY - 1, midZ + 6, BLOCK_IDS.CREEK_GRAVEL, false);
+    world.setBlock(lx, compoundY - 1, midZ + 7, BLOCK_IDS.CREEK_GRAVEL, false);
+  }
+  for (let lz = bz1 + 1; lz <= midZ + 6; lz++) {
+    world.setBlock(bDoorX, compoundY - 1, lz, BLOCK_IDS.CREEK_GRAVEL, false);
+    world.setBlock(bDoorX + 1, compoundY - 1, lz, BLOCK_IDS.CREEK_GRAVEL, false);
+  }
   if (farmKind === "dairy_silo_homestead") {
     for (let y = 0; y <= 10; y++) {
       for (let dx = -2; dx <= 2; dx++) {
@@ -39880,7 +42565,7 @@ function stampTownBuilding(ctx, slot, y0, theme, isAbandoned) {
       )
     );
   }
-  clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.ASPHALT_HIGHWAY);
+  clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.POURED_CONCRETE);
 }
 function stampTownWaterTower(ctx, wtVx, wtVz, townY, townName, texSeed) {
   const { world } = ctx;
@@ -39905,14 +42590,6 @@ function stampTownWaterTower(ctx, wtVx, wtVz, townY, townName, texSeed) {
   world.setBlock(wtVx, townY - 1, wtVz, BLOCK_IDS.POURED_CONCRETE, false);
   world.setBlock(wtVx, townY, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
   world.setBlock(wtVx, townY + 1, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
-  const ladderVz = wtVz + Math.round(WATER_TOWER_DIMS.ladderOffsetZM / VOXEL_SIZE);
-  const ladderTopVy = townY + Math.round(WATER_TOWER_DIMS.catwalkHeightM / VOXEL_SIZE);
-  for (let vy = townY; vy < ladderTopVy; vy++) {
-    world.setBlock(wtVx, vy, ladderVz, BLOCK_IDS.RUSTED_METAL_LADDER, false);
-    world.setBlockFacing(wtVx, vy, ladderVz, 0);
-  }
-  world.setBlock(wtVx - 1, ladderTopVy - 1, ladderVz - 1, BLOCK_IDS.WATER_TOWER_CATWALK, false);
-  world.setBlock(wtVx + 1, ladderTopVy - 1, ladderVz - 1, BLOCK_IDS.WATER_TOWER_CATWALK, false);
   ctx.registerProp(
     makeProp(
       "water_tower",
@@ -39946,7 +42623,7 @@ function stampProceduralTown(ctx, cx, cz, title, biome, townY, forceAbandoned) {
     const xMax = Math.max(seg.x0, seg.x1);
     const zMin = Math.min(seg.z0, seg.z1);
     const zMax = Math.max(seg.z0, seg.z1);
-    const sw = seg.halfW + 1;
+    const sw = seg.halfW + 2;
     for (let x = xMin - sw; x <= xMax + sw; x++) {
       for (let z = zMin - sw; z <= zMax + sw; z++) {
         world.setBlock(x, townY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);
@@ -41037,14 +43714,12 @@ function stampTrailerPark(ctx, cx, cz, title, forceAbandoned) {
         for (let y = 0; y <= 5; y++) {
           const onWall = x === x0 || x === x1 || z === z0 || z === z1;
           if (y === 5) {
-            if (z === z0) {
-              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-              world.setBlockFacing(x, baseY + y, z, 1);
-            } else if (z === z1) {
-              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-              world.setBlockFacing(x, baseY + y, z, 0);
+            if (z === z0 || z === z1) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+              world.setSlabHalf(x, baseY + y, z, "top");
             } else {
-              world.setBlock(x, baseY + y, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+              world.setSlabHalf(x, baseY + y, z, "bottom");
             }
           } else if (onWall) {
             const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
@@ -41148,15 +43823,13 @@ function stampTrailerPark(ctx, cx, cz, title, forceAbandoned) {
           }
         }
         const roofY = baseY + wallTopY + 1;
-        if (z === tz0) {
-          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, roofY, z, 1);
-        } else if (z === tz1) {
-          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, roofY, z, 0);
+        if (z === tz0 || z === tz1) {
+          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+          world.setSlabHalf(x, roofY, z, "top");
         } else if (spec.doubleWide && Math.abs(z - (tz0 + tz1) * 0.5) <= 1.1) {
           world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
-          world.setBlock(x, roofY + 1, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+          world.setBlock(x, roofY + 1, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+          world.setSlabHalf(x, roofY + 1, z, "bottom");
         } else {
           world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
         }
@@ -41336,25 +44009,42 @@ function stampSuburbNeighborhood(ctx, cx, cz, title) {
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
   ctx.levelPad(cx - 32, cz - 26, cx + 32, cz + 26, baseY, 16, naturalGround);
   for (let x = cx - 31; x <= cx + 31; x++) {
+    for (const sz of [cz - 6, cz - 5, cz + 5, cz + 6]) {
+      world.setBlock(x, baseY - 1, sz, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
+  for (let x = cx - 31; x <= cx + 31; x++) {
     for (let z = cz - 4; z <= cz + 4; z++) {
       world.setBlock(x, baseY - 1, z, (x + z) % 5 === 0 ? BLOCK_IDS.CRACKED_ASPHALT : BLOCK_IDS.ASPHALT_HIGHWAY, false);
     }
   }
   const biomeId = ctx.sampleBiome ? ctx.sampleBiome(cx, cz) : "sage_plains";
   const houseSeed = Math.abs(cx * 31 + cz * 17 + ctx.seed);
-  stampProceduralHouse(ctx, cx - 28, cz - 22, baseY, houseSeed, biomeId, void 0, naturalGround);
-  stampProceduralHouse(ctx, cx + 8, cz - 22, baseY, houseSeed + 1, biomeId, void 0, naturalGround);
+  const h1 = stampProceduralHouse(ctx, cx - 28, cz - 22, baseY, houseSeed, biomeId, void 0, naturalGround);
+  const h2 = stampProceduralHouse(ctx, cx + 8, cz - 22, baseY, houseSeed + 1, biomeId, void 0, naturalGround);
   stampProceduralHouse(ctx, cx - 28, cz + 9, baseY, houseSeed + 2, biomeId, void 0, naturalGround);
   stampBackyardShed(world, cx + 13, cz + 12, baseY, ctx, false, naturalGround);
-  for (let dz = -9; dz <= -5; dz++) {
-    world.setBlock(cx - 21, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-    world.setBlock(cx - 20, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-    world.setBlock(cx + 13, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-    world.setBlock(cx + 14, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-  }
-  world.setBlock(cx + 8, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx + 9, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx + 10, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  const connectWalkwayToSidewalk = (hx0, hz1) => {
+    const midDoorX = hx0 + 5;
+    for (let dz = hz1 + 1; dz <= cz - 5; dz++) {
+      for (let dx = midDoorX; dx <= midDoorX + 1; dx++) {
+        const curAtBase = world.getBlock(dx, baseY, dz);
+        const keepStairOrDoor = curAtBase === BLOCK_IDS.PINE_STAIRS || curAtBase === BLOCK_IDS.PINE_DOOR_PANEL || curAtBase === BLOCK_IDS.PINE_TIMBER_POST;
+        for (let py = baseY - 1; py >= Math.max(2, baseY - 4); py--) {
+          world.setBlock(dx, py, dz, py === baseY - 1 ? BLOCK_IDS.POURED_CONCRETE : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
+        }
+        if (!keepStairOrDoor) {
+          world.setBlock(dx, baseY, dz, BLOCK_IDS.AIR, false);
+        }
+        world.setBlock(dx, baseY + 1, dz, BLOCK_IDS.AIR, false);
+      }
+    }
+  };
+  connectWalkwayToSidewalk(cx - 28, h1.z1);
+  connectWalkwayToSidewalk(cx + 8, h2.z1);
+  world.setBlock(cx - 4, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  world.setBlock(cx - 3, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  world.setBlock(cx - 2, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
   world.setBlock(cx - 19, baseY, cz + 6, BLOCK_IDS.RUBBLE_DEBRIS, false);
   world.setBlock(cx + 12, baseY, cz + 10, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
   ctx.registerProp(makeProp("broken_sedan", (cx - 6) * VOXEL_SIZE, baseY * VOXEL_SIZE, (cz - 1.6) * VOXEL_SIZE, 0.06, "Abandoned Sedan"));
@@ -41414,6 +44104,12 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
   for (let dx = 0; dx <= 1; dx++) {
     for (let dz = 0; dz <= 1; dz++) {
       world.setBlock(entryVx + dx, surfY - 1, entryVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
+      for (let hy = surfY; hy <= surfY + 3; hy++) {
+        const cur = world.getBlock(entryVx + dx, hy, entryVz + dz);
+        if (cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.PINE_DOOR_PANEL && cur !== BLOCK_IDS.WOOD_TRAPDOOR_CLOSED) {
+          world.setBlock(entryVx + dx, hy, entryVz + dz, BLOCK_IDS.AIR, false);
+        }
+      }
     }
   }
   const shaftFloorY = Math.max(layout.floorY, surfY - 7);
@@ -41587,6 +44283,27 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
       }
     }
   }
+  for (let dx = 0; dx <= 1; dx++) {
+    for (let dz = 0; dz <= 1; dz++) {
+      for (let y = shaftFloorY; y <= surfY - 2; y++) {
+        if (dx === 0 && dz === 0 && y < surfY - 1) continue;
+        world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.AIR, false);
+      }
+    }
+  }
+  for (let s = 0; s <= stairs; s++) {
+    const sy = Math.max(layout.floorY, shaftFloorY - s);
+    const sz = stairOriginZ + s;
+    const ceilY = Math.min(surfY - 2, sy + 5);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let y = sy; y < ceilY; y++) {
+        const cur = world.getBlock(entryVx + dx, y, sz);
+        if (cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED && cur !== BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK) {
+          world.setBlock(entryVx + dx, y, sz, BLOCK_IDS.AIR, false);
+        }
+      }
+    }
+  }
   const isClearOfDoors = (rm, x, z) => {
     const ddx = Math.abs(x - rm.doorX);
     const ddz = Math.abs(z - rm.doorZ);
@@ -41714,6 +44431,22 @@ function stampVaultBunker(ctx, cx, cz, title, entranceStyle) {
 function stampUraniumSludgeCave(ctx, mX, mZ, mY) {
   const { world } = ctx;
   const vaultY = Math.max(4, mY - 7);
+  for (let ez = mZ - 3; ez <= mZ - 1; ez++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      world.setBlock(mX + dx, mY - 1, ez, BLOCK_IDS.POURED_CONCRETE, false);
+      for (let dy = 0; dy <= 5; dy++) {
+        world.setBlock(mX + dx, mY + dy, ez, BLOCK_IDS.AIR, false);
+      }
+      if (dx === -2 || dx === 2) {
+        for (let dy = 0; dy <= 5; dy++) {
+          world.setBlock(mX + dx, mY + dy, ez, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        }
+      }
+    }
+    for (let dx = -2; dx <= 2; dx++) {
+      world.setBlock(mX + dx, mY + 6, ez, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    }
+  }
   for (let step = 0; step < 8; step++) {
     const ty = Math.max(vaultY, mY - step);
     const tz = mZ - 4 - step;
@@ -41722,11 +44455,12 @@ function stampUraniumSludgeCave(ctx, mX, mZ, mY) {
         world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.AIR, false);
       }
       if (dx === -2 || dx === 2) {
-        for (let dy = -1; dy <= 4; dy++) {
+        for (let dy = -1; dy <= 6; dy++) {
           world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.VAULT_STEEL_WALL, false);
         }
         continue;
       }
+      world.setBlock(mX + dx, ty + 6, tz, BLOCK_IDS.REINFORCED_CONCRETE, false);
       world.setBlock(mX + dx, ty - 1, tz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
       world.setBlockFacing(mX + dx, ty - 1, tz, 1);
     }
@@ -42506,7 +45240,7 @@ function resolveStartingWeather(choice, rng = Math.random) {
   if (choice === "random") {
     return PURE_WEATHER_PRESETS[Math.floor(rng() * PURE_WEATHER_PRESETS.length) % PURE_WEATHER_PRESETS.length];
   }
-  if (!choice) return "clear";
+  if (!choice) return "sunny";
   return choice;
 }
 function resolveStartingTime(choice, rng = Math.random) {
@@ -42552,9 +45286,9 @@ var BIOME_LABELS = {
   ashfall_exclusion_zone: EXPANSION_BIOME_REGISTRY.ashfall_exclusion_zone.name,
   flooded_quarry_flats: EXPANSION_BIOME_REGISTRY.flooded_quarry_flats.name
 };
-var WATER_LEVEL_VY = 38;
+var WATER_LEVEL_VY = 96;
 var MACRO_CELL_VX = 256;
-function hashInt(x, z, seed) {
+function hashInt2(x, z, seed) {
   let n = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(seed | 0, 1442695041);
   n = (n ^ n >>> 13) >>> 0;
   n = Math.imul(n, 1274126177) >>> 0;
@@ -42567,13 +45301,13 @@ function smoothNoise(x, z, seed) {
   const zf = z - zi;
   const u = xf * xf * (3 - 2 * xf);
   const v = zf * zf * (3 - 2 * zf);
-  const a = hashInt(xi, zi, seed);
-  const b = hashInt(xi + 1, zi, seed);
-  const c = hashInt(xi, zi + 1, seed);
-  const d = hashInt(xi + 1, zi + 1, seed);
+  const a = hashInt2(xi, zi, seed);
+  const b = hashInt2(xi + 1, zi, seed);
+  const c = hashInt2(xi, zi + 1, seed);
+  const d = hashInt2(xi + 1, zi + 1, seed);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-function fbm2D(x, z, seed, octaves = 4) {
+function fbm2D2(x, z, seed, octaves = 4) {
   let sum = 0;
   let amp = 0.5;
   let freq = 1;
@@ -42586,26 +45320,22 @@ function fbm2D(x, z, seed, octaves = 4) {
   }
   return sum / norm;
 }
-function ridgedNoise2D(x, z, seed) {
-  const n = fbm2D(x, z, seed, 3);
-  return 1 - Math.abs(n * 2 - 1);
-}
 var activeWorldSeed = 430720;
-function createInitialClimate(preset = "clear") {
+function createInitialClimate(preset = "sunny") {
   const state = {
     preset,
-    timeOfDayHours: 14.5,
-    // Bright Frontier Afternoon daylight on start!
+    timeOfDayHours: 13.8,
+    // Bright vibrant sunny day on start!
     dayCount: preset === "full_moon" ? 4 : 1,
-    ambientTempC: 15.5,
-    windSpeedMs: 4.8,
+    ambientTempC: 21,
+    windSpeedMs: 3.2,
     windDirRad: 0.42,
-    windX: 4.3,
-    windZ: 2,
+    windX: 2.9,
+    windZ: 1.3,
     rainIntensity: 0,
     snowIntensity: 0,
-    visibilityM: 240,
-    surfaceWetness: 0.04,
+    visibilityM: 480,
+    surfaceWetness: 0,
     surfaceSnowDust: 0
   };
   applyWeatherPreset(state, preset, true);
@@ -42624,7 +45354,7 @@ function applyWeatherPreset(climate, preset, immediate = false, preserveTime = f
     targetWindMs = 4.6;
     targetRain = 0;
     targetSnow = 0;
-    targetVis = 240;
+    targetVis = 195;
     if (immediate) {
       climate.surfaceWetness = 0.04;
       climate.surfaceSnowDust = 0;
@@ -42635,7 +45365,7 @@ function applyWeatherPreset(climate, preset, immediate = false, preserveTime = f
     targetWindMs = 3.2;
     targetRain = 0;
     targetSnow = 0;
-    targetVis = 265;
+    targetVis = 480;
     if (immediate) {
       climate.surfaceWetness = 0;
       climate.surfaceSnowDust = 0;
@@ -42777,9 +45507,21 @@ function applyWeatherPreset(climate, preset, immediate = false, preserveTime = f
     climate.snowIntensity = targetSnow;
     climate.visibilityM = targetVis;
   }
-  climate.weatherHoldTimer = 180 + Math.random() * 140;
+  climate.weatherHoldTimer = preset === "rain" || preset === "thunder" || preset === "squall" ? 240 + Math.random() * 190 : 220 + Math.random() * 200;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
+}
+function pickNextWeatherPreset(roll) {
+  const r = Math.max(0, Math.min(0.999999, roll));
+  if (r < 0.28) return "sunny";
+  if (r < 0.56) return "clear";
+  if (r < 0.76) return "cloudy";
+  if (r < 0.84) return "chinook";
+  if (r < 0.89) return "fog";
+  if (r < 0.945) return "rain";
+  if (r < 0.97) return "squall";
+  if (r < 0.988) return "thunder";
+  return "blizzard";
 }
 function stepClimate(climate, dt) {
   const prevHour = climate.timeOfDayHours;
@@ -42788,41 +45530,102 @@ function stepClimate(climate, dt) {
     climate.dayCount += 1;
   }
   if (climate.weatherHoldTimer === void 0) {
-    climate.weatherHoldTimer = 180 + Math.random() * 140;
+    climate.weatherHoldTimer = 220 + Math.random() * 180;
   }
   climate.weatherHoldTimer -= dt;
   if (climate.weatherHoldTimer <= 0) {
-    const roll = Math.random();
-    const nextWeather = roll < 0.48 ? "clear" : roll < 0.66 ? "fog" : roll < 0.84 ? "chinook" : roll < 0.975 ? "squall" : "blizzard";
+    const nextWeather = pickNextWeatherPreset(Math.random());
     applyWeatherPreset(climate, nextWeather, false, true);
-    climate.weatherHoldTimer = 180 + Math.random() * 180;
+    climate.weatherHoldTimer = nextWeather === "rain" || nextWeather === "thunder" || nextWeather === "squall" ? 240 + Math.random() * 190 : 220 + Math.random() * 200;
   }
-  const lerpK = Math.min(1, dt * 0.08);
-  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * lerpK;
+  const lerpK = Math.min(1, dt * 0.06);
+  const rainLerpK = Math.min(1, dt * 0.028);
+  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * rainLerpK;
   if (climate.targetSnow !== void 0) climate.snowIntensity += (climate.targetSnow - climate.snowIntensity) * lerpK;
   if (climate.targetWindMs !== void 0) climate.windSpeedMs += (climate.targetWindMs - climate.windSpeedMs) * lerpK;
   if (climate.targetVisibilityM !== void 0) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
   if (climate.targetTempC !== void 0) climate.ambientTempC += (climate.targetTempC - climate.ambientTempC) * lerpK;
-  const gust = Math.sin(climate.timeOfDayHours * 18) * 1.4;
-  const effWind = Math.max(1.2, climate.windSpeedMs + gust);
-  climate.windX = Math.cos(climate.windDirRad) * effWind;
-  climate.windZ = Math.sin(climate.windDirRad) * effWind;
-  const targetWet = climate.rainIntensity > 0.1 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0.04;
-  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * 0.12);
+  const windTimeSec = (climate.dayCount * 86400 + climate.timeOfDayHours * 3600) * 0.01;
+  const gustEnv = sampleWindGustEnvelope(windTimeSec, DEFAULT_BIOME_WIND_PROFILE);
+  const dirDrift = Math.sin(windTimeSec * 0.14) * 0.22 + Math.sin(windTimeSec * 0.061 + 1.4) * 0.14;
+  const effWind = Math.max(0.45, climate.windSpeedMs * (0.48 + 0.68 * gustEnv));
+  climate.windX = Math.cos(climate.windDirRad + dirDrift) * effWind;
+  climate.windZ = Math.sin(climate.windDirRad + dirDrift) * effWind;
+  const targetWet = climate.rainIntensity > 0.08 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0;
+  const wetRate = targetWet > climate.surfaceWetness ? 0.045 : 0.014;
+  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * wetRate);
   const targetSnow = climate.snowIntensity > 0.1 ? 0.9 : climate.ambientTempC < -2 ? 0.45 : 0;
-  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.08);
+  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.06);
+}
+var DEFAULT_BIOME_WIND_PROFILE = {
+  speedScale: 0.72,
+  gustRate: 0.36,
+  lullStrength: 0.52,
+  swayAmp: 0.045,
+  waterChop: 0.65,
+  dirBiasRad: 0.35,
+  fogDensityScale: 1
+};
+function sampleWindGustEnvelope(timeSec, profile = DEFAULT_BIOME_WIND_PROFILE) {
+  const t = timeSec * profile.gustRate;
+  const raw = Math.sin(t * 0.73) * 0.48 + Math.sin(t * 1.41 + 1.7) * 0.34 + Math.sin(t * 2.57 + 4.1) * 0.18;
+  const norm = Math.max(0, Math.min(1, raw * 0.5 + 0.5));
+  const lullThresh = 0.22 + profile.lullStrength * 0.28;
+  const shaped = Math.max(0, (norm - lullThresh) / Math.max(0.15, 1 - lullThresh));
+  const smooth = shaped * shaped * (3 - 2 * shaped);
+  return 0.06 + smooth * 0.94;
+}
+var HYDRO_CACHE_SIZE = 16384;
+var HYDRO_CACHE_MASK = HYDRO_CACHE_SIZE - 1;
+var hydroCacheSeed = Number.NaN;
+var riverCacheX = new Int32Array(HYDRO_CACHE_SIZE);
+var riverCacheZ = new Int32Array(HYDRO_CACHE_SIZE);
+var riverCacheV = new Float32Array(HYDRO_CACHE_SIZE);
+var creekCacheX = new Int32Array(HYDRO_CACHE_SIZE);
+var creekCacheZ = new Int32Array(HYDRO_CACHE_SIZE);
+var creekCacheV = new Float32Array(HYDRO_CACHE_SIZE);
+function ensureHydroCacheSeed(seed) {
+  if (hydroCacheSeed !== seed) {
+    hydroCacheSeed = seed;
+    riverCacheV.fill(-1);
+    creekCacheV.fill(-1);
+  }
 }
 function sampleRiverFactor(vx, vz, seed = activeWorldSeed) {
-  const warpX = (fbm2D(vx * 42e-4, vz * 42e-4, seed + 51, 3) - 0.5) * 58;
-  const warpZ = (fbm2D(vx * 42e-4 + 19.2, vz * 42e-4 - 7.4, seed + 89, 3) - 0.5) * 58;
-  const r = fbm2D((vx + warpX) * 34e-4, (vz + warpZ) * 34e-4, seed + 211, 3);
-  return Math.abs(r - 0.5) * 2;
+  ensureHydroCacheSeed(seed);
+  const qx = Math.floor(vx);
+  const qz = Math.floor(vz);
+  const slot = (Math.imul(qx, 73856093) ^ Math.imul(qz, 19349663)) & HYDRO_CACHE_MASK;
+  const cached = riverCacheV[slot];
+  if (cached >= 0 && riverCacheX[slot] === qx && riverCacheZ[slot] === qz) {
+    return cached;
+  }
+  const warpX = (fbm2D2(qx * 42e-4, qz * 42e-4, seed + 51, 3) - 0.5) * 58;
+  const warpZ = (fbm2D2(qx * 42e-4 + 19.2, qz * 42e-4 - 7.4, seed + 89, 3) - 0.5) * 58;
+  const r = fbm2D2((qx + warpX) * 34e-4, (qz + warpZ) * 34e-4, seed + 211, 3);
+  const out = Math.abs(r - 0.5) * 2;
+  riverCacheX[slot] = qx;
+  riverCacheZ[slot] = qz;
+  riverCacheV[slot] = out;
+  return out;
 }
 function sampleCreekFactor(vx, vz, seed = activeWorldSeed) {
-  const warpX = (fbm2D(vx * 78e-4, vz * 78e-4, seed + 163, 2) - 0.5) * 32;
-  const warpZ = (fbm2D(vx * 78e-4 - 11.4, vz * 78e-4 + 23.1, seed + 199, 2) - 0.5) * 32;
-  const c = fbm2D((vx + warpX) * 68e-4, (vz + warpZ) * 68e-4, seed + 349, 3);
-  return Math.abs(c - 0.5) * 2;
+  ensureHydroCacheSeed(seed);
+  const qx = Math.floor(vx);
+  const qz = Math.floor(vz);
+  const slot = (Math.imul(qx, 73856093) ^ Math.imul(qz, 19349663)) & HYDRO_CACHE_MASK;
+  const cached = creekCacheV[slot];
+  if (cached >= 0 && creekCacheX[slot] === qx && creekCacheZ[slot] === qz) {
+    return cached;
+  }
+  const warpX = (fbm2D2(qx * 78e-4, qz * 78e-4, seed + 163, 2) - 0.5) * 32;
+  const warpZ = (fbm2D2(qx * 78e-4 - 11.4, qz * 78e-4 + 23.1, seed + 199, 2) - 0.5) * 32;
+  const c = fbm2D2((qx + warpX) * 68e-4, (qz + warpZ) * 68e-4, seed + 349, 3);
+  const out = Math.abs(c - 0.5) * 2;
+  creekCacheX[slot] = qx;
+  creekCacheZ[slot] = qz;
+  creekCacheV[slot] = out;
+  return out;
 }
 var TERRAIN_CACHE_SIZE = 16384;
 var TERRAIN_CACHE_MASK = TERRAIN_CACHE_SIZE - 1;
@@ -42871,22 +45674,18 @@ function ensureTerrainCacheSeed(seed) {
 function getBiomeAt(vx, vz, seed = activeWorldSeed) {
   const ivx = Math.floor(vx);
   const ivz = Math.floor(vz);
-  const isInt = vx === ivx && vz === ivz;
-  let slot = 0;
-  if (isInt) {
-    ensureTerrainCacheSeed(seed);
-    slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
-    if (biomeCacheV[slot] !== 255 && biomeCacheX[slot] === ivx && biomeCacheZ[slot] === ivz) {
-      return BIOME_LIST[biomeCacheV[slot]];
-    }
+  ensureTerrainCacheSeed(seed);
+  const slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
+  if (biomeCacheV[slot] !== 255 && biomeCacheX[slot] === ivx && biomeCacheZ[slot] === ivz) {
+    return BIOME_LIST[biomeCacheV[slot]];
   }
   let res = "sage_plains";
   let foundTown = false;
   const cellX = Math.floor(vx / MACRO_CELL_VX);
   const cellZ = Math.floor(vz / MACRO_CELL_VX);
   if (cellX === 0 && cellZ === 0) {
-    const jx = (hashInt(0, 0, seed + 17) - 0.5) * 18;
-    const jz = (hashInt(0, 0, seed + 29) - 0.5) * 18;
+    const jx = (hashInt2(0, 0, seed + 17) - 0.5) * 18;
+    const jz = (hashInt2(0, 0, seed + 29) - 0.5) * 18;
     const dx0 = vx - (128 + jx);
     const dz0 = vz - (176 + jz);
     if (dx0 * dx0 + dz0 * dz0 < 1156) {
@@ -42894,11 +45693,11 @@ function getBiomeAt(vx, vz, seed = activeWorldSeed) {
       foundTown = true;
     }
   } else {
-    const roll = hashInt(cellX, cellZ, seed + 701);
+    const roll = hashInt2(cellX, cellZ, seed + 701);
     if (roll > 0.86) {
       const halfCell = Math.floor(MACRO_CELL_VX * 0.5);
-      const cx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 709) - 0.5) * 96);
-      const cz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 719) - 0.5) * 96);
+      const cx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt2(cellX, cellZ, seed + 709) - 0.5) * 96);
+      const cz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt2(cellX, cellZ, seed + 719) - 0.5) * 96);
       const dxc = vx - cx;
       const dzc = vz - cz;
       if (dxc * dxc + dzc * dzc < 1024) {
@@ -42913,14 +45712,14 @@ function getBiomeAt(vx, vz, seed = activeWorldSeed) {
     if (riverDist < 0.105 || creekDist < 0.044) {
       res = "river_meadow";
     } else {
-      const warpX = (fbm2D(vx * 32e-4, vz * 32e-4, seed + 307, 2) - 0.5) * 42;
-      const warpZ = (fbm2D(vx * 32e-4 + 11.7, vz * 32e-4 + 3.1, seed + 331, 2) - 0.5) * 42;
+      const warpX = (fbm2D2(vx * 32e-4, vz * 32e-4, seed + 307, 2) - 0.5) * 42;
+      const warpZ = (fbm2D2(vx * 32e-4 + 11.7, vz * 32e-4 + 3.1, seed + 331, 2) - 0.5) * 42;
       const wx = vx + warpX;
       const wz = vz + warpZ;
-      const elevField = fbm2D(wx * 34e-4, wz * 34e-4, seed + 401, 3);
-      const tempField = fbm2D(wx * 29e-4 + 41.3, wz * 29e-4 - 22.1, seed + 467, 3);
-      const moistField = fbm2D(wx * 36e-4 - 17.4, wz * 36e-4 + 53.8, seed + 521, 3);
-      const anomField = fbm2D(wx * 27e-4 - 83.2, wz * 27e-4 + 29.7, seed + 613, 3);
+      const elevField = fbm2D2(wx * 34e-4, wz * 34e-4, seed + 401, 3);
+      const tempField = fbm2D2(wx * 29e-4 + 41.3, wz * 29e-4 - 22.1, seed + 467, 3);
+      const moistField = fbm2D2(wx * 36e-4 - 17.4, wz * 36e-4 + 53.8, seed + 521, 3);
+      const anomField = fbm2D2(wx * 27e-4 - 83.2, wz * 27e-4 + 29.7, seed + 613, 3);
       const distFromOrigin = Math.hypot(vx - 120, vz - 120);
       if (distFromOrigin > 140) {
         if (anomField > 0.72 && tempField > 0.5) res = "ashfall_exclusion_zone";
@@ -42939,70 +45738,43 @@ function getBiomeAt(vx, vz, seed = activeWorldSeed) {
       }
     }
   }
-  if (isInt) {
-    biomeCacheX[slot] = ivx;
-    biomeCacheZ[slot] = ivz;
-    biomeCacheV[slot] = BIOME_TO_IDX[res];
-  }
+  biomeCacheX[slot] = ivx;
+  biomeCacheZ[slot] = ivz;
+  biomeCacheV[slot] = BIOME_TO_IDX[res];
   return res;
+}
+var activeTerrainPipelineSeed = Number.NaN;
+var activeTerrainPipeline = null;
+function getActiveTerrainPipeline(seed = activeWorldSeed) {
+  if (!activeTerrainPipeline || activeTerrainPipelineSeed !== seed) {
+    activeTerrainPipelineSeed = seed;
+    activeTerrainPipeline = createTerrainPipeline(seed, {
+      ...BALANCED_REALISTIC_CONFIG,
+      seaLevel: WATER_LEVEL_VY,
+      maxHeight: WORLD_VY
+    });
+  }
+  return activeTerrainPipeline;
 }
 function sampleInfiniteTerrainHeightVy(vx, vz, seed = activeWorldSeed) {
   const ivx = Math.floor(vx);
   const ivz = Math.floor(vz);
-  const isInt = vx === ivx && vz === ivz;
-  let slot = 0;
-  if (isInt) {
-    ensureTerrainCacheSeed(seed);
-    slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
-    if (heightCacheV[slot] >= 0 && heightCacheX[slot] === ivx && heightCacheZ[slot] === ivz) {
-      return heightCacheV[slot];
-    }
+  ensureTerrainCacheSeed(seed);
+  const slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
+  if (heightCacheV[slot] >= 0 && heightCacheX[slot] === ivx && heightCacheZ[slot] === ivz) {
+    return heightCacheV[slot];
   }
-  const warpX = (fbm2D(vx * 58e-4, vz * 58e-4, seed + 13, 3) - 0.5) * 34;
-  const warpZ = (fbm2D(vx * 58e-4 + 8.3, vz * 58e-4 - 14.1, seed + 29, 3) - 0.5) * 34;
-  const wx = vx + warpX;
-  const wz = vz + warpZ;
-  const macro = fbm2D(wx * 4e-3, wz * 4e-3, seed + 101, 4);
-  const hills = fbm2D(wx * 0.012, wz * 0.012, seed + 157, 3);
-  const detail = fbm2D(vx * 0.034, vz * 0.034, seed + 193, 2);
-  const ridge = ridgedNoise2D(wx * 52e-4, wz * 52e-4, seed + 229);
-  const crag = ridgedNoise2D(vx * 0.014, vz * 0.014, seed + 271);
-  let h = WATER_LEVEL_VY + 0.6 + macro * 14.8 + (hills - 0.5) * 7.8 + (detail - 0.5) * 2.2 + ridge * 4.2;
-  const elevField = fbm2D(wx * 34e-4, wz * 34e-4, seed + 401, 3);
-  if (elevField > 0.54) {
-    const alpineT = Math.min(1, (elevField - 0.54) / 0.28);
-    h += alpineT * alpineT * (26 + ridge * 18 + crag * 4.5);
-  }
-  const tempField = fbm2D(wx * 29e-4 + 31.4, wz * 29e-4 - 19.7, seed + 419, 3);
-  const moistField = fbm2D(wx * 31e-4 - 44.2, wz * 31e-4 + 27.1, seed + 433, 3);
-  const smoothstep01 = (e0, e1, x) => {
-    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-    return t * t * (3 - 2 * t);
-  };
-  const badlandsWeight = smoothstep01(0.5, 0.66, tempField) * (1 - smoothstep01(0.36, 0.54, moistField));
-  if (badlandsWeight > 1e-3) {
-    const mesa = fbm2D(wx * 88e-4, wz * 88e-4, seed + 613, 3);
-    let mesaDelta = 0;
-    if (mesa > 0.56) {
-      const scaled = (mesa - 0.56) * 28;
-      const stepBase = Math.floor(scaled);
-      const stepFrac = scaled - stepBase;
-      const softFrac = stepFrac * stepFrac * (3 - 2 * stepFrac);
-      mesaDelta = (stepBase + softFrac) * 1.45;
-    } else if (mesa < 0.34) {
-      const canyonT = Math.min(1, (0.34 - mesa) / 0.22);
-      mesaDelta = -canyonT * canyonT * 4.4;
-    }
-    h += mesaDelta * badlandsWeight;
-  }
-  const coniferWeight = smoothstep01(0.41, 0.58, moistField);
-  if (coniferWeight > 1e-3) {
-    h += (crag - 0.5) * 2.4 * coniferWeight;
+  const pipeline = getActiveTerrainPipeline(seed);
+  const { sample, surfaceY } = pipeline.sampleBlendedColumn(vx, vz);
+  let h = surfaceY;
+  if (sample.continentalness < -0.05) {
+    h = Math.max(WATER_LEVEL_VY - 18, Math.min(WATER_LEVEL_VY + 4, h));
   }
   const startDist = Math.hypot(vx - 118, vz - 122);
-  if (startDist < 36) {
-    const flatT = 1 - Math.max(0, (startDist - 16) / 20);
-    h = h * (1 - flatT * 0.8) + (WATER_LEVEL_VY + 3.5) * (flatT * 0.8);
+  if (startDist < 42) {
+    const flatT = 1 - Math.max(0, (startDist - 18) / 24);
+    const smoothFlat = flatT * flatT * (3 - 2 * flatT);
+    h = h * (1 - smoothFlat * 0.88) + (WATER_LEVEL_VY + 4) * (smoothFlat * 0.88);
   }
   const riverFactor = sampleRiverFactor(vx, vz, seed);
   if (riverFactor < 0.125) {
@@ -43014,7 +45786,7 @@ function sampleInfiniteTerrainHeightVy(vx, vz, seed = activeWorldSeed) {
   const creekFactor = sampleCreekFactor(vx, vz, seed);
   const nearRiverConfluence = riverFactor < 0.44;
   const creekWidth = nearRiverConfluence ? 0.068 : 0.052;
-  const maxCreekElev = nearRiverConfluence ? WATER_LEVEL_VY + 14 : WATER_LEVEL_VY + 10.5;
+  const maxCreekElev = nearRiverConfluence ? WATER_LEVEL_VY + 18 : WATER_LEVEL_VY + 12.5;
   if (creekFactor < creekWidth && startDist > 26 && h < maxCreekElev) {
     const ct = Math.max(0, 1 - creekFactor / creekWidth);
     const smoothCt = ct * ct * (3 - 2 * ct);
@@ -43022,12 +45794,10 @@ function sampleInfiniteTerrainHeightVy(vx, vz, seed = activeWorldSeed) {
     const creekBedY = WATER_LEVEL_VY - (2.6 + confluenceBoost * 2.2);
     h = h * (1 - smoothCt * 0.94) + creekBedY * (smoothCt * 0.94);
   }
-  const outVy = Math.max(8, Math.min(WORLD_VY - 22, Math.round(h)));
-  if (isInt) {
-    heightCacheX[slot] = ivx;
-    heightCacheZ[slot] = ivz;
-    heightCacheV[slot] = outVy;
-  }
+  const outVy = Math.max(12, Math.min(WORLD_VY - 24, Math.round(h)));
+  heightCacheX[slot] = ivx;
+  heightCacheZ[slot] = ivz;
+  heightCacheV[slot] = outVy;
   return outVy;
 }
 var TOWN_NAMES = [
@@ -43068,7 +45838,7 @@ function getStructureFootprintBounds(kind) {
     case "watchtower":
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case "ranch_farm":
-      return { minX: -42, maxX: 30, minZ: -18, maxZ: 16 };
+      return { minX: -48, maxX: 36, minZ: -24, maxZ: 24 };
     case "frontier_town":
       return {
         minX: -(TOWN_HALF_SPAN_X + 6),
@@ -43079,7 +45849,7 @@ function getStructureFootprintBounds(kind) {
     case "ranger_cabin":
       return { minX: -11, maxX: 11, minZ: -11, maxZ: 14 };
     case "uranium_mine":
-      return { minX: -10, maxX: 10, minZ: -26, maxZ: 6 };
+      return { minX: -14, maxX: 14, minZ: -30, maxZ: 10 };
     case "weed_farm":
       return { minX: -16, maxX: 16, minZ: -14, maxZ: 14 };
     case "campsite":
@@ -43089,11 +45859,11 @@ function getStructureFootprintBounds(kind) {
     case "trailer_park":
       return { minX: -46, maxX: 46, minZ: -38, maxZ: 38 };
     case "suburb":
-      return { minX: -36, maxX: 36, minZ: -30, maxZ: 30 };
+      return { minX: -40, maxX: 40, minZ: -34, maxZ: 34 };
     case "raider_camp":
       return { minX: -14, maxX: 14, minZ: -14, maxZ: 14 };
     case "vault_bunker":
-      return { minX: -28, maxX: 28, minZ: -10, maxZ: 48 };
+      return { minX: -34, maxX: 34, minZ: -14, maxZ: 60 };
     case "ambulance":
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case "weather_station":
@@ -43121,8 +45891,13 @@ function isStructureFootprintDry(vx, vz, kind, seed = activeWorldSeed, shoreBuff
   const maxX = vx + b.maxX + shoreBufferVx;
   const minZ = vz + b.minZ - shoreBufferVx;
   const maxZ = vz + b.maxZ + shoreBufferVx;
-  const step = 2;
+  const step = 4;
   if (!isDryTerrainPoint(vx, vz, seed)) return false;
+  const midX = minX + maxX >> 1;
+  const midZ = minZ + maxZ >> 1;
+  if (!isDryTerrainPoint(minX, minZ, seed) || !isDryTerrainPoint(maxX, minZ, seed) || !isDryTerrainPoint(minX, maxZ, seed) || !isDryTerrainPoint(maxX, maxZ, seed) || !isDryTerrainPoint(midX, minZ, seed) || !isDryTerrainPoint(midX, maxZ, seed) || !isDryTerrainPoint(minX, midZ, seed) || !isDryTerrainPoint(maxX, midZ, seed)) {
+    return false;
+  }
   for (let z = minZ; z <= maxZ; z += step) {
     for (let x = minX; x <= maxX; x += step) {
       if (!isDryTerrainPoint(x, z, seed)) return false;
@@ -43152,16 +45927,16 @@ function computeCellLandmarks(cellX, cellZ, seed) {
   const CRASH_BASE_VZ = 120;
   const MIN_CRASH_SEPARATION_VX = 196;
   if (cellX === 0 && cellZ === 0) {
-    const pickName = (arr, salt) => arr[Math.floor(hashInt(cellX + 3, cellZ + 7, seed + salt) * arr.length)];
+    const pickName = (arr, salt) => arr[Math.floor(hashInt2(cellX + 3, cellZ + 7, seed + salt) * arr.length)];
     const townName0 = pickName(TOWN_NAMES, 1009);
     const ranchName0 = pickName(RANCH_NAMES, 1013);
     const towerName0 = pickName(TOWER_NAMES, 1019);
-    const campPrefix = ["Elk Creek", "Cedar Bend", "Wolf Pass", "Cottonwood", "Beaver Run"][Math.floor(hashInt(1, 7, seed + 1021) * 5)];
-    const suburbPrefix = ["Pineview", "Oak Hollow", "Aspen Ridge", "Mesa Crest", "Redrock"][Math.floor(hashInt(2, 5, seed + 1031) * 5)];
-    const parkPrefix = ["Sagebrush", "Coyote Flats", "Badlands", "Prairie Wind", "Sunburst"][Math.floor(hashInt(4, 3, seed + 1033) * 5)];
-    const vaultNum = 7 + Math.floor(hashInt(9, 2, seed + 1039) * 32);
-    const townAngle = hashInt(7, 13, seed + 2029) * Math.PI * 2;
-    const townDist = 320 + hashInt(17, 19, seed + 2039) * 860;
+    const campPrefix = ["Elk Creek", "Cedar Bend", "Wolf Pass", "Cottonwood", "Beaver Run"][Math.floor(hashInt2(1, 7, seed + 1021) * 5)];
+    const suburbPrefix = ["Pineview", "Oak Hollow", "Aspen Ridge", "Mesa Crest", "Redrock"][Math.floor(hashInt2(2, 5, seed + 1031) * 5)];
+    const parkPrefix = ["Sagebrush", "Coyote Flats", "Badlands", "Prairie Wind", "Sunburst"][Math.floor(hashInt2(4, 3, seed + 1033) * 5)];
+    const vaultNum = 7 + Math.floor(hashInt2(9, 2, seed + 1039) * 32);
+    const townAngle = hashInt2(7, 13, seed + 2029) * Math.PI * 2;
+    const townDist = 320 + hashInt2(17, 19, seed + 2039) * 860;
     const townTargetVx = Math.round(CRASH_BASE_VX + Math.cos(townAngle) * townDist);
     const townTargetVz = Math.round(CRASH_BASE_VZ + Math.sin(townAngle) * townDist);
     const candidates = [
@@ -43177,16 +45952,16 @@ function computeCellLandmarks(cellX, cellZ, seed) {
       {
         key: "0,0:ranch",
         kind: "ranch_farm",
-        vx: CRASH_BASE_VX - 216 + Math.round((hashInt(1, 0, seed) - 0.5) * 14),
-        vz: CRASH_BASE_VZ - 58 + Math.round((hashInt(0, 1, seed) - 0.5) * 14),
+        vx: CRASH_BASE_VX - 216 + Math.round((hashInt2(1, 0, seed) - 0.5) * 14),
+        vz: CRASH_BASE_VZ - 58 + Math.round((hashInt2(0, 1, seed) - 0.5) * 14),
         radiusVx: 38,
         title: ranchName0
       },
       {
         key: "0,0:tower_nw",
         kind: "watchtower",
-        vx: CRASH_BASE_VX - 166 + Math.round((hashInt(2, 1, seed) - 0.5) * 14),
-        vz: CRASH_BASE_VZ - 182 + Math.round((hashInt(1, 2, seed) - 0.5) * 14),
+        vx: CRASH_BASE_VX - 166 + Math.round((hashInt2(2, 1, seed) - 0.5) * 14),
+        vz: CRASH_BASE_VZ - 182 + Math.round((hashInt2(1, 2, seed) - 0.5) * 14),
         radiusVx: 12,
         title: towerName0
       },
@@ -43250,8 +46025,8 @@ function computeCellLandmarks(cellX, cellZ, seed) {
       {
         key: "0,0:mine",
         kind: "uranium_mine",
-        vx: CRASH_BASE_VX + 232 + Math.round((hashInt(5, 3, seed) - 0.5) * 10),
-        vz: CRASH_BASE_VZ - 10 + Math.round((hashInt(3, 5, seed) - 0.5) * 10),
+        vx: CRASH_BASE_VX + 232 + Math.round((hashInt2(5, 3, seed) - 0.5) * 10),
+        vz: CRASH_BASE_VZ - 10 + Math.round((hashInt2(3, 5, seed) - 0.5) * 10),
         radiusVx: 18,
         title: "Continuity Vault Reactor Shelter"
       }
@@ -43300,6 +46075,40 @@ function computeCellLandmarks(cellX, cellZ, seed) {
             }
           }
         }
+        if (!found) {
+          for (let d = 260; d <= 1420 && !found; d += 28) {
+            for (let a = 0; a < 36; a++) {
+              const ang = townAngle + a / 36 * Math.PI * 2;
+              const tx = Math.round(CRASH_BASE_VX + Math.cos(ang) * d);
+              const tz = Math.round(CRASH_BASE_VZ + Math.sin(ang) * d);
+              const dCrash = Math.hypot(tx - CRASH_BASE_VX, tz - CRASH_BASE_VZ);
+              if (dCrash < MIN_CRASH_SEPARATION_VX || dCrash > 1450) continue;
+              if (isStructureFootprintDry(tx, tz, c.kind, seed, 2)) {
+                chosenVx = tx;
+                chosenVz = tz;
+                found = true;
+                break;
+              }
+            }
+          }
+        }
+        if (!found) {
+          let bestH = -Infinity;
+          for (let d = 280; d <= 1420; d += 48) {
+            for (let a = 0; a < 24; a++) {
+              const ang = townAngle + a / 24 * Math.PI * 2;
+              const tx = Math.round(CRASH_BASE_VX + Math.cos(ang) * d);
+              const tz = Math.round(CRASH_BASE_VZ + Math.sin(ang) * d);
+              const h = sampleInfiniteTerrainHeightVy(tx, tz, seed);
+              if (h > bestH && sampleRiverFactor(tx, tz, seed) >= DRY_RIVER_FACTOR_MIN) {
+                bestH = h;
+                chosenVx = tx;
+                chosenVz = tz;
+                found = true;
+              }
+            }
+          }
+        }
       }
       if (!found) continue;
       out.push({
@@ -43317,11 +46126,11 @@ function computeCellLandmarks(cellX, cellZ, seed) {
     }
     return out;
   }
-  const roll = hashInt(cellX, cellZ, seed + 701);
+  const roll = hashInt2(cellX, cellZ, seed + 701);
   if (roll < 0.5) return out;
   const halfCell = Math.floor(MACRO_CELL_VX * 0.5);
-  const baseVx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 709) - 0.5) * 112);
-  const baseVz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt(cellX, cellZ, seed + 719) - 0.5) * 112);
+  const baseVx = cellX * MACRO_CELL_VX + halfCell + Math.floor((hashInt2(cellX, cellZ, seed + 709) - 0.5) * 112);
+  const baseVz = cellZ * MACRO_CELL_VX + halfCell + Math.floor((hashInt2(cellX, cellZ, seed + 719) - 0.5) * 112);
   if (Math.hypot(baseVx - CRASH_BASE_VX, baseVz - CRASH_BASE_VZ) < MIN_CRASH_SEPARATION_VX + 36) return out;
   const nearCore = Math.abs(cellX) <= 6 && Math.abs(cellZ) <= 6;
   const coreLandmarks = nearCore ? getCachedCoreLandmarks(seed) : [];
@@ -43349,7 +46158,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
     return null;
   };
   const biome = getBiomeAt(baseVx, baseVz, seed);
-  const subRoll = hashInt(cellX, cellZ, seed + 743);
+  const subRoll = hashInt2(cellX, cellZ, seed + 743);
   let chosen;
   if (roll > 0.982) {
     chosen = {
@@ -43360,7 +46169,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
       variant: Math.abs(cellX + cellZ) % 2
     };
   } else if (roll > 0.86 && (biome === "sage_plains" || biome === "river_meadow" || biome === "frontier_town")) {
-    const idx = Math.floor(hashInt(cellX, cellZ, seed + 823) * TOWN_NAMES.length);
+    const idx = Math.floor(hashInt2(cellX, cellZ, seed + 823) * TOWN_NAMES.length);
     chosen = {
       key: `${cellX},${cellZ}:town`,
       kind: "frontier_town",
@@ -43399,7 +46208,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
     }
   } else if (biome === "alpine_ridge") {
     if (subRoll > 0.48) {
-      const idx = Math.floor(hashInt(cellX, cellZ, seed + 829) * TOWER_NAMES.length);
+      const idx = Math.floor(hashInt2(cellX, cellZ, seed + 829) * TOWER_NAMES.length);
       chosen = {
         key: `${cellX},${cellZ}:tower`,
         kind: "watchtower",
@@ -43437,7 +46246,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         title: `Hidden Valley Hemp Farm`
       };
     } else if (subRoll > 0.42) {
-      const idx = Math.floor(hashInt(cellX, cellZ, seed + 829) * TOWER_NAMES.length);
+      const idx = Math.floor(hashInt2(cellX, cellZ, seed + 829) * TOWER_NAMES.length);
       chosen = {
         key: `${cellX},${cellZ}:tower`,
         kind: "watchtower",
@@ -43482,7 +46291,7 @@ function computeCellLandmarks(cellX, cellZ, seed) {
         title: `Abandoned Suburb Block ${Math.abs(cellX + cellZ * 3) + 1}`
       };
     } else if (subRoll > 0.68) {
-      const idx = Math.floor(hashInt(cellX, cellZ, seed + 839) * RANCH_NAMES.length);
+      const idx = Math.floor(hashInt2(cellX, cellZ, seed + 839) * RANCH_NAMES.length);
       chosen = {
         key: `${cellX},${cellZ}:ranch`,
         kind: "ranch_farm",
@@ -43655,7 +46464,22 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     pendingNewContainers.push(finalC);
   };
   const registerProp = (p) => {
-    const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "street_sign" || p.kind === "street_lamp";
+    const isVehicle = p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "moving_truck";
+    if (isVehicle) {
+      if (!isVehiclePoseClearOfBuildings(world, p.x, p.y, p.z, p.yaw, p.kind)) {
+        return;
+      }
+      const overlapVeh = props.some((o) => {
+        if (o.kind !== "broken_pickup" && o.kind !== "broken_sedan" && o.kind !== "broken_ambulance" && o.kind !== "moving_truck") {
+          return false;
+        }
+        const dx = o.x - p.x;
+        const dz = o.z - p.z;
+        return dx * dx + dz * dz < 19.36;
+      });
+      if (overlapVeh) return;
+    }
+    const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || isVehicle || p.kind === "street_sign" || p.kind === "street_lamp";
     if (!isExempt) {
       const clashContainer = containers.some((c) => {
         if (Math.abs(c.y - p.y) >= 1.1) return false;
@@ -43665,7 +46489,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       });
       const clashProp = props.some(
         (o) => {
-          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || Math.abs(o.y - p.y) >= 1.1) {
+          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || o.kind === "moving_truck" || Math.abs(o.y - p.y) >= 1.1) {
             return false;
           }
           const dx = o.x - p.x;
@@ -43777,7 +46601,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       const lm = list[i];
       if (lm.kind === "ranch_farm") {
         const pad = 7 + extraPad;
-        if (vx >= lm.vx - 42 - pad && vx <= lm.vx + 30 + pad && vz >= lm.vz - 18 - pad && vz <= lm.vz + 16 + pad) {
+        if (vx >= lm.vx - 48 - pad && vx <= lm.vx + 36 + pad && vz >= lm.vz - 24 - pad && vz <= lm.vz + 24 + pad) {
           return true;
         }
       } else if (lm.kind === "frontier_town") {
@@ -43786,7 +46610,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           return true;
         }
       } else if (lm.kind === "uranium_mine") {
-        if (vx >= lm.vx - 12 - extraPad && vx <= lm.vx + 12 + extraPad && vz >= lm.vz - 28 - extraPad && vz <= lm.vz + 10 + extraPad) {
+        if (vx >= lm.vx - 14 - extraPad && vx <= lm.vx + 14 + extraPad && vz >= lm.vz - 30 - extraPad && vz <= lm.vz + 10 + extraPad) {
           return true;
         }
       } else if (lm.kind === "watchtower") {
@@ -43881,14 +46705,27 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         const apronClearTop = Math.min(WORLD_VY - 2, Math.max(floorY + clearHeight, gy + 26));
         if (targetY > gy) {
           for (let y = Math.max(2, gy - 1); y <= targetY; y++) {
+            const existing = world.getBlock(x, y, z);
+            if (existing !== BLOCK_IDS.AIR && !world.isNaturalTerrainBlock(existing) && existing !== BLOCK_IDS.SNOWMELT_WATER) continue;
             world.setBlock(x, y, z, y === targetY ? topBlock : subFillBlock, false);
           }
           for (let y = targetY + 1; y <= apronClearTop; y++) {
+            const existing = world.getBlock(x, y, z);
+            if (existing === BLOCK_IDS.AIR) continue;
+            const tr = getBlockTrait(existing);
+            if (!world.isNaturalTerrainBlock(existing) && existing !== BLOCK_IDS.SNOWMELT_WATER && !tr?.isFoliage) continue;
             world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
           }
         } else if (targetY < gy) {
-          world.setBlock(x, targetY, z, topBlock, false);
+          const existingTop = world.getBlock(x, targetY, z);
+          if (existingTop === BLOCK_IDS.AIR || world.isNaturalTerrainBlock(existingTop) || existingTop === BLOCK_IDS.SNOWMELT_WATER) {
+            world.setBlock(x, targetY, z, topBlock, false);
+          }
           for (let y = targetY + 1; y <= apronClearTop; y++) {
+            const existing = world.getBlock(x, y, z);
+            if (existing === BLOCK_IDS.AIR) continue;
+            const tr = getBlockTrait(existing);
+            if (!world.isNaturalTerrainBlock(existing) && existing !== BLOCK_IDS.SNOWMELT_WATER && !tr?.isFoliage) continue;
             world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
           }
         }
@@ -43896,9 +46733,18 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     }
   };
   const pourBuildingFooting = (x0, z0, x1, z1, floorY, footingBlock = BLOCK_IDS.POURED_CONCRETE) => {
+    const minY = Math.max(2, floorY - 18);
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        for (let y = Math.max(2, floorY - 4); y < floorY; y++) {
+        const isEdge = x === x0 || x === x1 || z === z0 || z === z1;
+        for (let y = floorY - 1; y >= minY; y--) {
+          const cur = world.getBlock(x, y, z);
+          if (!isEdge && y < floorY - 4 && cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.SNOWMELT_WATER) {
+            break;
+          }
+          if (y < floorY - 4 && cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.SNOWMELT_WATER && !getBlockTrait(cur)?.isFoliage) {
+            break;
+          }
           world.setBlock(x, y, z, footingBlock, false);
         }
       }
@@ -43996,15 +46842,12 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       for (let x = cx - r; x <= cx + r; x++) {
         for (let z = cz - r; z <= cz + r; z++) {
           const onRim = Math.abs(x - cx) === r || Math.abs(z - cz) === r;
+          const roofY = deckY + 5 + ry;
           if (onRim && ry < 2) {
-            world.setBlock(x, deckY + 5 + ry, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-            if (Math.abs(z - cz) >= Math.abs(x - cx)) {
-              world.setBlockFacing(x, deckY + 5 + ry, z, z < cz ? 1 : 0);
-            } else {
-              world.setBlockFacing(x, deckY + 5 + ry, z, x < cx ? 2 : 3);
-            }
+            world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+            world.setSlabHalf(x, roofY, z, ry === 0 ? "top" : "bottom");
           } else {
-            world.setBlock(x, deckY + 5 + ry, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
+            world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
           }
         }
       }
@@ -44127,19 +46970,18 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     world.setBlock(lm.vx + 1, y0 - 1, z1 + 1, BLOCK_IDS.PINE_STAIRS, false);
     world.setBlockFacing(lm.vx + 1, y0 - 1, z1 + 1, 0);
     clearDoorApproach(world, lm.vx, y0, z1, 0, 1, 2, 5, getApronTopBlock(lm.vx, z1 + 3, y0 - 1));
+    const eaveSlabId = rTheme.roofStair === BLOCK_IDS.SLATE_ROOF_STAIRS ? BLOCK_IDS.SLATE_ROOF_SLAB : BLOCK_IDS.CEDAR_SHINGLE_SLAB;
     for (let ry = 0; ry < 3; ry++) {
       const xMin = x0 - 1 + ry;
       const xMax = x1 + 1 - ry;
       for (let x = xMin; x <= xMax; x++) {
         for (let z = z0 - 1; z <= z1 + 1; z++) {
-          if (x === xMin && x < lm.vx && ry < 2) {
-            world.setBlock(x, y0 + 5 + ry, z, rTheme.roofStair, false);
-            world.setBlockFacing(x, y0 + 5 + ry, z, 2);
-          } else if (x === xMax && x > lm.vx && ry < 2) {
-            world.setBlock(x, y0 + 5 + ry, z, rTheme.roofStair, false);
-            world.setBlockFacing(x, y0 + 5 + ry, z, 3);
+          const roofY = y0 + 5 + ry;
+          if (x === xMin && x < lm.vx && ry < 2 || x === xMax && x > lm.vx && ry < 2) {
+            world.setBlock(x, roofY, z, eaveSlabId, false);
+            world.setSlabHalf(x, roofY, z, ry === 0 ? "top" : "bottom");
           } else {
-            world.setBlock(x, y0 + 5 + ry, z, rTheme.roofPitched, false);
+            world.setBlock(x, roofY, z, rTheme.roofPitched, false);
           }
         }
       }
@@ -44212,12 +47054,12 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     if (biome === "red_badlands") return gy > WATER_LEVEL_VY + 6 ? BLOCK_IDS.RED_DESERT_SANDSTONE : BLOCK_IDS.RED_DESERT_SAND;
     if (biome === "conifer_forest") return BLOCK_IDS.PINE_DUFF;
     if (biome === "river_meadow") return BLOCK_IDS.MEADOW_SOD;
-    if (biome === "scorched_timber_burn") return hashInt(vx, vz, effSeed + 303) > 0.35 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.VOLCANIC_ASH;
+    if (biome === "scorched_timber_burn") return hashInt2(vx, vz, effSeed + 303) > 0.35 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.VOLCANIC_ASH;
     if (biome === "alkali_salt_flats") return BLOCK_IDS.ALKALINE_CRUST;
-    if (biome === "peat_bog_mire") return hashInt(vx, vz, effSeed + 303) > 0.32 ? BLOCK_IDS.PEAT_MOSS : BLOCK_IDS.WET_BENTONITE_CLAY;
+    if (biome === "peat_bog_mire") return hashInt2(vx, vz, effSeed + 303) > 0.32 ? BLOCK_IDS.PEAT_MOSS : BLOCK_IDS.WET_BENTONITE_CLAY;
     if (biome === "ashfall_exclusion_zone") return BLOCK_IDS.VOLCANIC_ASH;
-    if (biome === "flooded_quarry_flats") return hashInt(vx, vz, effSeed + 303) > 0.48 ? BLOCK_IDS.CREEK_GRAVEL : BLOCK_IDS.MADISON_LIMESTONE;
-    return hashInt(vx, vz, effSeed + 303) > 0.45 ? BLOCK_IDS.HIGH_PLAINS_LOAM : BLOCK_IDS.SANDY_SAGE_SOIL;
+    if (biome === "flooded_quarry_flats") return hashInt2(vx, vz, effSeed + 303) > 0.48 ? BLOCK_IDS.CREEK_GRAVEL : BLOCK_IDS.MADISON_LIMESTONE;
+    return hashInt2(vx, vz, effSeed + 303) > 0.45 ? BLOCK_IDS.HIGH_PLAINS_LOAM : BLOCK_IDS.SANDY_SAGE_SOIL;
   };
   const structCtx = {
     world,
@@ -44373,10 +47215,11 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         if (collides) continue;
         if (!isStructureFootprintDry(lm.vx, lm.vz, lm.kind, effSeed, STRUCTURE_SHORE_BUFFER_VX)) continue;
         reservedFootprints.push({ x0: fpX0, z0: fpZ0, x1: fpX1, z1: fpZ1, key: lm.key });
-        const minCx = Math.floor((lm.vx + b.minX - 4) / SUBCHUNK_SIZE);
-        const maxCx = Math.floor((lm.vx + b.maxX + 4) / SUBCHUNK_SIZE);
-        const minCz = Math.floor((lm.vz + b.minZ - 4) / SUBCHUNK_SIZE);
-        const maxCz = Math.floor((lm.vz + b.maxZ + 4) / SUBCHUNK_SIZE);
+        const apronMargin = lm.kind === "frontier_town" ? 20 : lm.kind === "ranch_farm" || lm.kind === "suburb" || lm.kind === "trailer_park" ? 14 : 12;
+        const minCx = Math.floor((lm.vx + b.minX - apronMargin) / SUBCHUNK_SIZE);
+        const maxCx = Math.floor((lm.vx + b.maxX + apronMargin) / SUBCHUNK_SIZE);
+        const minCz = Math.floor((lm.vz + b.minZ - apronMargin) / SUBCHUNK_SIZE);
+        const maxCz = Math.floor((lm.vz + b.maxZ + apronMargin) / SUBCHUNK_SIZE);
         if (allowAsyncLandmarkQueue) {
           pendingLandmarkJobs.push({ lm, minCx, maxCx, minCz, maxCz, curCx: minCx, curCz: minCz });
           continue;
@@ -44432,7 +47275,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         for (let dx = -ri; dx <= ri; dx++) {
           for (let dz = -ri; dz <= ri; dz++) {
             const d = Math.hypot(dx, dz);
-            const jitter = (hashInt(cx + dx, cz + dz, effSeed + (cy + dy) * 37 + seedBias) - 0.5) * 0.62;
+            const jitter = (hashInt2(cx + dx, cz + dz, effSeed + (cy + dy) * 37 + seedBias) - 0.5) * 0.62;
             if (d <= r + jitter) {
               placeLeafSafe(cx + dx, cy + dy, cz + dz, leafId2);
             }
@@ -44447,10 +47290,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       [0, -1]
     ];
     if (species === "giant_pine") {
-      const h2 = Math.min(WORLD_VY - gy - 5, 20 + Math.floor(hashInt(vx, vz, effSeed + 2099) * 8));
+      const h2 = Math.min(WORLD_VY - gy - 5, 20 + Math.floor(hashInt2(vx, vz, effSeed + 2099) * 8));
       if (h2 < 16) return;
       for (let i = 0; i < 4; i++) {
-        if (hashInt(vx + i * 11, vz - i * 7, effSeed + 2141) > 0.25) {
+        if (hashInt2(vx + i * 11, vz - i * 7, effSeed + 2141) > 0.25) {
           const [rx, rz] = sideDirs[i];
           const rGy = sampleInfiniteTerrainHeightVy(vx + rx, vz + rz, effSeed);
           if (Math.abs(rGy - gy) <= 1 && rGy > WATER_LEVEL_VY) {
@@ -44469,7 +47312,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         const r = ly >= h2 + 1 ? 0.55 : ly === h2 ? 1.15 : Math.max(0.85, baseR + (tierPhase === 0 ? 0.72 : tierPhase === 1 ? 0.15 : -0.58));
         if (tierPhase === 0 && ly < h2 - 1 && r >= 1.9) {
           const armLen = Math.min(3, Math.max(1, Math.floor(r * 0.72)));
-          const rot = Math.floor(ly * 3 + hashInt(vx, vz, effSeed + 2213) * 4) % 4;
+          const rot = Math.floor(ly * 3 + hashInt2(vx, vz, effSeed + 2213) * 4) % 4;
           for (let k = 0; k < 2; k++) {
             const [bdx, bdz] = sideDirs[(rot + k * 2) % 4];
             for (let s = 1; s <= armLen; s++) {
@@ -44482,7 +47325,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           for (let dz = -ri; dz <= ri; dz++) {
             if (dx === 0 && dz === 0 && ly <= h2) continue;
             const d = Math.hypot(dx, dz);
-            const jitter = (hashInt(vx + dx, vz + dz, effSeed + ly * 41) - 0.5) * 0.45;
+            const jitter = (hashInt2(vx + dx, vz + dz, effSeed + ly * 41) - 0.5) * 0.45;
             if (d <= r + jitter) placeLeafSafe(vx + dx, gy + ly, vz + dz, BLOCK_IDS.PONDEROSA_NEEDLES);
           }
         }
@@ -44493,13 +47336,13 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     const logId = species === "aspen" ? BLOCK_IDS.QUAKING_ASPEN_LOG : species === "birch" ? BLOCK_IDS.SILVER_BIRCH_LOG : species === "cedar" ? BLOCK_IDS.RED_CEDAR_LOG : species === "cottonwood" ? BLOCK_IDS.PLAINS_COTTONWOOD_LOG : species === "ponderosa" ? BLOCK_IDS.PONDEROSA_LOG : species === "blue_spruce" ? BLOCK_IDS.ENGELMANN_SPRUCE_LOG : BLOCK_IDS.LODGEPOLE_LOG;
     const logSlabId = species === "aspen" ? BLOCK_IDS.QUAKING_ASPEN_LOG_SLAB : species === "birch" ? BLOCK_IDS.SILVER_BIRCH_LOG_SLAB : species === "cedar" ? BLOCK_IDS.RED_CEDAR_LOG_SLAB : species === "cottonwood" ? BLOCK_IDS.COTTONWOOD_LOG_SLAB : species === "ponderosa" ? BLOCK_IDS.PONDEROSA_LOG_SLAB : species === "blue_spruce" ? BLOCK_IDS.ENGELMANN_SPRUCE_LOG_SLAB : BLOCK_IDS.LODGEPOLE_LOG_SLAB;
     const leafId = species === "aspen" || species === "birch" ? BLOCK_IDS.QUAKING_ASPEN_LEAVES : species === "cottonwood" ? BLOCK_IDS.PLAINS_COTTONWOOD_LEAVES : species === "ponderosa" ? BLOCK_IDS.PONDEROSA_NEEDLES : species === "cedar" ? BLOCK_IDS.DOUGLAS_FIR_NEEDLES : species === "blue_spruce" ? BLOCK_IDS.BLUE_SPRUCE_NEEDLES : BLOCK_IDS.LODGEPOLE_NEEDLES;
-    const treeHash = hashInt(vx, vz, effSeed + 2011);
+    const treeHash = hashInt2(vx, vz, effSeed + 2011);
     const jitterH = Math.floor(treeHash * 5);
     const h = (species === "ponderosa" || species === "cedar" ? 15 : species === "blue_spruce" ? 14 : species === "lodgepole" ? 12 : 10) + jitterH;
-    const isSnag = (species === "lodgepole" || species === "ponderosa") && hashInt(vx, vz, effSeed + 2909) > 0.94;
+    const isSnag = (species === "lodgepole" || species === "ponderosa") && hashInt2(vx, vz, effSeed + 2909) > 0.94;
     const rootThreshold = species === "ponderosa" || species === "cedar" || species === "cottonwood" ? 0.34 : 0.56;
     for (let i = 0; i < 4; i++) {
-      if (hashInt(vx + i * 13, vz, effSeed + 2917) > rootThreshold) {
+      if (hashInt2(vx + i * 13, vz, effSeed + 2917) > rootThreshold) {
         const [rdx, rdz] = sideDirs[i];
         const rx = vx + rdx;
         const rz = vz + rdz;
@@ -44516,11 +47359,11 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     for (let y = 1; y <= h; y++) {
       placeLogSafe(vx, gy + y, vz, logId);
     }
-    const branchRoll = hashInt(vx, vz, effSeed + 3191);
+    const branchRoll = hashInt2(vx, vz, effSeed + 3191);
     if ((branchRoll > 0.62 || isSnag) && h >= 9) {
       const bCount = isSnag ? 2 : 1;
       for (let b = 0; b < bCount; b++) {
-        const by = 4 + Math.floor(hashInt(vx + b * 7, vz, effSeed + 3307) * Math.max(2, Math.floor(h * 0.3)));
+        const by = 4 + Math.floor(hashInt2(vx + b * 7, vz, effSeed + 3307) * Math.max(2, Math.floor(h * 0.3)));
         const [bdx, bdz] = sideDirs[(Math.floor(branchRoll * 17) + b * 2) % 4];
         if (!isInsideAnyLandmarkClearZone(vx + bdx, vz + bdz, 0) && world.getBlock(vx + bdx, gy + by, vz + bdz) === BLOCK_IDS.AIR) {
           world.setBlock(vx + bdx, gy + by, vz + bdz, BLOCK_IDS.TREE_SIDE_BRANCH, false);
@@ -44531,8 +47374,8 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       const isConifer = species === "lodgepole" || species === "ponderosa" || species === "cedar" || species === "blue_spruce";
       if (isConifer) {
         const crownStart = Math.max(6, Math.floor(h * 0.4));
-        const asymX = (hashInt(vx, vz, effSeed + 3407) - 0.5) * 0.35;
-        const asymZ = (hashInt(vx, vz, effSeed + 3413) - 0.5) * 0.35;
+        const asymX = (hashInt2(vx, vz, effSeed + 3407) - 0.5) * 0.35;
+        const asymZ = (hashInt2(vx, vz, effSeed + 3413) - 0.5) * 0.35;
         for (let ly = crownStart; ly <= h + 2; ly++) {
           const frac = (ly - crownStart) / Math.max(1, h + 1 - crownStart);
           const tierPhase = (ly - crownStart) % 3;
@@ -44553,7 +47396,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             for (let dz = -ri; dz <= ri; dz++) {
               if (dx === 0 && dz === 0 && ly <= h) continue;
               const d = Math.hypot(dx - asymX, dz - asymZ);
-              const jitter = (hashInt(vx + dx, vz + dz, effSeed + ly * 43) - 0.5) * 0.42;
+              const jitter = (hashInt2(vx + dx, vz + dz, effSeed + ly * 43) - 0.5) * 0.42;
               if (d <= r + jitter) placeLeafSafe(vx + dx, gy + ly, vz + dz, leafId);
             }
           }
@@ -44576,11 +47419,11 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           for (let dx = -ri; dx <= ri; dx++) {
             for (let dz = -ri; dz <= ri; dz++) {
               const d = Math.hypot(dx, dz);
-              const jitter = (hashInt(vx + dx, vz + dz, effSeed + (domeY + dy) * 31) - 0.5) * 0.4;
+              const jitter = (hashInt2(vx + dx, vz + dz, effSeed + (domeY + dy) * 31) - 0.5) * 0.4;
               if (d <= r + jitter) {
                 placeLeafSafe(vx + dx, domeY + dy, vz + dz, leafId);
-                if (dy === -1 && d > r * 0.65 && hashInt(vx + dx, vz + dz, effSeed + 3617) > 0.62) {
-                  const hang = 1 + (hashInt(vx + dx * 3, vz + dz * 5, effSeed + 3623) > 0.5 ? 1 : 0);
+                if (dy === -1 && d > r * 0.65 && hashInt2(vx + dx, vz + dz, effSeed + 3617) > 0.62) {
+                  const hang = 1 + (hashInt2(vx + dx * 3, vz + dz * 5, effSeed + 3623) > 0.5 ? 1 : 0);
                   for (let hy = 1; hy <= hang; hy++) {
                     placeLeafSafe(vx + dx, domeY - 1 - hy, vz + dz, leafId);
                   }
@@ -44591,17 +47434,17 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         }
       }
     }
-    const shelfRoll = hashInt(vx - 7, vz + 11, effSeed + 3701);
+    const shelfRoll = hashInt2(vx - 7, vz + 11, effSeed + 3701);
     if (shelfRoll > 0.86 && h >= 8) {
       const [sdx, sdz] = sideDirs[Math.floor(shelfRoll * 23) % 4];
-      const sy = 2 + Math.floor(hashInt(vx + 5, vz - 3, effSeed + 3709) * Math.min(4, h - 5));
+      const sy = 2 + Math.floor(hashInt2(vx + 5, vz - 3, effSeed + 3709) * Math.min(4, h - 5));
       const tx = (sy >= bendY ? vx + leanDir[0] : vx) + sdx;
       const tz = (sy >= bendY ? vz + leanDir[1] : vz) + sdz;
       if (!isInsideAnyLandmarkClearZone(tx, tz, 0) && world.getBlock(tx, gy + sy, tz) === BLOCK_IDS.AIR) {
         world.setBlock(tx, gy + sy, tz, BLOCK_IDS.TREE_FUNGUS, false);
       }
     }
-    const fungiRoll = hashInt(vx + 3, vz - 5, effSeed + 3719);
+    const fungiRoll = hashInt2(vx + 3, vz - 5, effSeed + 3719);
     if (fungiRoll > 0.94) {
       const [fdx, fdz] = sideDirs[Math.floor(fungiRoll * 29) % 4];
       const fx = vx + fdx * (1 + (fungiRoll > 0.97 ? 1 : 0));
@@ -44612,9 +47455,9 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         world.setBlock(fx, fGy + 1, fz, mushroomBlock, false);
       }
     }
-    const stickCount = hashInt(vx, vz, effSeed + 3571) > 0.42 ? 2 : 1;
+    const stickCount = hashInt2(vx, vz, effSeed + 3571) > 0.42 ? 2 : 1;
     for (let s = 0; s < stickCount; s++) {
-      const sHash = hashInt(vx + s * 17, vz - s * 11, effSeed + 3593);
+      const sHash = hashInt2(vx + s * 17, vz - s * 11, effSeed + 3593);
       if (sHash < 0.35) continue;
       const [sdx, sdz] = sideDirs[Math.floor(sHash * 19) % 4];
       const dist = 2 + s % 2;
@@ -44629,6 +47472,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     }
   };
   const expKeys = Object.keys(EXPANSION_ITEM_REGISTRY);
+  world.setAnalyticalHeightSampler((vx, vz) => sampleInfiniteTerrainHeightVy(vx, vz, effSeed));
   world.columnGenerator = (cx, cz) => {
     const startVx = cx * SUBCHUNK_SIZE;
     const startVz = cz * SUBCHUNK_SIZE;
@@ -44663,10 +47507,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               } else if (biome === "alpine_ridge" || biome === "alpine_talus_ridge") {
                 bId = y > WATER_LEVEL_VY + 4 && y % 5 === 0 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.WIND_RIVER_GRANITE;
               } else {
-                bId = y < 14 && y % 4 === 0 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.WIND_RIVER_GRANITE;
+                bId = y < WATER_LEVEL_VY - 32 && y % 4 === 0 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.WIND_RIVER_GRANITE;
               }
               if (y >= 2 && y <= gy - 3) {
-                const oreRoll = hashInt(vx + y * 17, vz - y * 13, effSeed + y * 97);
+                const oreRoll = hashInt2(vx + y * 17, vz - y * 13, effSeed + y * 97);
                 const depth = gy - y;
                 if (biome === "ashfall_exclusion_zone" && depth >= 4 && oreRoll > 0.965) {
                   bId = BLOCK_IDS.ROLL_FRONT_URANIUM_ORE;
@@ -44674,9 +47518,9 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
                   bId = BLOCK_IDS.TRONA_SODA_ASH_ORE;
                 } else if (biome === "scorched_timber_burn" && depth >= 2 && depth <= 9 && oreRoll > 0.945) {
                   bId = BLOCK_IDS.BITUMINOUS_COAL_SEAM;
-                } else if (oreRoll > 0.994 && y <= 14) {
+                } else if (oreRoll > 0.994 && y <= WATER_LEVEL_VY - 38) {
                   bId = BLOCK_IDS.NATIVE_GOLD_QUARTZ;
-                } else if (oreRoll > 0.989 && y <= 20) {
+                } else if (oreRoll > 0.989 && y <= WATER_LEVEL_VY - 24) {
                   bId = BLOCK_IDS.NATIVE_SILVER_VEIN;
                 } else if (oreRoll > 0.984 && depth >= 6) {
                   bId = oreRoll > 0.9865 ? BLOCK_IDS.NATIVE_SULFUR_VENT : BLOCK_IDS.GALENA_LEAD_ORE;
@@ -44686,7 +47530,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
                   bId = BLOCK_IDS.GALENA_LEAD_ORE;
                 } else if (oreRoll > 0.965 && depth >= 3) {
                   bId = (vx + vz + y) % 3 === 0 ? BLOCK_IDS.MAGNETITE_IRON_ORE : BLOCK_IDS.HEMATITE_IRON_ORE;
-                } else if (oreRoll > 0.955 && depth >= 2 && depth <= 14) {
+                } else if (oreRoll > 0.955 && depth >= 2 && depth <= 18) {
                   bId = BLOCK_IDS.BITUMINOUS_COAL_SEAM;
                 }
               }
@@ -44708,18 +47552,18 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               } else if (biome === "river_meadow") {
                 bId = BLOCK_IDS.MEADOW_SOD;
               } else if (biome === "scorched_timber_burn") {
-                bId = hashInt(vx, vz, effSeed + 303) > 0.35 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.VOLCANIC_ASH;
+                bId = hashInt2(vx, vz, effSeed + 303) > 0.35 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.VOLCANIC_ASH;
               } else if (biome === "alkali_salt_flats") {
                 bId = BLOCK_IDS.ALKALINE_CRUST;
               } else if (biome === "peat_bog_mire") {
-                bId = hashInt(vx, vz, effSeed + 303) > 0.32 ? BLOCK_IDS.PEAT_MOSS : BLOCK_IDS.WET_BENTONITE_CLAY;
+                bId = hashInt2(vx, vz, effSeed + 303) > 0.32 ? BLOCK_IDS.PEAT_MOSS : BLOCK_IDS.WET_BENTONITE_CLAY;
               } else if (biome === "ashfall_exclusion_zone") {
-                const ar = hashInt(vx, vz, effSeed + 303);
+                const ar = hashInt2(vx, vz, effSeed + 303);
                 bId = ar > 0.42 ? BLOCK_IDS.VOLCANIC_ASH : ar > 0.14 ? BLOCK_IDS.CHARRED_DUFF : BLOCK_IDS.COLUMBIA_BASALT;
               } else if (biome === "flooded_quarry_flats") {
-                bId = hashInt(vx, vz, effSeed + 303) > 0.48 ? BLOCK_IDS.CREEK_GRAVEL : BLOCK_IDS.MADISON_LIMESTONE;
+                bId = hashInt2(vx, vz, effSeed + 303) > 0.48 ? BLOCK_IDS.CREEK_GRAVEL : BLOCK_IDS.MADISON_LIMESTONE;
               } else {
-                bId = hashInt(vx, vz, effSeed + 303) > 0.45 ? BLOCK_IDS.HIGH_PLAINS_LOAM : BLOCK_IDS.SANDY_SAGE_SOIL;
+                bId = hashInt2(vx, vz, effSeed + 303) > 0.45 ? BLOCK_IDS.HIGH_PLAINS_LOAM : BLOCK_IDS.SANDY_SAGE_SOIL;
               }
             }
             if (world.getBlock(vx, y, vz) === BLOCK_IDS.AIR) {
@@ -44734,67 +47578,45 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               }
             }
           }
-          if (!isInsideAnyLandmarkClearZone(vx, vz, 8)) {
-            const dripSeed = hashInt(vx, vz, effSeed + 5113);
-            const wx = vx + Math.sin(vz * 0.024 + effSeed * 0.11) * 14;
-            const wz = vz + Math.cos(vx * 0.024 - effSeed * 0.17) * 14;
-            const sizeMod = 0.78 + 0.62 * (0.5 + 0.5 * Math.sin(vx * 0.031 - vz * 0.027 + effSeed * 0.21)) + 0.35 * Math.sin(vx * 0.072 + vz * 0.064 + effSeed * 0.37);
-            const wormA = Math.abs(Math.sin(wx * 0.036 + Math.cos(wz * 0.029 + effSeed * 0.19) * 1.55));
-            const wormB = Math.abs(Math.cos(wz * 0.039 + Math.sin(wx * 0.031 - effSeed * 0.23) * 1.6));
-            const mouthWave = Math.sin(vx * 0.017 + effSeed * 0.07) * Math.cos(vz * 0.017 - effSeed * 0.09) + Math.sin((vx - vz) * 0.011 + effSeed * 0.13) * 0.45;
-            const nearRoadMouth = sampleRoadAt(vx, vz, effSeed) !== null || sampleRoadAt(vx + 2, vz, effSeed) !== null || sampleRoadAt(vx - 2, vz, effSeed) !== null || sampleRoadAt(vx, vz + 2, effSeed) !== null || sampleRoadAt(vx, vz - 2, effSeed) !== null;
+          if (gy > WATER_LEVEL_VY + 1 && (biome === "alpine_ridge" || biome === "alpine_talus_ridge" || biome === "red_badlands" || biome === "flooded_quarry_flats") && !isInsideAnyLandmarkClearZone(vx, vz, 6)) {
+            const hN = lz > 0 ? colGy[lz - 1 << 4 | lx] : sampleInfiniteTerrainHeightVy(vx, vz - 1, effSeed);
+            const hS = sampleInfiniteTerrainHeightVy(vx, vz + 1, effSeed);
+            const hW = lx > 0 ? colGy[lz << 4 | lx - 1] : sampleInfiniteTerrainHeightVy(vx - 1, vz, effSeed);
+            const hE = sampleInfiniteTerrainHeightVy(vx + 1, vz, effSeed);
+            const maxHigher = Math.max(hN, hS, hW, hE);
+            const minLower = Math.min(hN, hS, hW, hE);
+            if (maxHigher - gy === 1 && gy - minLower <= 1 && gy + 1 < WORLD_VY && world.getBlock(vx, gy + 1, vz) === BLOCK_IDS.AIR) {
+              const topMat = world.getBlock(vx, gy, vz);
+              if (topMat === BLOCK_IDS.ALPINE_SCREE || topMat === BLOCK_IDS.WIND_RIVER_GRANITE || topMat === BLOCK_IDS.RED_DESERT_SANDSTONE || topMat === BLOCK_IDS.MADISON_LIMESTONE || topMat === BLOCK_IDS.COLUMBIA_BASALT) {
+                const rockSlab = resolveCaveRockSlab(topMat);
+                world.setBlock(vx, gy + 1, vz, rockSlab, false);
+                world.setSlabHalf(vx, gy + 1, vz, "bottom");
+              }
+            }
+          }
+          if (gy >= 12 && !isInsideAnyLandmarkClearZone(vx, vz, 10)) {
+            const dripSeed = hashInt2(vx, vz, effSeed + 5113);
+            const nearRoadMouth = gy >= WATER_LEVEL_VY + 8 && (sampleRoadAt(vx, vz, effSeed) !== null || sampleRoadAt(vx + 2, vz, effSeed) !== null || sampleRoadAt(vx - 2, vz, effSeed) !== null || sampleRoadAt(vx, vz + 2, effSeed) !== null || sampleRoadAt(vx, vz - 2, effSeed) !== null);
             const ox = vx - 120;
             const oz = vz - 120;
-            const isSurfaceMouth = !nearRoadMouth && gy >= WATER_LEVEL_VY + 4 && ox * ox + oz * oz > 484 && wormA < 0.21 && mouthWave > 0.7;
-            const mouthLift = mouthWave > 0.42 ? Math.min(1, (mouthWave - 0.42) / 0.46) : 0;
-            const tunnelAY = Math.round(
-              (20 + Math.sin(wx * 0.022 - wz * 0.019 + effSeed * 0.05) * 7) * (1 - mouthLift) + (gy - 1.5) * mouthLift
-            );
-            const tunnelBY = Math.round(12 + Math.cos(wx * 0.025 + wz * 0.023 + effSeed * 0.15) * 5.8);
-            const chamberNoise = Math.sin(vx * 0.044 + effSeed * 0.13) * Math.cos(vz * 0.044 - effSeed * 0.17) + Math.sin((vx + vz) * 0.088 + effSeed * 0.31) * 0.36;
-            const maxCarveTop = isSurfaceMouth ? gy + 1 : Math.min(gy - 4, WATER_LEVEL_VY - 2);
-            const carveColumnRanges = [];
-            const rarePoolNoise = Math.sin(vx * 0.095 + effSeed * 0.43) * Math.cos(vz * 0.095 - effSeed * 0.59);
-            if (wormA < 0.185 && maxCarveTop >= 5) {
-              const rad = Math.max(2, Math.round((1 - wormA / 0.185) * 4.2 * sizeMod));
-              const fY = Math.max(4, tunnelAY - Math.max(2, Math.round(rad * 0.75)));
-              const cY = Math.min(maxCarveTop, tunnelAY + rad + 1);
-              if (cY - fY >= 3) {
-                carveColumnRanges.push({
-                  floorY: fY,
-                  ceilY: cY,
-                  isWetPool: fY <= 7 && rarePoolNoise > 0.9 && wormA < 0.04,
-                  isEntrance: isSurfaceMouth
-                });
-              }
-            }
-            if (wormB < 0.175 && gy >= WATER_LEVEL_VY - 1) {
-              const rad = Math.max(2, Math.round((1 - wormB / 0.175) * 4.5 * sizeMod));
-              const fY = Math.max(3, tunnelBY - Math.max(2, Math.round(rad * 0.72)));
-              const cY = Math.min(Math.min(gy - 5, WATER_LEVEL_VY - 3), tunnelBY + rad + 1);
-              if (cY - fY >= 3) {
-                carveColumnRanges.push({
-                  floorY: fY,
-                  ceilY: cY,
-                  isWetPool: fY <= 6 && rarePoolNoise > 0.92 && wormB < 0.045,
-                  isEntrance: false
-                });
-              }
-            }
-            if (chamberNoise > 0.68 && gy >= WATER_LEVEL_VY) {
-              const chamberHeight = Math.round((chamberNoise - 0.68) * 24 * Math.min(1.35, sizeMod));
-              const fY = Math.max(4, 6 + Math.round(Math.sin(vx * 0.07 - vz * 0.06) * 2));
-              const cY = Math.min(gy - 6, 15 + chamberHeight);
-              if (cY - fY >= 4) {
-                carveColumnRanges.push({
-                  floorY: fY,
-                  ceilY: cY,
-                  isWetPool: chamberNoise > 0.96 && rarePoolNoise > 0.72,
-                  isEntrance: false
-                });
-              }
-            }
+            const carveColumnRanges = evaluateCaveColumn({
+              vx,
+              vz,
+              gy,
+              waterLevelVy: WATER_LEVEL_VY,
+              seed: effSeed,
+              nearRoad: nearRoadMouth,
+              distSqFromCrash: ox * ox + oz * oz
+            });
             for (const seg of carveColumnRanges) {
+              const palette = CAVE_BIOME_PALETTES[seg.caveBiome];
+              const wallIdx = Math.min(palette.wallBlocks.length - 1, Math.floor(dripSeed * palette.wallBlocks.length));
+              const floorIdx = Math.min(
+                palette.floorBlocks.length - 1,
+                Math.floor(hashInt2(vx, vz, effSeed + 6173) * palette.floorBlocks.length)
+              );
+              const wallMat = palette.wallBlocks[wallIdx];
+              const floorMat = palette.floorBlocks[floorIdx];
               for (let y = seg.floorY; y <= seg.ceilY; y++) {
                 const cur = world.getBlock(vx, y, vz);
                 if (cur === BLOCK_IDS.AIR) continue;
@@ -44805,59 +47627,47 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
                 }
               }
               if (seg.ceilY + 1 <= gy - 1) {
-                world.setBlock(
-                  vx,
-                  seg.ceilY + 1,
-                  vz,
-                  dripSeed > 0.72 ? BLOCK_IDS.WET_LIMESTONE : dripSeed < 0.16 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.CAVE_STONE,
-                  false
-                );
+                const ceilBlock = seg.drippingCeiling && dripSeed > 0.78 ? BLOCK_IDS.WET_LIMESTONE : wallMat;
+                world.setBlock(vx, seg.ceilY + 1, vz, ceilBlock, false);
               }
               if (seg.floorY - 1 >= 2) {
-                world.setBlock(
-                  vx,
-                  seg.floorY - 1,
-                  vz,
-                  dripSeed < 0.28 ? BLOCK_IDS.MOSSY_CAVE_STONE : dripSeed > 0.88 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.CAVE_STONE,
-                  false
-                );
+                world.setBlock(vx, seg.floorY - 1, vz, floorMat, false);
               }
-              if (dripSeed > 0.82 && seg.ceilY < gy && world.getBlock(vx, seg.ceilY, vz) === BLOCK_IDS.AIR) {
-                world.setBlock(vx, seg.ceilY, vz, BLOCK_IDS.STALACTITE, false);
-                if (dripSeed > 0.955 && seg.ceilY - seg.floorY >= 5 && !seg.isEntrance) {
-                  for (let py = seg.floorY; py <= seg.ceilY; py++) {
-                    if (world.getBlock(vx, py, vz) === BLOCK_IDS.AIR) {
-                      world.setBlock(vx, py, vz, BLOCK_IDS.DRIPSTONE_PILLAR, false);
+              const floorCur = world.getBlock(vx, seg.floorY, vz);
+              if (!seg.isWetPool && seg.ceilY - seg.floorY >= 4 && floorCur === BLOCK_IDS.AIR && dripSeed > 0.16 && dripSeed < 0.34) {
+                world.setBlock(vx, seg.floorY, vz, resolveCaveRockSlab(floorMat), false);
+                world.setSlabHalf(vx, seg.floorY, vz, "bottom");
+              }
+              if (seg.ceilY < gy && seg.ceilY - seg.floorY >= 4 && world.getBlock(vx, seg.ceilY, vz) === BLOCK_IDS.AIR) {
+                if (dripSeed > 0.62 && dripSeed < 0.78) {
+                  world.setBlock(vx, seg.ceilY, vz, resolveCaveRockSlab(wallMat), false);
+                  world.setSlabHalf(vx, seg.ceilY, vz, "top");
+                } else if (dripSeed > 0.89 && (seg.caveBiome === "karst_limestone" || seg.caveBiome === "deep_slate_rift")) {
+                  world.setBlock(vx, seg.ceilY, vz, BLOCK_IDS.STALACTITE, false);
+                  if (dripSeed > 0.978 && seg.ceilY - seg.floorY >= 6 && !seg.isEntrance) {
+                    for (let py = seg.floorY; py <= seg.ceilY; py++) {
+                      if (world.getBlock(vx, py, vz) === BLOCK_IDS.AIR) {
+                        world.setBlock(vx, py, vz, BLOCK_IDS.DRIPSTONE_PILLAR, false);
+                      }
                     }
                   }
                 }
               }
-              const floorCur = world.getBlock(vx, seg.floorY, vz);
-              if (seg.isEntrance && floorCur === BLOCK_IDS.AIR && dripSeed > 0.24 && dripSeed < 0.44) {
-                world.setBlock(vx, seg.floorY, vz, dripSeed < 0.27 ? BLOCK_IDS.PSILOCYBIN_MUSHROOM : BLOCK_IDS.BRACKEN_FERN, false);
-              } else if (!seg.isEntrance && (floorCur === BLOCK_IDS.AIR || floorCur === BLOCK_IDS.SNOWMELT_WATER)) {
-                const isFlooded = floorCur === BLOCK_IDS.SNOWMELT_WATER;
-                if (dripSeed < 0.11) {
-                  world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.STALAGMITE, false);
-                  if (isFlooded) world.setFlowingWater(vx, seg.floorY, vz, 7);
-                } else if (dripSeed > 0.44 && dripSeed < 0.515) {
-                  world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.CAVE_CRYSTAL, false);
-                  if (isFlooded) world.setFlowingWater(vx, seg.floorY, vz, 7);
-                } else if (!isFlooded && dripSeed > 0.74 && dripSeed < 0.775) {
-                  world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
-                }
+              if (!seg.isEntrance && !seg.isWetPool && floorCur === BLOCK_IDS.AIR && world.getBlock(vx, seg.floorY, vz) === BLOCK_IDS.AIR && dripSeed < 0.055) {
+                world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.STALAGMITE, false);
               }
-              if (chamberNoise > 0.74 && !seg.isWetPool && !seg.isEntrance && seg.ceilY - seg.floorY >= 5 && Math.abs(vx % 28) === 14 && Math.abs(vz % 28) === 14 && hashInt(vx, vz, effSeed + 9041) > 0.48) {
-                world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.TORCH_POST, false);
-                if (world.getBlock(vx + 1, seg.floorY, vz) === BLOCK_IDS.AIR) {
-                  world.setBlock(vx + 1, seg.floorY, vz, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
-                }
-                if (world.getBlock(vx - 1, seg.floorY, vz) === BLOCK_IDS.AIR) {
-                  world.setBlock(vx - 1, seg.floorY, vz, BLOCK_IDS.PINE_TIMBER_POST, false);
-                }
-                for (let py = seg.floorY; py <= seg.ceilY; py++) {
-                  if (world.getBlock(vx, py, vz - 2) === BLOCK_IDS.AIR) {
-                    world.setBlock(vx, py, vz - 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+              if (seg.hasMineSupport && !seg.isEntrance && seg.ceilY - seg.floorY >= 4) {
+                const spanZ = Math.abs(vz % 8);
+                if (spanZ === 1 || spanZ === 5) {
+                  for (let py = seg.floorY; py <= Math.min(seg.ceilY, seg.floorY + 4); py++) {
+                    if (world.getBlock(vx, py, vz) === BLOCK_IDS.AIR) {
+                      world.setBlock(vx, py, vz, BLOCK_IDS.MINE_TIMBER_BRACE, false);
+                    }
+                  }
+                } else if (spanZ >= 2 && spanZ <= 4) {
+                  const beamY = Math.min(seg.ceilY, seg.floorY + 4);
+                  if (world.getBlock(vx, beamY, vz) === BLOCK_IDS.AIR) {
+                    world.setBlock(vx, beamY, vz, BLOCK_IDS.MINE_TIMBER_BRACE, false);
                   }
                 }
               }
@@ -45015,12 +47825,12 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           if (road.kind === "highway_line") {
             rBlock = isStepDown ? BLOCK_IDS.POURED_CONCRETE_SLAB : BLOCK_IDS.POURED_CONCRETE;
           } else if (road.kind === "highway") {
-            const cracked = hashInt(vx, vz, effSeed + 9511) > 0.84;
+            const cracked = hashInt2(vx, vz, effSeed + 9511) > 0.84;
             rBlock = isStepDown ? cracked ? BLOCK_IDS.CRACKED_ASPHALT_SLAB : BLOCK_IDS.ASPHALT_HIGHWAY_SLAB : cracked ? BLOCK_IDS.CRACKED_ASPHALT : BLOCK_IDS.ASPHALT_HIGHWAY;
           } else if (road.kind === "highway_shoulder") {
             rBlock = b === "red_badlands" ? BLOCK_IDS.RED_DESERT_SAND : isStepDown ? BLOCK_IDS.CREEK_GRAVEL_SLAB : BLOCK_IDS.CREEK_GRAVEL;
           } else if (road.kind === "gravel") {
-            const isGravel = hashInt(vx, vz, effSeed + 9521) > 0.35;
+            const isGravel = hashInt2(vx, vz, effSeed + 9521) > 0.35;
             rBlock = isStepDown ? isGravel ? BLOCK_IDS.CREEK_GRAVEL_SLAB : BLOCK_IDS.PACKED_RANCH_DIRT_SLAB : isGravel ? BLOCK_IDS.CREEK_GRAVEL : BLOCK_IDS.PACKED_RANCH_DIRT;
           } else {
             rBlock = isStepDown ? BLOCK_IDS.PACKED_RANCH_DIRT_SLAB : BLOCK_IDS.PACKED_RANCH_DIRT;
@@ -45040,14 +47850,14 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               world.setBlock(vx, targetRoadY + cy, vz, BLOCK_IDS.AIR, false);
             }
           }
-          if (!placedRoadCarThisCol && road.kind === "highway_shoulder" && lx >= 4 && lx <= 11 && lz >= 4 && lz <= 11 && hashInt(cx, cz, effSeed + 9601) > 0.9 && !isInsideAnyLandmarkClearZone(vx, vz, 6)) {
+          if (!placedRoadCarThisCol && road.kind === "highway_shoulder" && lx >= 4 && lx <= 11 && lz >= 4 && lz <= 11 && hashInt2(cx, cz, effSeed + 9601) > 0.9 && !isInsideAnyLandmarkClearZone(vx, vz, 6)) {
             placedRoadCarThisCol = true;
             if (spawnedRoadCars.size >= 2048) {
               const oldest = spawnedRoadCars.values().next().value;
               if (oldest !== void 0) spawnedRoadCars.delete(oldest);
             }
             spawnedRoadCars.add(colRoadCarFlag);
-            const carRoll = hashInt(vx, vz, effSeed + 9613);
+            const carRoll = hashInt2(vx, vz, effSeed + 9613);
             const cKind = carRoll > 0.55 ? "broken_sedan" : carRoll > 0.16 ? "broken_pickup" : "broken_ambulance";
             const cYaw = Math.atan2(-road.tangentZ, road.tangentX) + (carRoll - 0.5) * 0.14;
             const carWx = vx * VOXEL_SIZE;
@@ -45063,15 +47873,15 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
                 cKind === "broken_pickup" ? "Abandoned Highway Pickup" : cKind === "broken_ambulance" ? "Stranded Ambulance" : "Evacuee Highway Sedan"
               )
             );
-            if (hashInt(vx + 7, vz + 19, effSeed + 9649) > 0.86) {
+            if (hashInt2(vx + 7, vz + 19, effSeed + 9649) > 0.86) {
               const perpX = -road.tangentZ;
               const perpZ = road.tangentX;
-              const skSide = hashInt(vx, vz, effSeed + 9677) > 0.5 ? 1 : -1;
+              const skSide = hashInt2(vx, vz, effSeed + 9677) > 0.5 ? 1 : -1;
               const skVx = Math.round(vx + perpX * 5.2 * skSide);
               const skVz = Math.round(vz + perpZ * 5.2 * skSide);
               const skGy = sampleInfiniteTerrainHeightVy(skVx, skVz, effSeed);
               if (skGy > WATER_LEVEL_VY + 1) {
-                const bodyRoll = hashInt(vx - 3, vz + 11, effSeed + 9689);
+                const bodyRoll = hashInt2(vx - 3, vz + 11, effSeed + 9689);
                 const bodyKind = bodyRoll > 0.65 ? "corpse_survivor" : bodyRoll > 0.34 ? "corpse_worker" : "skeleton";
                 registerProp(
                   makeProp(
@@ -45087,8 +47897,8 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               }
             }
           }
-          if (road.kind === "highway_shoulder" && lx === 8 && lz === 8 && hashInt(cx + 13, cz - 7, effSeed + 9719) > 0.97 && !isInsideAnyLandmarkClearZone(vx, vz, 8)) {
-            const bRoll = hashInt(vx + 5, vz - 9, effSeed + 9721);
+          if (road.kind === "highway_shoulder" && lx === 8 && lz === 8 && hashInt2(cx + 13, cz - 7, effSeed + 9719) > 0.97 && !isInsideAnyLandmarkClearZone(vx, vz, 8)) {
+            const bRoll = hashInt2(vx + 5, vz - 9, effSeed + 9721);
             const bKind = bRoll > 0.55 ? "corpse_survivor" : bRoll > 0.25 ? "corpse_worker" : "skeleton";
             registerProp(
               makeProp(
@@ -45104,12 +47914,12 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           }
         }
       }
-      if (hashInt(cx - 19, cz + 31, effSeed + 9803) > 0.988 && !isInsideAnyLandmarkClearZone(startVx + 8, startVz + 8, 14)) {
-        const fVx = startVx + 4 + Math.floor(hashInt(cx, cz, effSeed + 9811) * 8);
-        const fVz = startVz + 4 + Math.floor(hashInt(cx, cz, effSeed + 9817) * 8);
+      if (hashInt2(cx - 19, cz + 31, effSeed + 9803) > 0.988 && !isInsideAnyLandmarkClearZone(startVx + 8, startVz + 8, 14)) {
+        const fVx = startVx + 4 + Math.floor(hashInt2(cx, cz, effSeed + 9811) * 8);
+        const fVz = startVz + 4 + Math.floor(hashInt2(cx, cz, effSeed + 9817) * 8);
         const fGy = sampleInfiniteTerrainHeightVy(fVx, fVz, effSeed);
         if (fGy > WATER_LEVEL_VY + 2 && !sampleRoadAt(fVx, fVz, effSeed)) {
-          const fRoll = hashInt(fVx, fVz, effSeed + 9829);
+          const fRoll = hashInt2(fVx, fVz, effSeed + 9829);
           const fKind = fRoll > 0.52 ? "corpse_survivor" : fRoll > 0.22 ? "skeleton" : "corpse_worker";
           registerProp(
             makeProp(
@@ -45126,8 +47936,8 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       }
       for (let cellZ = 0; cellZ < SUBCHUNK_SIZE; cellZ += 4) {
         for (let cellX = 0; cellX < SUBCHUNK_SIZE; cellX += 4) {
-          const jx = Math.floor(hashInt(startVx + cellX, startVz + cellZ, effSeed + 6101) * 4);
-          const jz = Math.floor(hashInt(startVx + cellX, startVz + cellZ, effSeed + 6113) * 4);
+          const jx = Math.floor(hashInt2(startVx + cellX, startVz + cellZ, effSeed + 6101) * 4);
+          const jz = Math.floor(hashInt2(startVx + cellX, startVz + cellZ, effSeed + 6113) * 4);
           const vx = startVx + cellX + jx;
           const vz = startVz + cellZ + jz;
           if (isInsideAnyLandmarkClearZone(vx, vz)) continue;
@@ -45157,7 +47967,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           const biome = inCol ? colBiome[colIdx] : getBiomeAt(vx, vz, effSeed);
           const groveField = smoothNoise(vx * 0.032, vz * 0.032, effSeed + 6203) * 0.65 + smoothNoise(vx * 0.095, vz * 0.095, effSeed + 6217) * 0.35;
           const moistureBoost = sampleCreekFactor(vx, vz, effSeed) < 0.16 || sampleRiverFactor(vx, vz, effSeed) < 0.28 ? 0.18 : 0;
-          const r = hashInt(vx, vz, effSeed + 911);
+          const r = hashInt2(vx, vz, effSeed + 911);
           const density = groveField + moistureBoost;
           if (biome === "conifer_forest" && density > 0.36 && r > 0.34 - (density - 0.45) * 0.4) {
             if (r > 0.91 && density > 0.56) placeTreeAt(vx, vz, gy, "giant_pine");
@@ -45177,7 +47987,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             if (r < 0.045) world.setBlock(vx + 1, gy + 1, vz, rock, false);
             if (r < 0.028) world.setBlock(vx, gy + 2, vz, rock, false);
           } else if (biome === "conifer_forest" && r < 0.032) {
-            const dirX = hashInt(vx, vz, effSeed + 6301) > 0.5 ? 1 : 0;
+            const dirX = hashInt2(vx, vz, effSeed + 6301) > 0.5 ? 1 : 0;
             const dirZ = dirX === 0 ? 1 : 0;
             for (let l = 0; l < 3; l++) {
               const lx = vx + dirX * l;
@@ -45205,9 +48015,8 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           const patchMacro = smoothNoise(vx * 0.068, vz * 0.068, effSeed + 7103);
           const patchMicro = smoothNoise(vx * 0.21, vz * 0.21, effSeed + 7121);
           const lushness = patchMacro * 0.65 + patchMicro * 0.35;
-          const nearWater = sampleCreekFactor(vx, vz, effSeed) < 0.13 || sampleRiverFactor(vx, vz, effSeed) < 0.24;
-          const r = hashInt(vx, vz, effSeed + 1337);
-          const pRoll = hashInt(vx, vz, effSeed + 4127);
+          const r = hashInt2(vx, vz, effSeed + 1337);
+          const pRoll = hashInt2(vx, vz, effSeed + 4127);
           if (pRoll > 0.986) {
             world.setBlock(vx, gy + 1, vz, BLOCK_IDS.GROUND_ROCK_NODE, false);
             continue;
@@ -45215,43 +48024,56 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             world.setBlock(vx, gy + 1, vz, BLOCK_IDS.FALLEN_BRANCH_NODE, false);
             continue;
           }
+          if (lushness < 0.22) continue;
+          const nearWater = sampleCreekFactor(vx, vz, effSeed) < 0.13 || sampleRiverFactor(vx, vz, effSeed) < 0.24;
           if (lushness < (nearWater ? 0.22 : 0.36)) continue;
           if (biome === "river_meadow") {
             if (r > 0.982 && lushness > 0.56) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.HUCKLEBERRY_BUSH_RIPE, false);
             else if (r > 0.964 && lushness > 0.5) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+            else if (r > 0.957 && patchMicro > 0.55) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.SILVER_SAGEBRUSH, false);
             else if (r > 0.954) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.COW_PATTY, false);
-            else if (r > 0.95 && nearWater && hashInt(vx, vz, effSeed + 4129) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
-            else if (r > 0.946 && nearWater && hashInt(vx, vz, effSeed + 4133) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
-            else if (r > 0.86 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.YARROW, false);
-            else if (r > 0.91 && nearWater && hashInt(vx, vz, effSeed + 4181) > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+            else if (r > 0.95 && nearWater && hashInt2(vx, vz, effSeed + 4129) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
+            else if (r > 0.946 && nearWater && hashInt2(vx, vz, effSeed + 4133) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
+            else if (r > 0.935 && patchMacro > 0.62) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4169) > 0.55 ? BLOCK_IDS.TALL_RABBITBRUSH : BLOCK_IDS.RUBBER_RABBITBRUSH, false);
+            else if (r > 0.86 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4171) > 0.58 ? BLOCK_IDS.TALL_YARROW : BLOCK_IDS.YARROW, false);
+            else if (r > 0.91 && nearWater && hashInt2(vx, vz, effSeed + 4181) > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_PRAIRIE_REED, false);
+            else if (r > 0.82 && patchMacro > 0.58 && hashInt2(vx, vz, effSeed + 4199) > 0.62) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_WILD_WHEAT, false);
             else if (r > 0.62 - lushness * 0.36) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "conifer_forest") {
             if (r > 0.98 && lushness > 0.55) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.HUCKLEBERRY_BUSH_RIPE, false);
-            else if (r > 0.965) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
-            else if (r > 0.958 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4139) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
-            else if (r > 0.952 && patchMacro > 0.6 && hashInt(vx, vz, effSeed + 4153) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
-            else if (r > 0.948 && patchMicro > 0.64 && hashInt(vx, vz, effSeed + 4157) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
-            else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4183) > 0.48) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+            else if (r > 0.968) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+            else if (r > 0.961 && patchMicro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.WESTERN_JUNIPER_SHRUB, false);
+            else if (r > 0.955 && patchMacro > 0.54) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.MOUNTAIN_MAHOGANY, false);
+            else if (r > 0.958 && patchMacro > 0.62 && hashInt2(vx, vz, effSeed + 4139) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
+            else if (r > 0.952 && patchMacro > 0.6 && hashInt2(vx, vz, effSeed + 4153) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
+            else if (r > 0.948 && patchMicro > 0.64 && hashInt2(vx, vz, effSeed + 4157) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
+            else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt2(vx, vz, effSeed + 4183) > 0.56) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_WOODLAND_FERN, false);
+            else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt2(vx, vz, effSeed + 4183) > 0.42) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
             else if (r > 0.74 - lushness * 0.3) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "sage_plains") {
-            if (r > 0.984) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
-            else if (r > 0.86 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BIG_SAGEBRUSH, false);
-            else if (r > 0.84 && patchMicro > 0.65) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.YARROW, false);
+            if (r > 0.986) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+            else if (r > 0.962 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.MOUNTAIN_MAHOGANY, false);
+            else if (r > 0.935 && patchMacro > 0.55) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4205) > 0.52 ? BLOCK_IDS.TALL_RABBITBRUSH : BLOCK_IDS.RUBBER_RABBITBRUSH, false);
+            else if (r > 0.908 && patchMicro > 0.48) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4207) > 0.55 ? BLOCK_IDS.TALL_SAGEBRUSH : BLOCK_IDS.SILVER_SAGEBRUSH, false);
+            else if (r > 0.888 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.WESTERN_JUNIPER_SHRUB, false);
+            else if (r > 0.85 && patchMacro > 0.5) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4209) > 0.66 ? BLOCK_IDS.TALL_SAGEBRUSH : BLOCK_IDS.BIG_SAGEBRUSH, false);
+            else if (r > 0.84 && patchMicro > 0.65) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4213) > 0.55 ? BLOCK_IDS.TALL_YARROW : BLOCK_IDS.YARROW, false);
+            else if (r > 0.8 && patchMacro > 0.62 && hashInt2(vx, vz, effSeed + 4211) > 0.64) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_WILD_WHEAT, false);
             else if (r > 0.74 - lushness * 0.3) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "red_badlands") {
             if (r > 0.988 && lx >= 3 && lx <= 12 && lz >= 3 && lz <= 12 && gy + 8 < WORLD_VY) {
-              const ch = 3 + Math.floor(hashInt(vx, vz, effSeed + 8821) * 3);
+              const ch = 3 + Math.floor(hashInt2(vx, vz, effSeed + 8821) * 3);
               for (let cy = 1; cy <= ch; cy++) {
                 world.setBlock(vx, gy + cy, vz, BLOCK_IDS.SAGUARO_CACTUS, false);
               }
-              const armCount = hashInt(vx + 7, vz - 3, effSeed + 8831) > 0.45 ? 2 : 1;
+              const armCount = hashInt2(vx + 7, vz - 3, effSeed + 8831) > 0.45 ? 2 : 1;
               const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-              const dirStart = Math.floor(hashInt(vx, vz, effSeed + 8837) * 4);
+              const dirStart = Math.floor(hashInt2(vx, vz, effSeed + 8837) * 4);
               for (let a = 0; a < armCount; a++) {
                 const [adx, adz] = dirs[(dirStart + a * 2) % 4];
                 const elbowY = Math.max(2, Math.min(ch - 1, 2 + a % 2));
                 world.setBlock(vx + adx, gy + elbowY, vz + adz, BLOCK_IDS.SAGUARO_CACTUS, false);
-                const armH = 1 + (hashInt(vx + a * 13, vz, effSeed + 8867) > 0.55 ? 1 : 0);
+                const armH = 1 + (hashInt2(vx + a * 13, vz, effSeed + 8867) > 0.55 ? 1 : 0);
                 for (let ay = 1; ay <= armH; ay++) {
                   world.setBlock(vx + adx, gy + elbowY + ay, vz + adz, BLOCK_IDS.SAGUARO_CACTUS, false);
                 }
@@ -45262,14 +48084,14 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
               world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BIG_SAGEBRUSH, false);
             }
           } else if (biome === "peat_bog_mire") {
-            if (r > 0.962 && hashInt(vx, vz, effSeed + 4159) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
-            else if (r > 0.95 && hashInt(vx, vz, effSeed + 4177) > 0.75) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
-            else if (r > 0.942 && hashInt(vx, vz, effSeed + 4201) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
-            else if (r > 0.9 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+            if (r > 0.962 && hashInt2(vx, vz, effSeed + 4159) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
+            else if (r > 0.95 && hashInt2(vx, vz, effSeed + 4177) > 0.75) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
+            else if (r > 0.942 && hashInt2(vx, vz, effSeed + 4201) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
+            else if (r > 0.9 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, hashInt2(vx, vz, effSeed + 4219) > 0.55 ? BLOCK_IDS.TALL_PRAIRIE_REED : BLOCK_IDS.BRACKEN_FERN, false);
             else if (r > 0.66) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
           } else if (biome === "scorched_timber_burn") {
             if (r > 0.968) {
-              const snagH = 4 + Math.floor(hashInt(vx, vz, effSeed + 7723) * 5);
+              const snagH = 4 + Math.floor(hashInt2(vx, vz, effSeed + 7723) * 5);
               for (let sy = 1; sy <= snagH; sy++) {
                 if (world.getBlock(vx, gy + sy, vz) === BLOCK_IDS.AIR) {
                   world.setBlock(vx, gy + sy, vz, BLOCK_IDS.LODGEPOLE_LOG, false);
@@ -45298,7 +48120,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       const colCenterVz = startVz + 8;
       const centerBiome = colBiome[8 << 4 | 8];
       const isExpBiome = centerBiome in EXPANSION_BIOME_REGISTRY;
-      const spawnRoll = hashInt(cx, cz, effSeed + 8821);
+      const spawnRoll = hashInt2(cx, cz, effSeed + 8821);
       const centerGy = colGy[8 << 4 | 8];
       if (centerGy > WATER_LEVEL_VY && !isRoadMask[8 << 4 | 8] && !isInsideAnyLandmarkClearZone(colCenterVx, colCenterVz, 3) && world.isNaturalTerrainBlock(world.getBlock(colCenterVx, centerGy, colCenterVz)) && world.getBlock(colCenterVx, centerGy + 1, colCenterVz) === BLOCK_IDS.AIR) {
         const worldX = colCenterVx * VOXEL_SIZE;
@@ -45313,7 +48135,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
             worldX,
             worldY,
             worldZ,
-            hashInt(cx, cz, effSeed + 8831) * Math.PI * 2,
+            hashInt2(cx, cz, effSeed + 8831) * Math.PI * 2,
             "military"
           );
           const rolled = rollExpansionLootForContainer(expBiomeId, Math.abs(cx * 73856093 ^ cz * 19349663 ^ effSeed), 2);
@@ -45324,10 +48146,10 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
           crate.slots = slots;
           registerContainer(crate);
         } else if (spawnRoll > 0.976 && expKeys.length > 0) {
-          const idx = Math.abs(Math.floor(hashInt(cx, cz, effSeed + 8863) * expKeys.length)) % expKeys.length;
+          const idx = Math.abs(Math.floor(hashInt2(cx, cz, effSeed + 8863) * expKeys.length)) % expKeys.length;
           const expId = expKeys[idx];
           const def = EXPANSION_ITEM_REGISTRY[expId];
-          if (def.category === "firearm" && hashInt(cx, cz, effSeed + 9011) < 0.78) {
+          if (def.category === "firearm" && hashInt2(cx, cz, effSeed + 9011) < 0.78) {
           } else {
             registerLoot(
               createWorldLootItem({
@@ -45335,7 +48157,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
                 x: worldX + 0.3,
                 y: worldY + 0.04,
                 z: worldZ + 0.3,
-                yaw: hashInt(cx, cz, effSeed + 8891) * Math.PI * 2,
+                yaw: hashInt2(cx, cz, effSeed + 8891) * Math.PI * 2,
                 label: def.name,
                 expansionItemId: def.id,
                 expansionQty: 1
@@ -45458,6 +48280,9 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
   pendingNewProps.length = 0;
   pendingNewTowns.length = 0;
   allowAsyncLandmarkQueue = true;
+  let _streamTopCx = new Int32Array(16);
+  let _streamTopCz = new Int32Array(16);
+  let _streamTopScore = new Float32Array(16);
   const streamAround = (worldX, worldZ, loadRadiusChunks, unloadRadiusChunks, maxColsPerTick = 3, lookDirX = 0, lookDirZ = 0) => {
     const centerCx = Math.floor(worldX / (SUBCHUNK_SIZE * VOXEL_SIZE));
     const centerCz = Math.floor(worldZ / (SUBCHUNK_SIZE * VOXEL_SIZE));
@@ -45490,31 +48315,47 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
         finalizeLandmarkStamp(job.lm, job.minCx, job.maxCx, job.minCz, job.maxCz);
       }
     }
-    const candidates = [];
+    const kMax = Math.max(0, maxColsPerTick);
+    const topCx = _streamTopCx.length >= kMax ? _streamTopCx : _streamTopCx = new Int32Array(Math.max(16, kMax));
+    const topCz = _streamTopCz.length >= kMax ? _streamTopCz : _streamTopCz = new Int32Array(Math.max(16, kMax));
+    const topScore = _streamTopScore.length >= kMax ? _streamTopScore : _streamTopScore = new Float32Array(Math.max(16, kMax));
+    let topCount = 0;
     const rSqMax = loadRadiusChunks * loadRadiusChunks + 2;
-    for (let dz = -loadRadiusChunks; dz <= loadRadiusChunks; dz++) {
-      for (let dx = -loadRadiusChunks; dx <= loadRadiusChunks; dx++) {
-        const dSq = dx * dx + dz * dz;
-        if (dSq > rSqMax) continue;
-        const cx = centerCx + dx;
-        const cz = centerCz + dz;
-        if (world.isColumnGenerated(cx, cz)) continue;
-        const dist = Math.sqrt(dSq);
-        let score = dist;
-        if (hasLook && dist > 0.5) {
-          const dot = (dx * lx + dz * lz) / dist;
-          score -= dot * 2.6;
+    if (kMax > 0) {
+      for (let dz = -loadRadiusChunks; dz <= loadRadiusChunks; dz++) {
+        for (let dx = -loadRadiusChunks; dx <= loadRadiusChunks; dx++) {
+          const dSq = dx * dx + dz * dz;
+          if (dSq > rSqMax) continue;
+          const cx = centerCx + dx;
+          const cz = centerCz + dz;
+          if (world.isColumnGenerated(cx, cz)) continue;
+          const dist = Math.sqrt(dSq);
+          let score = dist;
+          if (hasLook && dist > 0.5) {
+            const dot = (dx * lx + dz * lz) / dist;
+            score -= dot * 2.6;
+          }
+          if (topCount < kMax || score < topScore[topCount - 1]) {
+            let pos = topCount < kMax ? topCount++ : kMax - 1;
+            while (pos > 0 && score < topScore[pos - 1]) {
+              topCx[pos] = topCx[pos - 1];
+              topCz[pos] = topCz[pos - 1];
+              topScore[pos] = topScore[pos - 1];
+              pos--;
+            }
+            topCx[pos] = cx;
+            topCz[pos] = cz;
+            topScore[pos] = score;
+          }
         }
-        candidates.push({ cx, cz, score });
       }
-    }
-    candidates.sort((a, b) => a.score - b.score);
-    const limit = Math.min(maxColsPerTick, candidates.length);
-    for (let i = 0; i < limit; i++) {
-      const c = candidates[i];
-      if (!world.isColumnGenerated(c.cx, c.cz)) {
-        world.ensureColumn(c.cx, c.cz);
-        generatedCols++;
+      for (let i = 0; i < topCount; i++) {
+        const tcx = topCx[i];
+        const tcz = topCz[i];
+        if (!world.isColumnGenerated(tcx, tcz)) {
+          world.ensureColumn(tcx, tcz);
+          generatedCols++;
+        }
       }
     }
     let evictedChunkKeys = [];
@@ -45669,10 +48510,17 @@ var TERRACOTTA_RIDGE_CAP_ID = 177;
 var STANDING_SEAM_TIN_ROOF_ID = 178;
 var DARK_PINE_SHINGLE_ROOF_ID = 179;
 function xyzKey(vx, vz, y) {
-  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 1.5) + 16));
+  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 0.75) + 32));
   const ix = Math.max(0, Math.min(131071, vx + 65536));
   const iz = Math.max(0, Math.min(131071, vz + 65536));
   return (ix * 131072 + iz) * 256 + yBucket;
+}
+function octileDist(dx, dz) {
+  const ax = Math.abs(dx);
+  const az = Math.abs(dz);
+  const mn = ax < az ? ax : az;
+  const mx = ax < az ? az : ax;
+  return mx + 0.41421356 * mn;
 }
 function isRoofBlockId(id) {
   return id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === TERRACOTTA_RIDGE_CAP_ID || id === STANDING_SEAM_TIN_ROOF_ID || id === DARK_PINE_SHINGLE_ROOF_ID;
@@ -45686,7 +48534,7 @@ function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
   const wx = (vx + 0.5) * VOXEL_SIZE;
   const wz = (vz + 0.5) * VOXEL_SIZE;
   const waterY = world.getWaterSurfaceY(wx, fromY + 0.45, wz, 2.6, true);
-  let surfaceY = world.getSupportFloorY(wx, fromY + 0.14, wz, Math.min(0.18, opts.radius * 0.72), Math.max(opts.maxJumpM, 1.65));
+  let surfaceY = world.getSupportFloorY(wx, fromY + 0.14, wz, opts.radius, Math.max(opts.maxJumpM, 1.65));
   let extraCost = 0;
   let inWater = false;
   if (waterY > 0) {
@@ -45745,6 +48593,13 @@ function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
     }
     return null;
   }
+  const wallVy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((surfaceY + 0.65) / VOXEL_SIZE)));
+  let wallAdj = 0;
+  if (getBlockTrait(world.getBlock(vx + 1, wallVy, vz))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx - 1, wallVy, vz))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx, wallVy, vz + 1))?.isSolid) wallAdj++;
+  if (getBlockTrait(world.getBlock(vx, wallVy, vz - 1))?.isSolid) wallAdj++;
+  extraCost += wallAdj * 0.16;
   _sampleTrOut.y = surfaceY;
   _sampleTrOut.extraCost = extraCost;
   _sampleTrOut.inWater = inWater;
@@ -45776,12 +48631,17 @@ function traceWalkableLineEndY(world, ax, ay, az, bx, bz, opts) {
   _lineScratchOpts.avoidSludge = opts.avoidSludge;
   _lineScratchOpts.avoidRoofs = opts.avoidRoofs;
   _lineScratchOpts.breachWood = false;
+  let prevVx = -2147483647;
+  let prevVz = -2147483647;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const sx = ax + (bx - ax) * t;
     const sz = az + (bz - az) * t;
     const vx = Math.floor(sx / VOXEL_SIZE);
     const vz = Math.floor(sz / VOXEL_SIZE);
+    if (vx === prevVx && vz === prevVz) continue;
+    prevVx = vx;
+    prevVz = vz;
     const tr = sampleCellTransition(world, vx, vz, curY, _lineScratchOpts, curInWater);
     if (!tr || tr.extraCost >= 5.2) return null;
     curY = tr.y;
@@ -45872,7 +48732,26 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   }
   const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
   const nodes = _astarNodes;
-  nodes.length = 0;
+  let nodeCount = 0;
+  const allocNode = (vx, vz, y, g, f, parent, key, inWater, passable) => {
+    const idx = nodeCount++;
+    let slot = nodes[idx];
+    if (!slot) {
+      slot = { vx, vz, y, g, f, parent, key, inWater, passable };
+      nodes[idx] = slot;
+    } else {
+      slot.vx = vx;
+      slot.vz = vz;
+      slot.y = y;
+      slot.g = g;
+      slot.f = f;
+      slot.parent = parent;
+      slot.key = key;
+      slot.inWater = inWater;
+      slot.passable = passable;
+    }
+    return idx;
+  };
   const bestG = _astarBestG;
   const closed = _astarClosed;
   bestG.clear();
@@ -45881,18 +48760,8 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   open.length = 0;
   const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
-  const startH = Math.hypot(gVx - sVx, gVz - sVz);
-  nodes.push({
-    vx: sVx,
-    vz: sVz,
-    y: startY,
-    g: 0,
-    f: startH,
-    parent: -1,
-    key: startKey,
-    inWater: startInWater,
-    passable: true
-  });
+  const startH = octileDist(gVx - sVx, gVz - sVz);
+  allocNode(sVx, sVz, startY, 0, startH, -1, startKey, startInWater, true);
   bestG.set(startKey, 0);
   heapPush(open, nodes, 0);
   let bestNodeIdx = 0;
@@ -45905,12 +48774,12 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
     if (closed.has(cur.key)) continue;
     closed.set(cur.key, cur.passable);
     expansions++;
-    const curH = Math.hypot(gVx - cur.vx, gVz - cur.vz);
+    const curH = octileDist(gVx - cur.vx, gVz - cur.vz);
     if (curH < bestNodeH) {
       bestNodeH = curH;
       bestNodeIdx = curIdx;
     }
-    if (curH <= 1.15) {
+    if (curH <= 1.25) {
       bestNodeIdx = curIdx;
       break;
     }
@@ -45919,9 +48788,9 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
     cardOk[2] = false;
     cardOk[3] = false;
     for (let d = 0; d < 4; d++) {
-      const [dx, dz, stepCost] = CARDINAL_DIRS[d];
-      const nvx = cur.vx + dx;
-      const nvz = cur.vz + dz;
+      const dir = CARDINAL_DIRS[d];
+      const nvx = cur.vx + dir[0];
+      const nvz = cur.vz + dir[1];
       if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
       const curBucketKey = xyzKey(nvx, nvz, cur.y);
       const closedPass = closed.get(curBucketKey);
@@ -45935,18 +48804,19 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
       if (passable) cardOk[d] = true;
       const nk = xyzKey(nvx, nvz, tr.y);
       if (closed.has(nk)) continue;
-      const ng = cur.g + stepCost + tr.extraCost;
+      const ng = cur.g + dir[2] + tr.extraCost;
       const prevG = bestG.get(nk);
       if (prevG === void 0 || ng < prevG) {
         bestG.set(nk, ng);
-        const h = Math.hypot(gVx - nvx, gVz - nvz);
-        const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        const h = octileDist(gVx - nvx, gVz - nvz);
+        const idx = allocNode(nvx, nvz, tr.y, ng, ng + h * 1.12, curIdx, nk, tr.inWater, passable);
         heapPush(open, nodes, idx);
       }
     }
     for (let d = 0; d < 4; d++) {
-      const [dx, dz, stepCost] = DIAGONAL_DIRS[d];
+      const dir = DIAGONAL_DIRS[d];
+      const dx = dir[0];
+      const dz = dir[1];
       const needX = dx > 0 ? cardOk[0] : cardOk[1];
       const needZ = dz > 0 ? cardOk[2] : cardOk[3];
       if (!needX || !needZ) continue;
@@ -45957,13 +48827,12 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
       if (!tr) continue;
       const nk = xyzKey(nvx, nvz, tr.y);
       if (closed.has(nk)) continue;
-      const ng = cur.g + stepCost + tr.extraCost;
+      const ng = cur.g + dir[2] + tr.extraCost;
       const prevG = bestG.get(nk);
       if (prevG === void 0 || ng < prevG) {
         bestG.set(nk, ng);
-        const h = Math.hypot(gVx - nvx, gVz - nvz);
-        const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6 });
+        const h = octileDist(gVx - nvx, gVz - nvz);
+        const idx = allocNode(nvx, nvz, tr.y, ng, ng + h * 1.12, curIdx, nk, tr.inWater, tr.extraCost < 6);
         heapPush(open, nodes, idx);
       }
     }
@@ -45985,7 +48854,7 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   let i = 0;
   while (i < raw.length) {
     let furthest = i;
-    const maxLook = Math.min(raw.length - 1, i + 8);
+    const maxLook = Math.min(raw.length - 1, i + 16);
     for (let j = maxLook; j > i; j--) {
       if (hasWalkableLine(world, curX, curY, curZ, raw[j].x, raw[j].z, opts)) {
         furthest = j;
@@ -46001,11 +48870,23 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   }
   return smoothed;
 }
+var allAiPathCaches = /* @__PURE__ */ new Set();
 var AiPathCache = class {
   constructor() {
     this.entries = /* @__PURE__ */ new Map();
     this.simTimeSec = 0;
     this.lastSweepSec = 0;
+    allAiPathCaches.add(this);
+  }
+  advance(dt) {
+    this.simTimeSec += Math.max(0, Math.min(0.25, dt));
+    if (this.entries.size > 64 && this.simTimeSec - this.lastSweepSec > 5) {
+      this.lastSweepSec = this.simTimeSec;
+      const cutoff = this.simTimeSec - 20;
+      for (const [k, v] of this.entries) {
+        if (v.lastUsedSec < cutoff) this.entries.delete(k);
+      }
+    }
   }
   clear(id) {
     this.entries.delete(id);
@@ -46020,24 +48901,31 @@ var AiPathCache = class {
    * cached A* routes until the goal shifts significantly, the entity stalls, or TTL expires.
    */
   getNextWaypoint(id, world, x, y, z, goalX, goalZ, dt, options, forceRecompute = false) {
-    this.simTimeSec += Math.max(0, Math.min(0.25, dt));
-    if (this.entries.size > 64 && this.simTimeSec - this.lastSweepSec > 5) {
-      this.lastSweepSec = this.simTimeSec;
-      const cutoff = this.simTimeSec - 20;
-      for (const [k, v] of this.entries) {
-        if (v.lastUsedSec < cutoff) this.entries.delete(k);
-      }
-    }
     let entry = this.entries.get(id);
+    let stuckRecompute = false;
     if (entry) {
       entry.lastUsedSec = this.simTimeSec;
       entry.ttlSec = Math.max(0, entry.ttlSec - dt);
       entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
+      const movedSq = (x - entry.lastProgressX) ** 2 + (z - entry.lastProgressZ) ** 2;
+      if (movedSq > 0.14 * 0.14) {
+        entry.lastProgressX = x;
+        entry.lastProgressZ = z;
+        entry.stuckTimerSec = 0;
+      } else {
+        entry.stuckTimerSec += dt;
+        if (entry.stuckTimerSec >= 0.6 && entry.failCooldownSec <= 0) {
+          stuckRecompute = true;
+          entry.stuckTimerSec = 0;
+          entry.lastProgressX = x;
+          entry.lastProgressZ = z;
+        }
+      }
       while (entry.wpIndex < entry.waypoints.length) {
         const wp = entry.waypoints[entry.wpIndex];
         const wdx = wp.x - x;
         const wdz = wp.z - z;
-        if (wdx * wdx + wdz * wdz < 0.34 * 0.34) {
+        if (wdx * wdx + wdz * wdz < 0.48 * 0.48) {
           entry.wpIndex++;
         } else {
           break;
@@ -46048,7 +48936,7 @@ var AiPathCache = class {
     const gdx = entry ? goalX - entry.goalX : 0;
     const gdz = entry ? goalZ - entry.goalZ : 0;
     const goalMovedSq = entry ? gdx * gdx + gdz * gdz : Infinity;
-    const needPath = forceRecompute || !entry || entry.failCooldownSec <= 0 && (goalMovedSq > 1.35 * 1.35 || entry.ttlSec <= 0 || remaining <= 0);
+    const needPath = forceRecompute || stuckRecompute || !entry || entry.failCooldownSec <= 0 && (goalMovedSq > 1.35 * 1.35 || entry.ttlSec <= 0 || remaining <= 0);
     if (needPath) {
       const dxGoal = goalX - x;
       const dzGoal = goalZ - z;
@@ -46059,9 +48947,12 @@ var AiPathCache = class {
           wpIndex: 0,
           goalX,
           goalZ,
-          ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
+          ttlSec: waypoints.length > 0 ? 0.68 : 0.45,
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
-          lastUsedSec: this.simTimeSec
+          lastUsedSec: this.simTimeSec,
+          lastProgressX: x,
+          lastProgressZ: z,
+          stuckTimerSec: 0
         };
         if (this.entries.size >= 256 && !this.entries.has(id)) {
           const firstKey = this.entries.keys().next().value;
@@ -46074,11 +48965,24 @@ var AiPathCache = class {
         entry.goalX = goalX;
         entry.goalZ = goalZ;
         entry.lastUsedSec = this.simTimeSec;
+        entry.lastProgressX = x;
+        entry.lastProgressZ = z;
+        entry.stuckTimerSec = 0;
       }
     }
     if (entry && entry.wpIndex < entry.waypoints.length) {
       const wp = entry.waypoints[entry.wpIndex];
       return { x: wp.x, z: wp.z };
+    }
+    if (entry && entry.waypoints.length === 0) {
+      const gdx2 = goalX - x;
+      const gdz2 = goalZ - z;
+      const gLen = Math.hypot(gdx2, gdz2);
+      if (gLen > 0.85) {
+        const parity = typeof id === "number" ? id : id.charCodeAt(id.length - 1) || 0;
+        const sign = (parity & 1) === 0 ? 1 : -1;
+        return { x: x - gdz2 / gLen * sign * 0.8, z: z + gdx2 / gLen * sign * 0.8 };
+      }
     }
     return { x: goalX, z: goalZ };
   }
@@ -46178,6 +49082,21 @@ function computeStealthDetectionRate(inp) {
   const motionFactor = inp.isMoving ? 1.18 : 0.72;
   const closeInstant = inp.distM < (inp.stance === "stand" ? 4.2 : 2.3) && inp.cosFov > -0.15 ? 2.4 : 1;
   return Math.max(0.18, distFactor * fovFactor * stanceFactor * motionFactor * closeInstant * 0.92);
+}
+function classifyStealthLineOfSight(solidHitDist, foliageHitDist, targetDistM) {
+  const limit = Math.max(0.15, targetDistM - 0.35);
+  if (solidHitDist !== null && solidHitDist < limit) return "solid";
+  if (foliageHitDist !== null && foliageHitDist < limit) return "foliage";
+  return "open";
+}
+function shouldInvestigatorDiscoverPlayer(distToPlayerM, coverToPlayer, playerStance) {
+  if (coverToPlayer === "solid") return false;
+  if (coverToPlayer === "foliage") {
+    const foliageRevealDist = playerStance === "prone" ? 4.2 : playerStance === "crouch" ? 5.8 : 8.2;
+    return distToPlayerM <= foliageRevealDist;
+  }
+  const openRevealDist = playerStance === "prone" ? 14 : playerStance === "crouch" ? 19 : 26;
+  return distToPlayerM <= openRevealDist;
 }
 
 // src/sim/infected.ts
@@ -46841,12 +49760,13 @@ function findGroundedNpcSpot(world, baseX, baseZ, radius, height, allowEnsure = 
       } else if (!world.isColumnGenerated(cx, cz)) {
         continue;
       }
-      const gy = world.getGroundHeightAt(tx, tz);
+      const gy = world.getStandableTerrainHeightAt(tx, tz);
       const vx = Math.floor(tx / VOXEL_SIZE);
       const vy = Math.max(0, Math.floor((gy - 0.1) / VOXEL_SIZE));
       const vz = Math.floor(tz / VOXEL_SIZE);
       const floorId = world.getBlock(vx, vy, vz);
       if (!isNaturalGroundBlock(floorId)) continue;
+      if (vy > 3 && !world.isSolid(vx, vy - 1, vz)) continue;
       if (world.getBlock(vx, vy + 1, vz) === BLOCK_IDS.SNOWMELT_WATER) continue;
       if (!world.collidesBox(tx, gy + 0.06, tz, Math.min(0.24, radius), height)) {
         return { x: tx, y: gy, z: tz };
@@ -47251,6 +50171,12 @@ function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dir
   let goreLimb;
   const wasCrawling = isInfectedCrawling(inf);
   const legTarget = specificLimb === "leftLeg" || specificLimb === "rightLeg" ? specificLimb : null;
+  if (zone === "limbs" && inf.alive) {
+    if (specificLimb === "leftArm") inf.woundedArm = "left";
+    else if (specificLimb === "rightArm") inf.woundedArm = "right";
+    else if (specificLimb === "leftLeg") inf.woundedLeg = "left";
+    else if (specificLimb === "rightLeg") inf.woundedLeg = "right";
+  }
   if (zone === "limbs" && legTarget && inf.alive) {
     inf.legHp ??= {
       leftLeg: Math.max(20, Math.round(inf.maxHp * 0.34)),
@@ -47347,9 +50273,13 @@ function applyInfectedBallisticHit(inf, zone, kineticEnergyJ, armorPenClass, dir
 function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt, playerVulnerable = true, damageMult = 1, raiders = [], npcs = [], extraPlayers = [], wildlife = [], playerArmorRatio = 0, detectMult = 1, playerBlockingMelee = false) {
   infectedAiTick = infectedAiTick + 1 | 0;
   let playerHit;
+  const playerHits = [];
   let raiderKilledId;
+  const raiderKilledIds = [];
   let wildlifeKilledId;
+  const wildlifeKilledIds = [];
   let npcKilledId;
+  const npcKilledIds = [];
   let telegraphTriggered = false;
   let eatingTriggered = false;
   let woodBreached;
@@ -47373,6 +50303,11 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
   const wildlifeById = _infWildlifeById;
   for (let i = 0; i < wildlife.length; i++) wildlifeById.set(wildlife[i].id, wildlife[i]);
   const applySimpleGravity = (inf, npcRadius) => {
+    if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(inf.x / 8), Math.floor(inf.z / 8))) {
+      infectedSimpleGroundCache.delete(inf.id);
+      inf.vy = 0;
+      return;
+    }
     const distSq = (inf.x - player.x) * (inf.x - player.x) + (inf.z - player.z) * (inf.z - player.z);
     let cached = infectedSimpleGroundCache.get(inf.id);
     if (!cached || distSq <= 1600 || (inf.id + infectedAiTick & 3) === 0) {
@@ -47666,10 +50601,12 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       if (!perceived && inf.state === "idle") {
         const windLen = Math.hypot(climate.windX, climate.windZ);
         for (const sc of scents) {
+          if (sc.intensity <= 0.15) continue;
           const sdx = inf.x - sc.x;
           const sdz = inf.z - sc.z;
-          const sd = Math.hypot(sdx, sdz);
-          if (sc.intensity <= 0.15 || sd > 12) continue;
+          const sd2 = sdx * sdx + sdz * sdz;
+          if (sd2 > 144) continue;
+          const sd = Math.sqrt(sd2);
           const downwindAlign = windLen > 0.2 && sd > 0.5 ? (sdx * climate.windX + sdz * climate.windZ) / (sd * windLen) : 0;
           const maxScentRange = 7 + downwindAlign * 4.5;
           if (sd < maxScentRange && hasLosBetween(inf.x, infEyeY, inf.z, sc.x, inf.y + 0.8, sc.z)) {
@@ -47681,16 +50618,15 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           }
         }
       }
-      if (!perceived && activePlayer.underRoof && distP < 18 && Math.abs(activePlayer.y - inf.y) < 5.5) {
-        const indoorDetectRange = activePlayer.stance === "crouch" ? 9.5 : activePlayer.stance === "prone" ? 6.5 : 15;
-        if (distP < indoorDetectRange * Math.max(0.85, detectMult)) {
-          perceived = true;
-          chaseTargetKind = "player";
+      if (!perceived && activePlayer.underRoof && distP < 8.5 && Math.abs(activePlayer.y - inf.y) < 3.5) {
+        const isMovingAudibly = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.36;
+        const indoorDetectRange = activePlayer.stance === "prone" ? 0 : activePlayer.stance === "crouch" ? isMovingAudibly ? 4.2 : 0 : isMovingAudibly ? 7.8 : 2.8;
+        if (indoorDetectRange > 0 && distP < indoorDetectRange * Math.max(0.8, detectMult)) {
           inf.targetX = activePlayer.x;
           inf.targetZ = activePlayer.z;
-          inf.alertTimer = Math.max(inf.alertTimer, 14);
-          if (inf.state === "idle" || inf.state === "investigate") {
-            inf.state = "chase";
+          inf.alertTimer = Math.max(inf.alertTimer, 6.5);
+          if (inf.state === "idle") {
+            inf.state = "investigate";
           }
         }
       }
@@ -47746,7 +50682,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       const lockedWild = tgtKind === "wildlife" ? wCand && wCand.alive ? wCand : nearestWildlife : null;
       const strikeX = lockedRaider ? lockedRaider.x : lockedNpc ? lockedNpc.x : lockedWild ? lockedWild.x : activePlayer.x;
       const strikeZ = lockedRaider ? lockedRaider.z : lockedNpc ? lockedNpc.z : lockedWild ? lockedWild.z : activePlayer.z;
-      inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      const strikeYaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
+      const strikeDy = Math.atan2(Math.sin(strikeYaw - inf.yaw), Math.cos(strikeYaw - inf.yaw));
+      const windupTurnRate = inf.archetype === "fresh_sprinter" ? 11.5 : inf.archetype === "ranch_heavy" ? 6.2 : 8.5;
+      inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + strikeDy * (1 - Math.exp(-windupTurnRate * dt));
       if (inf.attackWindupTimer <= 0) {
         let enteredEat = false;
         const vReach = isCrawlingNow ? 0.95 : 1.35;
@@ -47760,6 +50699,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             lockedRaider.alive = false;
             lockedRaider.koTimer = 0.01;
             raiderKilledId = lockedRaider.id;
+            raiderKilledIds.push(lockedRaider.id);
             if (!playerVulnerable || distP > 6.5) {
               inf.state = "eat";
               inf.eatTimer = 3.5;
@@ -47776,6 +50716,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           if (lockedNpc.hp <= 0) {
             lockedNpc.alive = false;
             npcKilledId = lockedNpc.id;
+            npcKilledIds.push(lockedNpc.id);
             if (!playerVulnerable || distP > 6.5) {
               inf.state = "eat";
               inf.eatTimer = 3.6;
@@ -47792,6 +50733,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             lockedWild.alive = false;
             lockedWild.fallTimer = 0;
             wildlifeKilledId = lockedWild.id;
+            wildlifeKilledIds.push(lockedWild.id);
             inf.state = "eat";
             inf.eatTimer = 3.8;
             inf.eatTargetX = lockedWild.x;
@@ -47815,7 +50757,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             inf.lastAnkleAttackAt = Date.now();
           }
           applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
-          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: isInfectedCrawling(inf) ? "Crawler (Ankle Bite)" : spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z, blocked };
+          const hitRec = { zone: hitZone, damage: finalDmg, attackerLabel: isInfectedCrawling(inf) ? "Crawler (Ankle Bite)" : spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z, blocked };
+          playerHit = hitRec;
+          playerHits.push(hitRec);
         }
         windupTargets.delete(inf.id);
         if (!enteredEat) {
@@ -47880,9 +50824,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
     const coldPenalty = climate.ambientTempC < 0 ? Math.max(0.42, 1 - Math.abs(climate.ambientTempC) * 0.032 * spec.coldSensitivity) : 1;
     let desiredX = inf.targetX;
     let desiredZ = inf.targetZ;
-    let moveSpeed = (isCrawlingNow ? Math.min(spec.baseSpeedMs, 0.92) : spec.baseSpeedMs) * coldPenalty;
+    const zLegMult = !isCrawlingNow && (inf.woundedLeg === "left" || inf.woundedLeg === "right") ? 0.52 : 1;
+    let moveSpeed = (isCrawlingNow ? Math.min(spec.baseSpeedMs, 0.92) : spec.baseSpeedMs) * coldPenalty * zLegMult;
     if (inf.state === "chase") {
-      moveSpeed = (isCrawlingNow ? Math.min(spec.chaseSpeedMs, 1.45) : spec.chaseSpeedMs) * coldPenalty;
+      moveSpeed = (isCrawlingNow ? Math.min(spec.chaseSpeedMs, 1.45) : spec.chaseSpeedMs) * coldPenalty * zLegMult;
       if (inf.archetype === "brisk_jogger" && distP < 10) moveSpeed *= 1.15;
       if (perceived && chaseTargetKind === "player" && distP > 2.2 && distP < 12) {
         const slotAng = (inf.id % 5 - 2) * 0.62;
@@ -47901,10 +50846,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           const leader = hordeLeaders.get(inf.hordeId);
           const anchorX = leader ? leader.x : inf.homeX;
           const anchorZ = leader ? leader.z : inf.homeZ;
-          const ang = Math.random() * Math.PI * 2;
-          const r = 1.8 + Math.random() * 4;
-          inf.targetX = anchorX + Math.cos(ang) * r;
-          inf.targetZ = anchorZ + Math.sin(ang) * r;
+          const driftAng = leader && leader.id !== inf.id ? leader.yaw + (Math.random() - 0.5) * 1.4 : Math.random() * Math.PI * 2;
+          const r = 1.6 + Math.random() * 3.8;
+          inf.targetX = anchorX + Math.sin(driftAng) * r;
+          inf.targetZ = anchorZ + Math.cos(driftAng) * r;
         } else {
           const ang = Math.random() * Math.PI * 2;
           const r = 2 + Math.random() * 5;
@@ -48031,8 +50976,8 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           const footVy = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
           for (let ci = 0; ci < 2; ci++) {
             const checkVy = ci === 0 ? footVy + 1 : footVy;
-            if (world.isSolid(nextVx, checkVy, nextVz)) {
-              const checkId = world.getBlock(nextVx, checkVy, nextVz);
+            const checkId = world.getBlock(nextVx, checkVy, nextVz);
+            if (checkId !== BLOCK_IDS.AIR) {
               const tr = getBlockTrait(checkId);
               const isClosedDoor = Boolean(tr?.isDoor && !tr.doorOpen);
               const isDoorOrBarricade = Boolean(
@@ -48107,7 +51052,8 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
             const rawDyaw = moveAng - inf.yaw;
             const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
+            const turnRate = inf.archetype === "fresh_sprinter" ? 9.5 : inf.archetype === "brisk_jogger" ? 7.8 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 4.6 : 6.2;
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-turnRate * dt));
             inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
             moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
             break;
@@ -48120,9 +51066,9 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         if (!isRelaxingTrapped) {
           if (inf.steerHoldTimer <= 0) {
             inf.steerBias *= -1;
-            inf.steerHoldTimer = 0.5;
+            inf.steerHoldTimer = 1.2;
+            sharedInfectedPathCache.clear(inf.id);
           }
-          sharedInfectedPathCache.clear(inf.id);
         }
         applySimpleGravity(inf, npcRadius);
       }
@@ -48142,7 +51088,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
         inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + fdy * (1 - Math.exp(-10 * dt));
         inf.stridePhase += dt * 4.5;
       }
-      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !bangingClosedDoorNow && !isRelaxingTrapped, moved, dt, 4.1);
+      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
       if (isCrawlingNow) {
         const fwdX2 = inf.x + Math.sin(inf.yaw) * 0.42;
         const fwdZ2 = inf.z + Math.cos(inf.yaw) * 0.42;
@@ -48184,7 +51130,12 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       inf.vx *= Math.exp(-10 * dt);
       inf.vz *= Math.exp(-10 * dt);
       applySimpleGravity(inf, npcRadius);
-      if (toDist > 0.08) {
+      if (inf.state === "investigate" && !perceived) {
+        const sweepRate = inf.archetype === "fresh_sprinter" ? 2.4 : 1.45;
+        const sweepAmp = 1.25;
+        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + Math.sin(infectedAiTick * 0.08 * sweepRate + inf.id * 1.7) * sweepAmp * dt;
+        inf.alertTimer = Math.max(0, inf.alertTimer - dt * 0.35);
+      } else if (toDist > 0.08) {
         const targetYaw = Math.atan2(toTx, toTz);
         const rawDyaw = targetYaw - inf.yaw;
         const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
@@ -48196,9 +51147,13 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
   }
   return {
     playerHit,
+    playerHits,
     raiderKilledId,
+    raiderKilledIds,
     wildlifeKilledId,
+    wildlifeKilledIds,
     npcKilledId,
+    npcKilledIds,
     telegraphTriggered,
     eatingTriggered,
     woodBreached,
@@ -48274,6 +51229,7 @@ function formatTerrariaDeathMessage(playerName, cause, detail) {
   if (c === "dehydration") return `${name} dried up in the wastes.`;
   if (c === "hypothermia") return `${name} froze solid.`;
   if (c === "drowning") return `${name} ran out of air.`;
+  if (c === "exhaustion" || c === "sleep") return `${name} collapsed from fatal exhaustion.`;
   if (c === "explosion") return `${name} was blown to bits.`;
   if (c === "fire") return `${name} went up in flames.`;
   if (c === "pvp") return detail ? `${name} was eliminated by ${detail}.` : `${name} lost a gunfight.`;
@@ -48741,11 +51697,18 @@ var VALID_ADMIN_CMDS = /* @__PURE__ */ new Set([
   "set_weather",
   "set_godmode",
   "set_invisible",
+  "set_playmode",
+  "heal_player",
+  "clear_inv",
   "tp_to_player",
   "tp_player_to_me"
 ]);
 var VALID_ADMIN_WEATHERS = /* @__PURE__ */ new Set([
+  "sunny",
   "clear",
+  "cloudy",
+  "rain",
+  "thunder",
   "dawn",
   "noon",
   "fog",
@@ -49028,7 +51991,7 @@ function validateClientMessage(raw) {
         lean: typeof obj.lean === "number" && Number.isFinite(obj.lean) ? Math.max(-1, Math.min(1, obj.lean)) : 0,
         vehicle: obj.vehicle === "bike" || obj.vehicle === "moped" || obj.vehicle === "kayak" || obj.vehicle === "couch" ? obj.vehicle : "none",
         vehicleSeat: obj.vehicleSeat === 1 ? 1 : 0,
-        vehicleLean: typeof obj.vehicleLean === "number" && Number.isFinite(obj.vehicleLean) ? Math.max(-0.5, Math.min(0.5, obj.vehicleLean)) : 0,
+        vehicleLean: typeof obj.vehicleLean === "number" && Number.isFinite(obj.vehicleLean) ? Math.max(-0.85, Math.min(0.85, obj.vehicleLean)) : 0,
         pedalPhase: typeof obj.pedalPhase === "number" && Number.isFinite(obj.pedalPhase) ? obj.pedalPhase % (Math.PI * 200) : 0,
         bodyYaw: typeof obj.bodyYaw === "number" && Number.isFinite(obj.bodyYaw) ? clampFinite(obj.bodyYaw, -Math.PI * 100, Math.PI * 100, 0) : void 0,
         headYaw: typeof obj.headYaw === "number" && Number.isFinite(obj.headYaw) ? clampFinite(obj.headYaw, -1.25, 1.25, 0) : void 0,
@@ -49043,7 +52006,12 @@ function validateClientMessage(raw) {
         isSwimming: Boolean(obj.isSwimming),
         onLadder: Boolean(obj.onLadder),
         aiming: Boolean(obj.aiming),
-        shooting: Boolean(obj.shooting)
+        shooting: Boolean(obj.shooting),
+        parachute: Boolean(obj.parachute),
+        creativeFlying: Boolean(obj.creativeFlying),
+        paddlePhase: typeof obj.paddlePhase === "number" && Number.isFinite(obj.paddlePhase) ? obj.paddlePhase % (Math.PI * 200) : 0,
+        steerInput: typeof obj.steerInput === "number" && Number.isFinite(obj.steerInput) ? clampFinite(obj.steerInput, -1, 1, 0) : 0,
+        isBlocking: Boolean(obj.isBlocking)
       };
     }
     case "voxel_edit": {
@@ -49160,6 +52128,23 @@ function validateClientMessage(raw) {
         }
       };
     }
+    case "death_pack_spawn": {
+      const d = obj.pack;
+      if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+      if (typeof d.lootId !== "string" || !SAFE_ID_REGEX.test(d.lootId)) return null;
+      return {
+        type: "death_pack_spawn",
+        pack: {
+          lootId: d.lootId,
+          kind: typeof d.kind === "string" ? d.kind.replace(/[^a-z_]/g, "").slice(0, 20) || "death_pack" : "death_pack",
+          x: clampFinite(d.x, -5e4, 5e4, 0),
+          y: clampFinite(d.y, -20, 128, 24),
+          z: clampFinite(d.z, -5e4, 5e4, 0),
+          yaw: clampFinite(d.yaw, -Math.PI * 4, Math.PI * 4, 0),
+          label: typeof d.label === "string" ? d.label.replace(/[^\x20-\x7E]/g, "").slice(0, 64) : "Death Pack"
+        }
+      };
+    }
     case "projectile_fire": {
       const p = obj.proj;
       if (!p || typeof p !== "object" || Array.isArray(p)) return null;
@@ -49241,7 +52226,7 @@ function validateClientMessage(raw) {
     case "bike_sync": {
       if (typeof obj.id !== "number" || !Number.isFinite(obj.id) || obj.id < 1 || obj.id > 99999) return null;
       const id = Math.floor(obj.id);
-      const kind = obj.kind === "moped" ? "moped" : obj.kind === "bicycle" ? "bicycle" : null;
+      const kind = obj.kind === "moped" ? "moped" : obj.kind === "bicycle" ? "bicycle" : obj.kind === "kayak" ? "kayak" : null;
       if (!kind) return null;
       return {
         type: "bike_sync",
@@ -49256,7 +52241,8 @@ function validateClientMessage(raw) {
         steerInput: clampFinite(obj.steerInput, -1, 1, 0),
         mounted: Boolean(obj.mounted),
         passengerMounted: Boolean(obj.passengerMounted),
-        hasCrate: Boolean(obj.hasCrate)
+        hasCrate: Boolean(obj.hasCrate),
+        lightOn: typeof obj.lightOn === "boolean" ? obj.lightOn : void 0
       };
     }
     case "sleep_set":
@@ -49293,7 +52279,8 @@ function validateClientMessage(raw) {
         hours: typeof obj.hours === "number" && Number.isFinite(obj.hours) ? (obj.hours % 24 + 24) % 24 : void 0,
         weather: typeof obj.weather === "string" && VALID_ADMIN_WEATHERS.has(obj.weather) ? obj.weather : void 0,
         targetId,
-        enabled: typeof obj.enabled === "boolean" ? obj.enabled : void 0
+        enabled: typeof obj.enabled === "boolean" ? obj.enabled : void 0,
+        playMode: obj.playMode === "creative" || obj.playMode === "survival" ? obj.playMode : void 0
       };
     }
     case "team_create": {
@@ -49328,7 +52315,29 @@ function validateClientMessage(raw) {
     case "player_died": {
       const cause = typeof obj.cause === "string" ? obj.cause.replace(/[^a-zA-Z0-9_ -]/g, "").slice(0, 32) : "unknown";
       const detail = typeof obj.detail === "string" ? sanitizeChatText(obj.detail).slice(0, 48) : void 0;
-      return { type: "player_died", cause: cause || "unknown", detail };
+      const deathImpulseX = typeof obj.deathImpulseX === "number" && Number.isFinite(obj.deathImpulseX) ? Math.max(-14, Math.min(14, round2(obj.deathImpulseX))) : void 0;
+      const deathImpulseZ = typeof obj.deathImpulseZ === "number" && Number.isFinite(obj.deathImpulseZ) ? Math.max(-14, Math.min(14, round2(obj.deathImpulseZ))) : void 0;
+      const deathZone = typeof obj.deathZone === "string" ? obj.deathZone.replace(/[^a-zA-Z]/g, "").slice(0, 16) : void 0;
+      let severedLimbs;
+      if (obj.severedLimbs && typeof obj.severedLimbs === "object") {
+        const sl = obj.severedLimbs;
+        const out = {};
+        if (sl.head) out.head = true;
+        if (sl.leftArm) out.leftArm = true;
+        if (sl.rightArm) out.rightArm = true;
+        if (sl.leftLeg) out.leftLeg = true;
+        if (sl.rightLeg) out.rightLeg = true;
+        if (hasOwnEntries(out)) severedLimbs = out;
+      }
+      return {
+        type: "player_died",
+        cause: cause || "unknown",
+        detail,
+        ...deathImpulseX !== void 0 ? { deathImpulseX } : {},
+        ...deathImpulseZ !== void 0 ? { deathImpulseZ } : {},
+        ...deathZone ? { deathZone } : {},
+        ...severedLimbs ? { severedLimbs } : {}
+      };
     }
     default:
       return null;
@@ -49383,8 +52392,206 @@ function quantizePlayerState(p) {
     ...p.isSwimming ? { isSwimming: true } : {},
     ...p.onLadder ? { onLadder: true } : {},
     ...p.aiming ? { aiming: true } : {},
-    ...p.shooting ? { shooting: true } : {}
+    ...p.shooting ? { shooting: true } : {},
+    ...p.parachute ? { parachute: true } : {},
+    ...p.creativeFlying ? { creativeFlying: true } : {},
+    ...p.paddlePhase ? { paddlePhase: round2(p.paddlePhase) } : {},
+    ...p.steerInput ? { steerInput: round2(p.steerInput) } : {},
+    ...p.isBlocking ? { isBlocking: true } : {},
+    ...p.deathImpulseX !== void 0 ? { deathImpulseX: round2(p.deathImpulseX) } : {},
+    ...p.deathImpulseZ !== void 0 ? { deathImpulseZ: round2(p.deathImpulseZ) } : {},
+    ...p.deathZone ? { deathZone: p.deathZone } : {},
+    ...p.severedLimbs && hasOwnEntries(p.severedLimbs) ? { severedLimbs: p.severedLimbs } : {}
   };
+}
+
+// src/sim/aiMind.ts
+var TWO_PI = Math.PI * 2;
+function normalizeAngleRad(angle) {
+  let a = (angle + Math.PI) % TWO_PI;
+  if (a < 0) a += TWO_PI;
+  return a - Math.PI;
+}
+function clampNum(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+function createAiMind(archetype, opts) {
+  const defaultAggression = archetype === "hostile_raider" ? 0.92 : archetype === "neutral_guard" ? 0.65 : archetype === "defensive_survivor" ? 0.55 : archetype === "fleeing" ? 0.05 : 0.2;
+  const defaultFlee = archetype === "fleeing" ? 1 : archetype === "passive" ? 0.55 : archetype === "defensive_survivor" ? 0.24 : archetype === "neutral_guard" ? 0.12 : 0.08;
+  const defaultRange = opts?.hasRangedWeapon === false ? 1.85 : archetype === "hostile_raider" ? 16 : 13;
+  return {
+    archetype,
+    hostileToPlayer: opts?.hostileToPlayer ?? archetype === "hostile_raider",
+    alertLevel: archetype === "hostile_raider" ? 0.35 : 0,
+    threatMemorySec: 0,
+    lastThreatX: 0,
+    lastThreatZ: 0,
+    targetKind: "none",
+    preferredRangeM: opts?.preferredRangeM ?? defaultRange,
+    aggression: clampNum(opts?.aggression ?? defaultAggression, 0, 1),
+    fleeHpRatio: clampNum(opts?.fleeHpRatio ?? defaultFlee, 0, 1),
+    hasRangedWeapon: opts?.hasRangedWeapon ?? true,
+    headYaw: 0,
+    bodyYaw: opts?.bodyYaw ?? 0
+  };
+}
+function provokeAiMind(mind, threatX, threatZ, opts) {
+  mind.hostileToPlayer = true;
+  mind.alertLevel = 1;
+  mind.threatMemorySec = Math.max(mind.threatMemorySec, opts?.memorySec ?? 28);
+  mind.lastThreatX = threatX;
+  mind.lastThreatZ = threatZ;
+  mind.targetKind = "player";
+  if (mind.archetype === "passive" || mind.archetype === "fleeing") {
+    mind.archetype = mind.hasRangedWeapon ? "defensive_survivor" : "neutral_guard";
+  } else if (opts?.escalateToRaiderMind) {
+    mind.archetype = "hostile_raider";
+  }
+  mind.aggression = Math.max(mind.aggression, mind.hasRangedWeapon ? 0.72 : 0.58);
+  return mind;
+}
+function stepAiMindMemory(mind, dt, canSeeThreat, threatX, threatZ, calmsDownWhenExpired = false) {
+  const safeDt = Math.max(0, dt);
+  if (canSeeThreat) {
+    mind.alertLevel = clampNum(mind.alertLevel + safeDt * 3.2, 0, 1);
+    mind.threatMemorySec = Math.max(mind.threatMemorySec, 12);
+    if (threatX !== void 0) mind.lastThreatX = threatX;
+    if (threatZ !== void 0) mind.lastThreatZ = threatZ;
+    return;
+  }
+  if (mind.threatMemorySec > 0) {
+    mind.threatMemorySec = Math.max(0, mind.threatMemorySec - safeDt);
+  }
+  const decayRate = mind.threatMemorySec > 0 ? 0.12 : 0.35;
+  mind.alertLevel = clampNum(mind.alertLevel - safeDt * decayRate, 0, 1);
+  if (calmsDownWhenExpired && mind.threatMemorySec <= 0 && mind.alertLevel <= 0.01) {
+    mind.hostileToPlayer = false;
+    mind.targetKind = "none";
+  }
+}
+function selectAiTactic(mind, hpRatio, distToThreatM, hasThreat, hasAmmo = true) {
+  if (!hasThreat) {
+    return mind.alertLevel > 0.25 ? "patrol" : "idle";
+  }
+  if (mind.archetype === "fleeing" || hpRatio <= mind.fleeHpRatio) {
+    return "flee";
+  }
+  if (mind.hasRangedWeapon && hasAmmo) {
+    if (distToThreatM < Math.max(2.6, mind.preferredRangeM * 0.36) && mind.aggression < 0.85) {
+      return "retreat";
+    }
+    return "engage_ranged";
+  }
+  return "engage_melee";
+}
+function computeHeadBodyAngles(input, out) {
+  const deadZone = input.deadZoneRad ?? 0.42;
+  const maxHeadYaw = input.maxHeadYawRad ?? 1.02;
+  const maxHeadPitch = input.maxHeadPitchRad ?? 0.72;
+  const followRate = input.bodyFollowRate ?? 7.8;
+  const movingRate = input.movingFollowRate ?? 10.5;
+  const dt = Math.max(0, Math.min(0.12, input.dt));
+  let bodyYaw = input.currentBodyYaw;
+  let diff = normalizeAngleRad(input.aimYaw - bodyYaw);
+  if (input.moving) {
+    const t = 1 - Math.exp(-movingRate * dt);
+    bodyYaw = normalizeAngleRad(bodyYaw + diff * t);
+  } else if (Math.abs(diff) > deadZone) {
+    const excess = diff > 0 ? diff - deadZone : diff + deadZone;
+    const t = 1 - Math.exp(-followRate * dt);
+    bodyYaw = normalizeAngleRad(bodyYaw + excess * t);
+    const postDiff = normalizeAngleRad(input.aimYaw - bodyYaw);
+    if (Math.abs(postDiff) > maxHeadYaw) {
+      bodyYaw = normalizeAngleRad(input.aimYaw - Math.sign(postDiff) * maxHeadYaw);
+    }
+  }
+  diff = normalizeAngleRad(input.aimYaw - bodyYaw);
+  const headYaw = clampNum(diff, -maxHeadYaw, maxHeadYaw);
+  const headPitch = clampNum(input.aimPitch, -maxHeadPitch, maxHeadPitch);
+  if (out) {
+    out.bodyYaw = bodyYaw;
+    out.headYaw = headYaw;
+    out.headPitch = headPitch;
+    return out;
+  }
+  return { bodyYaw, headYaw, headPitch };
+}
+function selectHumanTacticalMode(input) {
+  const hp = clampNum(input.hpRatio, 0, 1);
+  const aggr = clampNum(input.aggression, 0, 1);
+  if (!input.hasThreat && !input.hasSoundSuspicion) {
+    if (input.isGuardRole && input.nearDefendAnchor && input.alertLevel > 0.25) {
+      return "defend";
+    }
+    if (input.threatMemorySec > 0.5 && input.alertLevel > 0.28) {
+      return input.nearDefendAnchor ? "defend" : "stealth";
+    }
+    return "wander";
+  }
+  if (!input.canSeeThreat && (input.hasSoundSuspicion || input.threatMemorySec > 0.5)) {
+    if (input.nearDefendAnchor && (input.isGuardRole || hp < 0.55)) {
+      return "defend";
+    }
+    return "stealth";
+  }
+  if (hp < 0.42) {
+    return input.nearDefendAnchor || input.inCover ? "defend" : "stealth";
+  }
+  const outnumbered = input.enemiesNearby > input.alliesNearby + 1;
+  if (outnumbered && aggr < 0.86) {
+    return input.nearDefendAnchor ? "defend" : "stealth";
+  }
+  if (input.isGuardRole && input.nearDefendAnchor && input.distToThreatM > 8 && aggr < 0.78) {
+    return "defend";
+  }
+  if (input.hasRangedWeapon && (input.stealthTrait ?? 0) > 0.68 && input.distToThreatM > Math.max(10, input.preferredRangeM * 0.75) && !input.inCover) {
+    return "stealth";
+  }
+  if (input.hasThreat && (input.canSeeThreat || input.alertLevel > 0.65)) {
+    return "aggro";
+  }
+  return input.nearDefendAnchor ? "defend" : "wander";
+}
+function getHumanTacticalPosture(mode, inCover) {
+  switch (mode) {
+    case "aggro":
+      return {
+        crouch: false,
+        speedMult: 1.12,
+        aimBias: 1,
+        coverSeekRadiusM: 6.5,
+        fireBurstMult: 1.32,
+        shouldFlank: true
+      };
+    case "stealth":
+      return {
+        crouch: true,
+        speedMult: 0.62,
+        aimBias: 0.75,
+        coverSeekRadiusM: 12,
+        fireBurstMult: 0.82,
+        shouldFlank: true
+      };
+    case "defend":
+      return {
+        crouch: inCover,
+        speedMult: 0.78,
+        aimBias: 0.92,
+        coverSeekRadiusM: 9,
+        fireBurstMult: 1.15,
+        shouldFlank: false
+      };
+    case "wander":
+    default:
+      return {
+        crouch: false,
+        speedMult: 0.68,
+        aimBias: 0.15,
+        coverSeekRadiusM: 4,
+        fireBurstMult: 0.5,
+        shouldFlank: false
+      };
+  }
 }
 
 // src/sim/combatRules.ts
@@ -49734,6 +52941,113 @@ function spawnRaidersAtCamps(world, camps, hpMult = 1, playerHasGuns = true) {
   }
   return list;
 }
+function findNearestCoverPoint(world, x, y, z, threatX, threatZ, radiusM = 5.5) {
+  let best = null;
+  let bestScore = Infinity;
+  const eyeY = y + 1.35;
+  const step = 1.5;
+  for (let ox = -radiusM; ox <= radiusM; ox += step) {
+    for (let oz = -radiusM; oz <= radiusM; oz += step) {
+      const dist2 = ox * ox + oz * oz;
+      if (dist2 < 1 || dist2 > radiusM * radiusM) continue;
+      const cx = x + ox;
+      const cz = z + oz;
+      if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(cx / 8), Math.floor(cz / 8))) continue;
+      const floorY = world.getSupportFloorY(cx, y + 0.14, cz, 0.18, 0.65, true);
+      if (Math.abs(floorY - y) > 1.1) continue;
+      if (world.collidesBox(cx, floorY + 0.03, cz, 0.21, 1.72)) continue;
+      const dx = threatX - cx;
+      const dz = threatZ - cz;
+      const dLen = Math.hypot(dx, dz) || 1;
+      const blocked = world.raycast(cx, floorY + 1.15, cz, dx / dLen, (eyeY - (floorY + 1.15)) / dLen, dz / dLen, Math.min(dLen, 6), true);
+      if (blocked && dist2 < bestScore) {
+        bestScore = dist2;
+        best = { x: cx, z: cz };
+      }
+    }
+  }
+  return best;
+}
+function applyRaiderHit(raider, zone, energyJ, hitDirX = 0, hitDirZ = 0, world, opts) {
+  if (!raider.alive) return { damageDealt: 0, killed: false };
+  const mult = zone === "head" ? 2.6 : zone === "torso" ? 1.1 : 0.72;
+  const hadBlock = Boolean(opts?.isMelee && (raider.blockingTimer ?? 0) > 0 && zone !== "head");
+  const guardBroken = Boolean(hadBlock && opts?.heavyCleave);
+  const blocked = hadBlock && !guardBroken;
+  const rawDmg = Math.min(220, Math.max(12, energyJ * 0.052 * mult));
+  const dmg = blocked ? Math.max(4, Math.round(rawDmg * 0.36)) : guardBroken ? Math.round(rawDmg * 1.15) : rawDmg;
+  raider.hp = Math.max(0, raider.hp - dmg);
+  raider.hitFlashTimer = blocked ? 0.08 : guardBroken ? 0.22 : 0.14;
+  raider.neutralUntilProvoked = false;
+  raider.detectionMeter = 1;
+  raider.state = "combat";
+  raider.alertTimer = 18;
+  const hitLimb = opts?.goreLimb;
+  if (raider.hp > 0 && (zone === "limbs" || hitLimb)) {
+    if (hitLimb === "leftLeg" || hitLimb === "rightLeg") {
+      raider.woundedLeg = hitLimb === "leftLeg" ? "left" : "right";
+    } else if (hitLimb === "leftArm" || hitLimb === "rightArm") {
+      raider.woundedArm = hitLimb === "leftArm" ? "left" : "right";
+      const wCode = raider.weaponCode ?? "";
+      const isMeleeWpn = wCode.startsWith("melee_");
+      const isPistol = wCode === "wpn_9mm_pistol" || wCode === "wpn_1911_45_acp" || wCode === "wpn_357_revolver" || wCode === "wpn_22lr_trail" || wCode === "wpn_deagle_50_ae";
+      const isUnarmed = wCode === "" || wCode === "none";
+      if (!isUnarmed && !isMeleeWpn) {
+        if (hitLimb === "leftArm" && !isPistol) {
+          raider.stowedWeapon = wCode;
+          raider.weaponCode = "wpn_9mm_pistol";
+          raider.role = "pistol";
+          raider.reloadTimer = 0.55;
+        } else {
+          raider.stowedWeapon = wCode;
+          raider.weaponCode = "none";
+          raider.disarmedFlee = true;
+          raider.burstLeft = 0;
+          raider.inCover = false;
+        }
+      } else if (hitLimb === "rightArm") {
+        raider.disarmedFlee = true;
+        raider.inCover = false;
+      }
+    }
+  }
+  if (guardBroken) {
+    raider.blockingTimer = 0;
+  } else if (opts?.isMelee && raider.hp > 0 && !blocked && Math.random() < 0.48) {
+    raider.blockingTimer = 0.55 + Math.random() * 0.32;
+  }
+  const stDur = guardBroken ? 0.72 : zone === "head" ? 0.54 : zone === "limbs" ? 0.44 : 0.34;
+  raider.stumbleTimer = stDur;
+  raider.stumbleMaxTimer = stDur;
+  raider.stumbleDirX = hitDirX || -Math.sin(raider.yaw);
+  raider.stumbleDirZ = hitDirZ || -Math.cos(raider.yaw);
+  raider.stumbleZone = zone;
+  raider.stumbleVariant = (raider.stumbleVariant ?? Math.abs(Math.floor(raider.id))) + 1 + (zone === "head" ? 2 : zone === "limbs" ? 1 : 0) & 3;
+  if (raider.hp > 0) {
+    const push = guardBroken ? 0.36 : zone === "head" ? 0.22 : 0.14;
+    const nx = raider.x + raider.stumbleDirX * push;
+    const nz = raider.z + raider.stumbleDirZ * push;
+    if (!world || !world.collidesBox(nx, raider.y + 0.04, nz, 0.21, 1.72)) {
+      raider.x = nx;
+      raider.z = nz;
+    }
+    if (!raider.disarmedFlee && Math.random() < (raider.hp < raider.maxHp * 0.6 ? 0.68 : 0.42)) {
+      raider.inCover = true;
+      raider.coverTimer = Math.max(raider.coverTimer, 0.85);
+    }
+  }
+  if (raider.hp <= 0) {
+    raider.hp = 0;
+    raider.alive = false;
+    raider.koTimer = 0.01;
+    raider.deathImpulseX = raider.stumbleDirX * (zone === "head" ? 3.2 : 2.4);
+    raider.deathImpulseZ = raider.stumbleDirZ * (zone === "head" ? 3.2 : 2.4);
+    sharedRaiderTrappedRegister.clear(raider.id);
+    sharedRaiderPathCache.clear(raider.id);
+    return { damageDealt: dmg, killed: true };
+  }
+  return { damageDealt: dmg, killed: false, blocked, guardBroken };
+}
 var RAIDER_LINES_PATROL = [
   "Stay sharp out by the fence line.",
   "Thought I heard gravel shifting west.",
@@ -49787,6 +53101,11 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       continue;
     }
     if (r.fireCooldown > 0) r.fireCooldown = Math.max(0, r.fireCooldown - dt);
+    if ((r.meleeSwingTimer ?? 0) > 0) r.meleeSwingTimer = Math.max(0, (r.meleeSwingTimer ?? 0) - dt);
+    if ((r.reloadTimer ?? 0) > 0) {
+      r.reloadTimer = Math.max(0, (r.reloadTimer ?? 0) - dt);
+      if (r.reloadTimer === 0) r.roundsFired = 0;
+    }
     if ((r.dodgeCooldown ?? 0) > 0) r.dodgeCooldown = Math.max(0, (r.dodgeCooldown ?? 0) - dt);
     if ((r.dodgeTimer ?? 0) > 0) r.dodgeTimer = Math.max(0, (r.dodgeTimer ?? 0) - dt);
     if (r.coverTimer > 0) {
@@ -49860,7 +53179,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
           r.targetZ = activePlayer.z;
           r.alertTimer = 14;
           for (const mate of raiders) {
-            if (!mate.alive || mate.id === r.id) continue;
+            if (!mate.alive || mate.id === r.id || mate.neutralUntilProvoked) continue;
             const mdx = mate.x - r.x;
             const mdz = mate.z - r.z;
             if (mdx * mdx + mdz * mdz < 256) {
@@ -49977,6 +53296,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         nearestNpc = npc;
       }
     }
+    let nearestNpcDist = Infinity;
     if (nearestNpc) {
       const candDist = Math.sqrt(nearestNpcDist2);
       const cachedNpcId = raiderLastLosNpcId.get(r.id);
@@ -49996,12 +53316,13 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       }
       if (!npcVisible) {
         nearestNpc = null;
+      } else {
+        nearestNpcDist = candDist;
       }
     } else {
       raiderLastLosNpcId.delete(r.id);
       raiderLastLosNpcVisible.delete(r.id);
     }
-    const nearestNpcDist = nearestNpc ? Math.sqrt(nearestNpcDist2) : Infinity;
     let aimTargetKind = "none";
     let aimX = r.targetX;
     let aimY = r.y + 1.25;
@@ -50043,12 +53364,11 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       const tLen = Math.hypot(tdx, tdy, tdz) || 1;
       const targetPitch = Math.asin(Math.max(-0.85, Math.min(0.85, tdy / tLen)));
       r.pitch = (r.pitch ?? 0) + (targetPitch - (r.pitch ?? 0)) * Math.min(1, dt * 6);
-      const isMeleeRaider = isRaiderMeleeRole(r.role) || (r.weaponCode ?? "").startsWith("melee_");
-      const wCode = isMeleeRaider ? (r.weaponCode ?? "").startsWith("melee_") ? r.weaponCode : RAIDER_ROLE_CONFIG[r.role]?.weaponCode ?? "melee_bat" : r.weaponCode || RAIDER_ROLE_CONFIG[r.role]?.weaponCode || "wpn_akm_762";
+      const isDisarmed = Boolean(r.disarmedFlee) || r.weaponCode === "none";
+      const isMeleeRaider = !isDisarmed && (isRaiderMeleeRole(r.role) || (r.weaponCode ?? "").startsWith("melee_"));
+      const wCode = isDisarmed ? "none" : isMeleeRaider ? (r.weaponCode ?? "").startsWith("melee_") ? r.weaponCode : RAIDER_ROLE_CONFIG[r.role]?.weaponCode ?? "melee_bat" : r.weaponCode || RAIDER_ROLE_CONFIG[r.role]?.weaponCode || "wpn_akm_762";
       r.weaponCode = wCode;
-      if (r.meleeSwingTimer && r.meleeSwingTimer > 0) {
-        r.meleeSwingTimer = Math.max(0, r.meleeSwingTimer - dt);
-      }
+      r.adsClose = !isDisarmed && !isMeleeRaider && !r.inCover && !r.isSwimming && r.stumbleTimer <= 0 && aimDist > 3.5 && aimDist < 34;
       let playerAimingAtRaider = false;
       if (aimTargetKind === "player" && !isMeleeRaider && playerVulnerable) {
         const toRx = r.x - activePlayer.x;
@@ -50072,9 +53392,20 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
           }
         }
       }
-      if (isMeleeRaider) {
+      if (r.isSwimming) {
+        r.muzzleFlashTimer = 0;
+        r.aimDelayTimer = 0;
+        r.burstLeft = 0;
         r.inCover = false;
-        if (r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 2 && Math.abs(dy) < 0.9 && Math.abs(aimY - eyeY) <= 1.65) {
+      }
+      if (isDisarmed) {
+        r.muzzleFlashTimer = 0;
+        r.aimDelayTimer = 0;
+        r.burstLeft = 0;
+        r.inCover = false;
+      } else if (isMeleeRaider) {
+        r.inCover = false;
+        if (!r.isSwimming && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < 2 && Math.abs(dy) < 0.9 && Math.abs(aimY - eyeY) <= 1.65) {
           r.meleeSwingTimer = 0.34;
           r.fireCooldown = 0.92 + Math.random() * 0.3;
           const mDmg = Math.max(4, Math.round(10 * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
@@ -50149,10 +53480,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         const wPenClass = wStats.penClass;
         const wPellets = wStats.pellets;
         const wEnergyJ = wStats.energyJ;
-        if ((r.reloadTimer ?? 0) > 0) {
-          r.reloadTimer = Math.max(0, (r.reloadTimer ?? 0) - dt);
-          if (r.reloadTimer === 0) r.roundsFired = 0;
-        } else if (!r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < wStats.maxRangeM && Math.abs(dy) < 0.42) {
+        if (!r.isSwimming && (r.reloadTimer ?? 0) <= 0 && !r.inCover && r.stumbleTimer <= 0 && r.fireCooldown <= 0 && aimDist < wStats.maxRangeM && Math.abs(dy) < 0.42) {
           if (r.burstLeft <= 0 && (r.aimDelayTimer ?? 0) <= 0) {
             r.aimDelayTimer = r.role === "sniper" ? 0.55 : r.role === "lever" ? 0.36 : 0.22;
           } else if ((r.aimDelayTimer ?? 0) > 0) {
@@ -50295,6 +53623,35 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       }
     }
     const isMeleeRaiderMove = isRaiderMeleeRole(r.role) || (r.weaponCode ?? "").startsWith("melee_");
+    let alliesNearby = 0;
+    for (let oi = 0; oi < raiders.length; oi++) {
+      const other = raiders[oi];
+      if (other !== r && other.alive && Math.hypot(other.x - r.x, other.z - r.z) < 22) alliesNearby++;
+    }
+    const nearHomeAnchor = Math.hypot(r.x - r.homeX, r.z - r.homeZ) < 18;
+    const isGuardRaider = r.role === "sniper" || r.role === "lever" || r.role === "rifle";
+    r.tacticalMode = selectHumanTacticalMode({
+      hpRatio: r.maxHp > 0 ? r.hp / r.maxHp : 1,
+      hasThreat: r.state === "combat" && aimTargetKind !== "none",
+      canSeeThreat: r.state === "combat" && (hasClearLosPlayer || aimTargetKind !== "player"),
+      alertLevel: r.detectionMeter / 100,
+      threatMemorySec: r.alertTimer,
+      distToThreatM: aimDist,
+      preferredRangeM: r.role === "sniper" ? 28 : r.role === "shotgunner" ? 7 : 15,
+      aggression: isMeleeRaiderMove ? 0.96 : r.role === "shotgunner" ? 0.88 : r.role === "sniper" ? 0.58 : 0.72,
+      hasRangedWeapon: !isMeleeRaiderMove,
+      alliesNearby,
+      enemiesNearby: (aimTargetKind !== "none" ? 1 : 0) + (nearestInf && nearestInfDist < 22 ? 1 : 0),
+      nearDefendAnchor: nearHomeAnchor,
+      isGuardRole: isGuardRaider,
+      hasSoundSuspicion: r.state === "suspicious" || r.state === "investigate",
+      inCover: r.inCover,
+      stealthTrait: r.id * 37 % 100 / 100
+    });
+    const tacPosture = getHumanTacticalPosture(r.tacticalMode, r.inCover);
+    if (r.tacticalMode === "stealth" && !r.isSwimming && r.stumbleTimer <= 0 && !isMeleeRaiderMove) {
+      r.inCover = true;
+    }
     let moveSpeed = 1.2;
     if (r.stumbleTimer > 0) {
       moveSpeed = 0;
@@ -50313,17 +53670,32 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         r.targetX = r.homeX + Math.cos(ang) * rad;
         r.targetZ = r.homeZ + Math.sin(ang) * rad;
       }
-      moveSpeed = 1.15;
+      moveSpeed = 1.15 * tacPosture.speedMult;
     } else if (r.state === "suspicious") {
-      moveSpeed = 0.4;
+      moveSpeed = 0.4 * tacPosture.speedMult;
       const lookYaw = Math.atan2(r.targetX - r.x, r.targetZ - r.z);
       const rawDy = lookYaw - r.yaw;
       const dy = Number.isFinite(rawDy) ? Math.atan2(Math.sin(rawDy), Math.cos(rawDy)) : 0;
       r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + dy * Math.min(1, dt * 4.5);
     } else if (r.state === "investigate") {
-      moveSpeed = 2.15;
+      const invDist = Math.hypot(r.targetX - r.x, r.targetZ - r.z);
+      if (invDist <= 0.65) {
+        moveSpeed = 0;
+        r.yaw = (Number.isFinite(r.yaw) ? r.yaw : 0) + Math.sin(raiderAiTick * 0.07 + r.id) * dt * 1.6;
+        r.alertTimer = Math.max(0, r.alertTimer - dt * 1.8);
+      } else {
+        moveSpeed = 2.15 * tacPosture.speedMult;
+      }
     } else if (r.state === "combat") {
-      if (isMeleeRaiderMove && aimTargetKind !== "none") {
+      if (r.disarmedFlee && aimTargetKind !== "none") {
+        const awayAng = Math.atan2(r.x - aimX, r.z - aimZ);
+        const fleeCover = findNearestCoverPoint(world, r.x + Math.sin(awayAng) * 6, r.y, r.z + Math.cos(awayAng) * 6, aimX, aimZ, Math.max(7.5, tacPosture.coverSeekRadiusM));
+        r.targetX = fleeCover ? fleeCover.x : r.x + Math.sin(awayAng) * 14;
+        r.targetZ = fleeCover ? fleeCover.z : r.z + Math.cos(awayAng) * 14;
+        r.inCover = false;
+        r.adsClose = false;
+        moveSpeed = 3.65;
+      } else if (isMeleeRaiderMove && aimTargetKind !== "none") {
         r.targetX = aimX;
         r.targetZ = aimZ;
         moveSpeed = aimDist > 1.65 ? 3.65 : 0.9;
@@ -50334,12 +53706,31 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         r.targetZ = r.z + perpZ * 4.2;
         moveSpeed = 3.05;
       } else if (r.inCover) {
-        const perpX = Math.cos(r.yaw) * r.strafeDir;
-        const perpZ = -Math.sin(r.yaw) * r.strafeDir;
-        r.targetX = r.x + perpX * 2.1;
-        r.targetZ = r.z + perpZ * 2.1;
-        moveSpeed = 0.75;
+        const coverSpot = aimTargetKind !== "none" ? findNearestCoverPoint(world, r.x, r.y, r.z, aimX, aimZ, tacPosture.coverSeekRadiusM) : null;
+        if (coverSpot) {
+          r.targetX = coverSpot.x;
+          r.targetZ = coverSpot.z;
+          moveSpeed = 2.05 * tacPosture.speedMult;
+        } else {
+          if (r.coverTimer < 0.35 && Math.random() < dt * 2.5) {
+            r.strafeDir = r.strafeDir >= 0 ? -1 : 1;
+          }
+          const perpX = Math.cos(r.yaw) * r.strafeDir;
+          const perpZ = -Math.sin(r.yaw) * r.strafeDir;
+          r.targetX = r.x + perpX * 3;
+          r.targetZ = r.z + perpZ * 3;
+          moveSpeed = 1.35 * tacPosture.speedMult;
+        }
       } else if (aimTargetKind !== "none" && aimDist < (r.role === "sniper" ? 38 : 22) && aimDist > 7.5) {
+        if ((r.hp < r.maxHp * 0.55 || r.tacticalMode === "defend") && Math.random() < dt * (r.tacticalMode === "defend" ? 1.4 : 0.9)) {
+          const coverSpot = findNearestCoverPoint(world, r.x, r.y, r.z, aimX, aimZ, tacPosture.coverSeekRadiusM);
+          if (coverSpot) {
+            r.inCover = true;
+            r.coverTimer = 1.6 + Math.random() * 1.2;
+            r.targetX = coverSpot.x;
+            r.targetZ = coverSpot.z;
+          }
+        }
         const perpX = Math.cos(r.yaw) * r.strafeDir;
         const perpZ = -Math.sin(r.yaw) * r.strafeDir;
         r.targetX = r.x + perpX * 3.4;
@@ -50354,6 +53745,9 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       } else {
         moveSpeed = 2.45;
       }
+    }
+    if (moveSpeed > 0 && (r.woundedLeg === "left" || r.woundedLeg === "right")) {
+      moveSpeed *= 0.54;
     }
     if (!playerVulnerable && aimTargetKind === "none" && r.state !== "patrol") {
       r.state = "patrol";
@@ -50380,10 +53774,15 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
     const tz = r.targetZ - r.z;
     const tDist = Math.hypot(tx, tz);
     const applyRaiderIdleGravity = () => {
+      if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(r.x / 8), Math.floor(r.z / 8))) {
+        raiderIdleGroundCache.delete(r.id);
+        r.vy = 0;
+        return;
+      }
       const pDistSq = (r.x - activePlayer.x) ** 2 + (r.z - activePlayer.z) ** 2;
       let cached = raiderIdleGroundCache.get(r.id);
       if (!cached || pDistSq <= 1600 || (r.id + raiderAiTick & 3) === 0) {
-        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54);
+        const floorY = world.getSupportFloorY(r.x, r.y + 0.06, r.z, raiderRadius * 0.75, 0.54, true);
         const waterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
         cached = { floorY, waterY };
         raiderIdleGroundCache.set(r.id, cached);
@@ -50421,6 +53820,14 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
       const wpDz = wp.z - r.z;
       const wpLen = Math.hypot(wpDx, wpDz) || 1;
       const baseAng = trapState?.trapped ? trapState.paceAngleRad : Math.atan2(wpDx / wpLen + sepX * 0.3, wpDz / wpLen + sepZ * 0.3);
+      const doorFeetVy = Math.max(0, Math.floor((r.y + 0.25) / VOXEL_SIZE));
+      const doorVx = Math.floor((r.x + Math.sin(baseAng) * 0.72) / VOXEL_SIZE);
+      const doorVz = Math.floor((r.z + Math.cos(baseAng) * 0.72) / VOXEL_SIZE);
+      for (let dvy = 0; dvy <= 2; dvy++) {
+        if (world.getBlock(doorVx, doorFeetVy + dvy, doorVz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+          world.setBlock(doorVx, doorFeetVy + dvy, doorVz, BLOCK_IDS.AIR);
+        }
+      }
       let moved = false;
       const curWaterY = world.getWaterSurfaceY(r.x, r.y + 0.45, r.z, 2.8, true);
       const curInWater = Boolean(r.isSwimming) || curWaterY > 0 && curWaterY - r.y > -0.25;
@@ -50432,7 +53839,7 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
         const nx = r.x + sinA * effSpeed * dt;
         const nz = r.z + cosA * effSpeed * dt;
         if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
-        let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, curInWater || isRisingFromWater ? 1.72 : 1.08);
+        let floorY = world.getSupportFloorY(nx, r.y + 0.14, nz, raiderRadius * 0.75, curInWater || isRisingFromWater ? 1.72 : 1.08, true);
         const solidFloor = floorY;
         const waterY = world.getWaterSurfaceY(nx, r.y + 0.45, nz, 2.8, true);
         const inWater = waterY > 0 && waterY - solidFloor > 0.62;
@@ -50490,6 +53897,1594 @@ function stepRaidersAI(raiders, player, world, dt, playerVulnerable = true, armo
     }
   }
   return { maxDetectionMeter, shots, detectionArcs, speechEvents };
+}
+
+// src/sim/npcs.ts
+var NPC_COMBAT_STEER_ANGLES = [0, 0.55, -0.55, 1.15, -1.15];
+var NPC_WALK_STEER_OFFSETS = [0, 0.48, -0.48, 0.98, -0.98, 1.5, -1.5];
+function spawnFrontierTownNpcs(world, townCenterX, townCenterZ) {
+  const specs = [
+    {
+      id: "npc_randy",
+      name: "Randy",
+      role: "Botanist & Outfitter",
+      ox: -5.5,
+      oz: 3.5,
+      yaw: 0.7,
+      shirtHex: 6059340,
+      pantsHex: 4537652,
+      hatHex: 7559997,
+      questIds: ["q_randy_botany"],
+      greeting: "You walked away from that bush plane? Press [J] anytime for my plant notes \u2014 bring me Wild Hemp and Yarrow and I'll set you up with a real pack and wristwatch.",
+      idleLines: [
+        "Watch the pasture cows \u2014 meadow caps sprout right beside their patties.",
+        "Torch fire will burn a dry hemp crop straight down to black ash."
+      ]
+    },
+    {
+      id: "npc_carol",
+      name: "Dr. Carol",
+      role: "Town Doctor",
+      ox: 4.5,
+      oz: 4.2,
+      yaw: -0.9,
+      shirtHex: 14477032,
+      pantsHex: 3886682,
+      questIds: ["q_carol_ambulance"],
+      greeting: "Sit still a second \u2014 that scar across your face still pulls tight when the weather shifts. I run the medical center; if you've got scrip, I'll stitch you back together.",
+      idleLines: [
+        "That scar's a clean story compared to the bites I've been sewing shut all week.",
+        "Keep KI tablets handy if you go down into the subterranean Continuity Vault reactor shelters.",
+        "Hemp CBD oil steadies your pulse better than whiskey ever did."
+      ]
+    },
+    {
+      id: "npc_dale",
+      name: "Dale",
+      role: "Gunsmith & Rancher",
+      ox: 7.2,
+      oz: -4.8,
+      yaw: -2.2,
+      shirtHex: 8735800,
+      pantsHex: 3357770,
+      hatHex: 4864812,
+      questIds: ["q_dale_raiders", "q_dale_venison"],
+      greeting: "Outlaws have been skulking around the silos and farms. Stay low in tall grass \u2014 they don't spot you unless you step in their sights or fire loud within thirty blocks.",
+      idleLines: [
+        "Full Moon nights make the dead twice as stubborn and bring timber wolves close.",
+        "A handsaw on pine logs gives you clean milled lumber for stairs and ladders."
+      ]
+    },
+    {
+      id: "npc_harlan",
+      name: "Harlan",
+      role: "Townsfolk Mechanic",
+      ox: -9,
+      oz: -5.5,
+      yaw: 1.4,
+      shirtHex: 6445646,
+      pantsHex: 3684928,
+      questIds: [],
+      greeting: "Heard there's an old doomsday vault tucked under a backyard shed somewhere out past the timberline. Heavy blast door and a long ladder drop.",
+      idleLines: [
+        "Red fuel barrels around the old wrecks will blow sky-high if a bullet clips them.",
+        "Never swim deep until your endurance lungs build up."
+      ]
+    },
+    {
+      id: "npc_marge",
+      name: "Marge",
+      role: "General Store Keeper",
+      ox: -1.2,
+      oz: -7,
+      yaw: 0.1,
+      shirtHex: 8215907,
+      pantsHex: 4144186,
+      questIds: [],
+      greeting: "Grocery shelves are picked over, but you'll still find canned stew and huckleberries if you search the back rooms.",
+      idleLines: [
+        "Keep a watch on your wrist so you know when nightfall is rolling in.",
+        "Stay warm when the chinook drops out."
+      ]
+    },
+    {
+      id: "npc_jed",
+      name: "Jed",
+      role: "Town Sheriff",
+      ox: 2.8,
+      oz: -1.8,
+      yaw: 2.4,
+      shirtHex: 4148313,
+      pantsHex: 2501942,
+      hatHex: 4010790,
+      questIds: [],
+      greeting: "Keep your holster buttoned inside town limits. Raiders have been sending shotgun breathers and SMG flankers straight down the highway.",
+      idleLines: [
+        "Hear a sharp ping on your PDA? Check your map right away \u2014 could be a supply drop or an ambush.",
+        "Watch for wolf packs after dusk; listen for their snarl before they lunge."
+      ]
+    },
+    {
+      id: "npc_tessa",
+      name: "Tessa",
+      role: "Town Blacksmith",
+      ox: -11.5,
+      oz: 1.5,
+      yaw: 1.1,
+      shirtHex: 6044718,
+      pantsHex: 2894118,
+      questIds: [],
+      greeting: "The hotter your forge and the sharper your crafting skill, the better alloys and scrap you'll spot buried in the ore veins.",
+      idleLines: [
+        "Steel salvaged out past the mine adit holds an edge twice as long as iron.",
+        "Keep a crowbar or pickaxe handy \u2014 bare hands won\u2019t crack a heavy log or vein fast."
+      ]
+    },
+    {
+      id: "npc_otis",
+      name: "Otis",
+      role: "Homestead Cook",
+      ox: 8.6,
+      oz: 5.5,
+      yaw: -1.5,
+      shirtHex: 12103068,
+      pantsHex: 4341305,
+      questIds: [],
+      greeting: "Bring Lion's Mane or Reishi back from the conifers and I'll boil a broth that steadies your nerves better than canned beans.",
+      idleLines: [
+        "Avoid red-spotted Amanita caps unless you want a rough night.",
+        "Cook your venison over open coals or it\u2019ll turn your stomach."
+      ]
+    },
+    {
+      id: "npc_vera",
+      name: "Vera",
+      role: "Ridge Scout",
+      ox: -3.2,
+      oz: 9.8,
+      yaw: 0.2,
+      shirtHex: 5070402,
+      pantsHex: 3880236,
+      hatHex: 5851704,
+      questIds: [],
+      greeting: "Every survivor gets a field PDA at the crash. Hit [M] to check fog-of-war routes, landmarks, and live radio event pings.",
+      idleLines: [
+        "Airdrops draw outlaw squads like flies \u2014 let the dead thin them out first.",
+        "Kayaks sit moored along the riverbanks if you want to paddle quiet."
+      ]
+    },
+    {
+      id: "npc_buck",
+      name: "Buck",
+      role: "Radio Operator",
+      ox: 11,
+      oz: -2,
+      yaw: -2.5,
+      shirtHex: 5398894,
+      pantsHex: 3356734,
+      questIds: [],
+      greeting: "My relay picks up supply drop beacons and bandit chatter across the basin. Your PDA pings automatically whenever a drop hits the sky.",
+      idleLines: [
+        "A slingshot and pocket rocks from the creek bed stay dead quiet near town.",
+        "Fireflies drift closer if you hold still in the meadow at night."
+      ]
+    }
+  ];
+  const isValidStreetSpawn = (wx, wz, centerStreetY2) => {
+    world.ensureColumn(Math.floor(wx / 8), Math.floor(wz / 8));
+    const gy = world.getStandableTerrainHeightAt(wx, wz);
+    const vx = Math.floor(wx / VOXEL_SIZE);
+    const vz = Math.floor(wz / VOXEL_SIZE);
+    const vy = Math.floor((gy - 0.08) / VOXEL_SIZE);
+    const floorBlk = world.getBlock(vx, vy, vz);
+    const isStreetOrGround = floorBlk === BLOCK_IDS.ASPHALT_HIGHWAY || floorBlk === BLOCK_IDS.CRACKED_ASPHALT || floorBlk === BLOCK_IDS.PACKED_RANCH_DIRT || floorBlk === BLOCK_IDS.POURED_CONCRETE || world.isNaturalTerrainBlock(floorBlk);
+    if (!isStreetOrGround) return { ok: false, y: gy };
+    if (world.collidesBox(wx, gy + 0.06, wz, 0.34, 1.75)) return { ok: false, y: gy };
+    if (gy > centerStreetY2 + 1.4) return { ok: false, y: gy };
+    return { ok: true, y: gy };
+  };
+  world.ensureColumn(Math.floor(townCenterX / 8), Math.floor(townCenterZ / 8));
+  const rawCenterGround = world.getStandableTerrainHeightAt(townCenterX, townCenterZ);
+  const centerSafe = findSafeTerrainSpawnY(world, townCenterX, townCenterZ, 0.34, 1.75, rawCenterGround + 2);
+  const centerStreetY = centerSafe.ok ? Math.min(rawCenterGround, centerSafe.y) : rawCenterGround;
+  return specs.map((s, idx) => {
+    let x = townCenterX + s.ox;
+    let z = townCenterZ + s.oz;
+    let check = isValidStreetSpawn(x, z, centerStreetY);
+    if (!check.ok) {
+      outer: for (let r = 1; r <= 14; r++) {
+        for (let a = 0; a < 12; a++) {
+          const ang = a / 12 * Math.PI * 2 + idx * 0.5;
+          const cx = townCenterX + Math.cos(ang) * r * 1.4;
+          const cz = townCenterZ + Math.sin(ang) * Math.min(3, r * 0.5);
+          const candidate = isValidStreetSpawn(cx, cz, centerStreetY);
+          if (candidate.ok) {
+            x = cx;
+            z = cz;
+            check = candidate;
+            break outer;
+          }
+        }
+      }
+    }
+    const fallback = findSafeTerrainSpawnY(world, x, z, 0.32, 1.75, centerStreetY + 1.2);
+    const y = check.ok ? check.y : fallback.ok ? Math.min(fallback.y, centerStreetY + 1.4) : centerStreetY;
+    return {
+      id: s.id,
+      name: s.name,
+      role: s.role,
+      x,
+      y,
+      z,
+      yaw: s.yaw,
+      shirtHex: s.shirtHex,
+      pantsHex: s.pantsHex,
+      hatHex: s.hatHex,
+      questIds: s.questIds,
+      greeting: s.greeting,
+      idleLines: s.idleLines,
+      homeX: x,
+      homeZ: z,
+      townCenterX,
+      townCenterZ,
+      townId: `town_${Math.round(townCenterX)}_${Math.round(townCenterZ)}`,
+      streetY: y,
+      vy: 0,
+      routineState: idx % 2 === 0 ? "stroll" : "pause",
+      targetX: x,
+      targetZ: z,
+      patrolTimer: 2.5 + s.name.length % 4,
+      stridePhase: 0,
+      moveSpeed: 0,
+      isAiming: false,
+      fireCooldown: 0.4,
+      muzzleFlashTimer: 0,
+      hp: 120,
+      maxHp: 120,
+      alive: true,
+      hitFlashTimer: 0,
+      isShopkeeper: s.id === "npc_marge" || s.id === "npc_carol" || s.id === "npc_dale" || s.id === "npc_tessa",
+      isDoctor: s.id === "npc_carol" || s.role.toLowerCase().includes("doctor"),
+      isSeated: s.id === "npc_carol",
+      weaponCode: s.id === "npc_jed" ? "wpn_trench_1897" : s.id === "npc_dale" ? "wpn_3030_lever" : s.id === "npc_buck" ? "wpn_mp5_smg" : s.id === "npc_vera" ? "wpn_ar15_556" : s.id === "npc_carol" ? "wpn_9mm_pistol" : s.id === "npc_marge" ? "wpn_dbl_12ga" : s.id === "npc_tessa" ? "melee_axe" : s.id === "npc_harlan" ? "melee_pipe" : s.id === "npc_otis" ? "melee_machete" : "melee_bat"
+    };
+  });
+}
+var TOWN_NPC_CHAT_EXCHANGES = [
+  ["Quiet morning so far.", "Too quiet. Keep your rifle handy by dusk."],
+  ["Saw smoke past the north ridge last night.", "Could be raiders, or another stray camp."],
+  ["Storehouse is low on clean bandages.", "Marge mentioned trading extra herbs for brass."],
+  ["Heard wolves down by the creek bend.", "Good thing the lanterns stay lit till dawn."],
+  ["Did you patch that porch shutter yet?", "Got timber stacked inside. Doing it after watch."],
+  ["Any word on the supply road?", "Still washed out near the timber bridge."],
+  ["Smells like rain rolling off the valley.", "Fine by me\u2014keeps the dust down on Main Street."],
+  ["Someone spotted a stranger near the crash site.", "If they keep their barrel down, they\u2019re welcome here."],
+  ["Drifters camped east of the pine line.", "As long as they keep raiders off the bridge, I don\u2019t mind."],
+  ["Those old vault hatches go deep.", "Nobody comes back up from down there smiling."],
+  ["Elk ran straight across the meadow at dawn.", "Something hungry must\u2019ve spooked the whole herd."],
+  ["Keep your ears open near the water.", "Big splashes mean someone slipped off the bank\u2014or worse."]
+];
+var WANDERER_NAMES = [
+  "Keller",
+  "Tessa",
+  "Boone",
+  "Nadia",
+  "Calloway",
+  "Hollis",
+  "Mara",
+  "Gideon",
+  "Sera",
+  "Vance",
+  "Juno",
+  "Mercer"
+];
+var WANDERER_ROLES = [
+  "Trail Scavenger",
+  "Scout",
+  "Drifter",
+  "Field Medic",
+  "Trapper",
+  "Courier"
+];
+var WANDERER_SHIRTS = [5004615, 7034434, 4084316, 7554360, 6052946, 4932665];
+var WANDERER_PANTS = [3884111, 4341302, 3422258, 4996916];
+var WANDERER_PACKS = [5851700, 4608573, 7098680, 4014407];
+var nextWandererSeq = 1;
+function spawnWanderingSurvivorGroup(world, cx, cz, count) {
+  const groupId = `surv_grp_${nextWandererSeq}`;
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const seq = nextWandererSeq++;
+    const ang = i / Math.max(1, count) * Math.PI * 2;
+    const sx = cx + (i === 0 ? 0 : Math.cos(ang) * 1.9);
+    const sz = cz + (i === 0 ? 0 : Math.sin(ang) * 1.9);
+    world.ensureColumn(Math.floor(sx / 8), Math.floor(sz / 8));
+    const grounded = findSafeTerrainSpawnY(world, sx, sz, 0.24, 1.72);
+    const name = WANDERER_NAMES[seq % WANDERER_NAMES.length];
+    const role = WANDERER_ROLES[seq % WANDERER_ROLES.length];
+    const roleClasses = ["pistol", "lever", "shotgunner", "rifle", "smg", "sniper", "bat", "axe"];
+    const pickedRole = roleClasses[seq % roleClasses.length];
+    const dynWeapon = pickRaiderWeaponForRole(pickedRole);
+    const spawnY = grounded.ok ? grounded.y : world.getStandableTerrainHeightAt(grounded.x, grounded.z);
+    out.push({
+      id: `wanderer_${seq}`,
+      name,
+      role: i === 0 && count > 1 ? `${role} (Leader)` : role,
+      x: grounded.x,
+      y: spawnY,
+      z: grounded.z,
+      streetY: spawnY,
+      vy: 0,
+      yaw: ang,
+      shirtHex: WANDERER_SHIRTS[seq % WANDERER_SHIRTS.length],
+      pantsHex: WANDERER_PANTS[seq % WANDERER_PANTS.length],
+      hatHex: seq % 2 === 0 ? 3880237 : 6049598,
+      backpackHex: WANDERER_PACKS[seq % WANDERER_PACKS.length],
+      gearVariant: seq % 4,
+      questIds: [],
+      greeting: i === 0 && count > 1 ? `Easy there, traveler. Keep your weapon low and my group stays friendly.` : `Don\u2019t shoot \u2014 just passing through. Watch out for raiders and the dead.`,
+      idleLines: [
+        "Stay low if you see torn tarps or spikes ahead.",
+        "Found an old stairwell hatch earlier. Glowing green down there.",
+        "Keep your pack light and ammo dry."
+      ],
+      homeX: cx,
+      homeZ: cz,
+      targetX: grounded.x,
+      targetZ: grounded.z,
+      patrolTimer: 2 + seq % 5,
+      stridePhase: 0,
+      moveSpeed: 1.55,
+      isAiming: false,
+      fireCooldown: 0.6,
+      muzzleFlashTimer: 0,
+      hp: 95,
+      maxHp: 95,
+      alive: true,
+      hitFlashTimer: 0,
+      weaponCode: dynWeapon,
+      isWanderer: true,
+      groupId,
+      isLeader: i === 0,
+      hostileToPlayer: false
+    });
+  }
+  return out;
+}
+var TRADER_NAMES = ["Silas", "Mae", "Cal", "June", "Hector", "Nell"];
+function advanceTraderRouteWaypoint(npc, reachDistM = 4.5) {
+  const route = npc.tradeRoute;
+  if (!route || route.length === 0) return false;
+  const idx = Math.max(0, Math.min(route.length - 1, npc.tradeRouteIdx ?? 0));
+  const wp = route[idx];
+  const dist = Math.hypot(wp.x - npc.x, wp.z - npc.z);
+  if (dist <= reachDistM) {
+    const nextIdx = (idx + 1) % route.length;
+    npc.tradeRouteIdx = nextIdx;
+    npc.targetX = route[nextIdx].x;
+    npc.targetZ = route[nextIdx].z;
+    return true;
+  }
+  npc.targetX = wp.x;
+  npc.targetZ = wp.z;
+  return false;
+}
+function spawnTravelingTraderSurvivor(world, routeWaypoints, startIndex = 0) {
+  const seq = nextWandererSeq++;
+  const safeRoute = routeWaypoints.length > 0 ? routeWaypoints : [{ x: 0, z: 0 }];
+  const sIdx = Math.max(0, startIndex % safeRoute.length);
+  const start = safeRoute[sIdx];
+  const nextIdx = (sIdx + 1) % safeRoute.length;
+  world.ensureColumn(Math.floor(start.x / 8), Math.floor(start.z / 8));
+  const grounded = findSafeTerrainSpawnY(world, start.x, start.z, 0.24, 1.72);
+  const name = TRADER_NAMES[seq % TRADER_NAMES.length];
+  const dynWeapon = pickRaiderWeaponForRole(seq % 3 === 0 ? "shotgunner" : seq % 2 === 0 ? "lever" : "pistol");
+  return {
+    id: `trader_${seq}`,
+    name: `${name} (Caravan)`,
+    role: "Traveling Trader",
+    x: grounded.x,
+    y: grounded.y,
+    z: grounded.z,
+    streetY: grounded.y,
+    vy: 0,
+    yaw: 0,
+    shirtHex: 7296312,
+    pantsHex: 3949384,
+    hatHex: 4929572,
+    backpackHex: 8082992,
+    gearVariant: 3,
+    questIds: [],
+    greeting: "Hauling supplies between towns. Need ammo, meds, or trail rations?",
+    idleLines: [
+      "Road between towns gets rougher after dusk.",
+      "Got fresh cartridges and canned goods in the pack.",
+      "Keep your iron holstered and we can trade fair."
+    ],
+    homeX: start.x,
+    homeZ: start.z,
+    targetX: safeRoute[nextIdx].x,
+    targetZ: safeRoute[nextIdx].z,
+    patrolTimer: 12,
+    stridePhase: 0,
+    moveSpeed: 1.45,
+    isAiming: false,
+    gunLowered: true,
+    fireCooldown: 0.7,
+    muzzleFlashTimer: 0,
+    hp: 115,
+    maxHp: 115,
+    alive: true,
+    hitFlashTimer: 0,
+    isShopkeeper: true,
+    isWanderer: true,
+    isTrader: true,
+    tradeRoute: safeRoute,
+    tradeRouteIdx: nextIdx,
+    weaponCode: dynWeapon,
+    hostileToPlayer: false
+  };
+}
+function areNpcsSameTown(a, b) {
+  if (a.isWanderer || b.isWanderer || a.isTrader || b.isTrader) return false;
+  if (a.townId && b.townId) return a.townId === b.townId;
+  if (a.townCenterX !== void 0 && a.townCenterZ !== void 0 && b.townCenterX !== void 0 && b.townCenterZ !== void 0) {
+    return Math.hypot(a.townCenterX - b.townCenterX, a.townCenterZ - b.townCenterZ) <= 96;
+  }
+  return false;
+}
+function getNpcStealthCover(world, ax, ay, az, bx, by, bz) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.25) return "open";
+  const ndx = dx / dist;
+  const ndy = dy / dist;
+  const ndz = dz / dist;
+  const solidHit = world.raycast(ax, ay, az, ndx, ndy, ndz, dist, false);
+  const foliageHit = world.raycast(ax, ay, az, ndx, ndy, ndz, dist, true);
+  return classifyStealthLineOfSight(
+    solidHit ? solidHit.distanceM : null,
+    foliageHit ? foliageHit.distanceM : null,
+    dist
+  );
+}
+function turnTownHostile(anchorNpc, allNpcs, targetX, targetZ) {
+  const newlyHostile = [];
+  const ensureMind = (target) => {
+    if (!target.mind) {
+      const hasRanged = !target.weaponCode || !target.weaponCode.startsWith("melee_");
+      target.mind = createAiMind(target.isShopkeeper ? "neutral_guard" : "defensive_survivor", {
+        hostileToPlayer: Boolean(target.hostileToPlayer),
+        hasRangedWeapon: hasRanged,
+        bodyYaw: target.bodyYaw ?? target.yaw
+      });
+    }
+    return target.mind;
+  };
+  for (const other of allNpcs) {
+    if (!other.alive) continue;
+    const sameTown = areNpcsSameTown(anchorNpc, other);
+    const sameGroup = Boolean(anchorNpc.groupId && other.groupId === anchorNpc.groupId);
+    if (other.id !== anchorNpc.id && !sameTown && !sameGroup) continue;
+    const wasHostile = Boolean(other.hostileToPlayer || other.mind?.hostileToPlayer);
+    other.hostileToPlayer = true;
+    other.investigateTimer = 0;
+    other.investigateX = void 0;
+    other.investigateZ = void 0;
+    other.investigateReason = void 0;
+    provokeAiMind(ensureMind(other), targetX, targetZ);
+    if (!wasHostile) newlyHostile.push(other);
+  }
+  return newlyHostile;
+}
+var npcAiTick = 0;
+var globalNpcChatCooldown = 0;
+var npcThreatCache = /* @__PURE__ */ new Map();
+var townDoorwayCache = /* @__PURE__ */ new Map();
+var npcGroundCache = /* @__PURE__ */ new Map();
+var _npcRaiderById = /* @__PURE__ */ new Map();
+var _npcInfectedById = /* @__PURE__ */ new Map();
+function resetNpcAiCaches() {
+  npcAiTick = 0;
+  globalNpcChatCooldown = 0;
+  npcThreatCache.clear();
+  townDoorwayCache.clear();
+  npcGroundCache.clear();
+  _npcRaiderById.clear();
+  _npcInfectedById.clear();
+  sharedNpcTrappedRegister.resetAll();
+  sharedNpcPathCache.resetAll();
+}
+function isPineDoorBlock(id) {
+  return id === BLOCK_IDS.PINE_DOOR_PANEL || id === BLOCK_IDS.PINE_DOOR_OPEN;
+}
+function hasRoofOverhead(world, vx, startVy, vz) {
+  const maxVy = Math.min(world.sizeY - 1, startVy + 14);
+  for (let y = startVy + 3; y <= maxVy; y++) {
+    const id = world.getBlock(vx, y, vz);
+    if (id !== BLOCK_IDS.AIR && id !== BLOCK_IDS.SNOWMELT_WATER && world.isSolid(vx, y, vz)) {
+      return true;
+    }
+  }
+  return false;
+}
+function getTownDoorways(world, centerX, centerZ, refY) {
+  const key = `${Math.round(centerX)},${Math.round(centerZ)}`;
+  const cached = townDoorwayCache.get(key);
+  if (cached && npcAiTick - cached.lastScanTick < 900) {
+    return cached.doors;
+  }
+  const doors = [];
+  const cvx = Math.floor(centerX / VOXEL_SIZE);
+  const cvz = Math.floor(centerZ / VOXEL_SIZE);
+  const baseVy = Math.max(2, Math.floor(refY / VOXEL_SIZE));
+  const minVy = Math.max(1, baseVy - 3);
+  const maxVy = Math.min(world.sizeY - 3, baseVy + 4);
+  const scanRadVox = 144;
+  const isDoorAny = (bid) => isPineDoorBlock(bid) || bid === BLOCK_IDS.IRON_DOOR_CLOSED || bid === BLOCK_IDS.IRON_DOOR_OPEN;
+  for (let vz = cvz - scanRadVox; vz <= cvz + scanRadVox; vz += 1) {
+    for (let vx = cvx - scanRadVox; vx <= cvx + scanRadVox; vx += 1) {
+      for (let vy = minVy; vy <= maxVy; vy++) {
+        const id = world.getBlock(vx, vy, vz);
+        if (!isDoorAny(id)) continue;
+        if (isDoorAny(world.getBlock(vx, vy - 1, vz))) continue;
+        const wSolid = world.isSolid(vx - 1, vy, vz) && !isDoorAny(world.getBlock(vx - 1, vy, vz));
+        const eSolid = world.isSolid(vx + 1, vy, vz) && !isDoorAny(world.getBlock(vx + 1, vy, vz));
+        const nSolid = world.isSolid(vx, vy, vz - 1) && !isDoorAny(world.getBlock(vx, vy, vz - 1));
+        const sSolid = world.isSolid(vx, vy, vz + 1) && !isDoorAny(world.getBlock(vx, vy, vz + 1));
+        let dx = 0;
+        let dz = 0;
+        if (wSolid && eSolid && !nSolid && !sSolid) {
+          dz = 1;
+        } else if (nSolid && sSolid && !wSolid && !eSolid) {
+          dx = 1;
+        } else if (!nSolid && !sSolid) {
+          dz = 1;
+        } else if (!wSolid && !eSolid) {
+          dx = 1;
+        } else {
+          continue;
+        }
+        const roofPos = hasRoofOverhead(world, vx + dx * 2, vy, vz + dz * 2) || hasRoofOverhead(world, vx + dx * 4, vy, vz + dz * 4);
+        const roofNeg = hasRoofOverhead(world, vx - dx * 2, vy, vz - dz * 2) || hasRoofOverhead(world, vx - dx * 4, vy, vz - dz * 4);
+        if (roofPos === roofNeg && !roofPos) continue;
+        const inSign = roofPos && !roofNeg ? 1 : roofNeg && !roofPos ? -1 : 1;
+        const outSign = -inSign;
+        const cxM = (vx + 0.5) * VOXEL_SIZE;
+        const czM = (vz + 0.5) * VOXEL_SIZE;
+        doors.push({
+          vx,
+          vy,
+          vz,
+          inX: cxM + dx * inSign * 2.6,
+          inZ: czM + dz * inSign * 2.6,
+          outX: cxM + dx * outSign * 1.65,
+          outZ: czM + dz * outSign * 1.65
+        });
+        if (doors.length >= 96) break;
+      }
+      if (doors.length >= 96) break;
+    }
+    if (doors.length >= 96) break;
+  }
+  townDoorwayCache.set(key, { lastScanTick: npcAiTick, doors });
+  return doors;
+}
+function findClosedDoorBetween(world, x, y, z, ang) {
+  const feetVy = Math.max(0, Math.floor((y + 0.25) / VOXEL_SIZE));
+  const sinA = Math.sin(ang);
+  const cosA = Math.cos(ang);
+  for (const distM of [0.68, 1.15]) {
+    const checkX = x + sinA * distM;
+    const checkZ = z + cosA * distM;
+    const vx = Math.floor(checkX / VOXEL_SIZE);
+    const vz = Math.floor(checkZ / VOXEL_SIZE);
+    for (let dy = 0; dy <= 2; dy++) {
+      const bid = world.getBlock(vx, feetVy + dy, vz);
+      if (bid === BLOCK_IDS.PINE_DOOR_PANEL) {
+        let botVy = feetVy + dy;
+        while (botVy > 0 && world.getBlock(vx, botVy - 1, vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+          botVy--;
+        }
+        return { vx, vy: botVy, vz };
+      }
+    }
+  }
+  return null;
+}
+function stepTownNpcsCombat(npcs, infected, raiders, world, dt, playerX, playerZ, outEvents, playerYaw, playerY, playerStance = "stand", playerVulnerable = true) {
+  npcAiTick = npcAiTick + 1 | 0;
+  if (globalNpcChatCooldown > 0) globalNpcChatCooldown = Math.max(0, globalNpcChatCooldown - dt);
+  const shots = [];
+  _npcRaiderById.clear();
+  const raiderById = _npcRaiderById;
+  for (let i = 0; i < raiders.length; i++) raiderById.set(raiders[i].id, raiders[i]);
+  _npcInfectedById.clear();
+  const infectedById = _npcInfectedById;
+  for (let i = 0; i < infected.length; i++) infectedById.set(infected[i].id, infected[i]);
+  const npcRadius = 0.21;
+  const applyNpcGravity = (npc) => {
+    const colX = Math.floor(npc.x / 8);
+    const colZ = Math.floor(npc.z / 8);
+    if (world.hasColumnGenerator && !world.isColumnGenerated(colX, colZ)) {
+      npcGroundCache.delete(npc.id);
+      if (npc.streetY !== void 0 && Number.isFinite(npc.streetY)) {
+        npc.y = npc.streetY;
+      }
+      npc.vy = 0;
+      return;
+    }
+    const pDx = playerX !== void 0 ? npc.x - playerX : 0;
+    const pDz = playerZ !== void 0 ? npc.z - playerZ : 0;
+    const far = pDx * pDx + pDz * pDz > 1600;
+    let cached = npcGroundCache.get(npc.id);
+    const justLoaded = !cached;
+    const maybeAirborne = !cached || npc.y - cached.floorY > 0.35;
+    if (!cached || !far || maybeAirborne || (npcAiTick + npc.id.length & 3) === 0) {
+      let floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58, true);
+      if (!Number.isFinite(floorY) || floorY <= 0) {
+        floorY = world.getStandableTerrainHeightAt(npc.x, npc.z);
+      }
+      const wSurf = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+      cached = { floorY, wSurf };
+      npcGroundCache.set(npc.id, cached);
+    }
+    const inWater = cached.wSurf > 0 && cached.wSurf - cached.floorY > 0.62;
+    npc.isSwimming = inWater;
+    if (justLoaded && !inWater && (npc.vy ?? 0) === 0 && cached.floorY > 0 && Math.abs(npc.y - cached.floorY) > 0.6) {
+      npc.y = cached.floorY;
+      npc.streetY = cached.floorY;
+      npc.vy = 0;
+      return;
+    }
+    if (!inWater || (npc.vy ?? 0) <= 0.25) {
+      resolveEntityVerticalMove(npc, inWater ? Math.max(cached.floorY, cached.wSurf - 0.94) : cached.floorY, 0.58, inWater, dt);
+    } else {
+      resolveEntityVerticalMove(npc, cached.floorY + 0.5, 0.58, false, dt);
+    }
+    if (!inWater && cached.floorY > 0 && Math.abs(npc.y - cached.floorY) <= 0.08 && (npc.vy ?? 0) === 0) {
+      npc.streetY = cached.floorY;
+    }
+  };
+  const isWalkableTownSurface = (wx, wy, wz, streetBaseY) => {
+    if (wy > streetBaseY + 1.65) return false;
+    const vx = Math.floor(wx / VOXEL_SIZE);
+    const vz = Math.floor(wz / VOXEL_SIZE);
+    const vy = Math.max(0, Math.floor((wy - 0.06) / VOXEL_SIZE));
+    const blk = world.getBlock(vx, vy, vz);
+    if (blk === BLOCK_IDS.CEDAR_SHINGLE_ROOF || blk === BLOCK_IDS.SLATE_ROOF_TILE || blk === BLOCK_IDS.CEDAR_ROOF_STAIRS || blk === BLOCK_IDS.SLATE_ROOF_STAIRS || blk === BLOCK_IDS.CORRUGATED_TIN_SHEET || blk === BLOCK_IDS.SNOWMELT_WATER || blk === BLOCK_IDS.NUCLEAR_SLUDGE || blk === 177 || blk === 178 || blk === 179) {
+      return false;
+    }
+    const above = world.getBlock(vx, vy + 1, vz);
+    if (above === BLOCK_IDS.SNOWMELT_WATER || above === BLOCK_IDS.NUCLEAR_SLUDGE) return false;
+    return true;
+  };
+  const townAssistTargets = /* @__PURE__ */ new Map();
+  const npcsByTown = /* @__PURE__ */ new Map();
+  for (let i = 0; i < npcs.length; i++) {
+    const n = npcs[i];
+    if (!n.alive || n.isWanderer || n.isTrader || !n.townId) continue;
+    let bucket = npcsByTown.get(n.townId);
+    if (!bucket) {
+      bucket = [];
+      npcsByTown.set(n.townId, bucket);
+    }
+    bucket.push(n);
+  }
+  let anyIndoorNpc = false;
+  for (const bucket of npcsByTown.values()) {
+    for (let bi = 0; bi < bucket.length; bi++) {
+      if (bucket[bi].routineState === "indoors") {
+        anyIndoorNpc = true;
+        break;
+      }
+    }
+    if (anyIndoorNpc) break;
+  }
+  const zombieRescueSnaps = anyIndoorNpc ? infected.filter((z) => z.alive).map((z) => ({
+    id: String(z.id),
+    alive: z.alive,
+    x: z.x,
+    z: z.z,
+    bangingDoor: Boolean(z.bangingDoor)
+  })) : [];
+  if (anyIndoorNpc) for (const [tid, bucket] of npcsByTown.entries()) {
+    const npcSnaps = bucket.map((n) => {
+      const doorX = n.activeDoor ? (n.activeDoor.vx + 0.5) * VOXEL_SIZE : n.x;
+      const doorZ = n.activeDoor ? (n.activeDoor.vz + 0.5) * VOXEL_SIZE : n.z;
+      let trappedInside = false;
+      if (n.routineState === "indoors") {
+        for (let zi = 0; zi < zombieRescueSnaps.length; zi++) {
+          const z = zombieRescueSnaps[zi];
+          const dx = z.x - doorX;
+          const dz = z.z - doorZ;
+          if (dx * dx + dz * dz <= 182.25) {
+            trappedInside = true;
+            break;
+          }
+        }
+      }
+      return {
+        id: n.id,
+        alive: n.alive,
+        x: n.x,
+        z: n.z,
+        trappedInside,
+        doorX,
+        doorZ
+      };
+    });
+    const rescueEval = evaluateTownRescueState(npcSnaps, zombieRescueSnaps, false, 14);
+    if (rescueEval.assistTarget) {
+      townAssistTargets.set(tid, rescueEval.assistTarget);
+    }
+  }
+  for (let nIdx = 0; nIdx < npcs.length; nIdx++) {
+    const npc = npcs[nIdx];
+    if (npc.hitFlashTimer > 0) npc.hitFlashTimer = Math.max(0, npc.hitFlashTimer - dt);
+    if (npc.stumbleTimer && npc.stumbleTimer > 0) {
+      npc.stumbleTimer = Math.max(0, npc.stumbleTimer - dt);
+    }
+    if (npc.hitTwitchTimer && npc.hitTwitchTimer > 0) {
+      npc.hitTwitchTimer = Math.max(0, npc.hitTwitchTimer - dt);
+    }
+    if (!npc.alive) {
+      npc.moveSpeed = 0;
+      npc.isAiming = false;
+      npc.deadAgeSec = (npc.deadAgeSec ?? 0) + dt;
+      npcThreatCache.delete(npc.id);
+      sharedNpcTrappedRegister.clear(npc.id);
+      sharedNpcPathCache.clear(npc.id);
+      continue;
+    }
+    if (playerX !== void 0 && playerZ !== void 0 && playerYaw !== void 0 && !npc.hostileToPlayer) {
+      const dxp = npc.x - playerX;
+      const dzp = npc.z - playerZ;
+      const d2p = dxp * dxp + dzp * dzp;
+      if (d2p > 0.2 && d2p < 225) {
+        const dp = Math.sqrt(d2p);
+        const fxp = -Math.sin(playerYaw);
+        const fzp = -Math.cos(playerYaw);
+        const dot = (dxp * fxp + dzp * fzp) / dp;
+        npc.gunLowered = dot >= 0.9;
+      } else {
+        npc.gunLowered = false;
+      }
+    } else if (!npc.hostileToPlayer) {
+      npc.gunLowered = false;
+    }
+    if (npc.muzzleFlashTimer > 0) npc.muzzleFlashTimer = Math.max(0, npc.muzzleFlashTimer - dt);
+    if (npc.fireCooldown > 0) npc.fireCooldown = Math.max(0, npc.fireCooldown - dt);
+    if (npc.chatCooldown && npc.chatCooldown > 0) npc.chatCooldown = Math.max(0, npc.chatCooldown - dt);
+    if (npc.houseVisitCooldown && npc.houseVisitCooldown > 0) npc.houseVisitCooldown = Math.max(0, npc.houseVisitCooldown - dt);
+    if (npc.pendingDoorClose) {
+      npc.pendingDoorClose.timer -= dt;
+      if (npc.pendingDoorClose.timer <= 0) {
+        const dc = npc.pendingDoorClose;
+        npc.pendingDoorClose = void 0;
+        if (world.getBlock(dc.vx, dc.vy, dc.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+          outEvents?.doorEvents.push({ vx: dc.vx, vy: dc.vy, vz: dc.vz, open: false, npcName: npc.name });
+        }
+      }
+    }
+    if (npc.chatReplyPending) {
+      npc.chatReplyPending.delay -= dt;
+      if (npc.chatReplyPending.delay <= 0) {
+        const rep = npc.chatReplyPending;
+        npc.chatReplyPending = void 0;
+        if (npc.routineState === "chat") {
+          outEvents?.speechEvents.push({
+            npcId: npc.id,
+            speaker: npc.name,
+            text: rep.text,
+            x: npc.x,
+            y: npc.y,
+            z: npc.z
+          });
+        }
+      }
+    }
+    if (!npc.mind) {
+      const hasRanged = !npc.weaponCode || !npc.weaponCode.startsWith("melee_");
+      npc.mind = createAiMind(npc.isShopkeeper ? "neutral_guard" : "defensive_survivor", {
+        hostileToPlayer: Boolean(npc.hostileToPlayer),
+        hasRangedWeapon: hasRanged,
+        bodyYaw: npc.bodyYaw ?? npc.yaw
+      });
+    }
+    if (npc.hitTwitchTimer && npc.hitTwitchTimer > 0) {
+      npc.hitTwitchTimer = Math.max(0, npc.hitTwitchTimer - dt);
+    }
+    if ((npc.meleeSwingTimer ?? 0) > 0) npc.meleeSwingTimer = Math.max(0, (npc.meleeSwingTimer ?? 0) - dt);
+    if ((npc.blockingTimer ?? 0) > 0) npc.blockingTimer = Math.max(0, (npc.blockingTimer ?? 0) - dt);
+    const isHostileToPlayer = Boolean(npc.hostileToPlayer || npc.mind.hostileToPlayer);
+    let threatKind = "none";
+    let targetInf = null;
+    let targetRaider = null;
+    let bestD = isHostileToPlayer ? 30 : 22;
+    const eyeY = npc.y + 1.48;
+    const cached = npcThreatCache.get(npc.id);
+    const shouldRescan = !cached || (nIdx + npcAiTick) % 3 === 0;
+    if (isHostileToPlayer && playerVulnerable && playerX !== void 0 && playerZ !== void 0) {
+      const pTargetY = (playerY ?? npc.y) + (playerStance === "prone" ? 0.38 : playerStance === "crouch" ? 0.92 : 1.25);
+      const pd = Math.hypot(playerX - npc.x, playerZ - npc.z);
+      const cover = pd < 30 ? getNpcStealthCover(world, npc.x, eyeY, npc.z, playerX, pTargetY, playerZ) : "solid";
+      const canSeePlayer = pd < 30 && (cover === "open" || cover === "foliage" && pd < (playerStance === "stand" ? 9.5 : 5.5));
+      stepAiMindMemory(npc.mind, dt, canSeePlayer, playerX, playerZ, false);
+      if (canSeePlayer) {
+        threatKind = "player";
+        bestD = pd;
+      } else if ((cover === "foliage" || cover === "solid" && npc.mind.threatMemorySec > 0) && pd < 24) {
+        npc.investigateX = playerX;
+        npc.investigateZ = playerZ;
+        npc.investigateTimer = Math.max(npc.investigateTimer ?? 0, 5.5);
+        npc.investigateReason = cover === "foliage" ? "foliage_spot" : "last_known";
+      }
+    }
+    const npcNearAnchor = Math.hypot(npc.x - npc.homeX, npc.z - npc.homeZ) < 20;
+    let npcAlliesNearby = 0;
+    for (let oi = 0; oi < npcs.length; oi++) {
+      const other = npcs[oi];
+      if (other !== npc && other.alive !== false && Math.hypot(other.x - npc.x, other.z - npc.z) < 22) npcAlliesNearby++;
+    }
+    const npcRoleLower = (npc.role || "").toLowerCase();
+    const isNpcGuard = npcRoleLower.includes("guard") || npcRoleLower.includes("sheriff") || npcRoleLower.includes("marshal") || npcRoleLower.includes("watch") || npcRoleLower.includes("milit");
+    const hpRatioNpc = (npc.maxHp ?? 100) > 0 ? (npc.hp ?? 100) / (npc.maxHp ?? 100) : 1;
+    npc.tacticalMode = selectHumanTacticalMode({
+      hpRatio: hpRatioNpc,
+      hasThreat: threatKind !== "none" || isHostileToPlayer,
+      canSeeThreat: threatKind !== "none",
+      alertLevel: npc.mind.alertLevel,
+      threatMemorySec: npc.mind.threatMemorySec,
+      distToThreatM: bestD,
+      preferredRangeM: npc.mind.preferredRangeM,
+      aggression: npc.mind.aggression,
+      hasRangedWeapon: npc.mind.hasRangedWeapon,
+      alliesNearby: npcAlliesNearby,
+      enemiesNearby: threatKind !== "none" ? 1 : 0,
+      nearDefendAnchor: npcNearAnchor,
+      isGuardRole: isNpcGuard,
+      hasSoundSuspicion: Boolean(npc.investigateTimer && npc.investigateTimer > 0),
+      inCover: Boolean(npc.inCover)
+    });
+    const npcPosture = getHumanTacticalPosture(npc.tacticalMode, Boolean(npc.inCover));
+    npc.inCover = npcPosture.crouch && !npc.isSwimming;
+    if (!isHostileToPlayer && npc.investigateTimer && npc.investigateTimer > 0 && npc.investigateX !== void 0 && npc.investigateZ !== void 0) {
+      npc.investigateTimer = Math.max(0, npc.investigateTimer - dt);
+      if (playerX !== void 0 && playerZ !== void 0) {
+        const pTargetY = (playerY ?? npc.y) + (playerStance === "prone" ? 0.38 : playerStance === "crouch" ? 0.92 : 1.25);
+        const pd = Math.hypot(playerX - npc.x, playerZ - npc.z);
+        const cover = getNpcStealthCover(world, npc.x, eyeY, npc.z, playerX, pTargetY, playerZ);
+        if (shouldInvestigatorDiscoverPlayer(pd, cover, playerStance)) {
+          const newlyHostile = turnTownHostile(npc, npcs, playerX, playerZ);
+          if (outEvents) {
+            (outEvents.discoveredPlayerEvents ??= []).push({
+              npcId: npc.id,
+              npcName: npc.name,
+              townId: npc.townId,
+              reason: npc.investigateReason ?? "witness_kill",
+              newlyHostileCount: newlyHostile.length
+            });
+          }
+          threatKind = "player";
+          bestD = pd;
+        }
+      }
+      if (threatKind === "none") {
+        const idx = npc.investigateX - npc.x;
+        const idz = npc.investigateZ - npc.z;
+        const iDist = Math.hypot(idx, idz);
+        if (iDist > 1.65) {
+          const baseAng = Math.atan2(idx, idz);
+          const invSpeed = 2.65;
+          const streetBaseY2 = npc.streetY ?? npc.y;
+          let movedInv = false;
+          for (const off of [0, 0.52, -0.52, 1.05, -1.05]) {
+            const ang = baseAng + off;
+            const nx = npc.x + Math.sin(ang) * invSpeed * dt;
+            const nz = npc.z + Math.cos(ang) * invSpeed * dt;
+            if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
+            const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58, true);
+            if (floorY - npc.y <= 0.58 && npc.y - floorY <= 2.2 && isWalkableTownSurface(nx, floorY, nz, streetBaseY2 + 3) && !world.collidesBox(nx, Math.max(npc.y, floorY) + 0.03, nz, npcRadius, 1.72)) {
+              npc.x = nx;
+              npc.z = nz;
+              resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
+              npc.yaw = ang;
+              npc.moveSpeed = invSpeed;
+              npc.stridePhase += invSpeed * dt * 2.4;
+              npc.isAiming = true;
+              movedInv = true;
+              break;
+            }
+          }
+          if (!movedInv) applyNpcGravity(npc);
+        } else {
+          npc.moveSpeed = 0;
+          npc.yaw += Math.sin(npcAiTick * 0.08 + nIdx) * dt * 1.4;
+          applyNpcGravity(npc);
+        }
+        let immediateDanger = false;
+        for (let ii = 0; ii < infected.length; ii++) {
+          const z = infected[ii];
+          if (!z.alive) continue;
+          const dxz = z.x - npc.x;
+          const dzz = z.z - npc.z;
+          if (dxz * dxz + dzz * dzz < 36) {
+            immediateDanger = true;
+            break;
+          }
+        }
+        if (!immediateDanger) continue;
+      }
+    }
+    if (threatKind === "none" && !shouldRescan && cached && cached.kind !== "none" && cached.kind !== "player") {
+      if (cached.kind === "raider" && cached.raiderId !== void 0) {
+        const r = raiderById.get(cached.raiderId);
+        if (r && r.alive) {
+          const d = Math.hypot(r.x - npc.x, r.z - npc.z);
+          if (d < 22) {
+            threatKind = "raider";
+            targetRaider = r;
+            bestD = d;
+          }
+        }
+      } else if (cached.kind === "infected" && cached.infId !== void 0) {
+        const inf = infectedById.get(cached.infId);
+        if (inf && inf.alive) {
+          const d = Math.hypot(inf.x - npc.x, inf.z - npc.z);
+          if (d < 22) {
+            threatKind = "infected";
+            targetInf = inf;
+            bestD = d;
+          }
+        }
+      }
+    }
+    if (threatKind === "none" && shouldRescan) {
+      let c1Kind = "none";
+      let c1Dist = 22;
+      let c1R = null;
+      let c1I = null;
+      let c2Kind = "none";
+      let c2Dist = 22;
+      let c2R = null;
+      let c2I = null;
+      for (let ri = 0; ri < raiders.length; ri++) {
+        const r = raiders[ri];
+        if (!r.alive) continue;
+        const dSq = (r.x - npc.x) ** 2 + (r.z - npc.z) ** 2;
+        if (dSq >= 484) continue;
+        const d = Math.sqrt(dSq);
+        if (d < c1Dist) {
+          c2Kind = c1Kind;
+          c2Dist = c1Dist;
+          c2R = c1R;
+          c2I = c1I;
+          c1Kind = "raider";
+          c1Dist = d;
+          c1R = r;
+          c1I = null;
+        } else if (d < c2Dist) {
+          c2Kind = "raider";
+          c2Dist = d;
+          c2R = r;
+          c2I = null;
+        }
+      }
+      for (let ii = 0; ii < infected.length; ii++) {
+        const inf = infected[ii];
+        if (!inf.alive) continue;
+        const dSq = (inf.x - npc.x) ** 2 + (inf.z - npc.z) ** 2;
+        if (dSq >= 484) continue;
+        const d = Math.sqrt(dSq);
+        if (d < c1Dist) {
+          c2Kind = c1Kind;
+          c2Dist = c1Dist;
+          c2R = c1R;
+          c2I = c1I;
+          c1Kind = "infected";
+          c1Dist = d;
+          c1I = inf;
+          c1R = null;
+        } else if (d < c2Dist) {
+          c2Kind = "infected";
+          c2Dist = d;
+          c2I = inf;
+          c2R = null;
+        }
+      }
+      const testLos = (kind, d, r, inf) => {
+        if (kind === "raider" && r) {
+          const dx2 = r.x - npc.x;
+          const dy = r.y + 1.25 - eyeY;
+          const dz2 = r.z - npc.z;
+          const len = Math.hypot(dx2, dy, dz2) || 1;
+          if (!world.raycast(npc.x, eyeY, npc.z, dx2 / len, dy / len, dz2 / len, Math.max(0.2, d - 0.35), true)) {
+            bestD = d;
+            threatKind = "raider";
+            targetRaider = r;
+            targetInf = null;
+            return true;
+          }
+        } else if (kind === "infected" && inf) {
+          const dx2 = inf.x - npc.x;
+          const dy = inf.y + (inf.archetype === "crawler" ? 0.35 : 1.2) - eyeY;
+          const dz2 = inf.z - npc.z;
+          const len = Math.hypot(dx2, dy, dz2) || 1;
+          if (!world.raycast(npc.x, eyeY, npc.z, dx2 / len, dy / len, dz2 / len, Math.max(0.2, d - 0.35), true)) {
+            bestD = d;
+            threatKind = "infected";
+            targetInf = inf;
+            targetRaider = null;
+            return true;
+          }
+        }
+        return false;
+      };
+      if (!testLos(c1Kind, c1Dist, c1R, c1I)) {
+        testLos(c2Kind, c2Dist, c2R, c2I);
+      }
+      npcThreatCache.set(npc.id, {
+        kind: threatKind,
+        infId: targetInf?.id,
+        raiderId: targetRaider?.id,
+        dist: bestD
+      });
+    }
+    if (threatKind !== "none") {
+      npc.isAiming = true;
+      npc.gunLowered = false;
+      npc.moveSpeed = 0;
+      npc.chatPartnerId = void 0;
+      npc.chatReplyPending = void 0;
+      const tx = threatKind === "player" ? playerX : threatKind === "raider" ? targetRaider.x : targetInf.x;
+      const ty = threatKind === "player" ? (playerY ?? npc.y) + 1.2 : threatKind === "raider" ? targetRaider.y + 1.2 : targetInf.y + (targetInf.archetype === "crawler" ? 0.35 : 1.2);
+      const tz = threatKind === "player" ? playerZ : threatKind === "raider" ? targetRaider.z : targetInf.z;
+      const hpRatio = npc.hp / Math.max(1, npc.maxHp);
+      const isDisarmedNpc = Boolean(npc.disarmedFlee) || npc.weaponCode === "none";
+      const isMeleeNpc = !isDisarmedNpc && Boolean(npc.weaponCode && npc.weaponCode.startsWith("melee_"));
+      const tactic = isDisarmedNpc ? "flee" : selectAiTactic(npc.mind, hpRatio, bestD, true, true);
+      npc.adsClose = !isDisarmedNpc && !isMeleeNpc && bestD > 3.5 && bestD < 32 && tactic !== "flee";
+      const shouldRetreat = isDisarmedNpc || !isMeleeNpc && (tactic === "flee" || tactic === "retreat" && hpRatio < 0.35);
+      const shouldAdvance = !isDisarmedNpc && (isMeleeNpc && bestD > 1.65 || !isMeleeNpc && tactic === "engage_ranged" && bestD > 16.5 && threatKind === "player");
+      if (isMeleeNpc && bestD <= 2.6 && npc.fireCooldown > 0.25 && (npc.blockingTimer ?? 0) <= 0 && Math.random() < dt * 1.4) {
+        npc.blockingTimer = 0.52 + Math.random() * 0.35;
+      } else if (!isMeleeNpc && bestD <= 2.4 && (npc.blockingTimer ?? 0) <= 0 && Math.random() < dt * 1.1) {
+        npc.blockingTimer = 0.42 + Math.random() * 0.25;
+      }
+      if (shouldRetreat || shouldAdvance) {
+        const streetBaseY2 = npc.streetY ?? npc.y;
+        const moveYaw = shouldRetreat ? Math.atan2(npc.x - tx, npc.z - tz) : Math.atan2(tx - npc.x, tz - npc.z);
+        const goalX = npc.x + Math.sin(moveYaw) * 6;
+        const goalZ = npc.z + Math.cos(moveYaw) * 6;
+        const wp = sharedNpcPathCache.getNextWaypoint(npc.id, world, npc.x, npc.y, npc.z, goalX, goalZ, dt, {
+          radius: npcRadius,
+          height: 1.72,
+          maxStepM: 0.58,
+          maxJumpM: 0.58,
+          maxDropM: 1.8,
+          allowWater: false,
+          avoidSludge: true,
+          avoidRoofs: true,
+          maxExpansions: 80,
+          maxRadiusM: 10
+        });
+        const rBaseYaw = Math.atan2(wp.x - npc.x, wp.z - npc.z);
+        const combatDoor = findClosedDoorBetween(world, npc.x, npc.y, npc.z, rBaseYaw);
+        if (combatDoor) {
+          const samePending = npc.pendingDoorClose && npc.pendingDoorClose.vx === combatDoor.vx && npc.pendingDoorClose.vy === combatDoor.vy && npc.pendingDoorClose.vz === combatDoor.vz;
+          if (!samePending) {
+            outEvents?.doorEvents.push({ vx: combatDoor.vx, vy: combatDoor.vy, vz: combatDoor.vz, open: true, npcName: npc.name });
+            npc.pendingDoorClose = { vx: combatDoor.vx, vy: combatDoor.vy, vz: combatDoor.vz, timer: 3.2 };
+          }
+        }
+        if ((npcAiTick + nIdx & 15) === 0) {
+          for (let oi = 0; oi < npcs.length; oi++) {
+            const ally = npcs[oi];
+            if (!ally.alive || ally.id === npc.id) continue;
+            const adx = ally.x - npc.x;
+            const adz = ally.z - npc.z;
+            if (adx * adx + adz * adz < 256) {
+              ally.investigateX = tx;
+              ally.investigateZ = tz;
+              ally.investigateTimer = Math.max(ally.investigateTimer ?? 0, 6);
+            }
+          }
+        }
+        const npcLegMult = npc.woundedLeg === "left" || npc.woundedLeg === "right" ? 0.54 : 1;
+        const combatMoveSpeed = (tactic === "flee" ? 3.55 : shouldAdvance ? 2.85 : 2.15) * npcLegMult;
+        let moved = false;
+        for (const off of NPC_COMBAT_STEER_ANGLES) {
+          const ang = rBaseYaw + off;
+          const nx = npc.x + Math.sin(ang) * combatMoveSpeed * dt;
+          const nz = npc.z + Math.cos(ang) * combatMoveSpeed * dt;
+          if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
+          const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58, true);
+          if (floorY - npc.y <= 0.58 && npc.y - floorY <= 1.8 && isWalkableTownSurface(nx, floorY, nz, streetBaseY2) && !world.collidesBox(nx, Math.max(npc.y, floorY) + 0.03, nz, npcRadius, 1.72)) {
+            npc.x = nx;
+            npc.z = nz;
+            resolveEntityVerticalMove(npc, floorY, 0.58, false, dt);
+            npc.moveSpeed = combatMoveSpeed;
+            npc.stridePhase += combatMoveSpeed * dt * 2.5;
+            moved = true;
+            break;
+          }
+        }
+        if (!moved) applyNpcGravity(npc);
+      } else {
+        applyNpcGravity(npc);
+      }
+      const aimYaw = Math.atan2(tx - npc.x, tz - npc.z);
+      const rawDyaw = aimYaw - npc.yaw;
+      const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
+      const hb = computeHeadBodyAngles({
+        aimYaw,
+        aimPitch: 0,
+        currentBodyYaw: npc.bodyYaw ?? npc.yaw,
+        moving: npc.moveSpeed > 0.25,
+        dt
+      });
+      npc.bodyYaw = hb.bodyYaw;
+      npc.headYaw = hb.headYaw;
+      npc.yaw = (Number.isFinite(npc.yaw) ? npc.yaw : 0) + dyaw * Math.min(1, dt * 7.2);
+      const maxAttackDist = isMeleeNpc ? 2.25 : 28;
+      if (npc.isSwimming) {
+        npc.muzzleFlashTimer = 0;
+      }
+      if (!npc.isSwimming && npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.42 && bestD <= maxAttackDist) {
+        const sdx = tx - npc.x;
+        const sdy = ty - eyeY;
+        const sdz = tz - npc.z;
+        const sLen = Math.hypot(sdx, sdy, sdz) || 1;
+        if (!world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
+          if (isMeleeNpc) {
+            npc.fireCooldown = 0.78 + Math.random() * 0.24;
+            npc.muzzleFlashTimer = 0;
+            npc.meleeSwingTimer = 0.42;
+            npc.blockingTimer = 0;
+          } else {
+            const wStats = getWeaponFireRateStats(npc.weaponCode || "wpn_akm_762");
+            npc.fireCooldown = Math.max(0.18, wStats.shotIntervalSec * (0.95 + Math.random() * 0.35));
+            npc.muzzleFlashTimer = 0.08;
+          }
+          const hitRoll = isMeleeNpc ? Math.abs(sdy) <= 1.7 : Math.random() < (threatKind === "player" ? 0.48 : 0.62);
+          const shot = {
+            fromX: npc.x,
+            fromY: eyeY,
+            fromZ: npc.z,
+            toX: tx + (hitRoll ? 0 : (Math.random() - 0.5) * 1.4),
+            toY: ty + (hitRoll ? 0 : (Math.random() - 0.5) * 0.5),
+            toZ: tz + (hitRoll ? 0 : (Math.random() - 0.5) * 1.4),
+            isMelee: isMeleeNpc,
+            npcName: npc.name
+          };
+          if (hitRoll) {
+            const dx2 = sdx / Math.max(0.1, bestD);
+            const dz2 = sdz / Math.max(0.1, bestD);
+            if (threatKind === "player") {
+              shot.hitPlayer = true;
+              shot.playerDamage = isMeleeNpc ? 14 : 11;
+            } else if (threatKind === "infected" && targetInf) {
+              const hit = applyInfectedBallisticHit(
+                targetInf,
+                Math.random() < 0.25 ? "head" : "torso",
+                isMeleeNpc ? 750 : 1550,
+                isMeleeNpc ? 0 : 2,
+                dx2,
+                dz2,
+                npc.x,
+                npc.z,
+                infected
+              );
+              shot.hitInfectedId = targetInf.id;
+              if (hit.killed) shot.killedInfectedId = targetInf.id;
+            } else if (threatKind === "raider" && targetRaider) {
+              const hit = applyRaiderHit(
+                targetRaider,
+                Math.random() < 0.25 ? "head" : "torso",
+                isMeleeNpc ? 680 : 1350,
+                dx2,
+                dz2,
+                world
+              );
+              shot.hitRaiderId = targetRaider.id;
+              if (hit.killed) shot.killedRaiderId = targetRaider.id;
+            }
+          }
+          if (!isMeleeNpc || threatKind === "player") shots.push(shot);
+        }
+      }
+      continue;
+    }
+    npc.isAiming = false;
+    npc.patrolTimer -= dt;
+    const centerX = npc.townCenterX ?? npc.homeX;
+    const centerZ = npc.townCenterZ ?? npc.homeZ;
+    const streetBaseY = npc.streetY ?? npc.y;
+    const isShopkeeper = npc.id === "npc_marge" || npc.id === "npc_carol" || npc.id === "npc_dale" || npc.id === "npc_tessa";
+    npc.isShopkeeper = isShopkeeper;
+    const distToPlayer = playerX !== void 0 && playerZ !== void 0 ? Math.hypot(playerX - npc.x, playerZ - npc.z) : Infinity;
+    const busyWithHouse = npc.routineState === "visit_house" || npc.routineState === "indoors" || npc.routineState === "exit_house";
+    const nearPlayer = !busyWithHouse && distToPlayer < (isShopkeeper ? 3.2 : 2.1) && (isShopkeeper || npc.routineState !== "stroll" && npc.routineState !== "chat");
+    if (nearPlayer && playerX !== void 0 && playerZ !== void 0) {
+      npc.moveSpeed = 0;
+      applyNpcGravity(npc);
+      const lookYaw = Math.atan2(playerX - npc.x, playerZ - npc.z);
+      let dyaw = lookYaw - npc.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      npc.yaw += dyaw * Math.min(1, dt * 4.4);
+      continue;
+    }
+    if (!isShopkeeper && !busyWithHouse && npc.routineState !== "chat" && (!npc.chatCooldown || npc.chatCooldown <= 0) && globalNpcChatCooldown <= 0) {
+      for (let j = nIdx + 1; j < npcs.length; j++) {
+        const other = npcs[j];
+        if (!other.alive || other.isAiming || other.routineState === "chat") continue;
+        if (other.id === "npc_marge" || other.id === "npc_carol" || other.id === "npc_dale" || other.id === "npc_tessa") continue;
+        if (other.routineState === "visit_house" || other.routineState === "indoors" || other.routineState === "exit_house") continue;
+        if (other.chatCooldown && other.chatCooldown > 0) continue;
+        const dMate = Math.hypot(other.x - npc.x, other.z - npc.z);
+        if (dMate >= 1.1 && dMate <= 4.5) {
+          const ex = TOWN_NPC_CHAT_EXCHANGES[Math.floor(Math.random() * TOWN_NPC_CHAT_EXCHANGES.length)];
+          const chatDur = 6.2 + Math.random() * 2.5;
+          npc.routineState = "chat";
+          npc.chatPartnerId = other.id;
+          npc.patrolTimer = chatDur;
+          npc.chatCooldown = 28 + Math.random() * 18;
+          other.routineState = "chat";
+          other.chatPartnerId = npc.id;
+          other.patrolTimer = chatDur;
+          other.chatCooldown = 28 + Math.random() * 18;
+          other.chatReplyPending = { partnerId: npc.id, text: ex[1], delay: 2.6 + Math.random() * 0.8 };
+          globalNpcChatCooldown = 14 + Math.random() * 10;
+          outEvents?.speechEvents.push({
+            npcId: npc.id,
+            speaker: npc.name,
+            text: ex[0],
+            x: npc.x,
+            y: npc.y,
+            z: npc.z
+          });
+          break;
+        }
+      }
+    }
+    if (isShopkeeper) {
+      const distHome = Math.hypot(npc.homeX - npc.x, npc.homeZ - npc.z);
+      if (distHome > 2.2) {
+        npc.targetX = npc.homeX;
+        npc.targetZ = npc.homeZ;
+        npc.routineState = "stroll";
+      } else if (npc.patrolTimer <= 0) {
+        if (npc.routineState === "stroll") {
+          npc.routineState = "pause";
+          npc.patrolTimer = 4.5 + Math.random() * 5;
+        } else {
+          npc.routineState = "stroll";
+          npc.patrolTimer = 3 + Math.random() * 3;
+          const ang = Math.random() * Math.PI * 2;
+          npc.targetX = npc.homeX + Math.cos(ang) * 1.4;
+          npc.targetZ = npc.homeZ + Math.sin(ang) * 1.4;
+        }
+      }
+    } else if (npc.routineState === "indoors") {
+      npc.indoorTimer = (npc.indoorTimer ?? 0) - dt;
+      npc.moveSpeed = 0;
+      applyNpcGravity(npc);
+      const doorCheckX = npc.activeDoor ? (npc.activeDoor.vx + 0.5) * VOXEL_SIZE : npc.x;
+      const doorCheckZ = npc.activeDoor ? (npc.activeDoor.vz + 0.5) * VOXEL_SIZE : npc.z;
+      let zombieRightOutside = false;
+      for (let zi = 0; zi < infected.length; zi++) {
+        const z = infected[zi];
+        if (!z.alive) continue;
+        const dx2 = z.x - doorCheckX;
+        const dz2 = z.z - doorCheckZ;
+        if (dx2 * dx2 + dz2 * dz2 <= 110.25) {
+          zombieRightOutside = true;
+          break;
+        }
+      }
+      if (zombieRightOutside) {
+        npc.indoorTimer = Math.max(npc.indoorTimer ?? 0, 2.5);
+      } else if (npc.indoorTimer <= 0) {
+        if (npc.activeDoor) {
+          npc.routineState = "exit_house";
+          npc.targetX = npc.activeDoor.outX;
+          npc.targetZ = npc.activeDoor.outZ;
+          npc.activeDoor.opened = false;
+          npc.patrolTimer = 9;
+        } else {
+          npc.routineState = "stroll";
+          npc.patrolTimer = 5;
+        }
+      }
+      continue;
+    } else if (!npc.isWanderer && !npc.isTrader && npc.routineState !== "visit_house" && npc.routineState !== "exit_house" && (npc.hp / Math.max(1, npc.maxHp) < 0.72 || (() => {
+      let nearZ = 0;
+      for (let zi = 0; zi < infected.length; zi++) {
+        const z = infected[zi];
+        if (!z.alive) continue;
+        const dx2 = z.x - npc.x;
+        const dz2 = z.z - npc.z;
+        if (dx2 * dx2 + dz2 * dz2 <= 196 && ++nearZ >= 2) return true;
+      }
+      return false;
+    })())) {
+      const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
+      if (doorways.length > 0) {
+        let bestDoor = doorways[0];
+        let bestDoorDistSq = Infinity;
+        for (const d of doorways) {
+          const dx2 = d.outX - npc.x;
+          const dz2 = d.outZ - npc.z;
+          const ddSq = dx2 * dx2 + dz2 * dz2;
+          if (ddSq < bestDoorDistSq) {
+            bestDoorDistSq = ddSq;
+            bestDoor = d;
+          }
+        }
+        npc.activeDoor = { ...bestDoor, opened: false };
+        npc.routineState = "visit_house";
+        npc.targetX = bestDoor.outX;
+        npc.targetZ = bestDoor.outZ;
+        npc.patrolTimer = 18;
+        npc.houseVisitCooldown = 12 + Math.random() * 10;
+      }
+    } else if (!npc.isWanderer && !npc.isTrader && npc.townId && townAssistTargets.has(npc.townId) && npc.routineState !== "visit_house" && npc.routineState !== "exit_house") {
+      const assist = townAssistTargets.get(npc.townId);
+      npc.routineState = "stroll";
+      npc.targetX = assist.x;
+      npc.targetZ = assist.z;
+      npc.patrolTimer = Math.max(npc.patrolTimer, 3);
+    } else if (npc.patrolTimer <= 0) {
+      const prev = npc.routineState;
+      npc.chatPartnerId = void 0;
+      npc.activeDoor = void 0;
+      const roll = Math.random();
+      if (prev === "stroll" && roll < 0.24) {
+        npc.routineState = "pause";
+        npc.patrolTimer = 2 + Math.random() * 3.2;
+      } else if (npc.isTrader && npc.tradeRoute && npc.tradeRoute.length > 0) {
+        advanceTraderRouteWaypoint(npc, 5.5);
+        npc.routineState = "stroll";
+        npc.patrolTimer = 10;
+      } else if (prev !== "visit_house" && (!npc.houseVisitCooldown || npc.houseVisitCooldown <= 0) && roll < 0.78) {
+        const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
+        if (doorways.length > 0) {
+          const picked = doorways[Math.floor(Math.random() * doorways.length)];
+          npc.activeDoor = { ...picked, opened: false };
+          npc.routineState = "visit_house";
+          npc.targetX = picked.outX;
+          npc.targetZ = picked.outZ;
+          npc.patrolTimer = 22;
+          npc.houseVisitCooldown = 12 + Math.random() * 12;
+        } else {
+          npc.routineState = "stroll";
+          npc.patrolTimer = 6 + Math.random() * 6.5;
+          npc.targetX = centerX + (Math.random() * 2 - 1) * 32;
+          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 20;
+        }
+      } else {
+        npc.routineState = "stroll";
+        npc.patrolTimer = 6 + Math.random() * 7.5;
+        if (Math.random() < 0.72) {
+          npc.targetX = centerX + (Math.random() * 2 - 1) * 32;
+          npc.targetZ = centerZ + (Math.random() * 2 - 1) * 20;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 2.5 + Math.random() * 10;
+          npc.targetX = npc.homeX + Math.cos(ang) * rad;
+          npc.targetZ = npc.homeZ + Math.sin(ang) * rad;
+        }
+      }
+    }
+    if (npc.routineState === "pause" || npc.routineState === "chat") {
+      npc.moveSpeed = 0;
+      applyNpcGravity(npc);
+      if (npc.routineState === "chat") {
+        let mate = null;
+        if (npc.chatPartnerId) {
+          for (let i = 0; i < npcs.length; i++) {
+            const o = npcs[i];
+            if (o.id === npc.chatPartnerId && o.alive) {
+              mate = o;
+              break;
+            }
+          }
+        }
+        if (!mate) {
+          let bestMateD2 = 36;
+          for (let i = 0; i < npcs.length; i++) {
+            const other = npcs[i];
+            if (other.id === npc.id || !other.alive) continue;
+            const dx2 = other.x - npc.x;
+            const dz2 = other.z - npc.z;
+            const d2 = dx2 * dx2 + dz2 * dz2;
+            if (d2 < bestMateD2) {
+              bestMateD2 = d2;
+              mate = other;
+            }
+          }
+        }
+        if (mate) {
+          const chatYaw = Math.atan2(mate.x - npc.x, mate.z - npc.z);
+          let dyaw = chatYaw - npc.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          npc.yaw += dyaw * Math.min(1, dt * 4.2);
+        }
+      }
+      continue;
+    }
+    if ((npc.routineState === "visit_house" || npc.routineState === "exit_house") && npc.activeDoor) {
+      const door = npc.activeDoor;
+      const dDoor = Math.hypot((door.vx + 0.5) * VOXEL_SIZE - npc.x, (door.vz + 0.5) * VOXEL_SIZE - npc.z);
+      if (dDoor < 2.25 && !door.opened) {
+        door.opened = true;
+        if (world.getBlock(door.vx, door.vy, door.vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+          outEvents?.doorEvents.push({ vx: door.vx, vy: door.vy, vz: door.vz, open: true, npcName: npc.name });
+        }
+        if (npc.routineState === "visit_house") {
+          npc.targetX = door.inX;
+          npc.targetZ = door.inZ;
+        } else {
+          npc.targetX = door.outX;
+          npc.targetZ = door.outZ;
+        }
+      }
+    }
+    const dx = npc.targetX - npc.x;
+    const dz = npc.targetZ - npc.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.55) {
+      const trapState = sharedNpcTrappedRegister.get(npc.id);
+      if (trapState?.trapped && trapState.relaxTimerSec > 0) {
+        sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, false, false, dt, 1.3);
+        npc.moveSpeed = 0;
+        npc.routineState = "pause";
+        npc.patrolTimer = Math.min(Math.max(0.25, npc.patrolTimer), Math.max(0.25, trapState.relaxTimerSec));
+        npc.activeDoor = void 0;
+        applyNpcGravity(npc);
+        continue;
+      }
+      const wp = trapState?.trapped ? { x: npc.targetX, z: npc.targetZ } : sharedNpcPathCache.getNextWaypoint(npc.id, world, npc.x, npc.y, npc.z, npc.targetX, npc.targetZ, dt, {
+        radius: npcRadius,
+        height: 1.72,
+        maxStepM: 0.58,
+        maxJumpM: 0.58,
+        maxDropM: 1.8,
+        allowWater: true,
+        avoidSludge: true,
+        avoidRoofs: true,
+        maxExpansions: 90,
+        maxRadiusM: 14
+      });
+      const baseAng = trapState?.trapped ? trapState.paceAngleRad : Math.atan2(wp.x - npc.x, wp.z - npc.z);
+      const aheadDoor = findClosedDoorBetween(world, npc.x, npc.y, npc.z, baseAng);
+      if (aheadDoor) {
+        const samePending = npc.pendingDoorClose && npc.pendingDoorClose.vx === aheadDoor.vx && npc.pendingDoorClose.vy === aheadDoor.vy && npc.pendingDoorClose.vz === aheadDoor.vz;
+        if (!samePending) {
+          outEvents?.doorEvents.push({ vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, open: true, npcName: npc.name });
+          npc.pendingDoorClose = { vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, timer: 2.6 };
+        }
+      }
+      const speed = trapState?.trapped ? 0.65 : isShopkeeper ? 0.85 : 1.24;
+      let moved = false;
+      const curWaterY = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
+      const curInWater = Boolean(npc.isSwimming) || curWaterY > 0 && curWaterY - npc.y > -0.25;
+      const isRisingFromWater = curInWater && (npc.vy ?? 0) > 0.15;
+      for (const off of NPC_WALK_STEER_OFFSETS) {
+        const ang = baseAng + off;
+        const sinA = Math.sin(ang);
+        const cosA = Math.cos(ang);
+        const nx = npc.x + sinA * speed * dt;
+        const nz = npc.z + cosA * speed * dt;
+        if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
+        const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, curInWater || isRisingFromWater ? 1.72 : 0.58, true);
+        const waterY = world.getWaterSurfaceY(nx, npc.y + 0.45, nz, 2.8, true);
+        const inWater = waterY > 0 && waterY - solidFloor > 0.62;
+        const floorY = inWater ? Math.max(solidFloor, waterY - 0.94) : solidFloor;
+        const climb = floorY - npc.y;
+        const drop = npc.y - floorY;
+        const exitingWater = (curInWater || isRisingFromWater) && !inWater;
+        const maxAllowedClimb = exitingWater ? 1.72 : 0.58;
+        const destCheckY = climb > 0.58 ? floorY + 0.03 : Math.max(npc.y, floorY) + 0.03;
+        if (climb <= maxAllowedClimb && (drop <= 1.8 || inWater) && (inWater || npc.isWanderer || isWalkableTownSurface(nx, floorY, nz, streetBaseY)) && !world.collidesBox(nx, destCheckY, nz, npcRadius, 1.72)) {
+          const effSpeed = inWater ? speed * 0.64 : speed;
+          const vRes = resolveEntityVerticalMove(npc, floorY, 0.58, exitingWater ? true : inWater, dt);
+          if (exitingWater && vRes.jumping) {
+            npc.isSwimming = npc.y < floorY - 0.18;
+          } else {
+            npc.isSwimming = inWater;
+          }
+          if (vRes.horizontalAllowed) {
+            npc.x = npc.x + sinA * effSpeed * dt;
+            npc.z = npc.z + cosA * effSpeed * dt;
+            npc.moveSpeed = effSpeed;
+          } else {
+            npc.moveSpeed = 0;
+          }
+          let dyaw = ang - npc.yaw;
+          while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+          while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+          npc.yaw += dyaw * Math.min(1, dt * 5.2);
+          npc.stridePhase += (vRes.horizontalAllowed ? effSpeed : effSpeed * 0.3) * dt * (inWater ? 3.5 : 2.5);
+          moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
+          break;
+        }
+      }
+      const trRes = sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, true, moved, dt, 1.3);
+      if (!moved || trRes.trapped && trRes.relax) {
+        npc.moveSpeed = 0;
+        npc.routineState = "pause";
+        if (npc.activeDoor?.opened && world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+          outEvents?.doorEvents.push({
+            vx: npc.activeDoor.vx,
+            vy: npc.activeDoor.vy,
+            vz: npc.activeDoor.vz,
+            open: false,
+            npcName: npc.name
+          });
+        }
+        npc.activeDoor = void 0;
+        sharedNpcPathCache.clear(npc.id);
+        applyNpcGravity(npc);
+        if (!trRes.trapped) npc.patrolTimer = 1.4;
+      }
+    } else {
+      sharedNpcTrappedRegister.update(npc.id, npc.x, npc.z, false, false, dt, 1.3);
+      applyNpcGravity(npc);
+      npc.moveSpeed = 0;
+      if (npc.routineState === "visit_house" && npc.activeDoor) {
+        if (!npc.activeDoor.opened) {
+          npc.activeDoor.opened = true;
+          npc.patrolTimer = Math.max(npc.patrolTimer, 6);
+          if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+            outEvents?.doorEvents.push({
+              vx: npc.activeDoor.vx,
+              vy: npc.activeDoor.vy,
+              vz: npc.activeDoor.vz,
+              open: true,
+              npcName: npc.name
+            });
+          }
+          npc.targetX = npc.activeDoor.inX;
+          npc.targetZ = npc.activeDoor.inZ;
+        } else {
+          if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+            outEvents?.doorEvents.push({
+              vx: npc.activeDoor.vx,
+              vy: npc.activeDoor.vy,
+              vz: npc.activeDoor.vz,
+              open: false,
+              npcName: npc.name
+            });
+          }
+          npc.routineState = "indoors";
+          npc.indoorTimer = 5 + Math.random() * 5;
+        }
+      } else if (npc.routineState === "exit_house" && npc.activeDoor) {
+        if (world.getBlock(npc.activeDoor.vx, npc.activeDoor.vy, npc.activeDoor.vz) === BLOCK_IDS.PINE_DOOR_OPEN) {
+          outEvents?.doorEvents.push({
+            vx: npc.activeDoor.vx,
+            vy: npc.activeDoor.vy,
+            vz: npc.activeDoor.vz,
+            open: false,
+            npcName: npc.name
+          });
+        }
+        npc.activeDoor = void 0;
+        npc.routineState = "pause";
+        npc.patrolTimer = 2 + Math.random() * 2.5;
+      } else {
+        npc.routineState = "pause";
+        npc.patrolTimer = 2.2 + Math.random() * 3;
+      }
+    }
+  }
+  return shots;
 }
 
 // src/sim/structuralPhysics.ts
@@ -51092,6 +56087,60 @@ var ANIMAL_SPECS = {
     yieldVenison: 1,
     yieldHide: 1,
     spookRangeM: 7.5
+  },
+  cave_bat: {
+    species: "cave_bat",
+    label: "Townsend Cave Bat",
+    biomes: ["alpine_talus_ridge", "conifer_forest", "red_badlands"],
+    maxHp: 14,
+    walkSpeedMs: 2.2,
+    fleeSpeedMs: 5.4,
+    bodyRadius: 0.22,
+    bodyHeight: 0.28,
+    bodyLength: 0.34,
+    hasAntlers: false,
+    hasCurvedHorns: false,
+    coatColor: 3879213,
+    accentColor: 7033672,
+    yieldVenison: 0,
+    yieldHide: 1,
+    spookRangeM: 9
+  },
+  blind_cave_salamander: {
+    species: "blind_cave_salamander",
+    label: "Blind Cave Olm",
+    biomes: ["river_meadow", "peat_bog_mire"],
+    maxHp: 18,
+    walkSpeedMs: 0.65,
+    fleeSpeedMs: 1.55,
+    bodyRadius: 0.16,
+    bodyHeight: 0.14,
+    bodyLength: 0.56,
+    hasAntlers: false,
+    hasCurvedHorns: false,
+    coatColor: 14272448,
+    accentColor: 15235986,
+    yieldVenison: 1,
+    yieldHide: 0,
+    spookRangeM: 5.5
+  },
+  crystal_cave_beetle: {
+    species: "crystal_cave_beetle",
+    label: "Crystal Carapace Beetle",
+    biomes: ["alpine_talus_ridge", "red_badlands"],
+    maxHp: 32,
+    walkSpeedMs: 0.9,
+    fleeSpeedMs: 2,
+    bodyRadius: 0.24,
+    bodyHeight: 0.22,
+    bodyLength: 0.44,
+    hasAntlers: false,
+    hasCurvedHorns: false,
+    coatColor: 1909806,
+    accentColor: 5436120,
+    yieldVenison: 0,
+    yieldHide: 1,
+    spookRangeM: 6.5
   }
 };
 var BIRD_SPECS = {
@@ -51143,17 +56192,38 @@ var SPECIES_BY_BIOME = {
   conifer_forest: ["deer", "elk", "mule_deer", "rabbit", "squirrel", "fox", "snowshoe_hare", "timber_wolf", "black_bear", "giant_spider", "darkling_beetle"],
   sage_plains: ["pronghorn", "deer", "mule_deer", "rabbit", "fox", "cow", "coyote", "bark_scorpion", "darkling_beetle", "rattlesnake"],
   river_meadow: ["deer", "rabbit", "squirrel", "fox", "cow", "elk", "mule_deer", "snowshoe_hare", "black_bear", "dragonfly"],
-  red_badlands: ["bighorn_sheep", "pronghorn", "rabbit", "coyote", "bark_scorpion", "darkling_beetle", "rattlesnake"],
+  red_badlands: ["bighorn_sheep", "pronghorn", "rabbit", "coyote", "timber_wolf", "bark_scorpion", "darkling_beetle", "rattlesnake"],
   alpine_ridge: ["bighorn_sheep", "squirrel", "fox", "snowshoe_hare", "timber_wolf", "black_bear"],
   frontier_town: ["cow", "rabbit", "fox", "coyote", "deer"],
   scorched_timber_burn: ["coyote", "bark_scorpion", "darkling_beetle", "rabbit", "rattlesnake"],
-  alkali_salt_flats: ["pronghorn", "coyote", "bark_scorpion", "darkling_beetle", "rattlesnake"],
+  alkali_salt_flats: ["pronghorn", "coyote", "timber_wolf", "bark_scorpion", "darkling_beetle", "rattlesnake"],
   peat_bog_mire: ["deer", "rabbit", "fox", "black_bear", "dragonfly", "giant_spider"],
   alpine_talus_ridge: ["bighorn_sheep", "snowshoe_hare", "timber_wolf", "squirrel"],
   ashfall_exclusion_zone: ["coyote", "darkling_beetle", "giant_spider", "bark_scorpion"],
   flooded_quarry_flats: ["deer", "dragonfly", "rabbit", "fox", "coyote"]
 };
 var wildlifeNextId = 1;
+var GRAZABLE_BLOCK_IDS = /* @__PURE__ */ new Set([
+  BLOCK_IDS.BUFFALO_GRASS,
+  BLOCK_IDS.BLUEBUNCH_WHEATGRASS,
+  BLOCK_IDS.BRACKEN_FERN,
+  BLOCK_IDS.MEADOW_SOD,
+  BLOCK_IDS.TALL_WOODLAND_FERN
+]);
+function isNearGrassBlock(world, x, y, z, radiusVoxels = 3) {
+  const cx = Math.floor(x / VOXEL_SIZE);
+  const cy = Math.floor(y / VOXEL_SIZE);
+  const cz = Math.floor(z / VOXEL_SIZE);
+  for (let dz = -radiusVoxels; dz <= radiusVoxels; dz += 1) {
+    for (let dx = -radiusVoxels; dx <= radiusVoxels; dx += 1) {
+      for (let dy = -2; dy <= 1; dy += 1) {
+        const bid = world.getBlock(cx + dx, cy + dy, cz + dz);
+        if (GRAZABLE_BLOCK_IDS.has(bid)) return true;
+      }
+    }
+  }
+  return false;
+}
 function isNuclearAreaForWildlife(world, x, z, radBufferM = 20) {
   const vx = Math.floor(x / VOXEL_SIZE);
   const vz = Math.floor(z / VOXEL_SIZE);
@@ -51174,13 +56244,16 @@ function isNuclearAreaForWildlife(world, x, z, radBufferM = 20) {
 function isValidNaturalAnimalSpawn(world, x, z, radius, height) {
   const vx = Math.floor(x / VOXEL_SIZE);
   const vz = Math.floor(z / VOXEL_SIZE);
-  const groundY = world.getGroundHeightAt(x, z);
+  const groundY = world.getStandableTerrainHeightAt(x, z);
   if (isNuclearAreaForWildlife(world, x, z, 22)) {
     return { ok: false, groundY };
   }
   const belowVy = Math.floor((groundY - 0.08) / VOXEL_SIZE);
   const belowBlock = world.getBlock(vx, belowVy, vz);
   if (belowBlock === BLOCK_IDS.AIR || belowBlock === BLOCK_IDS.SNOWMELT_WATER) {
+    return { ok: false, groundY };
+  }
+  if (belowVy > 3 && !world.isSolid(vx, belowVy - 1, vz)) {
     return { ok: false, groundY };
   }
   if (!world.isNaturalTerrainBlock(belowBlock)) {
@@ -51215,7 +56288,11 @@ function spawnWyomingWildlife(world, seed, playerSpawnX, playerSpawnZ) {
     const pool = dist < 65 ? SPECIES_BY_BIOME[biome].filter((sp) => sp !== "timber_wolf" && sp !== "black_bear" && sp !== "giant_spider") : SPECIES_BY_BIOME[biome];
     const safePool = pool.length > 0 ? pool : ["mule_deer"];
     let species = safePool[Math.floor(rng() * safePool.length)];
-    if (species === "timber_wolf" && (wolfCount >= 1 || rng() > 0.25)) {
+    const isMountainWolfBiome = biome === "alpine_ridge" || biome === "alpine_talus_ridge";
+    const isDesertWolfBiome = biome === "red_badlands" || biome === "alkali_salt_flats";
+    const wolfMaxSpawn = isMountainWolfBiome ? 2 : 1;
+    const wolfSpawnRoll = isMountainWolfBiome ? 0.52 : isDesertWolfBiome ? 0.22 : 0.28;
+    if (species === "timber_wolf" && (wolfCount >= wolfMaxSpawn || rng() > wolfSpawnRoll)) {
       const nonWolf = safePool.filter((sp) => sp !== "timber_wolf" && sp !== "black_bear");
       if (nonWolf.length === 0) continue;
       species = nonWolf[Math.floor(rng() * nonWolf.length)];
@@ -51356,24 +56433,64 @@ function spawnWyomingWildlife(world, seed, playerSpawnX, playerSpawnZ) {
   }
   return { animals, birds };
 }
-function applyAnimalHit(animal, energyJ, hitX, hitZ) {
+function getWildlifeLimpSpeedMultiplier(animal) {
+  const ratio = animal.maxHp > 0 ? Math.max(0, Math.min(1, animal.hp / animal.maxHp)) : 1;
+  const legSevered = Boolean(animal.severedLimbs?.leftLeg || animal.severedLimbs?.rightLeg);
+  if (legSevered) return Math.min(0.46, 0.36 + ratio * 0.14);
+  if (!animal.injuredLimp && ratio >= 0.48) return 1;
+  if (ratio < 0.25) return 0.5;
+  if (ratio < 0.48) return 0.62;
+  return 0.72;
+}
+function applyAnimalHit(animal, energyJ, hitX, hitZ, zone = "torso", world) {
   if (!animal.alive) return { killed: false };
-  const dmg = Math.max(18, energyJ * 0.095);
+  const zoneMult = zone === "head" ? 1.65 : zone === "limbs" ? 0.85 : 1;
+  const dmg = Math.max(18, energyJ * 0.095 * zoneMult);
   animal.hp -= dmg;
   animal.hitFlashTimer = 0.16;
-  animal.staggerTimer = 0.22;
+  const dx = animal.x - hitX;
+  const dz = animal.z - hitZ;
+  const dLen = Math.hypot(dx, dz) || 1;
+  const dirX = dx / dLen;
+  const dirZ = dz / dLen;
   if (animal.hp <= 0) {
     animal.hp = 0;
     animal.alive = false;
     animal.fallTimer = 0;
-    const dx = animal.x - hitX;
-    const dz = animal.z - hitZ;
-    const dLen = Math.hypot(dx, dz) || 1;
-    animal.deathImpulseX = dx / dLen * 2.2;
-    animal.deathImpulseZ = dz / dLen * 2.2;
+    animal.deathImpulseX = dirX * (zone === "head" ? 2.9 : 2.2);
+    animal.deathImpulseZ = dirZ * (zone === "head" ? 2.9 : 2.2);
     sharedWildlifePathCache.clear(animal.id);
     return { killed: true };
   }
+  const dur = zone === "head" ? 0.58 : zone === "limbs" ? 0.5 : 0.38;
+  animal.staggerTimer = zone === "head" ? 0.36 : 0.26;
+  animal.stumbleTimer = dur;
+  animal.stumbleMaxTimer = dur;
+  animal.stumbleDirX = dirX;
+  animal.stumbleDirZ = dirZ;
+  animal.stumbleZone = zone;
+  animal.stumbleVariant = (animal.stumbleVariant ?? animal.id) + 1 + (zone === "head" ? 2 : zone === "limbs" ? 1 : 0) & 3;
+  const hpRatio = animal.maxHp > 0 ? animal.hp / animal.maxHp : 1;
+  if (hpRatio < 0.48 || zone === "limbs" && hpRatio < 0.94) {
+    animal.injuredLimp = true;
+    if (!animal.limpSide) {
+      const sinY = Math.sin(animal.yaw);
+      const cosY = Math.cos(animal.yaw);
+      const localRightDot = dirX * cosY - dirZ * sinY;
+      animal.limpSide = localRightDot >= 0 ? -1 : 1;
+    }
+  }
+  const push = Math.min(0.32, zone === "head" ? 0.26 : 0.16);
+  const nx = animal.x + dirX * push;
+  const nz = animal.z + dirZ * push;
+  const spec = ANIMAL_SPECS[animal.species];
+  const rad = Math.min(0.24, spec.bodyRadius * 0.72);
+  if (!world || !world.collidesBox(nx, animal.y + 0.08, nz, rad, spec.bodyHeight)) {
+    animal.x = nx;
+    animal.z = nz;
+  }
+  animal.vx = dirX * (zone === "head" ? 1.8 : 1.15);
+  animal.vz = dirZ * (zone === "head" ? 1.8 : 1.15);
   const isPredator = animal.species === "timber_wolf" || animal.species === "black_bear" || animal.species === "giant_spider" || animal.species === "bark_scorpion";
   if (isPredator && animal.hp > animal.maxHp * 0.18) {
     animal.state = "hunt";
@@ -51383,15 +56500,13 @@ function applyAnimalHit(animal, energyJ, hitX, hitZ) {
   } else {
     animal.state = "flee";
     animal.stateTimer = 9;
-    const dx = animal.x - hitX;
-    const dz = animal.z - hitZ;
-    const len = Math.hypot(dx, dz) || 1;
-    animal.targetX = animal.x + dx / len * 28;
-    animal.targetZ = animal.z + dz / len * 28;
+    animal.targetX = animal.x + dirX * 28;
+    animal.targetZ = animal.z + dirZ * 28;
   }
   return { killed: false };
 }
 var wildlifeGroundCache = /* @__PURE__ */ new Map();
+var sharedWildlifeTrappedRegister = new AiTrappedRegister();
 var WILDLIFE_STEER_POS = [0, 0.42, -0.42, 0.9, -0.9, 1.45, -1.45, 2.1, -2.1];
 var WILDLIFE_STEER_NEG = [0, -0.42, 0.42, -0.9, 0.9, -1.45, 1.45, -2.1, 2.1];
 function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNight = false, isFullMoon = false, playerVulnerable = true, armorDamageReduction = 0, damageMult = 1, predatorWardMult = 1, detectMult = 1) {
@@ -51399,6 +56514,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
   let wolfTelegraph;
   let pattyDropped;
   let wolfHowlDistM;
+  let animalVocal;
   const hasWildlifeLos = (ax, ay, az, bx, by, bz) => {
     const dx = bx - ax;
     const dy = by - ay;
@@ -51412,17 +56528,30 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
   for (const a of animals) {
     if (a.hitFlashTimer > 0) a.hitFlashTimer = Math.max(0, a.hitFlashTimer - dt);
     if (a.attackCooldown && a.attackCooldown > 0) a.attackCooldown = Math.max(0, a.attackCooldown - dt);
+    if (a.stumbleTimer && a.stumbleTimer > 0) {
+      a.stumbleTimer = Math.max(0, a.stumbleTimer - dt);
+    }
     if (a.staggerTimer && a.staggerTimer > 0) {
       a.staggerTimer = Math.max(0, a.staggerTimer - dt);
       a.attackWindupTimer = 0;
+      const stagSpec = ANIMAL_SPECS[a.species];
+      const stagRad = Math.min(0.24, stagSpec.bodyRadius * 0.72);
+      const slideX = a.x + a.vx * dt;
+      const slideZ = a.z + a.vz * dt;
+      if (!world.collidesBox(slideX, a.y + 0.08, slideZ, stagRad, stagSpec.bodyHeight)) {
+        a.x = slideX;
+        a.z = slideZ;
+      }
       a.vx *= Math.exp(-9 * dt);
       a.vz *= Math.exp(-9 * dt);
-      const stagSpec = ANIMAL_SPECS[a.species];
-      const stagRad = Math.min(0.24, stagSpec.bodyRadius);
-      const stagFloor = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, stagRad * 0.7), 0.54);
-      const stagWater = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
-      const stagInWater = stagWater > 0 && stagWater - stagFloor > 0.35;
-      resolveEntityVerticalMove(a, stagInWater ? Math.max(stagFloor, stagWater - 0.38) : stagFloor, 0.54, stagInWater, dt);
+      if (!world.hasColumnGenerator || world.isColumnGenerated(Math.floor(a.x / 8), Math.floor(a.z / 8))) {
+        const stagFloor = world.getSupportFloorY(a.x, a.y + 0.14, a.z, Math.min(0.16, stagRad * 0.7), 0.54);
+        const stagWater = world.getWaterSurfaceY(a.x, a.y + 0.45, a.z, 2.8, true);
+        const stagInWater = stagWater > 0 && stagWater - stagFloor > 0.35;
+        resolveEntityVerticalMove(a, stagInWater ? Math.max(stagFloor, stagWater - 0.38) : stagFloor, 0.54, stagInWater, dt);
+      } else {
+        a.vy = 0;
+      }
       continue;
     }
     if (!a.alive) {
@@ -51490,7 +56619,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           }
         }
       }
-      if (Math.hypot(awayX, awayZ) < 0.1) {
+      if (awayX * awayX + awayZ * awayZ < 0.01) {
         for (let k = 0; k < 8; k++) {
           const ang = k / 8 * Math.PI * 2;
           const tx = a.x + Math.cos(ang) * 24;
@@ -51523,8 +56652,22 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     let fleePredDx = 0;
     let fleePredDz = 0;
     let fleePredDist2 = Infinity;
-    const wolfDetectRange = (isFullMoon ? 34 : isNight ? 26 : 16) * (0.45 + player.stealthVisibility * 0.65) * Math.max(0.5, predatorWardMult) * Math.max(0.6, detectMult);
-    const wolfDetectPlayer = isWolf && playerVulnerable && player.bio.alive && (playerDist < wolfDetectRange || a.state === "hunt" && a.stateTimer > 0 && playerDist < 42) && hasWildlifeLos(a.x, a.y + 0.55, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z);
+    const playerSpeedM = Math.hypot(player.vx, player.vz);
+    const stanceStealthMult = player.stance === "prone" ? 0.42 : player.stance === "crouch" ? 0.65 : 1;
+    const motionNoiseMult = playerSpeedM > 4.2 ? 1.45 : playerSpeedM > 1.8 ? 1.15 : playerSpeedM > 0.25 ? 0.92 : 0.72;
+    const toPlayerDx = player.x - a.x;
+    const toPlayerDz = player.z - a.z;
+    const toPlayerLen = Math.hypot(toPlayerDx, toPlayerDz) || 1;
+    const cosToPlayer = (toPlayerDx * Math.sin(a.yaw) + toPlayerDz * Math.cos(a.yaw)) / toPlayerLen;
+    const facingFactor = cosToPlayer > 0.35 ? 1.18 : cosToPlayer > -0.25 ? 0.78 : 0.48;
+    const scentBonus = a.species === "timber_wolf" || a.species === "black_bear" ? 1.25 : 0.95;
+    const wolfDetectRange = (isFullMoon ? 34 : isNight ? 26 : 18) * (0.38 + player.stealthVisibility * 0.62) * stanceStealthMult * motionNoiseMult * facingFactor * scentBonus * Math.max(0.5, predatorWardMult) * Math.max(0.6, detectMult);
+    const wolfLowHpRetreat = isWolf && a.hp / Math.max(1, a.maxHp) < 0.24 && playerDist > 2.2;
+    const wolfDetectPlayer = isWolf && !wolfLowHpRetreat && playerVulnerable && player.bio.alive && (playerDist < wolfDetectRange || a.state === "hunt" && a.stateTimer > 0 && playerDist < 42) && hasWildlifeLos(a.x, a.y + 0.55, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z);
+    if (wolfLowHpRetreat && a.state === "hunt") {
+      a.state = "flee";
+      a.stateTimer = 6;
+    }
     if (isWolf || isCoyote || isFox || isPrey) {
       for (let i = 0; i < animals.length; i++) {
         const other = animals[i];
@@ -51560,15 +56703,31 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
       }
     }
     if (isWolf || isCoyote || isFox) {
-      if (wolfDetectPlayer) {
+      const hpFrac = a.hp / Math.max(1, spec.maxHp);
+      const shouldRetreat = isWolf && hpFrac < 0.26 || isCoyote && (hpFrac < 0.42 || playerDist < 11 && player.isSprinting) || isFox && (hpFrac < 0.65 || fleePred !== null);
+      if (shouldRetreat && (wolfDetectPlayer || playerDist < 14)) {
+        a.attackWindupTimer = 0;
+        a.state = "flee";
+        a.stateTimer = Math.max(a.stateTimer, 5.2);
+        const ft = computePreyFleeTarget(a.x, a.z, player.x, player.z, a.id, a.stridePhase * 0.4, 28);
+        a.targetX = ft.x;
+        a.targetZ = ft.z;
+      } else if (wolfDetectPlayer && !isFox) {
         a.state = "hunt";
-        a.stateTimer = Math.max(a.stateTimer, 6.5);
-        const flankAng = a.flankAngle ?? (a.id % 5 - 2) * 0.68;
-        if (playerDist > 3.2 && playerDist < 18) {
+        a.stateTimer = Math.max(a.stateTimer, isWolf ? 7.2 : 4.6);
+        const flankAng = a.flankAngle ?? (a.id % 5 - 2) * 0.72;
+        if (playerDist > 12.5 && isWolf) {
           const base = Math.atan2(a.x - player.x, a.z - player.z);
-          const orbitR = Math.min(3.4, playerDist * 0.42);
-          a.targetX = player.x + Math.sin(base + flankAng) * orbitR;
-          a.targetZ = player.z + Math.cos(base + flankAng) * orbitR;
+          const leadAng = base + flankAng * 0.9;
+          const stalkR = Math.max(6.5, playerDist * 0.78);
+          a.targetX = player.x + Math.sin(leadAng) * stalkR;
+          a.targetZ = player.z + Math.cos(leadAng) * stalkR;
+        } else if (playerDist > 3.2 && playerDist <= 18) {
+          const base = Math.atan2(a.x - player.x, a.z - player.z);
+          const orbitR = Math.min(3.6, playerDist * 0.45);
+          const pinchShift = Math.sin(a.stridePhase * 0.35 + a.id) * 0.25;
+          a.targetX = player.x + Math.sin(base + flankAng + pinchShift) * orbitR;
+          a.targetZ = player.z + Math.cos(base + flankAng + pinchShift) * orbitR;
         } else {
           a.targetX = player.x;
           a.targetZ = player.z;
@@ -51584,7 +56743,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           if ((a.attackWindupTimer ?? 0) <= 0) {
             if (playerDist < 2.25 && Math.abs(player.y - a.y) < 1.4 && hasWildlifeLos(a.x, a.y + 0.55, a.z, player.x, player.y + Math.min(1, player.eyeHeight), player.z)) {
               a.attackCooldown = 1.15;
-              const baseDmg = isFullMoon ? 22 : 16;
+              const baseDmg = isFullMoon ? 22 : isCoyote ? 11 : 16;
               const finalDmg = Math.max(2, Math.round(baseDmg * damageMult * (1 - Math.min(0.65, armorDamageReduction))));
               const zone = Math.random() < 0.5 ? "leftLeg" : "rightLeg";
               applyPlayerTrauma(player, zone, finalDmg, 0.28, 0.08);
@@ -51592,7 +56751,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             }
           }
         } else if (playerDist < 2.35 && Math.abs(player.y - a.y) < 1.4 && (a.attackCooldown ?? 0) <= 0 && hasWildlifeLos(a.x, a.y + 0.55, a.z, player.x, player.y + Math.min(1, player.eyeHeight), player.z)) {
-          a.attackWindupTimer = 0.36;
+          a.attackWindupTimer = isCoyote ? 0.3 : 0.36;
           wolfTelegraph = { label: spec.label, distanceM: playerDist };
         }
       } else {
@@ -51603,8 +56762,14 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
             huntingPrey = true;
             a.state = "hunt";
             a.stateTimer = 5;
-            a.targetX = bestPrey.x;
-            a.targetZ = bestPrey.z;
+            const leadT = Math.min(0.65, Math.sqrt(bestPreyDist2) / 9);
+            a.targetX = bestPrey.x + bestPrey.vx * leadT;
+            a.targetZ = bestPrey.z + bestPrey.vz * leadT;
+            if (isFox && bestPreyDist2 > 4 && bestPreyDist2 < 14) {
+              const pd = Math.sqrt(bestPreyDist2);
+              a.vx += (bestPrey.x - a.x) / pd * 2.4 * dt;
+              a.vz += (bestPrey.z - a.z) / pd * 2.4 * dt;
+            }
             if (bestPreyDist2 < 2.7225 && Math.abs(bestPrey.y - a.y) < 1.25 && (a.attackCooldown ?? 0) <= 0) {
               a.attackCooldown = 1.2;
               applyAnimalHit(bestPrey, isWolf ? 340 : isCoyote ? 180 : 120, a.x, a.z);
@@ -51613,7 +56778,8 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         }
       }
     } else if (isBug && playerVulnerable && player.bio.alive) {
-      const detectDist = 7.5 * (0.45 + player.stealthVisibility * 0.65) * Math.max(0.5, predatorWardMult) * Math.max(0.6, detectMult);
+      const bugVibration = playerSpeedM > 3.5 ? 1.35 : playerSpeedM > 1.2 ? 1 : 0.62;
+      const detectDist = 7.2 * (0.42 + player.stealthVisibility * 0.58) * (player.stance === "prone" ? 0.58 : player.stance === "crouch" ? 0.78 : 1) * bugVibration * Math.max(0.5, predatorWardMult) * Math.max(0.6, detectMult);
       if (playerDist < detectDist && hasWildlifeLos(a.x, a.y + 0.25, a.z, player.x, player.y + 0.6, player.z)) {
         a.state = "hunt";
         a.stateTimer = 5.5;
@@ -51645,9 +56811,19 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         a.attackWindupTimer = 0;
       }
     } else if (isBear && playerVulnerable && player.bio.alive) {
+      const bearHpFrac = a.hp / Math.max(1, spec.maxHp);
       const provoked = a.state === "hunt" && a.stateTimer > 0 && playerDist < 34;
-      const closeThreat = playerDist < 7.5 * (0.6 + player.stealthVisibility * 0.5) * Math.max(0.6, predatorWardMult);
-      if ((provoked || closeThreat) && hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)) {
+      const bearSense = stanceStealthMult * motionNoiseMult * (cosToPlayer > 0.2 ? 1.15 : 0.72) * scentBonus;
+      const warnDist = 11.2 * (0.52 + player.stealthVisibility * 0.48) * bearSense * Math.max(0.6, predatorWardMult);
+      const closeThreat = playerDist < 7.8 * (0.48 + player.stealthVisibility * 0.52) * bearSense * Math.max(0.6, predatorWardMult);
+      if (bearHpFrac < 0.2 && playerDist < 24) {
+        a.attackWindupTimer = 0;
+        a.state = "flee";
+        a.stateTimer = 6.5;
+        const ft = computePreyFleeTarget(a.x, a.z, player.x, player.z, a.id, a.stridePhase * 0.4, 30);
+        a.targetX = ft.x;
+        a.targetZ = ft.z;
+      } else if ((provoked || closeThreat) && hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)) {
         a.state = "hunt";
         a.stateTimer = Math.max(a.stateTimer, provoked ? 7 : 5.5);
         a.targetX = player.x;
@@ -51674,6 +56850,17 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           a.attackWindupTimer = 0.44;
           wolfTelegraph = { label: spec.label, distanceM: playerDist };
         }
+      } else if (playerDist < warnDist && a.state !== "flee" && hasWildlifeLos(a.x, a.y + 0.85, a.z, player.x, player.y + 1, player.z)) {
+        a.attackWindupTimer = 0;
+        a.state = "alert";
+        a.stateTimer = Math.max(a.stateTimer, 1.4);
+        a.alertThreatX = player.x;
+        a.alertThreatZ = player.z;
+        a.alertLookYaw = Math.atan2(player.x - a.x, player.z - a.z);
+        if (!wolfTelegraph && (a.attackCooldown ?? 0) <= 0) {
+          wolfTelegraph = { label: spec.label, distanceM: playerDist };
+          a.attackCooldown = 3.2;
+        }
       } else {
         a.attackWindupTimer = 0;
       }
@@ -51687,14 +56874,41 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         a.targetZ = ft.z;
       }
       if (playerVulnerable && a.state !== "flee") {
-        const effectiveSpookRange = spec.spookRangeM * (0.34 + player.stealthVisibility * 0.9);
-        const playerSprintNoise = player.isSprinting ? 1.45 : 1;
-        if (playerDist < effectiveSpookRange * playerSprintNoise && hasWildlifeLos(a.x, a.y + 0.5, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z)) {
+        const preyStance = player.stance === "prone" ? 0.34 : player.stance === "crouch" ? 0.54 : 1.05;
+        const preyCone = cosToPlayer > 0.15 ? 1.28 : cosToPlayer > -0.35 ? 0.85 : 0.55;
+        const preyNoise = player.isSprinting ? 1.75 : playerSpeedM > 3.6 ? 1.48 : playerSpeedM > 2 ? 1.22 : playerSpeedM > 0.35 ? 0.92 : 0.62;
+        const effectiveSpookRange = spec.spookRangeM * (0.38 + player.stealthVisibility * 0.78) * preyStance * preyCone * preyNoise;
+        const closePanic = playerDist < Math.max(4.5, spec.spookRangeM * 0.32) && player.stance !== "prone";
+        if (playerDist < effectiveSpookRange && hasWildlifeLos(a.x, a.y + 0.5, a.z, player.x, player.y + Math.min(1.1, player.eyeHeight), player.z) || closePanic) {
           a.state = "flee";
-          a.stateTimer = 6.4;
+          a.stateTimer = 6.8;
+          if (!animalVocal && playerDist < 65) {
+            animalVocal = { species: a.species, kind: "flee", distanceM: playerDist };
+          }
           const ft = computePreyFleeTarget(a.x, a.z, player.x, player.z, a.id, a.stridePhase * 0.4, 32);
-          a.targetX = ft.x;
-          a.targetZ = ft.z;
+          const sampleAheadY = world.getGroundHeightAt(ft.x, ft.z);
+          const waterAheadY = world.getWaterSurfaceY(ft.x, sampleAheadY + 0.5, ft.z, 2.5, true);
+          if (waterAheadY > 0 && waterAheadY - sampleAheadY > 0.65) {
+            const perpAng = Math.atan2(ft.z - a.z, ft.x - a.x) + (a.id % 2 === 0 ? 1.15 : -1.15);
+            a.targetX = a.x + Math.cos(perpAng) * 26;
+            a.targetZ = a.z + Math.sin(perpAng) * 26;
+          } else {
+            a.targetX = ft.x;
+            a.targetZ = ft.z;
+          }
+          for (let hi = 0; hi < animals.length; hi++) {
+            const mate = animals[hi];
+            if (mate === a || !mate.alive || mate.species !== a.species || mate.state === "flee") continue;
+            const hdx = mate.x - a.x;
+            const hdz = mate.z - a.z;
+            if (hdx * hdx + hdz * hdz < 324) {
+              mate.state = "flee";
+              mate.stateTimer = 5.4 + mate.id % 3 * 0.5;
+              const mft = computePreyFleeTarget(mate.x, mate.z, player.x, player.z, mate.id, mate.stridePhase * 0.4, 28);
+              mate.targetX = mft.x;
+              mate.targetZ = mft.z;
+            }
+          }
         }
       }
       if (a.state !== "flee" && (a.id + (a.stateTimer * 60 | 0) & 3) === 0) {
@@ -51740,12 +56954,24 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         a.targetZ = a.z + dz / len * 28;
         a.alertLookYaw = void 0;
       } else if (a.state === "flee" || a.state === "wander" || a.state === "hunt") {
-        a.state = "graze";
-        a.stateTimer = 6 + Math.random() * 8.5;
-      } else {
-        if (Math.random() < 0.35) {
+        const isGrazer = a.species === "deer" || a.species === "mule_deer" || a.species === "elk" || a.species === "cow" || a.species === "pronghorn";
+        if (!isGrazer || isNearGrassBlock(world, a.x, a.y, a.z)) {
           a.state = "graze";
-          a.stateTimer = 4.5 + Math.random() * 6;
+          a.stateTimer = 6 + Math.random() * 8.5;
+        } else {
+          a.state = "wander";
+          a.stateTimer = 3.5 + Math.random() * 4;
+          const angle = a.yaw + (Math.random() - 0.5) * 2.4;
+          const dist = 5 + Math.random() * 6.5;
+          a.targetX = a.x + Math.cos(angle) * dist;
+          a.targetZ = a.z + Math.sin(angle) * dist;
+        }
+      } else {
+        const isGrazer = a.species === "deer" || a.species === "mule_deer" || a.species === "elk" || a.species === "cow" || a.species === "pronghorn";
+        const canGraze = !isGrazer || isNearGrassBlock(world, a.x, a.y, a.z);
+        if (canGraze && Math.random() < 0.45) {
+          a.state = "graze";
+          a.stateTimer = 5 + Math.random() * 7;
         } else {
           a.state = "wander";
           a.stateTimer = 3.2 + Math.random() * 4.2;
@@ -51769,6 +56995,10 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     else if (a.state === "flee") speed = spec.fleeSpeedMs;
     else if (a.state === "hunt") {
       speed = isWolf ? isFullMoon ? 5.2 : 4.5 : isBear ? 4.25 : isCoyote ? 4.4 : 3.15;
+    }
+    if (speed > 0) {
+      speed *= getWildlifeLimpSpeedMultiplier(a);
+      if ((a.stumbleTimer ?? 0) > 0) speed *= 0.42;
     }
     const maxStepUp = spec.bodyHeight < 0.45 ? 0.58 : 0.66;
     const collideRad = Math.min(0.24, spec.bodyRadius * 0.72);
@@ -51853,6 +57083,11 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           }
         }
         const applyWildlifeIdleGravity = () => {
+          if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(a.x / 8), Math.floor(a.z / 8))) {
+            wildlifeGroundCache.delete(a.id);
+            a.vy = 0;
+            return;
+          }
           let gCache = wildlifeGroundCache.get(a.id);
           const dxC = gCache ? a.x - gCache.x : 99;
           const dzC = gCache ? a.z - gCache.z : 99;
@@ -51866,9 +57101,10 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
           a.isSwimming = inW;
           resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
         };
+        const trapRes = sharedWildlifeTrappedRegister.update(a.id, a.x, a.z, a.state === "hunt" || a.state === "flee", moved, dt, 2.4);
         if (!moved) {
           sharedWildlifePathCache.clear(a.id);
-          const openAng = a.yaw + bias * (1.6 + Math.random() * 0.9);
+          const openAng = trapRes.trapped ? trapRes.paceAngleRad : a.yaw + bias * (1.6 + Math.random() * 0.9);
           a.targetX = a.x + Math.sin(openAng) * (isSquirrel ? 10 : 14);
           a.targetZ = a.z + Math.cos(openAng) * (isSquirrel ? 10 : 14);
           if (a.state !== "flee" && a.state !== "hunt") {
@@ -51893,13 +57129,21 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
         a.isSwimming = inW;
         resolveEntityVerticalMove(a, inW ? Math.max(gCache.floorY, gCache.waterY - 0.38) : gCache.floorY, maxStepUp, inW, dt);
         if (a.state !== "flee" && a.state !== "hunt") {
-          a.state = "graze";
-          a.stateTimer = isSquirrel ? 1.8 + Math.random() * 2.2 : 2.8 + Math.random() * 3.6;
+          const isGrazer = a.species === "deer" || a.species === "mule_deer" || a.species === "elk" || a.species === "cow" || a.species === "pronghorn";
+          if (!isGrazer || isNearGrassBlock(world, a.x, a.y, a.z)) {
+            a.state = "graze";
+            a.stateTimer = isSquirrel ? 1.8 + Math.random() * 2.2 : 3.2 + Math.random() * 4;
+          }
         }
       }
     } else {
       a.vx = 0;
       a.vz = 0;
+      if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(a.x / 8), Math.floor(a.z / 8))) {
+        wildlifeGroundCache.delete(a.id);
+        a.vy = 0;
+        continue;
+      }
       let gCache = wildlifeGroundCache.get(a.id);
       const dxC = gCache ? a.x - gCache.x : 99;
       const dzC = gCache ? a.z - gCache.z : 99;
@@ -51966,7 +57210,7 @@ function stepWildlifeAndBirds(animals, birds, world, player, infected, dt, isNig
     const flapRate = b.species === "hawk" ? b.spookTimer > 0 ? 11 : 4.6 : b.species === "mallard" ? 12 : 8;
     b.wingPhase += dt * flapRate * (b.spookTimer > 0 ? 1.4 : 1);
   }
-  return { predatorHit, wolfTelegraph, pattyDropped, wolfHowlDistM };
+  return { predatorHit, wolfTelegraph, pattyDropped, wolfHowlDistM, animalVocal };
 }
 
 // server/mpServer.ts
@@ -52115,6 +57359,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
   let infected = [];
   let raiders = [];
   let wildlife = [];
+  let npcs = [];
   let birds = [];
   const infectedById = /* @__PURE__ */ new Map();
   const raidersById = /* @__PURE__ */ new Map();
@@ -52134,6 +57379,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
   const worldDrops = /* @__PURE__ */ new Map();
   const cookingStations = /* @__PURE__ */ new Map();
   const customTeams = /* @__PURE__ */ new Map();
+  const deathPacks = /* @__PURE__ */ new Map();
+  const claimedFlags = /* @__PURE__ */ new Map();
   const cookingStationPositions = /* @__PURE__ */ new Map();
   const containerStates = /* @__PURE__ */ new Map();
   const containerPositions = /* @__PURE__ */ new Map();
@@ -52182,10 +57429,37 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
     const safeCamps = genWorld.raiderCamps.filter((c) => Math.hypot(c.x - genWorld.spawn.x, c.z - genWorld.spawn.z) >= 58).map((c) => ({ x: c.x, z: c.z, count: 3 }));
     resetInfectedAiCaches();
     resetRaiderAiCaches();
+    resetNpcAiCaches();
     raiders = spawnRaidersAtCamps(genWorld.world, safeCamps, diffHpMult, false);
     const wSpawn = spawnWyomingWildlife(genWorld.world, config.seed, genWorld.spawn.x, genWorld.spawn.z);
     wildlife = wSpawn.animals;
     birds = wSpawn.birds;
+    const livedInTownPoi = genWorld.pois.find((p) => {
+      if (p.kind !== "town") return false;
+      const matched = genWorld.towns.find(
+        (t) => Math.hypot(t.cxVx * VOXEL_SIZE - p.x, t.czVx * VOXEL_SIZE - p.z) <= 28
+      );
+      return !matched?.isAbandoned;
+    }) ?? genWorld.pois.find((p) => p.kind === "town");
+    npcs = livedInTownPoi ? spawnFrontierTownNpcs(genWorld.world, livedInTownPoi.x, livedInTownPoi.z) : [];
+    const survAng = config.seed * 0.618 % (Math.PI * 2);
+    const survX = genWorld.spawn.x + Math.cos(survAng) * 44;
+    const survZ = genWorld.spawn.z + Math.sin(survAng) * 44;
+    npcs.push(...spawnWanderingSurvivorGroup(genWorld.world, survX, survZ, 2));
+    const townPois = genWorld.pois.filter((p) => p.kind === "town");
+    const tradeRoute = townPois.map((p) => ({ x: p.x + 8, z: p.z + 6 }));
+    if (tradeRoute.length === 1) {
+      const tp = townPois[0];
+      const otherPoi = genWorld.pois.find((p) => p.kind === "ranch" || p.kind === "suburb" || p.kind === "checkpoint" || p.kind === "trailer_park");
+      if (otherPoi) tradeRoute.push({ x: otherPoi.x + 6, z: otherPoi.z + 6 });
+      else tradeRoute.push({ x: tp.x + 90, z: tp.z + 65 });
+    }
+    if (tradeRoute.length >= 2) {
+      npcs.push(spawnTravelingTraderSurvivor(genWorld.world, tradeRoute, 0));
+      if (tradeRoute.length >= 3 || townPois.length >= 2) {
+        npcs.push(spawnTravelingTraderSurvivor(genWorld.world, tradeRoute, 1));
+      }
+    }
     rebuildAiIndexMaps();
     sleepFastForwarding = false;
   };
@@ -52237,6 +57511,10 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         b.mounted = false;
         b.speed = 0;
       }
+      if (b.passengerId === client.id) {
+        b.passengerId = null;
+        b.passengerMounted = false;
+      }
     }
     const released = lockManager.releaseAllForPlayer(client.id);
     for (const cid of released) {
@@ -52256,6 +57534,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           if (joinedClients[i].joinedAtMs < nextOwner.joinedAtMs) nextOwner = joinedClients[i];
         }
         nextOwner.isOwner = true;
+        sendJson(nextOwner.ws, { type: "owner_update", isOwner: true });
         broadcast({
           type: "chat",
           speaker: "SERVER",
@@ -52266,12 +57545,6 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       const status = getSleepStatus();
       sleepFastForwarding = status.fastForwarding;
       broadcast({ type: "sleep_state", status });
-      broadcast({
-        type: "chat",
-        speaker: "SERVER",
-        text: `${client.state.name} ${reason}.`,
-        colorHex: 10135216
-      });
     }
     try {
       client.ws.terminate();
@@ -52405,10 +57678,13 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           const ox = sp.x + Math.cos(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const oz = sp.z + Math.sin(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
-          const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : sp.y;
+          const groundY = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : sp.y;
+          const shouldParachute = config.playMode === "survival";
+          const oy = shouldParachute ? groundY + MP_PARACHUTE_DROP_HEIGHT : groundY;
           client.state.x = ox;
           client.state.y = oy;
           client.state.z = oz;
+          client.state.parachute = shouldParachute;
           client.simChar.x = ox;
           client.simChar.y = oy;
           client.simChar.z = oz;
@@ -52423,12 +57699,16 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             dayCount: climate.dayCount,
             weatherPreset: climate.preset,
             spawn: { x: ox, y: oy, z: oz, yaw: sp.yaw },
+            parachute: shouldParachute,
             players: joinedClients.map((c) => quantizePlayerState(c.state)),
             voxelDeltas: Array.from(voxelDeltas.values()),
             blockFacings: Array.from(blockFacings.values()),
             doors: Array.from(doors.values()),
             pickedLootIds: Array.from(pickedLootIds).slice(-2e3),
             worldDrops: Array.from(worldDrops.values()),
+            deathPacks: Array.from(deathPacks.values()),
+            claimedFlags: Array.from(claimedFlags.values()),
+            bikes: Array.from(bikeStates.values()),
             cookingStations: Array.from(cookingStations.values()),
             containerStates: Array.from(containerStates.entries()).map(([containerId, slots]) => ({ containerId, slots })),
             lockedContainers: lockManager.entries(),
@@ -52512,16 +57792,27 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         switch (msg.type) {
           case "input": {
             if (!client.state.alive) return;
+            if (typeof msg.seq === "number" && msg.seq <= client.state.lastSeq) return;
             const dtSec = Math.max(0.01, Math.min(0.25, (now - client.lastInputTimeMs) / 1e3));
             client.lastInputTimeMs = now;
             const vehicleKind = msg.vehicle ?? "none";
             const maxHorizSpeed = client.state.playMode === "creative" ? 48 : vehicleKind === "moped" ? 22 : vehicleKind === "bike" ? 15 : vehicleKind === "kayak" ? 11 : msg.sprinting ? 10.5 : 7.5;
             const maxHorizStep = maxHorizSpeed * dtSec + 2.5;
-            const maxVertStep = (client.state.playMode === "creative" ? 32 : 24) * dtSec + 3;
+            const isAirborneTransition = Boolean(
+              msg.parachute && !client.state.parachute || msg.creativeFlying && !client.state.creativeFlying
+            );
+            const isAirborneDrop = Boolean(msg.parachute || client.state.parachute || msg.creativeFlying);
+            const maxVertStep = (client.state.playMode === "creative" ? 60 : isAirborneDrop ? 72 : 24) * dtSec + (isAirborneDrop ? 16 : 3);
             const dStepX = msg.x - client.state.x;
             const dStepZ = msg.z - client.state.z;
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep && dY <= maxVertStep) {
+            if (isAirborneTransition || isAirborneDrop && msg.y >= -10 && msg.y <= 180) {
+              if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep * 4) {
+                client.state.x = msg.x;
+                client.state.z = msg.z;
+              }
+              client.state.y = Math.max(-10, Math.min(180, msg.y));
+            } else if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep && dY <= maxVertStep) {
               client.state.x = msg.x;
               client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
@@ -52556,6 +57847,11 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             client.state.onLadder = Boolean(msg.onLadder);
             client.state.aiming = Boolean(msg.aiming);
             client.state.shooting = Boolean(msg.shooting);
+            client.state.parachute = Boolean(msg.parachute);
+            client.state.creativeFlying = Boolean(msg.creativeFlying);
+            client.state.paddlePhase = msg.paddlePhase ?? 0;
+            client.state.steerInput = msg.steerInput ?? 0;
+            client.state.isBlocking = Boolean(msg.isBlocking);
             if (client.state.godMode) {
               client.state.hp = 100;
               client.state.alive = true;
@@ -52707,6 +58003,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
             if (d > 16) return;
             const facing = { vx: msg.vx, vy: msg.vy, vz: msg.vz, yaw: msg.yaw };
+            genWorld.world.ensureColumn(Math.floor(msg.vx / 16), Math.floor(msg.vz / 16));
+            genWorld.world.setBlockFacing(msg.vx, msg.vy, msg.vz, (Math.round(msg.yaw) % 4 + 4) % 4);
             setMapCapped(blockFacings, `${msg.vx},${msg.vy},${msg.vz}`, facing, MAX_BLOCK_FACINGS);
             broadcast({ type: "block_facing", facing, byPlayerId: id }, id);
             break;
@@ -52715,6 +58013,55 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             if (!client.state.alive || !canDoAction(client, "door_toggle", 120)) return;
             const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
             if (d > 10) return;
+            genWorld.world.ensureColumn(Math.floor(msg.vx / 16), Math.floor(msg.vz / 16));
+            const existingBid = genWorld.world.getBlock(msg.vx, msg.vy, msg.vz);
+            const openMap = {
+              [BLOCK_IDS.PINE_DOOR_PANEL]: BLOCK_IDS.PINE_DOOR_OPEN,
+              [BLOCK_IDS.IRON_DOOR_CLOSED]: BLOCK_IDS.IRON_DOOR_OPEN,
+              [BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED]: BLOCK_IDS.VAULT_BLAST_DOOR_OPEN,
+              [BLOCK_IDS.WOOD_TRAPDOOR_CLOSED]: BLOCK_IDS.WOOD_TRAPDOOR_OPEN,
+              [BLOCK_IDS.VAULT_TRAPDOOR_CLOSED]: BLOCK_IDS.VAULT_TRAPDOOR_OPEN
+            };
+            const closeMap = {
+              [BLOCK_IDS.PINE_DOOR_OPEN]: BLOCK_IDS.PINE_DOOR_PANEL,
+              [BLOCK_IDS.IRON_DOOR_OPEN]: BLOCK_IDS.IRON_DOOR_CLOSED,
+              [BLOCK_IDS.VAULT_BLAST_DOOR_OPEN]: BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED,
+              [BLOCK_IDS.WOOD_TRAPDOOR_OPEN]: BLOCK_IDS.WOOD_TRAPDOOR_CLOSED,
+              [BLOCK_IDS.VAULT_TRAPDOOR_OPEN]: BLOCK_IDS.VAULT_TRAPDOOR_CLOSED
+            };
+            const nextBid = msg.open ? openMap[existingBid] : closeMap[existingBid];
+            const isDoorBlock = nextBid !== void 0 || existingBid === BLOCK_IDS.PINE_DOOR_PANEL || existingBid === BLOCK_IDS.PINE_DOOR_OPEN || existingBid === BLOCK_IDS.IRON_DOOR_CLOSED || existingBid === BLOCK_IDS.IRON_DOOR_OPEN || existingBid === BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED || existingBid === BLOCK_IDS.VAULT_BLAST_DOOR_OPEN || existingBid === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED || existingBid === BLOCK_IDS.WOOD_TRAPDOOR_OPEN || existingBid === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED || existingBid === BLOCK_IDS.VAULT_TRAPDOOR_OPEN;
+            if (!isDoorBlock && !doors.has(`${msg.vx},${msg.vy},${msg.vz}`)) return;
+            if (nextBid !== void 0) {
+              const q = [[msg.vx, msg.vy, msg.vz]];
+              const seen = /* @__PURE__ */ new Set([`${msg.vx},${msg.vy},${msg.vz}`]);
+              while (q.length > 0 && seen.size <= 18) {
+                const [cx, cy, cz] = q.shift();
+                genWorld.world.setBlock(cx, cy, cz, nextBid, false);
+                const dk = `${cx},${cy},${cz}`;
+                if (voxelDeltas.size < MAX_VOXEL_DELTAS || voxelDeltas.has(dk)) {
+                  voxelDeltas.set(dk, { vx: cx, vy: cy, vz: cz, blockId: nextBid });
+                }
+                const nbrs = [
+                  [0, 1, 0],
+                  [0, -1, 0],
+                  [1, 0, 0],
+                  [-1, 0, 0],
+                  [0, 0, 1],
+                  [0, 0, -1]
+                ];
+                for (let ni = 0; ni < 6; ni++) {
+                  const nx = cx + nbrs[ni][0];
+                  const ny = cy + nbrs[ni][1];
+                  const nz = cz + nbrs[ni][2];
+                  const nk = `${nx},${ny},${nz}`;
+                  if (!seen.has(nk) && genWorld.world.getBlock(nx, ny, nz) === existingBid) {
+                    seen.add(nk);
+                    q.push([nx, ny, nz]);
+                  }
+                }
+              }
+            }
             const key = `${msg.vx},${msg.vy},${msg.vz}`;
             const door = { vx: msg.vx, vy: msg.vy, vz: msg.vz, open: msg.open };
             setMapCapped(doors, key, door, MAX_DOORS);
@@ -52723,7 +58070,11 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           }
           case "container_open": {
             if (!client.state.alive) return;
-            const pos = containerPositions.get(msg.containerId);
+            let pos = containerPositions.get(msg.containerId);
+            if (!pos && (msg.containerId.startsWith("moped_crate_") || msg.containerId.startsWith("body_") || msg.containerId.startsWith("death_pack_"))) {
+              pos = { x: client.state.x, y: client.state.y, z: client.state.z };
+              containerPositions.set(msg.containerId, pos);
+            }
             if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) {
               sendJson(ws, { type: "container_lock", containerId: msg.containerId, byPlayerId: null, denied: true });
               return;
@@ -52824,7 +58175,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             break;
           }
           case "projectile_fire": {
-            if (!client.state.alive || !canDoAction(client, "fire", 55)) return;
+            if (!client.state.alive || !canDoAction(client, "fire", 30)) return;
             const pd = Math.hypot(msg.proj.x - client.state.x, msg.proj.z - client.state.z);
             if (pd > 6) return;
             client.recentShots.push({ atMs: now, x: client.state.x, y: client.state.y + 1.5, z: client.state.z });
@@ -52838,6 +58189,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             const target = clients.get(msg.targetId);
             if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
             if (areSameJoinedTeam(client.state.team, target.state.team)) return;
+            if (client.state.customTeamId && client.state.customTeamId === target.state.customTeamId) return;
             const tdx = target.state.x - client.state.x;
             const tdz = target.state.z - client.state.z;
             const distSq = tdx * tdx + tdz * tdz;
@@ -52856,24 +58208,51 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               target.state.alive = false;
               target.state.anim = "dead";
               target.state.sleeping = false;
+              const dLen = Math.hypot(tdx, tdz) || 1;
+              const impScale = msg.zone === "head" ? 6.2 : dmg >= 30 ? 5.2 : 4.2;
+              target.state.deathImpulseX = tdx / dLen * impScale;
+              target.state.deathImpulseZ = tdz / dLen * impScale;
+              target.state.deathZone = msg.zone;
+              const sev = {};
+              if (msg.zone === "head" && dmg >= 36) sev.head = true;
+              else if (msg.zone === "leftArm" && dmg >= 20) sev.leftArm = true;
+              else if (msg.zone === "rightArm" && dmg >= 20) sev.rightArm = true;
+              else if (msg.zone === "leftLeg" && dmg >= 20) sev.leftLeg = true;
+              else if (msg.zone === "rightLeg" && dmg >= 20) sev.rightLeg = true;
+              target.state.severedLimbs = Object.keys(sev).length > 0 ? sev : void 0;
+              broadcast({
+                type: "player_damage",
+                targetId: target.id,
+                attackerId: id,
+                damage: dmg,
+                hp: nextHp,
+                zone: msg.zone,
+                deathImpulseX: target.state.deathImpulseX,
+                deathImpulseZ: target.state.deathImpulseZ,
+                deathZone: target.state.deathZone,
+                severedLimbs: target.state.severedLimbs
+              });
+            } else {
+              broadcast({ type: "player_damage", targetId: target.id, attackerId: id, damage: dmg, hp: nextHp, zone: msg.zone });
             }
-            broadcast({ type: "player_damage", targetId: target.id, attackerId: id, damage: dmg, hp: nextHp, zone: msg.zone });
             break;
           }
           case "ai_damage": {
-            if (!client.state.alive || !canDoAction(client, "ai_hit", 45)) return;
-            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
+            if (!client.state.alive || !canDoAction(client, "ai_hit", 8)) return;
+            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 2200);
             const target = msg.kind === "infected" ? infectedById.get(msg.id) : msg.kind === "raider" ? raidersById.get(msg.id) : msg.kind === "wildlife" ? wildlifeById.get(msg.id) : void 0;
             if (!target || !target.alive) return;
             const tdx = target.x - client.state.x;
             const tdz = target.z - client.state.z;
             const distSq = tdx * tdx + tdz * tdz;
             if (distSq > 14400) return;
-            if (distSq > 20.25 && !hasRecentShot) return;
-            if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.x, target.y + 1, target.z)) {
-              return;
+            if (distSq > 36 && !hasRecentShot) return;
+            if (distSq > 16) {
+              const eyeY = client.state.y + 1.5;
+              const losOk = hasWorldLos(genWorld.world, client.state.x, eyeY, client.state.z, target.x, target.y + 1, target.z) || hasWorldLos(genWorld.world, client.state.x, eyeY, client.state.z, target.x, target.y + 0.35, target.z) || hasWorldLos(genWorld.world, client.state.x, eyeY, client.state.z, target.x, target.y + 1.45, target.z);
+              if (!losOk) return;
             }
-            const maxAiDmg = distSq <= 20.25 && !hasRecentShot ? 65 : 160;
+            const maxAiDmg = distSq <= 36 && !hasRecentShot ? 180 : 260;
             const dmg = Math.max(1, Math.min(maxAiDmg, msg.damage));
             target.hp = Math.max(0, target.hp - dmg);
             if (target.hp <= 0) target.alive = false;
@@ -52884,6 +58263,51 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             const edx = msg.x - client.state.x;
             const edz = msg.z - client.state.z;
             if (edx * edx + edz * edz > 1e4) return;
+            const expR = Math.max(2, Math.min(18, msg.radiusM || 6));
+            const expR2 = expR * expR;
+            for (const inf of infectedById.values()) {
+              if (!inf.alive) continue;
+              const dx = inf.x - msg.x;
+              const dz = inf.z - msg.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= expR2) {
+                const falloff = 1 - Math.sqrt(d2) / expR;
+                inf.hp = Math.max(0, inf.hp - Math.round(145 * falloff));
+                if (inf.hp <= 0) inf.alive = false;
+              }
+            }
+            for (const r of raidersById.values()) {
+              if (!r.alive) continue;
+              const dx = r.x - msg.x;
+              const dz = r.z - msg.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= expR2) {
+                const falloff = 1 - Math.sqrt(d2) / expR;
+                r.hp = Math.max(0, r.hp - Math.round(135 * falloff));
+                if (r.hp <= 0) r.alive = false;
+              }
+            }
+            for (let ci = 0; ci < joinedClients.length; ci++) {
+              const target = joinedClients[ci];
+              if (!target.state.alive || target.state.playMode === "creative") continue;
+              const dx = target.state.x - msg.x;
+              const dz = target.state.z - msg.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= expR2) {
+                const falloff = 1 - Math.sqrt(d2) / expR;
+                const dmg = Math.max(1, Math.round(78 * falloff));
+                target.state.hp = Math.max(0, target.state.hp - dmg);
+                if (target.state.hp <= 0) target.state.alive = false;
+                broadcast({
+                  type: "player_damage",
+                  targetId: target.id,
+                  attackerId: id,
+                  damage: dmg,
+                  hp: target.state.hp,
+                  zone: "torso"
+                });
+              }
+            }
             broadcast({ type: "explosion", x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
             break;
           }
@@ -52906,14 +58330,16 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           }
           case "town_event": {
             if (!canDoAction(client, "town_event", 1500)) return;
+            const repDelta = msg.status === "victory" ? 35 : msg.status === "failed" ? -20 : 0;
+            const scripDelta = msg.status === "victory" ? 15 : 0;
             broadcast(
               {
                 type: "town_event",
                 townName: msg.townName,
                 status: msg.status,
                 threatKind: msg.threatKind,
-                repDelta: 0,
-                scripDelta: 0,
+                repDelta,
+                scripDelta,
                 byPlayerId: id
               },
               id
@@ -52923,44 +58349,70 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           case "bike_sync": {
             if (!client.state.alive || !canDoAction(client, "bike_sync", 45)) return;
             const prevBike = bikeStates.get(msg.id);
-            if (prevBike && prevBike.riderId && prevBike.riderId !== id) return;
             const bikeDist = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            if (prevBike && prevBike.riderId && prevBike.riderId !== id) {
+              if (bikeDist > 12) return;
+              if (prevBike.passengerId && prevBike.passengerId !== id) return;
+              prevBike.passengerMounted = msg.passengerMounted;
+              prevBike.passengerId = msg.passengerMounted ? id : null;
+              broadcast(
+                {
+                  type: "bike_sync",
+                  id: prevBike.id,
+                  kind: prevBike.kind,
+                  x: prevBike.x,
+                  y: prevBike.y,
+                  z: prevBike.z,
+                  yaw: prevBike.yaw,
+                  speed: prevBike.speed,
+                  leanRoll: prevBike.leanRoll,
+                  steerInput: prevBike.steerInput,
+                  mounted: prevBike.mounted,
+                  passengerMounted: prevBike.passengerMounted,
+                  hasCrate: prevBike.hasCrate,
+                  lightOn: prevBike.lightOn,
+                  byPlayerId: id
+                },
+                id
+              );
+              break;
+            }
             if (bikeDist > (msg.mounted ? 12 : 18)) return;
-            setMapCapped(
-              bikeStates,
-              msg.id,
-              {
-                id: msg.id,
-                kind: msg.kind,
-                x: msg.x,
-                y: msg.y,
-                z: msg.z,
-                yaw: msg.yaw,
-                speed: msg.speed,
-                leanRoll: msg.leanRoll,
-                steerInput: msg.steerInput,
-                mounted: msg.mounted,
-                passengerMounted: msg.passengerMounted,
-                hasCrate: msg.hasCrate,
-                riderId: msg.mounted ? id : null
-              },
-              MAX_BIKE_STATES
-            );
+            const nextPassengerId = msg.passengerMounted ? prevBike?.passengerId ?? (msg.mounted ? null : id) : prevBike?.passengerId === id ? null : prevBike?.passengerId ?? null;
+            const nextBike = {
+              id: msg.id,
+              kind: msg.kind,
+              x: msg.x,
+              y: msg.y,
+              z: msg.z,
+              yaw: msg.yaw,
+              speed: msg.speed,
+              leanRoll: msg.leanRoll,
+              steerInput: msg.steerInput,
+              mounted: msg.mounted,
+              passengerMounted: msg.passengerMounted,
+              hasCrate: msg.hasCrate,
+              lightOn: msg.lightOn ?? prevBike?.lightOn,
+              riderId: msg.mounted ? id : null,
+              passengerId: nextPassengerId
+            };
+            setMapCapped(bikeStates, msg.id, nextBike, MAX_BIKE_STATES);
             broadcast(
               {
                 type: "bike_sync",
-                id: msg.id,
-                kind: msg.kind,
-                x: msg.x,
-                y: msg.y,
-                z: msg.z,
-                yaw: msg.yaw,
-                speed: msg.speed,
-                leanRoll: msg.leanRoll,
-                steerInput: msg.steerInput,
-                mounted: msg.mounted,
-                passengerMounted: msg.passengerMounted,
-                hasCrate: msg.hasCrate,
+                id: nextBike.id,
+                kind: nextBike.kind,
+                x: nextBike.x,
+                y: nextBike.y,
+                z: nextBike.z,
+                yaw: nextBike.yaw,
+                speed: nextBike.speed,
+                leanRoll: nextBike.leanRoll,
+                steerInput: nextBike.steerInput,
+                mounted: nextBike.mounted,
+                passengerMounted: nextBike.passengerMounted,
+                hasCrate: nextBike.hasCrate,
+                lightOn: nextBike.lightOn,
                 byPlayerId: id
               },
               id
@@ -52984,9 +58436,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
                   if (c.state.alive) c.state.anim = "idle";
                 }
               }
-              broadcast({ type: "sleep_state", status: getSleepStatus(), wakeupHours: 6.5 });
+              broadcast({ type: "sleep_state", status: getSleepStatus(), wakeupHours: 6.5, dayCount: climate.dayCount });
             } else {
-              broadcast({ type: "sleep_state", status });
+              broadcast({ type: "sleep_state", status, dayCount: climate.dayCount });
             }
             break;
           }
@@ -53023,6 +58475,10 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               client.state.alive = true;
               client.state.sleeping = false;
               client.state.anim = "idle";
+              client.state.deathImpulseX = void 0;
+              client.state.deathImpulseZ = void 0;
+              client.state.deathZone = void 0;
+              client.state.severedLimbs = void 0;
               client.simChar.x = bx;
               client.simChar.y = by;
               client.simChar.z = bz;
@@ -53055,6 +58511,10 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             client.state.alive = true;
             client.state.sleeping = false;
             client.state.anim = "idle";
+            client.state.deathImpulseX = void 0;
+            client.state.deathImpulseZ = void 0;
+            client.state.deathZone = void 0;
+            client.state.severedLimbs = void 0;
             client.simChar.x = ox;
             client.simChar.y = oy;
             client.simChar.z = oz;
@@ -53112,9 +58572,22 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             });
             break;
           }
+          case "death_pack_spawn": {
+            if (!canDoAction(client, "death_pack_spawn", 800)) break;
+            if (deathPacks.size >= 120) {
+              const firstKey = deathPacks.keys().next().value;
+              if (firstKey !== void 0) deathPacks.delete(firstKey);
+            }
+            deathPacks.set(msg.pack.lootId, msg.pack);
+            broadcast({ type: "death_pack_spawn", pack: msg.pack, byPlayerId: client.id });
+            break;
+          }
           case "flag_claim": {
-            broadcast({
-              type: "flag_claimed",
+            if (!client.state.alive || !canDoAction(client, "flag_claim", 1500)) return;
+            const fd = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            if (fd > 12) return;
+            if (client.state.customTeamId && msg.teamId !== client.state.customTeamId) return;
+            const claim = {
               q: msg.q,
               r: msg.r,
               x: msg.x,
@@ -53125,7 +58598,9 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
               primaryHex: msg.primaryHex,
               emblemPixels: msg.emblemPixels,
               byPlayerId: client.id
-            });
+            };
+            setMapCapped(claimedFlags, `${msg.q},${msg.r}`, claim, 256);
+            broadcast({ type: "flag_claimed", ...claim });
             broadcast({
               type: "chat",
               speaker: "TERRITORY",
@@ -53135,10 +58610,26 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
             break;
           }
           case "player_died": {
-            if (!canDoAction(client, "player_died", 1500)) break;
+            if (!client.state.alive || !canDoAction(client, "player_died", 1500)) break;
             client.state.alive = false;
             client.state.anim = "dead";
             client.state.hp = 0;
+            client.state.deathImpulseX = msg.deathImpulseX ?? -Math.sin(client.state.yaw) * 3.2;
+            client.state.deathImpulseZ = msg.deathImpulseZ ?? -Math.cos(client.state.yaw) * 3.2;
+            client.state.deathZone = msg.deathZone ?? "torso";
+            client.state.severedLimbs = msg.severedLimbs;
+            broadcast({
+              type: "player_damage",
+              targetId: id,
+              attackerId: "",
+              damage: 0,
+              hp: 0,
+              zone: client.state.deathZone,
+              deathImpulseX: client.state.deathImpulseX,
+              deathImpulseZ: client.state.deathImpulseZ,
+              deathZone: client.state.deathZone,
+              severedLimbs: client.state.severedLimbs
+            });
             const deathMsg = formatTerrariaDeathMessage(client.state.name, msg.cause, msg.detail);
             broadcast({
               type: "chat",
@@ -53304,7 +58795,8 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       }
       if (tick % 60 === 0) {
         const diffHpMult = config.difficulty === "scavenger" ? 0.8 : config.difficulty === "hardcore" ? 1.25 : 1;
-        maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, config.seed + tick, diffHpMult);
+        const targetAlive = Math.min(96, 38 + activeClients.length * 10);
+        maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, targetAlive, diffHpMult);
         rebuildAiIndexMaps();
       }
       const infRes = stepInfectedAI(
@@ -53408,80 +58900,124 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           zone: wildRes.predatorHit.zone
         });
       }
+      if (npcs.length > 0) {
+        stepTownNpcsCombat(
+          npcs,
+          infected,
+          raiders,
+          genWorld.world,
+          dt,
+          primary.x,
+          primary.z,
+          void 0,
+          primary.yaw,
+          primary.y,
+          primary.stance,
+          anyVulnerable
+        );
+      }
       const sleepStatus = getSleepStatus();
       quantizedPlayers.length = activeClients.length;
+      const serializedPlayers = new Array(activeClients.length);
       for (let i = 0; i < activeClients.length; i++) {
-        quantizedPlayers[i] = quantizePlayerState(activeClients[i].state);
+        const qp = quantizePlayerState(activeClients[i].state);
+        quantizedPlayers[i] = qp;
+        serializedPlayers[i] = JSON.stringify(qp);
       }
       const sendAiThisTick = (tick & 1) === 0;
       const quantizedAi = sendAiThisTick ? [] : null;
       if (quantizedAi) {
         for (let i = 0; i < infected.length; i++) {
           const inf = infected[i];
-          quantizedAi.push({
-            x: inf.x,
-            z: inf.z,
-            snap: {
-              id: inf.id,
-              kind: "infected",
-              x: round2(inf.x),
-              y: round2(inf.y),
-              z: round2(inf.z),
-              yaw: round3(inf.yaw),
-              hp: Math.round(inf.hp),
-              alive: inf.alive,
-              state: inf.state,
-              archetype: inf.archetype,
-              outfitId: inf.outfitId,
-              isSwimming: Boolean(inf.isSwimming),
-              deathImpulseX: inf.deathImpulseX,
-              deathImpulseZ: inf.deathImpulseZ,
-              deathZone: inf.deathZone
-            }
-          });
+          const snap = {
+            id: inf.id,
+            kind: "infected",
+            x: round2(inf.x),
+            y: round2(inf.y),
+            z: round2(inf.z),
+            yaw: round3(inf.yaw),
+            hp: Math.round(inf.hp),
+            alive: inf.alive,
+            state: inf.state,
+            archetype: inf.archetype,
+            outfitId: inf.outfitId,
+            hordeId: inf.hordeId,
+            headYaw: inf.headYaw,
+            isSwimming: Boolean(inf.isSwimming),
+            deathImpulseX: inf.deathImpulseX,
+            deathImpulseZ: inf.deathImpulseZ,
+            deathZone: inf.deathZone
+          };
+          quantizedAi.push({ x: inf.x, z: inf.z, json: JSON.stringify(snap) });
         }
         for (let i = 0; i < raiders.length; i++) {
           const r = raiders[i];
-          quantizedAi.push({
-            x: r.x,
-            z: r.z,
-            snap: {
-              id: r.id,
-              kind: "raider",
-              x: round2(r.x),
-              y: round2(r.y),
-              z: round2(r.z),
-              yaw: round3(r.yaw),
-              hp: Math.round(r.hp),
-              alive: r.alive,
-              state: r.state,
-              weaponCode: r.weaponCode,
-              inCover: r.inCover,
-              role: r.role,
-              isSwimming: Boolean(r.isSwimming),
-              meleeSwingTimer: r.meleeSwingTimer
-            }
-          });
+          const snap = {
+            id: r.id,
+            kind: "raider",
+            x: round2(r.x),
+            y: round2(r.y),
+            z: round2(r.z),
+            yaw: round3(r.yaw),
+            hp: Math.round(r.hp),
+            alive: r.alive,
+            state: r.state,
+            weaponCode: r.weaponCode,
+            inCover: r.inCover,
+            role: r.role,
+            headYaw: r.headYaw,
+            isSwimming: Boolean(r.isSwimming),
+            meleeSwingTimer: r.meleeSwingTimer,
+            reloadTimer: (r.reloadTimer ?? 0) > 0 ? round2(r.reloadTimer) : void 0,
+            muzzleFlashTimer: (r.muzzleFlashTimer ?? 0) > 0 ? round2(r.muzzleFlashTimer) : void 0,
+            isAiming: r.alive && r.state === "combat" && !r.inCover && (r.reloadTimer ?? 0) <= 0
+          };
+          quantizedAi.push({ x: r.x, z: r.z, json: JSON.stringify(snap) });
         }
         for (let i = 0; i < wildlife.length; i++) {
           const w = wildlife[i];
-          quantizedAi.push({
-            x: w.x,
-            z: w.z,
-            snap: {
-              id: w.id,
-              kind: "wildlife",
-              x: round2(w.x),
-              y: round2(w.y),
-              z: round2(w.z),
-              yaw: round3(w.yaw),
-              hp: Math.round(w.hp),
-              alive: w.alive,
-              state: w.state,
-              species: w.species,
-              isSwimming: Boolean(w.isSwimming)
-            }
-          });
+          const snap = {
+            id: w.id,
+            kind: "wildlife",
+            x: round2(w.x),
+            y: round2(w.y),
+            z: round2(w.z),
+            yaw: round3(w.yaw),
+            hp: Math.round(w.hp),
+            alive: w.alive,
+            state: w.state,
+            species: w.species,
+            isSwimming: Boolean(w.isSwimming)
+          };
+          quantizedAi.push({ x: w.x, z: w.z, json: JSON.stringify(snap) });
+        }
+        for (let i = 0; i < npcs.length; i++) {
+          const n = npcs[i];
+          const snap = {
+            id: n.id,
+            kind: "npc",
+            x: round2(n.x),
+            y: round2(n.y),
+            z: round2(n.z),
+            yaw: round3(n.yaw),
+            hp: Math.round(n.hp),
+            alive: n.alive,
+            state: n.routineState ?? "pause",
+            role: n.role,
+            name: n.name,
+            weaponCode: n.weaponCode,
+            isAiming: Boolean(n.isAiming),
+            gunLowered: Boolean(n.gunLowered),
+            muzzleFlashTimer: n.muzzleFlashTimer > 0 ? round2(n.muzzleFlashTimer) : void 0,
+            moveSpeed: n.moveSpeed > 0.05 ? round2(n.moveSpeed) : void 0,
+            isSwimming: Boolean(n.isSwimming),
+            shirtHex: n.shirtHex,
+            pantsHex: n.pantsHex,
+            isShopkeeper: Boolean(n.isShopkeeper),
+            isTrader: Boolean(n.isTrader),
+            isWanderer: Boolean(n.isWanderer)
+          };
+          quantizedAi.push({ x: n.x, z: n.z, json: JSON.stringify(snap) });
         }
       }
       const sharedTimeOfDayHours = round3(climate.timeOfDayHours);
@@ -53493,15 +59029,15 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
       const sharedHeaderPrefix = `{"type":"snapshot","tick":${tick},"serverTimeMs":${now},"timeOfDayHours":${sharedTimeOfDayHours},"dayCount":${climate.dayCount},"weatherPreset":${JSON.stringify(climate.preset)},"rainIntensity":${sharedRainIntensity},"snowIntensity":${sharedSnowIntensity},"windSpeedMs":${sharedWindSpeedMs},"visibilityM":${sharedVisibilityM},"ambientTempC":${sharedAmbientTempC},"sleepStatus":${JSON.stringify(sleepStatus)}`;
       const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
       const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
-      const playersOutScratch = [];
+      const playersJsonOut = [];
       const removedIdsScratch = [];
-      const aiOutScratch = [];
+      const aiJsonOut = [];
       for (let ri = 0; ri < activeClients.length; ri++) {
         const recipient = activeClients[ri];
         if (recipient.ws.readyState !== import_websocket.default.OPEN) continue;
         const rx = recipient.state.x;
         const rz = recipient.state.z;
-        playersOutScratch.length = 0;
+        playersJsonOut.length = 0;
         const nextVisible = recipient._scratchVisibleIds ?? (recipient._scratchVisibleIds = /* @__PURE__ */ new Set());
         nextVisible.clear();
         for (let pi = 0; pi < activeClients.length; pi++) {
@@ -53511,7 +59047,7 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
           const dz = p.state.z - rz;
           if (dx * dx + dz * dz <= rSq) {
             nextVisible.add(p.id);
-            playersOutScratch.push(quantizedPlayers[pi]);
+            playersJsonOut.push(serializedPlayers[pi]);
           }
         }
         removedIdsScratch.length = 0;
@@ -53520,18 +59056,18 @@ function attachMultiplayerServer(app, httpServer, port, initialConfig) {
         }
         recipient._scratchVisibleIds = recipient.visiblePlayerIds;
         recipient.visiblePlayerIds = nextVisible;
-        aiOutScratch.length = 0;
+        aiJsonOut.length = 0;
         if (quantizedAi) {
           for (let i = 0; i < quantizedAi.length; i++) {
             const q = quantizedAi[i];
             const dx = q.x - rx;
             const dz = q.z - rz;
             if (dx * dx + dz * dz <= aiRSq) {
-              aiOutScratch.push(q.snap);
+              aiJsonOut.push(q.json);
             }
           }
         }
-        const encoded = `${sharedHeaderPrefix},"players":${JSON.stringify(playersOutScratch)},"removedPlayerIds":${JSON.stringify(removedIdsScratch)},"ai":${JSON.stringify(aiOutScratch)},"localAckSeq":${recipient.state.lastSeq}}`;
+        const encoded = `${sharedHeaderPrefix},"players":[${playersJsonOut.join(",")}],"removedPlayerIds":${JSON.stringify(removedIdsScratch)},"ai":[${aiJsonOut.join(",")}],"localAckSeq":${recipient.state.lastSeq}}`;
         try {
           recipient.ws.send(encoded);
         } catch {

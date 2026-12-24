@@ -1441,6 +1441,11 @@ export function stepRaidersAI(
     const tz = r.targetZ - r.z;
     const tDist = Math.hypot(tx, tz);
     const applyRaiderIdleGravity = () => {
+      if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(r.x / 8), Math.floor(r.z / 8))) {
+        raiderIdleGroundCache.delete(r.id);
+        r.vy = 0;
+        return;
+      }
       const pDistSq = (r.x - activePlayer.x) ** 2 + (r.z - activePlayer.z) ** 2;
       let cached = raiderIdleGroundCache.get(r.id);
       if (!cached || pDistSq <= 1600 || ((r.id + raiderAiTick) & 3) === 0) {

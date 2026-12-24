@@ -399,6 +399,7 @@ export class VoxelPropagationSystem {
         const lastIdx = world.leafDecayQueue.length - 1;
         if (i !== lastIdx) world.leafDecayQueue[i] = world.leafDecayQueue[lastIdx];
         world.leafDecayQueue.pop();
+        world.removeLeafDecayKey(entry.vx, entry.vy, entry.vz);
         const bId = world.getBlock(entry.vx, entry.vy, entry.vz);
         const tr = getBlockTrait(bId);
         if (tr?.isTreeLeaf) {

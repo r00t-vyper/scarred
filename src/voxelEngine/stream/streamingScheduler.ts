@@ -177,6 +177,7 @@ export class StreamingScheduler {
 
     // Coarse-first progressive rings (LOD5 down to LOD0)
     const desiredKeys = new Set<string>();
+    const activeSplitKeys = new Set<string>();
     for (let lod = LOD_COUNT - 1; lod >= 0; lod--) {
       const worldSize = CHUNK_SIZE << lod;
       const radiusChunks = lod === 0 ? 5 : lod === 1 ? 4 : 3;
@@ -197,6 +198,7 @@ export class StreamingScheduler {
           const outerDist = LOD_DISTANCES[lod]!;
           const innerDist = lod > 0 ? LOD_DISTANCES[lod - 1]! : 0;
           const keyBase = `${lod}:${cx},${cz}`;
+          activeSplitKeys.add(keyBase);
           const wasSplit = this.splitState.get(keyBase) ?? false;
           const split = lod > 0 && shouldSplitWithHysteresis(lod, dist, wasSplit);
           this.splitState.set(keyBase, split);
@@ -231,6 +233,13 @@ export class StreamingScheduler {
           }
         }
       }
+    }
+
+    // Evict stale splitState entries no longer in the active ring window
+    if (this.splitState.size > activeSplitKeys.size) {
+      this.splitState.forEach((_v, k) => {
+        if (!activeSplitKeys.has(k)) this.splitState.delete(k);
+      });
     }
 
     // Evict chunks no longer owned by the desired partition
@@ -284,5 +293,6 @@ export class StreamingScheduler {
     this.pendingUploads.length = 0;
     this.resident.clear();
     this.requested.clear();
+    this.splitState.clear();
   }
 }

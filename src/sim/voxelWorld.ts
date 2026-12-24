@@ -314,6 +314,10 @@ export class HalfVoxelWorld {
   private readonly radiationIndexMap = new Map<number, number>();
   readonly waterFlowQueue: Array<{ vx: number; vy: number; vz: number }> = [];
   readonly leafDecayQueue: Array<{ vx: number; vy: number; vz: number; timer: number }> = [];
+  private readonly leafDecayKeys = new Set<number>();
+  removeLeafDecayKey(vx: number, vy: number, vz: number): void {
+    this.leafDecayKeys.delete(packedVoxelKey(vx, vy, vz));
+  }
   readonly berryRegrowQueue: Array<{ vx: number; vy: number; vz: number; timer: number }> = [];
   /** Packed keys of player-placed blocks; prevents auto-slabs from forming around player builds. */
   readonly playerPlacedVoxels = new Set<number>();
@@ -349,6 +353,11 @@ export class HalfVoxelWorld {
 
   // Optional procedural column generator bound by worldGen.ts for infinite on-demand streaming!
   columnGenerator: ((cx: number, cz: number) => void) | null = null;
+  analyticalHeightSampler: ((vx: number, vz: number) => number) | null = null;
+
+  setAnalyticalHeightSampler(fn: ((vx: number, vz: number) => number) | null): void {
+    this.analyticalHeightSampler = fn;
+  }
 
   get hasColumnGenerator(): boolean {
     return this.columnGenerator !== null;
@@ -1183,7 +1192,8 @@ export class HalfVoxelWorld {
           if (!tr?.isTreeLeaf) continue;
           visited.add(k);
           if (!isConnectedToLog(vx, vy, vz)) {
-            if (!this.leafDecayQueue.some((e) => e.vx === vx && e.vy === vy && e.vz === vz)) {
+            if (!this.leafDecayKeys.has(k)) {
+              this.leafDecayKeys.add(k);
               this.leafDecayQueue.push({ vx, vy, vz, timer: 0.35 + Math.random() * 2.2 });
             }
           }
@@ -1490,7 +1500,12 @@ export class HalfVoxelWorld {
     const cvx = Math.floor(worldX / VOXEL_SIZE);
     const cvz = Math.floor(worldZ / VOXEL_SIZE);
     if (this.hasColumnGenerator && !this.isColumnGenerated(Math.floor(cvx / 16), Math.floor(cvz / 16))) {
-      return currentY;
+      // Never return caller's probed currentY (+0.06/+0.14) — that rockets far entities straight into the sky!
+      if (this.analyticalHeightSampler) {
+        const anaVy = this.analyticalHeightSampler(cvx, cvz);
+        if (Number.isFinite(anaVy)) return Math.max(VOXEL_SIZE, (anaVy + 1) * VOXEL_SIZE);
+      }
+      return Math.max(VOXEL_SIZE, currentY - 0.14);
     }
     // Full-depth scan across footprint so entities spawning above slopes/valleys snap cleanly to ground
     for (let vz = minVz; vz <= maxVz; vz++) {

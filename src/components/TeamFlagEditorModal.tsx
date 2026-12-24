@@ -24,6 +24,7 @@ interface TeamFlagEditorModalProps {
   onUpdateActiveTeam?: (team: CustomTeamDef) => void;
   onClose?: () => void;
   embedded?: boolean;
+  variant?: 'default' | 'pda';
 }
 
 export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
@@ -36,7 +37,9 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
   onUpdateActiveTeam,
   onClose,
   embedded = false,
+  variant = 'default',
 }) => {
+  const isPda = variant === 'pda';
   const activeTeam = useMemo(
     () => teams.find((t) => t.id === activeTeamId) ?? null,
     [teams, activeTeamId],
@@ -123,38 +126,54 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
       {/* Left: 16x16 Pixel Emblem Editor */}
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setTool('brush')}
-              className={`scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer ${
-                tool === 'brush' ? 'border-[#e08242] text-[#f5b47a]' : 'text-[#c9bfb2]'
-              }`}
+              className={`${
+                isPda
+                  ? tool === 'brush'
+                    ? 'pda-btn-crt text-[#ecfdf5]'
+                    : 'pda-btn-steel text-[#c7d6cb]'
+                  : `scarred-bevel-btn ${tool === 'brush' ? 'border-[#e08242] text-[#f5b47a]' : 'text-[#c9bfb2]'}`
+              } flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer`}
             >
               <Paintbrush className="h-3 w-3" /> Brush
             </button>
             <button
               type="button"
               onClick={() => setTool('fill')}
-              className={`scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer ${
-                tool === 'fill' ? 'border-[#e08242] text-[#f5b47a]' : 'text-[#c9bfb2]'
-              }`}
+              className={`${
+                isPda
+                  ? tool === 'fill'
+                    ? 'pda-btn-crt text-[#ecfdf5]'
+                    : 'pda-btn-steel text-[#c7d6cb]'
+                  : `scarred-bevel-btn ${tool === 'fill' ? 'border-[#e08242] text-[#f5b47a]' : 'text-[#c9bfb2]'}`
+              } flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer`}
             >
               <PaintBucket className="h-3 w-3" /> Fill
             </button>
             <button
               type="button"
               onClick={() => setTool('eraser')}
-              className={`scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer ${
-                tool === 'eraser' ? 'border-[#e08242] text-[#f5b47a]' : 'text-[#c9bfb2]'
-              }`}
+              className={`${
+                isPda
+                  ? tool === 'eraser'
+                    ? 'pda-btn-crt text-[#ecfdf5]'
+                    : 'pda-btn-steel text-[#c7d6cb]'
+                  : `scarred-bevel-btn ${tool === 'eraser' ? 'border-[#e08242] text-[#f5b47a]' : 'text-[#c9bfb2]'}`
+              } flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer`}
             >
               <Eraser className="h-3 w-3" /> Erase
             </button>
             <button
               type="button"
               onClick={() => setPixels(createBlankEmblem16x16(''))}
-              className="scarred-bevel-btn flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase text-[#d8948a] cursor-pointer"
+              className={`${
+                isPda
+                  ? 'pda-btn-steel text-[#fca5a5]'
+                  : 'scarred-bevel-btn text-[#d8948a]'
+              } flex items-center gap-1 px-2.5 py-1 font-mono text-[10px] uppercase cursor-pointer`}
             >
               <Trash2 className="h-3 w-3" /> Clear
             </button>
@@ -179,7 +198,9 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
 
         {/* 16x16 Pixel Grid */}
         <div
-          className="mx-auto grid w-full max-w-[320px] select-none border-2 border-[#4d4238] bg-[#14110f] p-1"
+          className={`mx-auto grid w-full max-w-[300px] select-none p-1 ${
+            isPda ? 'pda-crt-panel border border-[#2c7a4b]' : 'border-2 border-[#4d4238] bg-[#14110f]'
+          }`}
           style={{
             gridTemplateColumns: `repeat(${EMBLEM_SIZE}, 1fr)`,
             aspectRatio: '1 / 1',
@@ -230,8 +251,8 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
 
       {/* Right: Team Info, Live Armband/Flag Preview & MP Teams List */}
       <div className="flex flex-col gap-3">
-        <div className="border border-[#433930] bg-[#14110f] p-3">
-          <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[#b4a796]">
+        <div className={isPda ? 'pda-crt-panel p-3' : 'border border-[#433930] bg-[#14110f] p-3'}>
+          <div className={`mb-2 font-mono text-[10px] uppercase tracking-[0.14em] ${isPda ? 'text-[#86efac]' : 'text-[#b4a796]'}`}>
             Armband &amp; Flag Preview
           </div>
           <div className="flex items-center gap-3">
@@ -239,10 +260,10 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
               ref={previewCanvasRef}
               width={64}
               height={64}
-              className="h-16 w-16 border border-[#5a4d41]"
+              className={`h-16 w-16 border ${isPda ? 'border-[#388c58]' : 'border-[#5a4d41]'}`}
               style={{ imageRendering: 'pixelated' }}
             />
-            <div className="flex flex-col gap-1 font-mono text-[9.5px] text-[#afa394]">
+            <div className={`flex flex-col gap-1 font-mono text-[9.5px] ${isPda ? 'text-[#9ae6b4]' : 'text-[#afa394]'}`}>
               <span>16×16 pixel logo</span>
               <span>Shown on external armband</span>
               <span>&amp; planted Territory Flags</span>
@@ -250,8 +271,8 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 border border-[#433930] bg-[#14110f] p-3">
-          <label className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#b4a796]">
+        <div className={`flex flex-col gap-2 p-3 ${isPda ? 'pda-crt-panel' : 'border border-[#433930] bg-[#14110f]'}`}>
+          <label className={`font-mono text-[10px] uppercase tracking-[0.14em] ${isPda ? 'text-[#86efac]' : 'text-[#b4a796]'}`}>
             Team Name
           </label>
           <input
@@ -260,26 +281,34 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
             value={teamName}
             onChange={(e) => setTeamName(e.target.value)}
             placeholder="Team name..."
-            className="border border-[#4c4136] bg-[#0e0c0a] px-2.5 py-1.5 font-mono text-xs text-[#f0e7d8] outline-none focus:border-[#e08242]"
+            className={`px-2.5 py-1.5 font-mono text-xs outline-none ${
+              isPda
+                ? 'pda-steel-slot border border-[#2c7a4b] text-[#ecfdf5] focus:border-[#4ade80]'
+                : 'border border-[#4c4136] bg-[#0e0c0a] text-[#f0e7d8] focus:border-[#e08242]'
+            }`}
           />
           <button
             type="button"
             onClick={handleSaveTeam}
-            className="scarred-primary-btn mt-1 flex items-center justify-center gap-1.5 py-2 font-display text-sm font-bold uppercase tracking-[0.16em] cursor-pointer"
+            className={`${
+              isPda
+                ? 'pda-btn-crt font-mono text-xs tracking-[0.14em]'
+                : 'scarred-primary-btn font-display text-sm tracking-[0.16em]'
+            } mt-1 flex items-center justify-center gap-1.5 py-2 font-bold uppercase cursor-pointer`}
           >
             <Flag className="h-3.5 w-3.5" />
             {activeTeam && activeTeam.leaderId === playerId ? 'Update Team' : 'Create Team'}
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-1.5 border border-[#433930] bg-[#14110f] p-3">
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-[#b4a796]">
+        <div className={`flex flex-1 flex-col gap-1.5 p-3 ${isPda ? 'pda-crt-panel' : 'border border-[#433930] bg-[#14110f]'}`}>
+          <div className={`flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.14em] ${isPda ? 'text-[#86efac]' : 'text-[#b4a796]'}`}>
             <span className="flex items-center gap-1"><Users className="h-3 w-3" /> Teams ({teams.length})</span>
             {activeTeamId && (
               <button
                 type="button"
                 onClick={() => onJoinTeam(null)}
-                className="text-[#d48b7e] hover:underline cursor-pointer"
+                className="text-[#fca5a5] hover:underline cursor-pointer"
               >
                 Leave
               </button>
@@ -287,7 +316,7 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
           </div>
           <div className="max-h-36 space-y-1 overflow-y-auto scarred-scroll">
             {teams.length === 0 ? (
-              <div className="font-mono text-[10px] text-[#786f66]">
+              <div className={`font-mono text-[10px] ${isPda ? 'text-[#6ec992]' : 'text-[#786f66]'}`}>
                 No custom teams yet. Create one to become leader.
               </div>
             ) : (
@@ -299,22 +328,26 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
                     type="button"
                     onClick={() => onJoinTeam(t.id)}
                     className={`flex w-full items-center justify-between border px-2 py-1.5 text-left transition cursor-pointer ${
-                      isMine
-                        ? 'border-[#e08242] bg-[#2a1c14] text-[#fff2e3]'
-                        : 'border-[#383028] bg-[#191512] text-[#d4cabd] hover:border-[#6e5e4e]'
+                      isPda
+                        ? isMine
+                          ? 'border-[#4ade80] bg-[#11331e] text-[#ecfdf5]'
+                          : 'border-[#1d5434] bg-[#0a1c12] text-[#a7f3d0] hover:border-[#4ade80]'
+                        : isMine
+                          ? 'border-[#e08242] bg-[#2a1c14] text-[#fff2e3]'
+                          : 'border-[#383028] bg-[#191512] text-[#d4cabd] hover:border-[#6e5e4e]'
                     }`}
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
                         className="h-3.5 w-3.5 shrink-0 border border-white/25"
                         style={{ backgroundColor: `#${t.primaryHex.toString(16).padStart(6, '0')}` }}
                       />
-                      <div>
-                        <div className="font-display text-xs font-bold uppercase tracking-[0.08em]">{t.name}</div>
-                        <div className="font-mono text-[9px] text-[#9b8f82]">Lead: {t.leaderName}</div>
+                      <div className="min-w-0">
+                        <div className="truncate font-mono text-[11px] font-bold uppercase tracking-[0.08em]">{t.name}</div>
+                        <div className={`truncate font-mono text-[9px] ${isPda ? 'text-[#6ec992]' : 'text-[#9b8f82]'}`}>Lead: {t.leaderName}</div>
                       </div>
                     </div>
-                    <span className="font-mono text-[9px] uppercase text-[#e09d68]">
+                    <span className={`shrink-0 font-mono text-[9px] uppercase ${isPda ? 'text-[#86efac]' : 'text-[#e09d68]'}`}>
                       {isMine ? 'Active' : 'Join'}
                     </span>
                   </button>

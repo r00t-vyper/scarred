@@ -2096,7 +2096,7 @@ export class WildlifeSceneRenderer {
     _sunDir?: THREE.Vector3,
     playerX?: number,
     playerZ?: number,
-    sampleGroundY?: (wx: number, wz: number) => number,
+    sampleGroundY?: (wx: number, wz: number, refY?: number) => number,
     isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -2120,6 +2120,22 @@ export class WildlifeSceneRenderer {
         const dz = a.z - playerZ;
         if (dx * dx + dz * dz > cullDistSq) {
           node.root.visible = false;
+          if (!a.alive && node.ragdoll && !node.ragdoll.settled) {
+            const rg = node.ragdoll;
+            const slope = sampleBodySlope(
+              rg.originX, rg.originY, rg.originZ, rg.entityYaw,
+              rg.x, rg.z, 0, 1,
+              Math.max(0.32, spec.bodyLength * 0.45),
+              Math.max(0.18, spec.bodyRadius * 0.7),
+              sampleGroundY,
+            );
+            stepQuadrupedRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, a.severedLimbs);
+            if (rg.settled) {
+              node.root.position.set(rg.originX, rg.originY, rg.originZ);
+              node.root.rotation.y = rg.entityYaw;
+              applyQuadrupedVerletToRig(rg, node.root, node.bodyGroup, node.neckPivot, node.legs);
+            }
+          }
           continue;
         }
       }
@@ -2256,17 +2272,20 @@ export class WildlifeSceneRenderer {
             }
           }
         }
+        node.root.position.set(rg.originX, rg.originY, rg.originZ);
+        node.root.rotation.y = rg.entityYaw;
+
         const slope = sampleBodySlope(
-          a.x, a.y, a.z, a.yaw,
+          rg.originX, rg.originY, rg.originZ, rg.entityYaw,
           rg.x, rg.z, 0, 1,
           Math.max(0.32, spec.bodyLength * 0.45),
           Math.max(0.18, spec.bodyRadius * 0.7),
           sampleGroundY,
         );
         if (rg.settled) {
-          if (sampleGroundY) {
-            const gUnder = sampleGroundY(rg.centerWorldX, rg.centerWorldZ);
-            if (Number.isFinite(gUnder) && Math.abs((rg.centerWorldY - rg.restOffsetY) - gUnder) > 0.22) {
+          if (sampleGroundY && rg.settledFloorY !== undefined) {
+            const gUnder = sampleGroundY(rg.centerWorldX, rg.centerWorldZ, rg.centerWorldY);
+            if (Number.isFinite(gUnder) && Math.abs(gUnder - rg.settledFloorY) > 0.20) {
               rg.settled = false;
               rg.settleTime = 0;
             }
@@ -2276,12 +2295,12 @@ export class WildlifeSceneRenderer {
         stepQuadrupedRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
         applyQuadrupedVerletToRig(rg, node.root, node.bodyGroup, node.neckPivot, node.legs);
         if (node.shadowMesh) {
-          const sx = rg.centerWorldX - a.x;
-          const sz = rg.centerWorldZ - a.z;
-          const cosY = Math.cos(a.yaw);
-          const sinY = Math.sin(a.yaw);
+          const sx = rg.centerWorldX - rg.originX;
+          const sz = rg.centerWorldZ - rg.originZ;
+          const cosY = Math.cos(rg.entityYaw);
+          const sinY = Math.sin(rg.entityYaw);
           snapShadowPlaneToGround(
-            node.shadowMesh, a.x, a.y, a.z, a.yaw,
+            node.shadowMesh, rg.originX, rg.originY, rg.originZ, rg.entityYaw,
             sx * cosY - sz * sinY, sx * sinY + sz * cosY,
             Math.max(0.95, spec.bodyRadius * 2.6),
             Math.max(1.05, spec.bodyLength * 1.15),

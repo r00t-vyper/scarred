@@ -111,11 +111,14 @@ export function reduceCell2x2x2(
     const mc = BLOCK_MAT_CLASS[b]!;
     let prio = CLASS_PRIORITY[mc]!;
 
-    // Thin-wall / spire / roof preservation bias: structural/roof/emissive beats air even at 1/8
+    // Thin-wall / spire / roof / canopy preservation bias
     if (mc === MaterialClass.Emissive) {
       prio += 64; // Always preserve glowing beacon/lantern at far distance
     } else if (mc === MaterialClass.RoofTrim || mc === MaterialClass.SolidStructural) {
       prio += 18;
+    } else if (mc === MaterialClass.DecorFoliage && count >= 2) {
+      // Preserve forest canopies across LOD2..LOD5 without letting single stray leaves eat terrain
+      prio += 14;
     }
     // Slight preference for dominant material among equal priority
     const score = prio * 16 + count * 4;

@@ -334,7 +334,7 @@ export class PipScopeRenderer {
 
     // Sync PiP camera with player eye + true zoom FOV + any residual non-camera sway offset
     const targetFar = Math.max(300, params.mainCamera.far);
-    if (this.lastPipFov !== spec.pipFovDeg || this.lastPipFar !== targetFar) {
+    if (this.lastPipFov !== spec.pipFovDeg || this.lastPipFar !== targetFar || Math.abs(this.pipCam.aspect - 1.0) > 0.001) {
       this.lastPipFov = spec.pipFovDeg;
       this.lastPipFar = targetFar;
       this.pipCam.fov = spec.pipFovDeg;
@@ -353,7 +353,6 @@ export class PipScopeRenderer {
     } else {
       this.pipCam.quaternion.copy(this.tmpQuat);
     }
-    this.pipCam.updateMatrixWorld(true);
 
     // Temporarily hide viewmodel & specified local body meshes so lens never sees inside its own housing
     const prevVmVis = params.viewmodelRoot.visible;
@@ -377,6 +376,7 @@ export class PipScopeRenderer {
     let calledBefore = false;
     try {
       if (!skipFastTurn) {
+        this.pipCam.updateMatrixWorld(true);
         params.renderer.shadowMap.autoUpdate = false;
         // Scene world matrices were already computed for the main pass this exact frame — skip duplicate traversal!
         params.scene.matrixWorldAutoUpdate = false;

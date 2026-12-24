@@ -151,7 +151,7 @@ export function resolveStartingWeather(
   if (choice === 'random') {
     return PURE_WEATHER_PRESETS[Math.floor(rng() * PURE_WEATHER_PRESETS.length) % PURE_WEATHER_PRESETS.length];
   }
-  if (!choice) return 'clear';
+  if (!choice) return 'sunny';
   return choice as WeatherPreset;
 }
 
@@ -351,20 +351,20 @@ function ridgedNoise2D(x: number, z: number, seed: number): number {
 // Active world seed for stateless helper `getBiomeAt(vx, vz)`
 let activeWorldSeed = 430720;
 
-export function createInitialClimate(preset: WeatherPreset = 'clear'): ClimateState {
+export function createInitialClimate(preset: WeatherPreset = 'sunny'): ClimateState {
   const state: ClimateState = {
     preset,
-    timeOfDayHours: 14.5, // Bright Frontier Afternoon daylight on start!
+    timeOfDayHours: 13.8, // Bright vibrant sunny day on start!
     dayCount: preset === 'full_moon' ? 4 : 1,
-    ambientTempC: 15.5,
-    windSpeedMs: 4.8,
+    ambientTempC: 21.0,
+    windSpeedMs: 3.2,
     windDirRad: 0.42,
-    windX: 4.3,
-    windZ: 2.0,
+    windX: 2.9,
+    windZ: 1.3,
     rainIntensity: 0,
     snowIntensity: 0,
-    visibilityM: 240,
-    surfaceWetness: 0.04,
+    visibilityM: 480,
+    surfaceWetness: 0.0,
     surfaceSnowDust: 0.0,
   };
   applyWeatherPreset(state, preset, true);
@@ -389,7 +389,7 @@ export function applyWeatherPreset(
     targetWindMs = 4.6;
     targetRain = 0;
     targetSnow = 0;
-    targetVis = 240;
+    targetVis = 195;
     if (immediate) {
       climate.surfaceWetness = 0.04;
       climate.surfaceSnowDust = 0;
@@ -400,7 +400,7 @@ export function applyWeatherPreset(
     targetWindMs = 3.2;
     targetRain = 0;
     targetSnow = 0;
-    targetVis = 265;
+    targetVis = 480;
     if (immediate) {
       climate.surfaceWetness = 0.0;
       climate.surfaceSnowDust = 0;
@@ -3181,7 +3181,8 @@ export function generateWyomingWorld(
   };
 
   const expKeys = Object.keys(EXPANSION_ITEM_REGISTRY);
-  // Bind the infinite on-demand column generator directly to HalfVoxelWorld!
+  // Bind the analytical height sampler and infinite on-demand column generator directly to HalfVoxelWorld!
+  world.setAnalyticalHeightSampler((vx, vz) => sampleInfiniteTerrainHeightVy(vx, vz, effSeed));
   world.columnGenerator = (cx: number, cz: number) => {
     const startVx = cx * SUBCHUNK_SIZE;
     const startVz = cz * SUBCHUNK_SIZE;

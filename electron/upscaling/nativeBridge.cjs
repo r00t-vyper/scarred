@@ -186,10 +186,21 @@ function findValidFileAcrossDirs(baseDirs, relPath, validator) {
   return null;
 }
 
-function scanUpscalerStatus(overrideBaseDir, userDataDir) {
+const _upscalerScanCache = new Map();
+const UPSCALER_SCAN_TTL_MS = 30000;
+
+function scanUpscalerStatus(overrideBaseDir, userDataDir, forceRefresh = false) {
   const baseDirs = overrideBaseDir
     ? [overrideBaseDir]
     : resolveUpscalingBaseDirs(userDataDir);
+  const cacheKey = baseDirs.join('|');
+  const now = Date.now();
+  if (!forceRefresh) {
+    const cached = _upscalerScanCache.get(cacheKey);
+    if (cached && now - cached.at < UPSCALER_SCAN_TTL_MS) {
+      return cached.result;
+    }
+  }
   const primaryDir = baseDirs.find((d) => fs.existsSync(d)) || baseDirs[0] || __dirname;
 
   try {
@@ -224,7 +235,7 @@ function scanUpscalerStatus(overrideBaseDir, userDataDir) {
       reflex2Files[dll] = Boolean(found);
     }
 
-    return {
+    const result = {
       baseDir: primaryDir,
       dlssBinDir: resolvedDlssBinDir,
       fsr3: {
@@ -246,6 +257,8 @@ function scanUpscalerStatus(overrideBaseDir, userDataDir) {
         files: reflex2Files,
       },
     };
+    _upscalerScanCache.set(cacheKey, { at: now, result });
+    return result;
   } catch (err) {
     return {
       baseDir: primaryDir,

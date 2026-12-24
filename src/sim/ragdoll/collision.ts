@@ -547,7 +547,7 @@ export function sweptSphereAgainstTerrain(
 }
 
 /**
- * Low-restitution far-limb self-collision push (zero spikes, gently keeps hands from clipping opposite shins/head).
+ * Low-restitution capsule-segment vs capsule-segment far-limb self-collision push.
  */
 export function resolveFarLimbSelfCollisions(
   bodies: RagdollBodyState[],
@@ -558,14 +558,55 @@ export function resolveFarLimbSelfCollisions(
   for (let i = 0; i < n; i++) {
     const a = bodies[i];
     if (a.detached) continue;
+    // Rotate local (0, a.collHalfHeight, 0) by unit quaternion a.rot
+    const aqx = a.rot.x, aqy = a.rot.y, aqz = a.rot.z, aqw = a.rot.w;
+    const ah = a.collHalfHeight;
+    const axx = 2 * (aqx * aqy - aqw * aqz) * ah;
+    const axy = (1 - 2 * (aqx * aqx + aqz * aqz)) * ah;
+    const axz = 2 * (aqy * aqz + aqw * aqx) * ah;
+    const a0x = a.pos.x - axx, a0y = a.pos.y - axy, a0z = a.pos.z - axz;
+    const d1x = axx * 2, d1y = axy * 2, d1z = axz * 2;
+    const segA = d1x * d1x + d1y * d1y + d1z * d1z;
     for (let j = i + 1; j < n; j++) {
       if (exclusion[i * n + j]) continue;
       const b = bodies[j];
       if (b.detached) continue;
-      const dx = b.pos.x - a.pos.x;
-      const dy = b.pos.y - a.pos.y;
-      const dz = b.pos.z - a.pos.z;
-      const minDist = (a.collRadius + b.collRadius) * 0.85;
+      const bqx = b.rot.x, bqy = b.rot.y, bqz = b.rot.z, bqw = b.rot.w;
+      const bh = b.collHalfHeight;
+      const bxx = 2 * (bqx * bqy - bqw * bqz) * bh;
+      const bxy = (1 - 2 * (bqx * bqx + bqz * bqz)) * bh;
+      const bxz = 2 * (bqy * bqz + bqw * bqx) * bh;
+      const b0x = b.pos.x - bxx, b0y = b.pos.y - bxy, b0z = b.pos.z - bxz;
+      const d2x = bxx * 2, d2y = bxy * 2, d2z = bxz * 2;
+      const segB = d2x * d2x + d2y * d2y + d2z * d2z;
+      const rx = a0x - b0x, ry = a0y - b0y, rz = a0z - b0z;
+      const f = d2x * rx + d2y * ry + d2z * rz;
+      let s = 0;
+      let t = 0;
+      if (segA <= 1e-6 && segB <= 1e-6) {
+        s = 0; t = 0;
+      } else if (segA <= 1e-6) {
+        s = 0; t = Math.max(0, Math.min(1, f / segB));
+      } else {
+        const c = d1x * rx + d1y * ry + d1z * rz;
+        if (segB <= 1e-6) {
+          t = 0; s = Math.max(0, Math.min(1, -c / segA));
+        } else {
+          const bd = d1x * d2x + d1y * d2y + d1z * d2z;
+          const denom = segA * segB - bd * bd;
+          s = denom > 1e-6 ? Math.max(0, Math.min(1, (bd * f - c * segB) / denom)) : 0.5;
+          t = (bd * s + f) / segB;
+          if (t < 0) {
+            t = 0; s = Math.max(0, Math.min(1, -c / segA));
+          } else if (t > 1) {
+            t = 1; s = Math.max(0, Math.min(1, (bd - c) / segA));
+          }
+        }
+      }
+      const c1x = a0x + d1x * s, c1y = a0y + d1y * s, c1z = a0z + d1z * s;
+      const c2x = b0x + d2x * t, c2y = b0y + d2y * t, c2z = b0z + d2z * t;
+      const dx = c2x - c1x, dy = c2y - c1y, dz = c2z - c1z;
+      const minDist = (a.collRadius + b.collRadius) * 0.88;
       const distSq = dx * dx + dy * dy + dz * dz;
       if (distSq >= minDist * minDist || distSq < 1e-8) continue;
       const dist = Math.sqrt(distSq);
@@ -583,13 +624,12 @@ export function resolveFarLimbSelfCollisions(
       b.pos.x += nx * pen * wb;
       b.pos.y += ny * pen * wb;
       b.pos.z += nz * pen * wb;
-      // Zero-bounce relative velocity cancellation along normal
       const rvx = b.linVel.x - a.linVel.x;
       const rvy = b.linVel.y - a.linVel.y;
       const rvz = b.linVel.z - a.linVel.z;
       const vn = rvx * nx + rvy * ny + rvz * nz;
       if (vn < 0) {
-        const imp = -vn / wSum * 0.5;
+        const imp = (-vn / wSum) * 0.5;
         a.linVel.x -= nx * imp * a.invMass;
         a.linVel.y -= ny * imp * a.invMass;
         a.linVel.z -= nz * imp * a.invMass;
@@ -600,7 +640,7 @@ export function resolveFarLimbSelfCollisions(
       if (contacts.length < 48) {
         contacts.push({
           bodyIdx: i,
-          point: { x: a.pos.x + nx * a.collRadius, y: a.pos.y + ny * a.collRadius, z: a.pos.z + nz * a.collRadius },
+          point: { x: c1x + nx * a.collRadius, y: c1y + ny * a.collRadius, z: c1z + nz * a.collRadius },
           normal: { x: nx, y: ny, z: nz },
           depth: pen,
           friction: 0.4,

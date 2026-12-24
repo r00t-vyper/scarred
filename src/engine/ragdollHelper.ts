@@ -185,9 +185,10 @@ export function applyHumanoidVerletToRig(
   _qRootInv.setFromEuler(_eTmp).invert();
   _vRootPos.copy(root.position);
 
-  // bodyGroup origin sits pelvisRestY below the pelvis pivot
+  // bodyGroup origin sits pelvisRestY * scaleY below the pelvis pivot in world space
+  const scaleY = bones.bodyGroup.scale.y || 1;
   const bgPos = bones.bodyGroup.position;
-  bgPos.copy(_vPelvis).addScaledVector(_vUp, -pelvisRestY).sub(_vRootPos).applyQuaternion(_qRootInv);
+  bgPos.copy(_vPelvis).addScaledVector(_vUp, -pelvisRestY * scaleY).sub(_vRootPos).applyQuaternion(_qRootInv);
   bones.bodyGroup.quaternion.copy(_qRootInv).multiply(_qTorsoWorld);
 
   _qTorsoInv.copy(_qTorsoWorld).invert();
@@ -296,7 +297,8 @@ export function applyQuadrupedVerletToRig(
   _mBasis.makeBasis(_vSide, _vUp, _vFwd);
   _qTorsoWorld.setFromRotationMatrix(_mBasis);
 
-  const spineRestY = Math.max(0.24, (rg.legLengths[0] + rg.legLengths[2]) * 0.5 + rg.bodyRadius * 0.35);
+  const spineScaleY = bodyGroup.scale.y || 1;
+  const spineRestY = Math.max(0.24, (rg.legLengths[0] + rg.legLengths[2]) * 0.5 + rg.bodyRadius * 0.35) * spineScaleY;
   bodyGroup.position
     .set(spi.x, spi.y, spi.z)
     .addScaledVector(_vUp, -spineRestY)
@@ -366,7 +368,7 @@ export function snapShadowPlaneToGround(
   scaleX: number,
   scaleY: number,
   rotZ: number,
-  sampleGroundY?: (wx: number, wz: number) => number,
+  sampleGroundY?: (wx: number, wz: number, refY?: number) => number,
 ): void {
   let localY = 0.018;
   if (sampleGroundY) {
@@ -374,7 +376,7 @@ export function snapShadowPlaneToGround(
     const sinY = Math.sin(entityYaw);
     const wx = entityX + localOffX * cosY + localOffZ * sinY;
     const wz = entityZ - localOffX * sinY + localOffZ * cosY;
-    const gY = sampleGroundY(wx, wz);
+    const gY = sampleGroundY(wx, wz, entityY);
     if (Number.isFinite(gY)) {
       const delta = gY - entityY;
       // Only snap within realistic ledge/slope bounds so shadows don't jump onto roofs above

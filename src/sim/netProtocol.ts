@@ -602,7 +602,7 @@ const VALID_ADMIN_CMDS: ReadonlySet<string> = new Set([
 ]);
 
 const VALID_ADMIN_WEATHERS: ReadonlySet<WeatherPreset> = new Set([
-  'clear', 'dawn', 'noon', 'fog', 'chinook', 'squall', 'blizzard', 'night', 'full_moon',
+  'sunny', 'clear', 'cloudy', 'rain', 'thunder', 'dawn', 'noon', 'fog', 'chinook', 'squall', 'blizzard', 'night', 'full_moon',
 ]);
 
 function hasOwnEntries(obj: Record<string, unknown>): boolean {

@@ -849,6 +849,9 @@ export default function App() {
           onSetWaypoint={handleSetWaypoint}
           onClearWaypoint={handleClearWaypoint}
           onFastTravel={handleFastTravel}
+          onCreateCustomTeam={(t) => engineRef.current?.createCustomTeam(t)}
+          onJoinCustomTeam={(id) => engineRef.current?.joinCustomTeam(id)}
+          onUpdateCustomTeam={(t) => engineRef.current?.updateCustomTeam(t)}
           onClose={closeOverlayAndResume}
         />
       )}
