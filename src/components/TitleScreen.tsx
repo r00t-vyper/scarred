@@ -161,6 +161,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [playMode, setPlayMode] = useState<PlayMode>('survival');
   const [difficulty, setDifficulty] = useState<DifficultyMode>('frontier');
   const [lootDifficulty, setLootDifficulty] = useState<'scarce' | 'balanced' | 'plentiful' | 'hardcore'>('balanced');
+  const [pvpEnabled, setPvpEnabled] = useState(false);
   const [weatherPreset, setWeatherPreset] = useState<StartingWeatherChoice>('clear');
   const [startingTime, setStartingTime] = useState<StartingTimeChoice>('afternoon');
   const [startingBiome, setStartingBiome] = useState<StartingBiomeChoice>('random');
@@ -284,6 +285,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           playMode,
           difficulty,
           lootDifficulty,
+          pvpEnabled,
           password: chosenPassword,
         });
         if (!res.ok || !res.wsUrl) {
@@ -308,6 +310,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             playMode,
             difficulty,
             lootDifficulty,
+            pvpEnabled,
             password: chosenPassword,
           }),
         });
@@ -1148,6 +1151,39 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           {ld.title}
                         </button>
                       ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#9d9286]">
+                      <span>Player vs Player (PvP)</span>
+                      <span className="text-[9px] text-[#7c7166]">Optional · Serverside</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="mp-pvp-off"
+                        onClick={() => setPvpEnabled(false)}
+                        className={`rounded-[2px] border py-1 font-mono text-[10px] font-bold uppercase cursor-pointer ${
+                          !pvpEnabled
+                            ? 'border-[#5a9e74] bg-[#162920] text-[#c7f2d6]'
+                            : 'border-[#3a3029] bg-[#0e0c0b] text-[#9d9286] hover:border-[#6e5847]'
+                        }`}
+                      >
+                        Co-Op (PvP Off)
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="mp-pvp-on"
+                        onClick={() => setPvpEnabled(true)}
+                        className={`rounded-[2px] border py-1 font-mono text-[10px] font-bold uppercase cursor-pointer ${
+                          pvpEnabled
+                            ? 'border-[#b84a22] bg-[#2e1710] text-[#ffd4c2]'
+                            : 'border-[#3a3029] bg-[#0e0c0b] text-[#9d9286] hover:border-[#6e5847]'
+                        }`}
+                      >
+                        PvP Enabled
+                      </button>
                     </div>
                   </div>
 

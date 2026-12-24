@@ -511,6 +511,52 @@ export function buildConsumableModelBank(): ConsumableModelBank {
     addBox(g, 0.018, 0.01, 0.005, medRed, 0, 0.036, 0.011); // band stripe
     register('stim_injector', g);
   }
+  {
+    // Dynamite Stick Bundle (3 crimson waxed paper sticks, black tape straps, blasting cap, braided fuse & glowing ember)
+    const g = new THREE.Group();
+    const dynRed = std(0xb82822, 0.62, 0.06);
+    const dynDark = std(0x232224, 0.85, 0.12);
+    const dynCord = std(0xc9b482, 0.94, 0.0);
+    const dynLabel = trackMat(new THREE.MeshStandardMaterial({ map: makeLabelTex('#c42b24', '#1d1c1d', '#f0cf5b', 'TNT'), roughness: 0.68, metalness: 0.05 }));
+    addCyl(g, 0.022, 0.022, 0.165, 8, dynRed, 0, 0, 0.016);
+    addCyl(g, 0.022, 0.022, 0.165, 8, dynRed, -0.021, 0, -0.014);
+    addCyl(g, 0.022, 0.022, 0.165, 8, dynRed, 0.021, 0, -0.014);
+    // Straps & printed warning collar
+    addBox(g, 0.088, 0.018, 0.078, dynDark, 0, 0.044, 0);
+    addBox(g, 0.088, 0.018, 0.078, dynDark, 0, -0.046, 0);
+    addBox(g, 0.089, 0.042, 0.079, dynLabel, 0, 0.0, 0);
+    // Top crimps + brass blasting cap + arched burning fuse
+    addCyl(g, 0.01, 0.012, 0.024, 6, foilSilver, 0, 0.092, 0.012);
+    addCyl(g, 0.0045, 0.0045, 0.045, 6, dynCord, 0.006, 0.118, 0.012, 0.25, 0, -0.45);
+    addCyl(g, 0.0045, 0.0045, 0.036, 6, dynCord, 0.022, 0.145, 0.018, 0.18, 0, -0.95);
+    addSphere(g, 0.009, 6, 6, trackMat(new THREE.MeshBasicMaterial({ color: 0xff8a22 })), 0.037, 0.155, 0.022, 1.0, 1.0, 1.0);
+    g.rotation.set(0.18, 0.1, -0.14);
+    register('dynamite', g);
+  }
+  {
+    // M67 Frag Grenade (olive-drab ribbed steel sphere body, yellow hazard band, brass fuze collar, spoon lever & pull ring)
+    const g = new THREE.Group();
+    const odGreen = std(0x465438, 0.56, 0.28);
+    const hazYellow = std(0xd9b32b, 0.52, 0.18);
+    const brass = std(0xb89648, 0.36, 0.72);
+    addSphere(g, 0.056, 8, 8, odGreen, 0, -0.008, 0, 0.96, 1.06, 0.96);
+    addBox(g, 0.102, 0.012, 0.102, hazYellow, 0, 0.006, 0);
+    // Horizontal/vertical fragmentation seam ridges
+    addBox(g, 0.098, 0.012, 0.022, odGreen, 0, -0.018, 0);
+    addBox(g, 0.022, 0.012, 0.098, odGreen, 0, -0.018, 0);
+    // Fuze neck collar + steel safety lever spoon + brass pull ring
+    addCyl(g, 0.022, 0.026, 0.026, 6, brass, 0, 0.056, 0);
+    addCyl(g, 0.016, 0.018, 0.022, 6, foilSilver, 0, 0.075, 0);
+    // Curved striker spoon hugging one side
+    addBox(g, 0.018, 0.012, 0.044, odGreen, 0, 0.074, -0.018, 0.15, 0, 0);
+    addBox(g, 0.016, 0.088, 0.008, odGreen, 0, 0.028, -0.048, -0.22, 0, 0);
+    // Pull pin ring
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0028, 6, 12), foilSilver);
+    ring.position.set(0.024, 0.072, 0.008);
+    ring.rotation.y = Math.PI * 0.45;
+    g.add(ring);
+    register('frag_grenade', g);
+  }
 
   return {
     root,

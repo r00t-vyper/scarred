@@ -246,7 +246,7 @@ export const DeathModal: React.FC<DeathModalProps> = ({
       ? 'Parachute Drop'
       : 'Wake At Crash Clearing';
   return (
-    <div className="scarred-death-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#140707]/62 p-4 backdrop-blur-[2px]">
+    <div className="scarred-death-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#140707]/62 p-4">
       <div className="scarred-death-card scarred-panel w-full max-w-md border-[#8f443d] p-6 text-center text-[#f4ebe8]">
         <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-[#db6a5e]">
           Vital Signs Lost

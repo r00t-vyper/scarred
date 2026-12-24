@@ -602,10 +602,25 @@ export async function connectScarredP2pClient(opts: {
     });
   });
 
+  let clientReconnectAttempts = 0;
+  let clientReconnectTimer = 0;
   peer.on('disconnected', () => {
     if (closed) return;
+    if (!peer.destroyed && clientReconnectAttempts < 4) {
+      const delay = Math.min(8000, 900 * Math.pow(1.8, clientReconnectAttempts));
+      clientReconnectAttempts++;
+      window.clearTimeout(clientReconnectTimer);
+      clientReconnectTimer = window.setTimeout(() => {
+        clientReconnectTimer = 0;
+        if (!closed && !peer.destroyed) {
+          try { peer.reconnect(); } catch { /* ignore */ }
+        }
+      }, delay);
+      return;
+    }
     opts.onError(`Disconnected from signaling relay for room "${roomCode}".`);
     cleanup();
+    opts.onClose();
   });
 
   peer.on('close', () => {

@@ -209,6 +209,7 @@ function resolveTabIcon(
   const tabStyle =
     tab.id === 'firearms' ||
     tab.id === 'ammunition' ||
+    tab.id === 'explosives' ||
     tab.id === 'melee_tools' ||
     tab.id === 'cat_weapons_ammo' ||
     tab.id === 'cat_tools'
@@ -480,7 +481,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
         } ${
           isActive && isTop ? '-translate-y-[2px]' : isActive && !isTop ? 'translate-y-[2px]' : ''
         } ${
-          tab.separated ? 'ml-[18px]' : ''
+          tab.separated ? 'ml-[12px]' : ''
         }`}
         style={{
           zIndex: isActive ? 20 : 5,
@@ -544,7 +545,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
         </div>
 
         {/* Top Tab Row (sticks up above panel edge) */}
-        <div className="flex w-[548px] max-w-[96vw] items-end gap-[6px] px-0">
+        <div className="flex w-[548px] max-w-[96vw] items-end gap-[4px] px-0">
           {topTabs.map(renderTabButton)}
         </div>
 
@@ -861,7 +862,7 @@ export const BlockPickerModal: React.FC<BlockPickerModalProps> = ({
         </div>
 
         {/* Bottom Tab Row (sticks down below panel edge) */}
-        <div className="flex w-[548px] max-w-[96vw] items-start gap-[6px] px-0">
+        <div className="flex w-[548px] max-w-[96vw] items-start gap-[4px] px-0">
           {bottomTabs.map(renderTabButton)}
         </div>
       </div>

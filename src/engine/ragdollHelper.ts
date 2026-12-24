@@ -7,9 +7,20 @@ import * as THREE from 'three';
 
 export {
   type RagdollZone,
+  type RagdollSeveredFlags,
+  type VerletParticle,
+  type VerletConstraint,
+  type VerletHingeLimit,
+  type HumanoidRigDimensions,
   type HumanoidRagdollState,
   type QuadrupedRagdollState,
   type SlopeSample,
+  type GroundSampleFn,
+  type SolidVoxelFn,
+  HR,
+  QR,
+  HUMANOID_DIMS_STANDARD,
+  HUMANOID_DIMS_INFECTED,
   sampleBodySlope,
   createHumanoidRagdoll,
   stepHumanoidRagdoll,
@@ -18,6 +29,327 @@ export {
   stepQuadrupedRagdoll,
   applyQuadrupedRagdollImpulse,
 } from '../sim/ragdollPhysics';
+
+export * from '../sim/ragdoll';
+
+
+import {
+  HR,
+  QR,
+  type HumanoidRagdollState,
+  type QuadrupedRagdollState,
+  type VerletParticle,
+} from '../sim/ragdollPhysics';
+
+// ── Zero-GC Three.js World-Space Verlet Bone Alignment Helpers ───────────────
+
+const _vRootPos = new THREE.Vector3();
+const _vPelvis = new THREE.Vector3();
+const _vChest = new THREE.Vector3();
+const _vLSh = new THREE.Vector3();
+const _vRSh = new THREE.Vector3();
+const _vUp = new THREE.Vector3();
+const _vSide = new THREE.Vector3();
+const _vFwd = new THREE.Vector3();
+const _vDir = new THREE.Vector3();
+const _vLocalDir = new THREE.Vector3();
+const _vRestUp = new THREE.Vector3(0, 1, 0);
+const _vRestDown = new THREE.Vector3(0, -1, 0);
+const _vRestFwd = new THREE.Vector3(0, 0, 1);
+const _mBasis = new THREE.Matrix4();
+const _qRootInv = new THREE.Quaternion();
+const _qTorsoWorld = new THREE.Quaternion();
+const _qTorsoInv = new THREE.Quaternion();
+const _qParentInv = new THREE.Quaternion();
+const _qChildWorld = new THREE.Quaternion();
+const _qTmp = new THREE.Quaternion();
+const _qSwing = new THREE.Quaternion();
+const _eTmp = new THREE.Euler(0, 0, 0, 'YXZ');
+
+function pToVec(p: VerletParticle, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(p.x, p.y, p.z);
+}
+
+const _vOrthoAxis = new THREE.Vector3();
+
+function alignBoneSegment(
+  bone: THREE.Object3D,
+  parentWorldQuatInv: THREE.Quaternion,
+  from: VerletParticle,
+  to: VerletParticle,
+  restDir: THREE.Vector3,
+  outBoneWorldQuat: THREE.Quaternion,
+): void {
+  _vDir.set(to.x - from.x, to.y - from.y, to.z - from.z);
+  const lenSq = _vDir.lengthSq();
+  if (lenSq < 1e-6) {
+    outBoneWorldQuat.copy(parentWorldQuatInv).invert();
+    return;
+  }
+  _vDir.multiplyScalar(1 / Math.sqrt(lenSq));
+  // Bring target world direction into parent's local space and swing restDir onto it
+  _vLocalDir.copy(_vDir).applyQuaternion(parentWorldQuatInv).normalize();
+  const dot = restDir.dot(_vLocalDir);
+  if (dot < -0.9992) {
+    // Antiparallel vectors flip wildly in setFromUnitVectors; rotate deterministically around local X
+    _vOrthoAxis.set(1, 0, 0);
+    if (Math.abs(restDir.dot(_vOrthoAxis)) > 0.9) _vOrthoAxis.set(0, 0, 1);
+    _vOrthoAxis.cross(restDir).normalize();
+    _qSwing.setFromAxisAngle(_vOrthoAxis, Math.PI);
+  } else {
+    _qSwing.setFromUnitVectors(restDir, _vLocalDir);
+  }
+  bone.quaternion.copy(_qSwing);
+  outBoneWorldQuat.copy(parentWorldQuatInv).invert().multiply(_qSwing);
+}
+
+export interface HumanoidRigBones {
+  bodyGroup: THREE.Object3D;
+  headPivot: THREE.Object3D;
+  leftArm: THREE.Object3D;
+  leftElbow: THREE.Object3D;
+  rightArm: THREE.Object3D;
+  rightElbow: THREE.Object3D;
+  leftLeg: THREE.Object3D;
+  leftKnee: THREE.Object3D;
+  rightLeg: THREE.Object3D;
+  rightKnee: THREE.Object3D;
+  /** Infected rig optional intermediate pelvis/torso pivots (reset to neutral during Verlet drive). */
+  pelvis?: THREE.Object3D;
+  torsoPivot?: THREE.Object3D;
+}
+
+/**
+ * Projects a live 16-particle Verlet humanoid ragdoll directly onto a Three.js character rig.
+ * Handles both `HUMANOID_SPEC` (+X = left) and `infectedRenderer` (-X = left) via `rg.leftSign`.
+ */
+export function applyHumanoidVerletToRig(
+  rg: HumanoidRagdollState,
+  root: THREE.Object3D,
+  bones: HumanoidRigBones,
+  pelvisRestY = 0.78,
+): void {
+  const p = rg.particles;
+  const pel = p[HR.PELVIS];
+  const che = p[HR.CHEST];
+  const lSh = p[HR.L_SHOULDER];
+  const rSh = p[HR.R_SHOULDER];
+
+  // Reset intermediate pivots so boneGroup maps directly to torso world basis
+  if (bones.pelvis) {
+    bones.pelvis.position.set(0, pelvisRestY, 0);
+    bones.pelvis.quaternion.identity();
+  }
+  if (bones.torsoPivot) {
+    bones.torsoPivot.quaternion.identity();
+  }
+
+  _vPelvis.set(pel.x, pel.y, pel.z);
+  _vChest.set(che.x, che.y, che.z);
+  _vLSh.set(lSh.x, lSh.y, lSh.z);
+  _vRSh.set(rSh.x, rSh.y, rSh.z);
+
+  // Orthonormal torso basis: +Y = pelvis->chest, +X = left*ls (right-handed with +Z forward)
+  _vUp.subVectors(_vChest, _vPelvis);
+  if (_vUp.lengthSq() < 1e-6) _vUp.set(0, 1, 0);
+  else _vUp.normalize();
+
+  // Vector from character's -X side to +X side: when leftSign=+1 (L is +X), L - R points +X; when leftSign=-1 (R is +X), R - L points +X
+  if (rg.leftSign === 1) _vSide.subVectors(_vLSh, _vRSh);
+  else _vSide.subVectors(_vRSh, _vLSh);
+  if (_vSide.lengthSq() < 1e-4) {
+    _vSide.set(Math.cos(rg.entityYaw), 0, -Math.sin(rg.entityYaw));
+  } else {
+    _vSide.normalize();
+  }
+
+  // +Z (forward) = +X cross +Y with degeneracy guard if shoulders align vertically with spine
+  _vFwd.crossVectors(_vSide, _vUp);
+  if (_vFwd.lengthSq() < 1e-4) {
+    _vFwd.set(Math.sin(rg.entityYaw), 0, Math.cos(rg.entityYaw));
+    _vSide.crossVectors(_vUp, _vFwd);
+    if (_vSide.lengthSq() < 1e-4) _vSide.set(1, 0, 0);
+    else _vSide.normalize();
+    _vFwd.crossVectors(_vSide, _vUp).normalize();
+  } else {
+    _vFwd.normalize();
+    // Re-orthogonalize +X = +Y cross +Z
+    _vSide.crossVectors(_vUp, _vFwd).normalize();
+  }
+
+  _mBasis.makeBasis(_vSide, _vUp, _vFwd);
+  _qTorsoWorld.setFromRotationMatrix(_mBasis);
+
+  // Convert torso world transform into `root` local frame
+  _eTmp.set(0, root.rotation.y, 0, 'YXZ');
+  _qRootInv.setFromEuler(_eTmp).invert();
+  _vRootPos.copy(root.position);
+
+  // bodyGroup origin sits pelvisRestY below the pelvis pivot
+  const bgPos = bones.bodyGroup.position;
+  bgPos.copy(_vPelvis).addScaledVector(_vUp, -pelvisRestY).sub(_vRootPos).applyQuaternion(_qRootInv);
+  bones.bodyGroup.quaternion.copy(_qRootInv).multiply(_qTorsoWorld);
+
+  _qTorsoInv.copy(_qTorsoWorld).invert();
+
+  // Head (+Y local)
+  if (p[HR.HEAD].active) {
+    alignBoneSegment(bones.headPivot, _qTorsoInv, che, p[HR.HEAD], _vRestUp, _qChildWorld);
+  }
+
+  // Left arm (-Y local)
+  if (p[HR.L_ELBOW].active) {
+    alignBoneSegment(bones.leftArm, _qTorsoInv, lSh, p[HR.L_ELBOW], _vRestDown, _qChildWorld);
+    if (p[HR.L_HAND].active) {
+      _qParentInv.copy(_qChildWorld).invert();
+      alignBoneSegment(bones.leftElbow, _qParentInv, p[HR.L_ELBOW], p[HR.L_HAND], _vRestDown, _qTmp);
+    }
+  }
+
+  // Right arm (-Y local)
+  if (p[HR.R_ELBOW].active) {
+    alignBoneSegment(bones.rightArm, _qTorsoInv, rSh, p[HR.R_ELBOW], _vRestDown, _qChildWorld);
+    if (p[HR.R_HAND].active) {
+      _qParentInv.copy(_qChildWorld).invert();
+      alignBoneSegment(bones.rightElbow, _qParentInv, p[HR.R_ELBOW], p[HR.R_HAND], _vRestDown, _qTmp);
+    }
+  }
+
+  // Left leg (-Y local)
+  if (p[HR.L_KNEE].active) {
+    alignBoneSegment(bones.leftLeg, _qTorsoInv, p[HR.L_HIP], p[HR.L_KNEE], _vRestDown, _qChildWorld);
+    if (p[HR.L_FOOT].active) {
+      _qParentInv.copy(_qChildWorld).invert();
+      alignBoneSegment(bones.leftKnee, _qParentInv, p[HR.L_KNEE], p[HR.L_FOOT], _vRestDown, _qTmp);
+    }
+  }
+
+  // Right leg (-Y local)
+  if (p[HR.R_KNEE].active) {
+    alignBoneSegment(bones.rightLeg, _qTorsoInv, p[HR.R_HIP], p[HR.R_KNEE], _vRestDown, _qChildWorld);
+    if (p[HR.R_FOOT].active) {
+      _qParentInv.copy(_qChildWorld).invert();
+      alignBoneSegment(bones.rightKnee, _qParentInv, p[HR.R_KNEE], p[HR.R_FOOT], _vRestDown, _qTmp);
+    }
+  }
+}
+
+/**
+ * Projects a live Verlet quadruped or snake ragdoll onto a wildlife rig.
+ */
+export function applyQuadrupedVerletToRig(
+  rg: QuadrupedRagdollState,
+  root: THREE.Object3D,
+  bodyGroup: THREE.Object3D,
+  neckPivot: THREE.Object3D,
+  legs: THREE.Object3D[],
+): void {
+  const p = rg.particles;
+  _eTmp.set(0, root.rotation.y, 0, 'YXZ');
+  _qRootInv.setFromEuler(_eTmp).invert();
+  _vRootPos.copy(root.position);
+
+  if (rg.isSnake) {
+    bodyGroup.position.set(0, 0, 0);
+    bodyGroup.quaternion.identity();
+    if (p.length >= 2) {
+      neckPivot.position.copy(pToVec(p[0], _vDir)).sub(_vRootPos).applyQuaternion(_qRootInv);
+      neckPivot.rotation.set(0, 0, 0);
+    }
+    const segCount = Math.min(legs.length, p.length);
+    for (let i = 0; i < segCount; i++) {
+      const idx = Math.min(p.length - 1, Math.round((i / Math.max(1, segCount - 1)) * (p.length - 1)));
+      const nextIdx = Math.min(p.length - 1, idx + 1);
+      const prevIdx = Math.max(0, idx - 1);
+      legs[i].position.copy(pToVec(p[idx], _vDir)).sub(_vRootPos).applyQuaternion(_qRootInv);
+      const tx = p[prevIdx].x - p[nextIdx].x;
+      const tz = p[prevIdx].z - p[nextIdx].z;
+      if (tx * tx + tz * tz > 1e-6) {
+        legs[i].rotation.set(0, Math.atan2(tx, tz) - root.rotation.y, rg.rz);
+      }
+    }
+    return;
+  }
+
+  const pel = p[QR.PELVIS];
+  const spi = p[QR.SPINE];
+  const che = p[QR.CHEST];
+  const l0 = p[QR.LEG0_BASE];
+  const l1 = p[QR.LEG1_BASE];
+
+  // +Z (forward) = pelvis -> chest
+  _vFwd.set(che.x - pel.x, che.y - pel.y, che.z - pel.z);
+  if (_vFwd.lengthSq() < 1e-6) _vFwd.set(0, 0, 1);
+  else _vFwd.normalize();
+
+  // +X = left side -> right side (LEG1 - LEG0)
+  _vSide.set(l1.x - l0.x, l1.y - l0.y, l1.z - l0.z);
+  if (_vSide.lengthSq() < 1e-6) _vSide.set(1, 0, 0);
+  else _vSide.normalize();
+
+  // +Y = +Z cross +X (points up when standing upright on +X/+Z)
+  _vUp.crossVectors(_vFwd, _vSide);
+  if (_vUp.lengthSq() < 1e-6) _vUp.set(0, 1, 0);
+  else _vUp.normalize();
+  _vSide.crossVectors(_vUp, _vFwd).normalize();
+
+  _mBasis.makeBasis(_vSide, _vUp, _vFwd);
+  _qTorsoWorld.setFromRotationMatrix(_mBasis);
+
+  const spineRestY = Math.max(0.24, (rg.legLengths[0] + rg.legLengths[2]) * 0.5 + rg.bodyRadius * 0.35);
+  bodyGroup.position
+    .set(spi.x, spi.y, spi.z)
+    .addScaledVector(_vUp, -spineRestY)
+    .sub(_vRootPos)
+    .applyQuaternion(_qRootInv);
+  bodyGroup.quaternion.copy(_qRootInv).multiply(_qTorsoWorld);
+
+  _qTorsoInv.copy(_qTorsoWorld).invert();
+  if (p[QR.HEAD].active) {
+    alignBoneSegment(neckPivot, _qTorsoInv, p[QR.NECK], p[QR.HEAD], _vRestFwd, _qChildWorld);
+  }
+  const legCount = Math.min(4, legs.length);
+  for (let i = 0; i < legCount; i++) {
+    const base = p[QR.LEG0_BASE + i * 2];
+    const tip = p[QR.LEG0_BASE + i * 2 + 1];
+    if (tip.active) {
+      alignBoneSegment(legs[i], _qTorsoInv, base, tip, _vRestDown, _qTmp);
+    }
+  }
+}
+
+export function resetHumanoidLimbTransforms(bones: HumanoidRigBones): void {
+  bones.bodyGroup.position.set(0, 0, 0);
+  bones.bodyGroup.quaternion.identity();
+  bones.headPivot.quaternion.identity();
+  bones.leftArm.quaternion.identity();
+  bones.leftElbow.quaternion.identity();
+  bones.rightArm.quaternion.identity();
+  bones.rightElbow.quaternion.identity();
+  bones.leftLeg.quaternion.identity();
+  bones.leftKnee.quaternion.identity();
+  bones.rightLeg.quaternion.identity();
+  bones.rightKnee.quaternion.identity();
+  if (bones.pelvis) bones.pelvis.quaternion.identity();
+  if (bones.torsoPivot) bones.torsoPivot.quaternion.identity();
+}
+
+export function resetQuadrupedLimbTransforms(
+  bodyGroup: THREE.Object3D,
+  neckPivot: THREE.Object3D,
+  legs: THREE.Object3D[],
+  neckRest?: [number, number, number],
+  legRests?: Array<[number, number, number]>,
+): void {
+  bodyGroup.position.set(0, 0, 0);
+  bodyGroup.quaternion.identity();
+  neckPivot.quaternion.identity();
+  if (neckRest) neckPivot.position.set(neckRest[0], neckRest[1], neckRest[2]);
+  for (let i = 0; i < legs.length; i++) {
+    legs[i].quaternion.identity();
+    if (legRests && legRests[i]) legs[i].position.set(legRests[i][0], legRests[i][1], legRests[i][2]);
+  }
+}
 
 /**
  * Keeps a contact shadow plane strictly upright (flat horizontal on the ground block)

@@ -28,6 +28,8 @@ interface LootContainerModalProps {
   onUsePlayerSlot: (idx: number) => void;
   onDropPlayerSlot: (idx: number) => void;
   onTakeAll: () => void;
+  onQuickStackToContainer?: () => void;
+  onSortContainer?: () => void;
   onClose: () => void;
 }
 
@@ -86,6 +88,8 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
   onUsePlayerSlot,
   onDropPlayerSlot,
   onTakeAll,
+  onQuickStackToContainer,
+  onSortContainer,
   onClose,
 }) => {
   const [dragInfo, setDragInfo] = useState<DragPayload | null>(null);
@@ -258,6 +262,24 @@ export const LootContainerModal: React.FC<LootContainerModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {onQuickStackToContainer && (
+              <button
+                type="button"
+                onClick={onQuickStackToContainer}
+                className="scarred-btn-iron px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Stack
+              </button>
+            )}
+            {onSortContainer && (
+              <button
+                type="button"
+                onClick={onSortContainer}
+                className="scarred-btn-iron px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+              >
+                Sort
+              </button>
+            )}
             <button
               type="button"
               onClick={onTakeAll}

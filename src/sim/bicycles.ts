@@ -187,7 +187,7 @@ export interface BicycleStepResult {
 const MAX_BIKE_SPEED = 5.8; // ~21 km/h realistic mountain bike speed on rugged frontier terrain
 const BIKE_ACCEL = 3.2;
 const BIKE_FRICTION = 2.05;
-const bikeLastChunkMap = new Map<number, { cx: number; cz: number }>();
+const bikeLastChunkMap = new Map<number, number>();
 const BIKE_BRAKE = 7.8;
 
 export function stepBicycle(
@@ -206,13 +206,14 @@ export function stepBicycle(
   let tickSpoke = false;
   let staminaDrain = 0;
 
-  const lastBikeChunks = bikeLastChunkMap;
   const curCx = Math.floor(bike.x / 8);
   const curCz = Math.floor(bike.z / 8);
-  const prevBikeChunk = lastBikeChunks.get(bike.id);
-  if (!prevBikeChunk || prevBikeChunk.cx !== curCx || prevBikeChunk.cz !== curCz) {
-    world.ensureColumn(curCx, curCz);
-    lastBikeChunks.set(bike.id, { cx: curCx, cz: curCz });
+  if (bike.mounted) {
+    const packed = curCx * 65536 + (curCz & 65535);
+    if (bikeLastChunkMap.get(bike.id) !== packed) {
+      world.ensureColumn(curCx, curCz);
+      bikeLastChunkMap.set(bike.id, packed);
+    }
   }
   const bikeWaterY = world.getWaterSurfaceY(bike.x, bike.y + 0.35, bike.z, 1.8);
   const inDeepWater = bikeWaterY > bike.y + 0.38;
@@ -293,7 +294,7 @@ export function stepBicycle(
 
     // Smooth dynamic leaning proportional to steering magnitude, speed & slip kick
     const baseTargetRoll = computeTwoWheelLeanRoll(steerInput, bike.speed, isMoped, bike.pedalPhase);
-    const targetRoll = slipActive ? baseTargetRoll - slipDir * 0.085 : baseTargetRoll;
+    const targetRoll = slipActive ? baseTargetRoll + slipDir * 0.085 : baseTargetRoll;
     const leanResp = isMoped ? 7.2 : 6.4;
     bike.leanRoll += (targetRoll - bike.leanRoll) * Math.min(1, dt * leanResp);
 

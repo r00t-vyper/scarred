@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { applyTwoHandGunIk, resetHumanoidShoulders } from './applyTwoHandGunIk';
 import { FrontierNpc, FrontierQuest } from '../sim/npcs';
 import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
@@ -15,18 +16,24 @@ import { buildHairStyleGroup, HUMANOID_SPEC, makeDetailedFaceTexture, makeWornCl
 import { computeDirectionalGait } from './directionalGait';
 import { computeNpcHeightScale, type FacePreset, type HairStyleId, pickNpcAppearanceFromSeed } from '../sim/appearance';
 import {
+  HUMANOID_DIMS_STANDARD,
   HumanoidRagdollState,
   RigHitResult,
+  SolidVoxelFn,
   applyHumanoidRagdollImpulse,
+  applyHumanoidVerletToRig,
   createGoreStumpCap,
   createHumanoidRagdoll,
   createSharedGoreStumpAssets,
   isDescendantOf,
   raycastRigHierarchy,
+  resetHumanoidLimbTransforms,
   sampleBodySlope,
   snapShadowPlaneToGround,
   stepHumanoidRagdoll,
 } from './ragdollHelper';
+import { computeSwimmingPose, createSwimmingPoseOutput } from '../sim/swimmingPose';
+import { createContactShadowMaterial, getSharedContactShadowGeo } from './contactShadow';
 
 interface NpcVisualNode {
   root: THREE.Group;
@@ -62,6 +69,8 @@ interface NpcVisualNode {
   velX?: number;
   velZ?: number;
   heightScale: number;
+  aimBlend?: number;
+  sprintCarryBlend?: number;
 }
 
 const WEAPON_GROUP_KEYS: ReadonlyArray<keyof NpcVisualNode['weaponGroups']> = [
@@ -388,16 +397,8 @@ export class NpcSceneRenderer {
   private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(HUMANOID_SPEC.head.w, HUMANOID_SPEC.head.h, HUMANOID_SPEC.head.d));
   private readonly stumpAssets = createSharedGoreStumpAssets();
   private readonly skinTileTex = makeSolidSkinTileTex(0xd2a884);
-  private readonly shadowGeo = new THREE.CircleGeometry(0.28, 14);
-  private readonly shadowMat = new THREE.MeshBasicMaterial({
-    color: 0x090b0d,
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
-  });
+  private readonly shadowMat = createContactShadowMaterial(0.46);
+  private readonly swimPoseScratch = createSwimmingPoseOutput();
   private readonly flashMat = new THREE.MeshBasicMaterial({ color: 0xffd57e });
   private readonly pipMat = new THREE.MeshBasicMaterial({ color: 0xe6be5a });
   private readonly skinMat = new THREE.MeshStandardMaterial({ color: 0xd2a884, roughness: 0.84 });
@@ -438,6 +439,7 @@ export class NpcSceneRenderer {
   private buildNode(npc: FrontierNpc): NpcVisualNode {
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
+    bodyGroup.rotation.order = 'YXZ';
     root.add(bodyGroup);
     const ownedTextures: THREE.CanvasTexture[] = [];
     const ownedMaterials: THREE.Material[] = [];
@@ -653,12 +655,14 @@ export class NpcSceneRenderer {
 
     // Articulated arms with true anatomical coordinates (facing +Z: +X = left, -X = right)
     const leftArm = new THREE.Group();
+    leftArm.rotation.order = 'YXZ';
     leftArm.position.set(HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
     const lUpperSleeve = makeWorldBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, shirtMat, false, geoCache);
     lUpperSleeve.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
     const lElbowCap = makeWorldBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, shirtMat, false, geoCache);
     lElbowCap.position.set(0, HUMANOID_SPEC.elbow.y, 0);
     const leftElbow = new THREE.Group();
+    leftElbow.rotation.order = 'YXZ';
     leftElbow.position.set(0, HUMANOID_SPEC.elbow.y, 0);
     const lForearm = makeWorldBox(HUMANOID_SPEC.forearm.w, HUMANOID_SPEC.forearm.h, HUMANOID_SPEC.forearm.d, shirtMat, false, geoCache);
     lForearm.position.set(0, HUMANOID_SPEC.forearm.centerOffsetY, 0);
@@ -669,12 +673,14 @@ export class NpcSceneRenderer {
     bodyGroup.add(leftArm);
 
     const rightArm = new THREE.Group();
+    rightArm.rotation.order = 'YXZ';
     rightArm.position.set(-HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
     const rUpperSleeve = makeWorldBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, shirtMat, false, geoCache);
     rUpperSleeve.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
     const rElbowCap = makeWorldBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, shirtMat, false, geoCache);
     rElbowCap.position.set(0, HUMANOID_SPEC.elbow.y, 0);
     const rightElbow = new THREE.Group();
+    rightElbow.rotation.order = 'YXZ';
     rightElbow.position.set(0, HUMANOID_SPEC.elbow.y, 0);
     const rForearm = makeWorldBox(HUMANOID_SPEC.forearm.w, HUMANOID_SPEC.forearm.h, HUMANOID_SPEC.forearm.d, shirtMat, false, geoCache);
     rForearm.position.set(0, HUMANOID_SPEC.forearm.centerOffsetY, 0);
@@ -760,11 +766,13 @@ export class NpcSceneRenderer {
     rLegStump.position.set(-0.11, 0.78, 0);
     bodyGroup.add(neckStump, lArmStump, rArmStump, lLegStump, rLegStump);
 
-    // Soft grounded contact shadow disc beneath feet with polygonOffset (zero Z-fighting!)
-    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
+    // Soft grounded radial contact shadow disc beneath feet with polygonOffset (zero Z-fighting!)
+    const shadow = new THREE.Mesh(getSharedContactShadowGeo(), this.shadowMat);
+    shadow.scale.set(0.92, 1, 0.92);
     shadow.castShadow = false;
+    shadow.receiveShadow = false;
+    shadow.renderOrder = 1;
     shadow.userData.ignoreRaycast = true;
-    shadow.rotation.x = -Math.PI * 0.5;
     shadow.position.set(0, 0.016, 0);
     root.add(shadow);
 
@@ -775,6 +783,11 @@ export class NpcSceneRenderer {
     root.add(questPip);
 
     const hitMeshes: THREE.Mesh[] = [head, lUpperSleeve, lForearm, rUpperSleeve, rForearm];
+    bodyGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj !== muzzleFlash.sprite) {
+        (obj as THREE.Mesh).castShadow = true;
+      }
+    });
     this.parentGroup.add(root);
     return {
       root,
@@ -817,6 +830,7 @@ export class NpcSceneRenderer {
     playerZ: number,
     timeSec: number,
     sampleGroundY?: (wx: number, wz: number) => number,
+    isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = this.lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001)) : 0.016;
@@ -843,7 +857,15 @@ export class NpcSceneRenderer {
         continue;
       }
       node.root.visible = true;
-      node.root.position.set(npc.x, npc.y, npc.z);
+      let renderY = npc.y;
+      const distSqNpc = cdx * cdx + cdz * cdz;
+      if (npc.alive && !npc.isSwimming && distSqNpc > 26 * 26 && sampleGroundY) {
+        const gY = sampleGroundY(npc.x, npc.z);
+        if (Number.isFinite(gY) && gY > 0.1 && renderY - gY > 0.32 && renderY - gY < 16) {
+          renderY = gY;
+        }
+      }
+      node.root.position.set(npc.x, renderY, npc.z);
       const ext = npc as FrontierNpc & {
         alive?: boolean;
         isAiming?: boolean;
@@ -852,16 +874,16 @@ export class NpcSceneRenderer {
         moveSpeed?: number;
         hitFlashTimer?: number;
       };
-      const flash = (ext.hitFlashTimer ?? 0) > 0;
-      if (flash !== node.lastFlash) {
-        node.lastFlash = flash;
+      // Emissive white hit-flicker removed — rely on blood VFX & multi-variant hit recoil poses
+      if (node.lastFlash) {
+        node.lastFlash = false;
         for (const m of node.hitMeshes) {
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           for (const raw of mats) {
             if ('emissive' in raw && raw.emissive && typeof (raw.emissive as THREE.Color).setHex === 'function') {
               const mat = raw as THREE.MeshStandardMaterial;
-              mat.emissive.setHex(flash ? 0xf0e2d0 : 0x000000);
-              mat.emissiveIntensity = flash ? 0.62 : 0;
+              mat.emissive.setHex(0x000000);
+              mat.emissiveIntensity = 0;
             }
           }
         }
@@ -885,6 +907,11 @@ export class NpcSceneRenderer {
 
       if (ext.alive === false) {
         let rg = node.ragdoll;
+        node.root.rotation.set(0, npc.yaw, 0);
+        node.muzzleFlash.sprite.visible = false;
+        node.lastMuzzleActive = false;
+        node.questPip.visible = false;
+
         if (!rg) {
           let idHash = 0;
           for (let i = 0; i < npc.id.length; i++) idHash = (idHash * 31 + npc.id.charCodeAt(i)) | 0;
@@ -897,13 +924,15 @@ export class NpcSceneRenderer {
             false,
             false,
             1.08,
+            npc.x,
+            npc.y,
+            npc.z,
+            HUMANOID_DIMS_STANDARD,
+            sev,
+            sampleGroundY,
           );
           node.ragdoll = rg;
         }
-        node.root.rotation.set(0, npc.yaw, 0);
-        node.muzzleFlash.sprite.visible = false;
-        node.lastMuzzleActive = false;
-        node.questPip.visible = false;
 
         const slope = sampleBodySlope(
           npc.x, npc.y, npc.z, npc.yaw,
@@ -911,39 +940,40 @@ export class NpcSceneRenderer {
           0.68, 0.28, sampleGroundY,
         );
         if (rg.settled) {
-          const flushY = slope.floorDeltaY + rg.restOffsetY;
-          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
-            rg.y = flushY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.position.y = flushY;
-            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
+          // Wake ragdoll if terrain underneath was excavated or changed
+          if (sampleGroundY) {
+            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ);
+            if (Number.isFinite(gUnder) && Math.abs((rg.pelvisWorldY - 0.14) - gUnder) > 0.16) {
+              rg.settled = false;
+              rg.settleTime = 0;
+            }
           }
-          continue;
+          if (rg.settled) {
+            continue;
+          }
         }
 
-        const { poseE } = stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
-        node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85 * poseE, rg.yawOffset * poseE, rg.rz + rg.slopeRoll * 0.65 * poseE);
-        node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-        node.headPivot.rotation.set(rg.headPitch * poseE, rg.headYaw * poseE, -rg.dirSign * 0.14 * poseE);
-        node.leftArm.rotation.set(-0.32 * rg.fallBack * poseE, 0, rg.splayL * poseE);
-        node.leftElbow.rotation.set(rg.elbowL * poseE, 0, 0);
-        node.rightArm.rotation.set(-0.46 * rg.fallBack * poseE, 0, -rg.splayR * poseE);
-        node.rightElbow.rotation.set(rg.elbowR * poseE, 0, 0);
-        node.leftLeg.rotation.set(0.1 * poseE, 0, 0.14 * poseE);
-        node.leftKnee.rotation.set(rg.kneeL * poseE, 0, 0);
-        node.rightLeg.rotation.set(-0.1 * poseE, 0, -0.2 * poseE);
-        node.rightKnee.rotation.set(rg.kneeR * poseE, 0, 0);
+        stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
+        applyHumanoidVerletToRig(rg, node.root, node, 0.78);
         if (node.shadow) {
+          const sx = rg.pelvisWorldX - npc.x;
+          const sz = rg.pelvisWorldZ - npc.z;
+          const cosY = Math.cos(npc.yaw);
+          const sinY = Math.sin(npc.yaw);
+          const lx = sx * cosY - sz * sinY;
+          const lz = sx * sinY + sz * cosY;
           snapShadowPlaneToGround(
             node.shadow, npc.x, npc.y, npc.z, npc.yaw,
-            rg.x, rg.z + Math.sin(rg.rx) * 0.66,
-            0.95 + 0.23 * poseE, 0.95 + 1.05 * poseE, -rg.rz, sampleGroundY,
+            lx, lz,
+            1.15, 1.95, -rg.rz, sampleGroundY,
           );
         }
         continue;
       }
-      if (node.ragdoll) node.ragdoll = undefined;
+      if (node.ragdoll) {
+        node.ragdoll = undefined;
+        resetHumanoidLimbTransforms(node);
+      }
       node.bodyGroup.position.set(0, 0, 0);
       node.bodyGroup.rotation.set(0, 0, 0);
       if (node.shadow) {
@@ -991,12 +1021,36 @@ export class NpcSceneRenderer {
       const isChatting = npc.routineState === 'chat' && !ext.isAiming;
       const chatNod = isChatting ? Math.sin(timeSec * 4.2 + npc.x * 1.7) * 0.11 : 0;
       const chatYawOff = isChatting ? Math.sin(timeSec * 1.8 + npc.z * 1.3) * 0.12 : 0;
-      const twitchAmt = Math.max(0, Math.min(1, (npc.hitTwitchTimer ?? 0) / 0.24));
-      const twitchWave = twitchAmt > 0 ? Math.sin(timeSec * 44) * twitchAmt : 0;
+      const stDurNpc = npc.stumbleMaxTimer || 0.36;
+      const stTimerNpc = npc.stumbleTimer ?? npc.hitTwitchTimer ?? 0;
+      const twitchAmt = stTimerNpc > 0 ? Math.max(0, Math.min(1, stTimerNpc / stDurNpc)) : 0;
+      const twitchCurve = twitchAmt > 0 ? Math.sin(twitchAmt * Math.PI) * Math.min(1, twitchAmt * 1.75) : 0;
+      const npcSeed = Math.abs(Math.floor((npc.x * 13 + npc.z * 7)));
+      const hitVar = (npc.stumbleVariant ?? npcSeed) & 3;
+      const sinNpcY = Math.sin(displayYaw);
+      const cosNpcY = Math.cos(displayYaw);
+      const nsx = npc.stumbleDirX ?? 0;
+      const nsz = npc.stumbleDirZ ?? 0;
+      const nLocalFwd = nsx * sinNpcY + nsz * cosNpcY;
+      const nLocalRight = nsx * cosNpcY - nsz * sinNpcY;
+      const nHeadShot = npc.stumbleZone === 'head';
+      const nLimbShot = npc.stumbleZone === 'limbs';
+      const nHurt = npc.maxHp > 0 && npc.hp / npc.maxHp < 0.42;
+      const hitPitch = twitchCurve * (
+        (nHeadShot ? -0.34 : hitVar === 0 ? -0.28 : hitVar === 1 ? 0.26 : hitVar === 2 ? -0.18 : 0.20) - nLocalFwd * 0.14
+      );
+      const hitYaw = twitchCurve * (
+        hitVar === 1 ? 0.32 : hitVar === 2 ? -0.30 : hitVar === 3 ? Math.sin(twitchAmt * Math.PI * 2) * 0.22 : 0.09
+      );
+      const hitRoll = twitchCurve * (
+        (nLimbShot ? 0.22 : hitVar === 1 ? -0.16 : hitVar === 2 ? 0.18 : 0.06) + nLocalRight * 0.20
+      );
+      const nHurtPitch = nHurt ? 0.11 : 0;
+      const nHurtRoll = nHurt ? Math.sin(timeSec * 3.1 + npcSeed) * 0.05 : 0;
       const organicW = (v: number, p = 0.78) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
       let headYawTarget = Math.max(-1.02, Math.min(1.02, npc.headYaw ?? 0));
-      let headPitchTarget = chatNod;
+      let headPitchTarget = chatNod + (nHurt ? 0.09 : 0);
       if (!ext.isAiming && !isChatting && dx * dx + dz * dz < (isShop ? 4.5 * 4.5 : 3.2 * 3.2)) {
         const lookYaw = Math.atan2(dx, dz);
         let relYaw = lookYaw - displayYaw;
@@ -1010,35 +1064,68 @@ export class NpcSceneRenderer {
           headYawTarget = clamped;
         }
       } else if (!ext.isAiming) {
-        headYawTarget = isChatting ? chatYawOff : Math.max(-0.4, Math.min(0.4, Math.sin(timeSec * 0.65 + npc.x) * 0.18));
+        headYawTarget = isChatting
+          ? chatYawOff
+          : Math.max(-0.48, Math.min(0.48, Math.sin(timeSec * 0.55 + npcSeed) * 0.24));
       }
       node.headPivot.rotation.set(
-        headPitchTarget + twitchAmt * 0.14,
-        Math.max(-1.02, Math.min(1.02, headYawTarget + twitchWave * 0.16)),
-        twitchWave * 0.05,
+        headPitchTarget + hitPitch * 0.85 + (isStanding ? Math.sin(timeSec * 1.45 + npcSeed) * 0.028 : 0),
+        Math.max(-1.02, Math.min(1.02, headYawTarget + hitYaw * 0.75)),
+        hitRoll * 0.65,
       );
 
+      // Keep root strictly upright around Y so pitch never mixes into sideways diagonal tilt
+      node.root.rotation.x = 0;
+      node.root.rotation.z = 0;
+      resetHumanoidShoulders(node.leftArm, node.rightArm);
+      if (npc.inCover || npc.tacticalMode === 'stealth') {
+        node.bodyGroup.position.y -= 0.20;
+        node.bodyGroup.rotation.x += 0.16;
+      }
+
       if (npc.isSwimming) {
-        const sp = timeSec * 5.0 + npc.x;
-        const swL = organicW(Math.sin(sp), 0.82);
-        const swR = organicW(Math.sin(sp + Math.PI), 0.82);
-        const catchL = Math.max(0, Math.cos(sp));
-        const catchR = Math.max(0, -Math.cos(sp));
-        node.root.position.y = npc.y + Math.sin(timeSec * 2.6 + npc.z) * 0.055;
-        node.root.rotation.x = 0.68;
-        node.bodyGroup.rotation.z = Math.sin(sp) * 0.12;
-        node.leftLeg.rotation.set(swL * 0.52 + 0.16, 0, 0);
-        node.leftKnee.rotation.set(0.24 + Math.max(0, -swL) * 0.42, 0, 0);
-        node.rightLeg.rotation.set(swR * 0.52 + 0.16, 0, 0);
-        node.rightKnee.rotation.set(0.24 + Math.max(0, -swR) * 0.42, 0, 0);
-        node.leftArm.rotation.set(-1.55 + swL * 0.78, catchL * 0.2, -0.22 - catchL * 0.26);
-        node.leftElbow.rotation.set(-0.32 - catchL * 0.48, 0, 0);
-        node.rightArm.rotation.set(-1.55 + swR * 0.78, -catchR * 0.2, 0.22 + catchR * 0.26);
-        node.rightElbow.rotation.set(-0.32 - catchR * 0.48, 0, 0);
-        node.weaponMount.rotation.set(1.05, 0, 0);
+        const rawDt = Math.max(0.008, Math.min(0.1, dt || 0.016));
+        if (node.prevX !== undefined && node.prevZ !== undefined) {
+          const ivx = (npc.x - node.prevX) / rawDt;
+          const ivz = (npc.z - node.prevZ) / rawDt;
+          node.velX = (node.velX ?? ivx) * 0.65 + ivx * 0.35;
+          node.velZ = (node.velZ ?? ivz) * 0.65 + ivz * 0.35;
+        } else {
+          node.velX = 0;
+          node.velZ = 0;
+        }
+        node.prevX = npc.x;
+        node.prevZ = npc.z;
+        const sw = computeSwimmingPose(
+          {
+            vx: node.velX ?? 0,
+            vy: npc.vy ?? 0,
+            vz: node.velZ ?? 0,
+            meshYaw: displayYaw,
+            timeSec,
+            moving: moveSpd > 0.25,
+            phaseOffset: npcSeed * 0.63,
+          },
+          this.swimPoseScratch,
+        );
+        node.shadow.visible = false;
+        node.bodyGroup.position.set(0, sw.bodyY, 0);
+        node.bodyGroup.rotation.set(sw.bodyPitch, sw.bodyYawOffset, sw.bodyRoll);
+        node.headPivot.rotation.set(sw.headPitch, Math.max(-0.85, Math.min(0.85, sw.headYawOffset + headYawTarget * 0.5)), 0);
+        node.leftLeg.rotation.set(sw.lLegX, sw.lLegY, sw.lLegZ);
+        node.leftKnee.rotation.set(sw.lKneeX, 0, 0);
+        node.rightLeg.rotation.set(sw.rLegX, sw.rLegY, sw.rLegZ);
+        node.rightKnee.rotation.set(sw.rKneeX, 0, 0);
+        node.leftArm.rotation.set(sw.lArmX, sw.lArmY, sw.lArmZ);
+        node.leftElbow.rotation.set(sw.lElbowX, 0, 0);
+        node.rightArm.rotation.set(sw.rArmX, sw.rArmY, sw.rArmZ);
+        node.rightElbow.rotation.set(sw.rElbowX, 0, 0);
+        node.weaponMount.visible = false;
         node.muzzleFlash.sprite.visible = false;
         node.lastMuzzleActive = false;
       } else {
+        node.shadow.visible = true;
+        node.weaponMount.visible = true;
         const sp = ext.stridePhase ?? 0;
         const moveWeight = Math.min(1, moveSpd / 1.4);
         const rawDt = Math.max(0.008, Math.min(0.1, dt || 0.016));
@@ -1065,26 +1152,34 @@ export class NpcSceneRenderer {
                 isSprint: isSprintingNpc,
               })
             : null;
+        const idleWeight = 1 - moveWeight;
+        const idleShift = Math.sin(timeSec * 0.78 + npcSeed * 0.7) * idleWeight;
         if (npcGait) {
-          node.bodyGroup.position.y = npcGait.bob * (isSprintingNpc ? 0.038 : 0.020) * moveWeight + (isStanding ? breathe * 0.008 : 0);
-          node.bodyGroup.rotation.x = npcGait.torsoLeanX * moveWeight - twitchAmt * 0.1;
-          node.bodyGroup.rotation.z = npcGait.torsoLeanZ * moveWeight + twitchWave * 0.1;
+          node.bodyGroup.position.y = npcGait.bob * (isSprintingNpc ? 0.038 : 0.020) * moveWeight - twitchCurve * (nLimbShot ? 0.08 : 0.04);
+          node.bodyGroup.position.x = 0;
+          node.bodyGroup.rotation.x = npcGait.torsoLeanX * moveWeight + hitPitch + nHurtPitch;
+          node.bodyGroup.rotation.y = hitYaw * 0.8;
+          node.bodyGroup.rotation.z = npcGait.torsoLeanZ * moveWeight + hitRoll + nHurtRoll;
           node.leftLeg.rotation.set(npcGait.legPitchL * moveWeight, npcGait.torsoYawOffset * moveWeight, npcGait.legRollL * moveWeight);
-          node.leftKnee.rotation.set(0.06 + npcGait.kneeBendL * moveWeight, 0, 0);
+          node.leftKnee.rotation.set(0.06 * moveWeight + npcGait.kneeBendL * moveWeight + twitchCurve * 0.12, 0, 0);
           node.rightLeg.rotation.set(npcGait.legPitchR * moveWeight, npcGait.torsoYawOffset * moveWeight, npcGait.legRollR * moveWeight);
-          node.rightKnee.rotation.set(0.06 + npcGait.kneeBendR * moveWeight, 0, 0);
+          node.rightKnee.rotation.set(0.06 * moveWeight + npcGait.kneeBendR * moveWeight + twitchCurve * 0.08, 0, 0);
         } else {
-          const liftL = Math.pow(Math.max(0, Math.cos(sp - 0.4)), 1.2) * moveWeight;
-          const liftR = Math.pow(Math.max(0, -Math.cos(sp - 0.4)), 1.2) * moveWeight;
-          const doubleBob = (1 - Math.cos(sp * 2)) * moveWeight;
-          node.bodyGroup.position.y = doubleBob * (isSprintingNpc ? 0.038 : 0.020) + (isStanding ? breathe * 0.008 : 0);
-          node.bodyGroup.rotation.x = (isSprintingNpc ? 0.22 : moveWeight * 0.06) - twitchAmt * 0.1;
-          node.bodyGroup.rotation.z = stride * (isSprintingNpc ? 0.036 : 0.018) + twitchWave * 0.1;
+          const isMovingNow = moveWeight > 0.06;
+          const liftL = isMovingNow ? Math.pow(Math.max(0, Math.cos(sp - 0.4)), 1.2) * moveWeight : 0;
+          const liftR = isMovingNow ? Math.pow(Math.max(0, -Math.cos(sp - 0.4)), 1.2) * moveWeight : 0;
+          const doubleBob = isMovingNow ? (1 - Math.cos(sp * 2)) * moveWeight : 0;
+          // Strictly zero downward ground-clipping and ZERO foot movement during idle!
+          node.bodyGroup.position.y = doubleBob * (isSprintingNpc ? 0.038 : 0.020) + (isStanding ? Math.max(0, breathe) * 0.004 : 0) - twitchCurve * (nLimbShot ? 0.08 : 0.04);
+          node.bodyGroup.position.x = 0;
+          node.bodyGroup.rotation.x = (isSprintingNpc ? 0.22 : moveWeight * 0.06 + breathe * 0.014 * idleWeight) + hitPitch + nHurtPitch;
+          node.bodyGroup.rotation.y = hitYaw * 0.8 + idleShift * 0.025;
+          node.bodyGroup.rotation.z = stride * (isSprintingNpc ? 0.036 : 0.018) + idleShift * 0.014 + hitRoll + nHurtRoll;
           const legAmp = isSprintingNpc ? 0.74 : 0.50;
-          node.leftLeg.rotation.set(stride * legAmp - 0.03 * moveWeight, 0, 0);
-          node.leftKnee.rotation.set(0.06 + liftL * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
-          node.rightLeg.rotation.set(-stride * legAmp - 0.03 * moveWeight, 0, 0);
-          node.rightKnee.rotation.set(0.06 + liftR * (isSprintingNpc ? 0.98 : 0.62), 0, 0);
+          node.leftLeg.rotation.set(isMovingNow ? stride * legAmp - 0.03 * moveWeight : 0, 0, 0);
+          node.leftKnee.rotation.set(isMovingNow ? 0.06 * moveWeight + liftL * (isSprintingNpc ? 0.98 : 0.62) + twitchCurve * 0.14 : 0, 0, 0);
+          node.rightLeg.rotation.set(isMovingNow ? -stride * legAmp - 0.03 * moveWeight : 0, 0, 0);
+          node.rightKnee.rotation.set(isMovingNow ? 0.06 * moveWeight + liftR * (isSprintingNpc ? 0.98 : 0.62) + twitchCurve * 0.10 : 0, 0, 0);
         }
 
         const firingFlash = !isMeleeWpn && (ext.muzzleFlashTimer ?? 0) > 0;
@@ -1097,6 +1192,16 @@ export class NpcSceneRenderer {
         node.lastMuzzleActive = firingFlash;
         const npcSwingT = (ext as { meleeSwingTimer?: number }).meleeSwingTimer ?? 0;
         const npcBlockT = (ext as { blockingTimer?: number }).blockingTimer ?? 0;
+        const isTwoHand = !isMeleeWpn && wKey !== 'pistol';
+        const targetAim = ext.isAiming && !isMeleeWpn ? 1 : 0;
+        const targetSprintCarry = !ext.isAiming && isSprintingNpc && !isMeleeWpn ? 1 : 0;
+        const kAim = 1 - Math.exp(-8.5 * Math.min(0.05, Math.max(0.001, dt)));
+        const kSpr = 1 - Math.exp(-7.5 * Math.min(0.05, Math.max(0.001, dt)));
+        node.aimBlend = (node.aimBlend ?? targetAim) + (targetAim - (node.aimBlend ?? targetAim)) * kAim;
+        node.sprintCarryBlend = (node.sprintCarryBlend ?? targetSprintCarry) + (targetSprintCarry - (node.sprintCarryBlend ?? targetSprintCarry)) * kSpr;
+        const ab = node.aimBlend;
+        const sb = node.sprintCarryBlend;
+
         if (npcBlockT > 0 && (isMeleeWpn || !ext.isAiming)) {
           // Defensive melee guard stance (weapon angled across chest / forearms raised)
           node.bodyGroup.rotation.x += 0.14;
@@ -1123,15 +1228,105 @@ export class NpcSceneRenderer {
           node.weaponMount.rotation.set(0.55, 0, 0);
           node.leftArm.rotation.set(-0.62, -0.18, -0.18);
           node.leftElbow.rotation.set(-0.68, 0, 0);
+        } else if (isTwoHand && !isChatting && (!npc.gunLowered || ab > 0.02)) {
+          // Smooth AAA blend between Passive Low-Ready, Active Shouldered Cheek-Weld Aim, and Lowered Sprint Carry
+          const kick = firingFlash ? -0.16 : 0;
+          const carryBob = stride * (0.06 + sb * 0.14);
+          // Passive low-ready (weapon tucked across chest, left hand locked onto foregrip at 0mm error)
+          const pRA = -0.38 + carryBob * 0.65;
+          const pRAY = 0.72;
+          const pRAZ = -0.18;
+          const pRE = -1.28;
+          const pWX = Math.PI * 0.5;
+          const pWY = 0.0;
+          const pWZ = 0.0;
+          const pLA = -0.78 - carryBob * 0.55;
+          const pLAY = -0.58;
+          const pLAZ = 0.16;
+          const pLE = -0.76;
+
+          // Active cheek-weld shouldered aim (stock locked into shoulder pocket; body twist cancels rightArm.y)
+          const aRA = -0.78 + kick * 0.9;
+          const aRAY = 0.62;
+          const aRAZ = -0.12;
+          const aRE = -1.02 + kick * 0.35;
+          const aWX = 1.50 - kick * 0.2;
+          const aWY = 0.06;
+          const aWZ = 0.0;
+          const aLA = -1.24 + kick * 0.45;
+          const aLAY = -0.44;
+          const aLAZ = 0.14;
+          const aLE = -0.44;
+
+          // Smooth sprint lowered tactical carry
+          const sRA = -0.28 + carryBob * 1.15;
+          const sRAY = 0.78;
+          const sRAZ = -0.14;
+          const sRE = -1.34 - Math.abs(carryBob) * 0.3;
+          const sWX = 1.44;
+          const sWY = 0.0;
+          const sWZ = 0.0;
+          const sLA = -0.56 - carryBob * 0.9;
+          const sLAY = -0.64;
+          const sLAZ = 0.18;
+          const sLE = -0.88;
+
+          const baseRA = pRA + (sRA - pRA) * sb;
+          const baseRAY = pRAY + (sRAY - pRAY) * sb;
+          const baseRAZ = pRAZ + (sRAZ - pRAZ) * sb;
+          const baseRE = pRE + (sRE - pRE) * sb;
+          const baseWX = pWX + (sWX - pWX) * sb;
+          const baseWY = pWY + (sWY - pWY) * sb;
+          const baseWZ = pWZ + (sWZ - pWZ) * sb;
+          const baseLA = pLA + (sLA - pLA) * sb;
+          const baseLAY = pLAY + (sLAY - pLAY) * sb;
+          const baseLAZ = pLAZ + (sLAZ - pLAZ) * sb;
+          const baseLE = pLE + (sLE - pLE) * sb;
+
+          node.rightArm.rotation.order = 'YXZ';
+          node.rightArm.rotation.set(baseRA + (aRA - baseRA) * ab, baseRAY + (aRAY - baseRAY) * ab, baseRAZ + (aRAZ - baseRAZ) * ab);
+          node.rightElbow.rotation.set(baseRE + (aRE - baseRE) * ab, 0, 0);
+          node.weaponMount.rotation.set(baseWX + (aWX - baseWX) * ab, baseWY + (aWY - baseWY) * ab, baseWZ + (aWZ - baseWZ) * ab);
+          node.leftArm.rotation.set(baseLA + (aLA - baseLA) * ab, baseLAY + (aLAY - baseLAY) * ab, baseLAZ + (aLAZ - baseLAZ) * ab);
+          node.leftElbow.rotation.set(baseLE + (aLE - baseLE) * ab, 0, 0);
+          applyTwoHandGunIk({
+            rightArm: node.rightArm,
+            rightElbow: node.rightElbow,
+            weaponObj: node.weaponMount,
+            leftArm: node.leftArm,
+            leftElbow: node.leftElbow,
+            weaponCode: npc.weaponCode ?? 'wpn_akm_762',
+            rigKind: 'npc',
+            blend: 1,
+          });
+
+          // Authentic bladed tactical fighting stance canceling rightArm.y so rifle points dead straight forward!
+          const adsClose = (ext as { adsClose?: boolean }).adsClose ? ab : ab * 0.55;
+          const twist = -(0.38 * (1 - sb) + ab * (0.62 - 0.38));
+          node.bodyGroup.rotation.y += twist;
+          node.bodyGroup.rotation.x += 0.08 * ab + 0.03 * adsClose + (firingFlash ? -0.06 : 0);
+          node.headPivot.rotation.y += -twist * 0.92;
+          node.headPivot.rotation.z += 0.08 * ab + 0.04 * adsClose;
+          node.headPivot.rotation.x += 0.04 * ab + 0.04 * adsClose;
         } else if (ext.isAiming && !isMeleeWpn) {
-          const kick = firingFlash ? -0.22 : 0;
-          node.rightArm.rotation.set(-1.25 + kick, 0.04, 0);
-          node.rightElbow.rotation.set(-0.18 + kick * 0.45, 0, 0);
-          node.weaponMount.rotation.set(1.43 - kick * 0.25, 0, 0);
-          const isTwoHand = wKey !== 'pistol';
-          node.leftArm.rotation.set(isTwoHand ? -1.16 + kick * 0.65 : -0.42, isTwoHand ? 0.32 : 0, isTwoHand ? -0.3 : -0.12);
-          node.leftElbow.rotation.set(isTwoHand ? -0.28 : -0.42, 0, 0);
+          const kick = firingFlash ? -0.20 : 0;
+          node.rightArm.rotation.order = 'YXZ';
+          node.rightArm.rotation.set(-1.25 + kick, 0.56, 0.0);
+          node.rightElbow.rotation.set(-0.38 + kick * 0.42, 0, 0);
+          node.weaponMount.rotation.set(1.42 - kick * 0.24, 0.04, 0);
+          node.bodyGroup.rotation.y += -0.34;
+          node.headPivot.rotation.y += 0.32;
           node.bodyGroup.rotation.x += firingFlash ? -0.06 : 0;
+          applyTwoHandGunIk({
+            rightArm: node.rightArm,
+            rightElbow: node.rightElbow,
+            weaponObj: node.weaponMount,
+            leftArm: node.leftArm,
+            leftElbow: node.leftElbow,
+            weaponCode: npc.weaponCode ?? 'wpn_pistol_9mm',
+            rigKind: 'npc',
+            blend: 1,
+          });
         } else if (ext.isAiming && isMeleeWpn) {
           const sw = Math.sin(timeSec * 12) * 0.9;
           node.rightArm.rotation.set(-1.25 + sw, 0, 0);
@@ -1158,8 +1353,38 @@ export class NpcSceneRenderer {
           node.rightElbow.rotation.set(isSprintingNpc ? -0.68 : -0.36, 0, 0);
           node.weaponMount.rotation.set(isMeleeWpn ? 0.72 : 0.92, -0.14, 0);
           node.leftArm.rotation.set(-0.14 - stride * (isSprintingNpc ? 0.62 : 0.28), 0, -0.08);
-          node.leftArm.rotation.z = -0.08;
           node.leftElbow.rotation.x = (isSprintingNpc ? -0.66 : -0.26) - Math.max(0, -stride) * 0.34;
+        }
+
+        // Wound animations: arm-clutch & leg-limp!
+        const wArm = (ext as { woundedArm?: 'none' | 'left' | 'right' }).woundedArm ?? 'none';
+        const wLeg = (ext as { woundedLeg?: 'none' | 'left' | 'right' }).woundedLeg ?? 'none';
+        if (wLeg !== 'none') {
+          const limpSide = wLeg === 'left' ? 1 : -1;
+          const limpDip = moveWeight > 0.06 ? Math.max(0, Math.sin(sp) * limpSide) : 0.4;
+          node.bodyGroup.position.y -= limpDip * 0.085;
+          node.bodyGroup.rotation.z += limpSide * (0.08 + limpDip * 0.10);
+          if (wLeg === 'left') {
+            node.leftLeg.rotation.x = node.leftLeg.rotation.x * 0.35 - 0.1;
+            node.leftKnee.rotation.x = Math.max(node.leftKnee.rotation.x, 0.28);
+          } else {
+            node.rightLeg.rotation.x = node.rightLeg.rotation.x * 0.35 - 0.1;
+            node.rightKnee.rotation.x = Math.max(node.rightKnee.rotation.x, 0.28);
+          }
+        }
+        if (wArm !== 'none') {
+          const cb = Math.sin(timeSec * 3.4) * 0.03;
+          if (wArm === 'right') {
+            node.rightArm.rotation.set(-0.52 + cb, 0.44, -0.18);
+            node.rightElbow.rotation.set(-1.18, 0, 0);
+            node.leftArm.rotation.set(-0.92 - cb, -0.82, 0.22);
+            node.leftElbow.rotation.set(-1.12, 0, 0);
+          } else {
+            node.leftArm.rotation.set(-0.52 + cb, -0.44, 0.18);
+            node.leftElbow.rotation.set(-1.18, 0, 0);
+            node.rightArm.rotation.set(-0.92 - cb, 0.82, -0.22);
+            node.rightElbow.rotation.set(-1.12, 0, 0);
+          }
         }
       }
 
@@ -1221,6 +1446,9 @@ export class NpcSceneRenderer {
     worldIy: number,
     worldIz: number,
     zone: 'head' | 'torso' | 'limbs' = 'torso',
+    hx?: number,
+    hy?: number,
+    hz?: number,
   ): void {
     const node = this.nodes.get(id);
     if (!node?.ragdoll) return;
@@ -1231,6 +1459,9 @@ export class NpcSceneRenderer {
       worldIy,
       worldIz,
       zone === 'limbs' ? 'limb' : zone,
+      hx,
+      hy,
+      hz,
     );
   }
 
@@ -1261,7 +1492,6 @@ export class NpcSceneRenderer {
     this.headGeo.dispose();
     this.stumpAssets.dispose();
     this.skinTileTex.dispose();
-    this.shadowGeo.dispose();
     this.shadowMat.dispose();
     this.flashMat.dispose();
     this.pipMat.dispose();

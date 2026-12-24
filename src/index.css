@@ -736,6 +736,236 @@
   filter: brightness(1.1);
 }
 
+/* Field PDA — Industrial Rust, Riveted Steel & Phosphor-Green CRT Spritesheet Theme */
+.pda-pixel {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.pda-chassis {
+  position: relative;
+  background-color: #24211d;
+  background-image:
+    linear-gradient(180deg, rgba(32, 27, 23, 0.72) 0%, rgba(22, 19, 17, 0.84) 50%, rgba(28, 22, 18, 0.78) 100%),
+    url('/assets/ui/pda/tex_diamond_tread.png');
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 72px 72px;
+  border: 3px solid #6b5645;
+  outline: 2px solid #0d0a08;
+  box-shadow:
+    inset 0 0 0 2px #362c24,
+    inset 2px 2px 0 rgba(235, 192, 148, 0.24),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.88),
+    0 24px 64px rgba(0, 0, 0, 0.88);
+  border-radius: 6px;
+}
+
+.pda-header-plate {
+  position: relative;
+  background-color: #362f29;
+  background-image:
+    linear-gradient(180deg, rgba(164, 72, 28, 0.28) 0%, rgba(36, 30, 26, 0.68) 55%, rgba(16, 13, 11, 0.86) 100%),
+    url('/assets/ui/pda/tex_steel_plate.png');
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 96px 96px;
+  border-bottom: 2px solid #16110e;
+  box-shadow: inset 0 1px 0 rgba(255, 222, 188, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.8);
+}
+
+.pda-rust-trim {
+  height: 5px;
+  background-color: #6b3316;
+  background-image:
+    linear-gradient(180deg, rgba(255, 190, 128, 0.16) 0%, rgba(18, 8, 3, 0.45) 100%),
+    url('/assets/ui/pda/tex_corrugated_rust.png');
+  background-repeat: no-repeat, repeat-x;
+  background-size: 100% 100%, 64px 64px;
+  border-top: 1px solid #8a4a24;
+  border-bottom: 1px solid #160c06;
+}
+
+.pda-crt-screen {
+  position: relative;
+  background-color: #041009;
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(28, 122, 64, 0.16) 0%, rgba(3, 12, 7, 0.82) 72%, rgba(1, 5, 3, 0.94) 100%),
+    url('/assets/ui/pda/tex_crt_radar.png');
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 100px 100px;
+  border: 2px solid #1b5c36;
+  outline: 2px solid #0b0e0c;
+  box-shadow:
+    inset 0 0 28px rgba(16, 185, 129, 0.14),
+    inset 0 2px 10px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(110, 92, 74, 0.45);
+}
+
+.pda-crt-panel {
+  position: relative;
+  background-color: rgba(5, 19, 11, 0.88);
+  border: 1px solid #1e623a;
+  box-shadow:
+    inset 0 0 14px rgba(16, 185, 129, 0.08),
+    inset 1px 1px 0 rgba(74, 222, 128, 0.1);
+}
+
+.pda-steel-slot {
+  position: relative;
+  background-color: #1c1916;
+  background-image:
+    linear-gradient(180deg, rgba(16, 14, 12, 0.72) 0%, rgba(30, 26, 22, 0.62) 100%),
+    url('/assets/ui/pda/tex_wire_mesh.png');
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 48px 48px;
+  border: 2px solid #594f45;
+  box-shadow: inset 1px 1px 4px rgba(0, 0, 0, 0.85), inset -1px -1px 0 rgba(255, 240, 220, 0.08);
+}
+
+.pda-btn-steel {
+  position: relative;
+  background-color: #3f3b37;
+  background-image:
+    linear-gradient(180deg, rgba(255, 240, 224, 0.14) 0%, rgba(44, 38, 34, 0.18) 52%, rgba(12, 10, 9, 0.45) 100%),
+    url('/assets/ui/pda/tex_steel_plate.png');
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 64px 64px;
+  border: 2px solid #756b62;
+  outline: 1px solid #0e0b09;
+  border-radius: 3px;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 244, 232, 0.28),
+    inset -1px -2px 0 rgba(16, 13, 11, 0.78),
+    0 2px 0 rgba(8, 6, 4, 0.82);
+  image-rendering: pixelated;
+  color: #e7ddd0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  transition: filter 120ms ease, transform 100ms ease, border-color 120ms ease;
+}
+.pda-btn-steel:hover:not(:disabled) {
+  filter: brightness(1.18);
+  border-color: #a89a8c;
+  color: #fff6e8;
+}
+.pda-btn-steel:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.95);
+}
+
+.pda-btn-crt {
+  position: relative;
+  background-color: #113a23;
+  background-image:
+    linear-gradient(180deg, rgba(74, 222, 128, 0.24) 0%, rgba(14, 58, 34, 0.35) 55%, rgba(4, 22, 12, 0.58) 100%),
+    url('/assets/ui/pda/tex_crt_radar.png');
+  background-repeat: no-repeat, repeat;
+  background-size: 100% 100%, 64px 64px;
+  border: 2px solid #4ade80;
+  outline: 1px solid #05140c;
+  border-radius: 3px;
+  box-shadow:
+    inset 1px 1px 0 rgba(134, 239, 172, 0.42),
+    inset -1px -2px 0 rgba(4, 28, 16, 0.82),
+    0 0 10px rgba(74, 222, 128, 0.28);
+  image-rendering: pixelated;
+  color: #ecfdf5;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.7), 0 1px 2px rgba(0, 0, 0, 0.95);
+  transition: filter 120ms ease, transform 100ms ease;
+}
+.pda-btn-crt:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.pda-plate-rust {
+  background-color: #5b2d18;
+  background-image:
+    radial-gradient(circle at 5px 50%, #e5b282 0 1.4px, #241006 1.4px 2.3px, transparent 2.7px),
+    radial-gradient(circle at calc(100% - 5px) 50%, #e5b282 0 1.4px, #241006 1.4px 2.3px, transparent 2.7px),
+    linear-gradient(180deg, rgba(212, 102, 46, 0.26) 0%, rgba(28, 11, 5, 0.56) 100%),
+    url('/assets/ui/pda/tex_corrugated_rust.png');
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 64px 64px;
+  border: 2px solid #9f5b34;
+  outline: 1px solid #160a04;
+  border-radius: 2px;
+  box-shadow: inset 1px 1px 0 rgba(255, 212, 172, 0.28), inset -1px -1px 0 rgba(0, 0, 0, 0.75);
+  image-rendering: pixelated;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.pda-ribbon {
+  background-color: #463f38;
+  background-image:
+    radial-gradient(circle at 6px 50%, #d4b08c 0 1.4px, #1c140e 1.4px 2.3px, transparent 2.7px),
+    radial-gradient(circle at calc(100% - 6px) 50%, #d4b08c 0 1.4px, #1c140e 1.4px 2.3px, transparent 2.7px),
+    linear-gradient(180deg, rgba(255, 236, 216, 0.14) 0%, rgba(24, 19, 16, 0.45) 100%),
+    url('/assets/ui/pda/tex_steel_plate.png');
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 64px 64px;
+  border: 2px solid #7d6854;
+  outline: 1px solid #120d0a;
+  border-radius: 2px;
+  box-shadow: inset 1px 1px 0 rgba(255, 236, 214, 0.22), inset -1px -1px 0 rgba(0, 0, 0, 0.72);
+  image-rendering: pixelated;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.pda-bar-trough {
+  background-color: #0e1410;
+  border: 2px solid #4d453e;
+  outline: 1px solid #080a08;
+  border-radius: 2px;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.9);
+}
+
+.pda-bar-fill-green {
+  background-image: repeating-linear-gradient(
+    90deg,
+    #4ade80 0px,
+    #4ade80 6px,
+    #16a34a 6px,
+    #16a34a 7px,
+    transparent 7px,
+    transparent 9px
+  );
+  box-shadow: inset 0 2px 0 rgba(220, 252, 231, 0.45);
+}
+
+.pda-bar-fill-amber {
+  background-image: repeating-linear-gradient(
+    90deg,
+    #fbbf24 0px,
+    #fbbf24 6px,
+    #d97706 6px,
+    #d97706 7px,
+    transparent 7px,
+    transparent 9px
+  );
+  box-shadow: inset 0 2px 0 rgba(254, 243, 199, 0.45);
+}
+
+.pda-bar-fill-red {
+  background-image: repeating-linear-gradient(
+    90deg,
+    #f87171 0px,
+    #f87171 6px,
+    #dc2626 6px,
+    #dc2626 7px,
+    transparent 7px,
+    transparent 9px
+  );
+  box-shadow: inset 0 2px 0 rgba(254, 226, 226, 0.45);
+}
+
+.pda-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(74, 222, 128, 0.22) 0px,
+    rgba(74, 222, 128, 0.22) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
 [data-low-fx="true"] *,
 [data-low-fx="true"] *::before,
 [data-low-fx="true"] *::after {

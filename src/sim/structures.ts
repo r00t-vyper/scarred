@@ -980,14 +980,12 @@ export function stampTrailerPark(
         for (let y = 0; y <= 5; y++) {
           const onWall = x === x0 || x === x1 || z === z0 || z === z1;
           if (y === 5) {
-            if (z === z0) {
-              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-              world.setBlockFacing(x, baseY + y, z, 1);
-            } else if (z === z1) {
-              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-              world.setBlockFacing(x, baseY + y, z, 0);
+            if (z === z0 || z === z1) {
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+              world.setSlabHalf(x, baseY + y, z, 'top');
             } else {
-              world.setBlock(x, baseY + y, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+              world.setBlock(x, baseY + y, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+              world.setSlabHalf(x, baseY + y, z, 'bottom');
             }
           } else if (onWall) {
             const isCorner = (x === x0 || x === x1) && (z === z0 || z === z1);
@@ -1106,17 +1104,15 @@ export function stampTrailerPark(
             world.setBlock(x, baseY + y, z, sidingBlock, false);
           }
         }
-        // Pitched corrugated tin roof with correctly oriented eaves
+        // Pitched roof with top-half eaves & bottom-half inner cap slabs
         const roofY = baseY + wallTopY + 1;
-        if (z === tz0) {
-          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, roofY, z, 1);
-        } else if (z === tz1) {
-          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-          world.setBlockFacing(x, roofY, z, 0);
+        if (z === tz0 || z === tz1) {
+          world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+          world.setSlabHalf(x, roofY, z, 'top');
         } else if (spec.doubleWide && Math.abs(z - (tz0 + tz1) * 0.5) <= 1.1) {
           world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
-          world.setBlock(x, roofY + 1, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
+          world.setBlock(x, roofY + 1, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+          world.setSlabHalf(x, roofY + 1, z, 'bottom');
         } else {
           world.setBlock(x, roofY, z, BLOCK_IDS.CORRUGATED_TIN_SHEET, false);
         }
@@ -1326,6 +1322,12 @@ export function stampSuburbNeighborhood(ctx: StructureContext, cx: number, cz: n
   const naturalGround = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : BLOCK_IDS.HIGH_PLAINS_LOAM;
   ctx.levelPad(cx - 32, cz - 26, cx + 32, cz + 26, baseY, 16, naturalGround);
 
+  // Crisp continuous concrete sidewalks bordering both sides of the suburban avenue
+  for (let x = cx - 31; x <= cx + 31; x++) {
+    for (const sz of [cz - 6, cz - 5, cz + 5, cz + 6]) {
+      world.setBlock(x, baseY - 1, sz, BLOCK_IDS.POURED_CONCRETE, false);
+    }
+  }
   // Cracked suburban avenue
   for (let x = cx - 31; x <= cx + 31; x++) {
     for (let z = cz - 4; z <= cz + 4; z++) {
@@ -1335,21 +1337,38 @@ export function stampSuburbNeighborhood(ctx: StructureContext, cx: number, cz: n
 
   const biomeId = ctx.sampleBiome ? ctx.sampleBiome(cx, cz) : 'sage_plains';
   const houseSeed = Math.abs(cx * 31 + cz * 17 + ctx.seed);
-  stampProceduralHouse(ctx, cx - 28, cz - 22, baseY, houseSeed, biomeId, undefined, naturalGround);
-  stampProceduralHouse(ctx, cx + 8, cz - 22, baseY, houseSeed + 1, biomeId, undefined, naturalGround);
+  const h1 = stampProceduralHouse(ctx, cx - 28, cz - 22, baseY, houseSeed, biomeId, undefined, naturalGround);
+  const h2 = stampProceduralHouse(ctx, cx + 8, cz - 22, baseY, houseSeed + 1, biomeId, undefined, naturalGround);
   stampProceduralHouse(ctx, cx - 28, cz + 9, baseY, houseSeed + 2, biomeId, undefined, naturalGround);
   stampBackyardShed(world, cx + 13, cz + 12, baseY, ctx, false, naturalGround);
 
-  // V10 Suburban driveways linking avenue to house lots + survivor sandbag defense line
-  for (let dz = -9; dz <= -5; dz++) {
-    world.setBlock(cx - 21, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-    world.setBlock(cx - 20, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-    world.setBlock(cx + 13, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-    world.setBlock(cx + 14, baseY - 1, cz + dz, BLOCK_IDS.CRACKED_ASPHALT, false);
-  }
-  world.setBlock(cx + 8, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx + 9, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
-  world.setBlock(cx + 10, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  // Clean flush suburban front walkways & driveways connecting BOTH north houses straight to the sidewalk (zero gaps/pits!)
+  const connectWalkwayToSidewalk = (hx0: number, hz1: number) => {
+    const midDoorX = hx0 + 5; // aligned to front double door / porch center
+    for (let dz = hz1 + 1; dz <= cz - 5; dz++) {
+      for (let dx = midDoorX; dx <= midDoorX + 1; dx++) {
+        const curAtBase = world.getBlock(dx, baseY, dz);
+        const keepStairOrDoor =
+          curAtBase === BLOCK_IDS.PINE_STAIRS ||
+          curAtBase === BLOCK_IDS.PINE_DOOR_PANEL ||
+          curAtBase === BLOCK_IDS.PINE_TIMBER_POST;
+        for (let py = baseY - 1; py >= Math.max(2, baseY - 4); py--) {
+          world.setBlock(dx, py, dz, py === baseY - 1 ? BLOCK_IDS.POURED_CONCRETE : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
+        }
+        if (!keepStairOrDoor) {
+          world.setBlock(dx, baseY, dz, BLOCK_IDS.AIR, false);
+        }
+        world.setBlock(dx, baseY + 1, dz, BLOCK_IDS.AIR, false);
+      }
+    }
+  };
+  connectWalkwayToSidewalk(cx - 28, h1.z1);
+  connectWalkwayToSidewalk(cx + 8, h2.z1);
+
+  // Survivor sandbag defense line clear of house doorways & walkways
+  world.setBlock(cx - 4, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  world.setBlock(cx - 3, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
+  world.setBlock(cx - 2, baseY, cz - 7, BLOCK_IDS.SANDBAG_BARRICADE, false);
   world.setBlock(cx - 19, baseY, cz + 6, BLOCK_IDS.RUBBLE_DEBRIS, false);
   world.setBlock(cx + 12, baseY, cz + 10, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
 
@@ -1425,10 +1444,16 @@ export function stampVaultBunker(
     world.setBlock(cx - 2, surfY, cz + 2, BLOCK_IDS.TORCH_POST, false);
   }
 
-  // Seal entrance shaft top hatch cleanly
+  // Seal entrance shaft top hatch cleanly & guarantee clear headroom above surface hatch
   for (let dx = 0; dx <= 1; dx++) {
     for (let dz = 0; dz <= 1; dz++) {
       world.setBlock(entryVx + dx, surfY - 1, entryVz + dz, BLOCK_IDS.VAULT_TRAPDOOR_CLOSED, false);
+      for (let hy = surfY; hy <= surfY + 3; hy++) {
+        const cur = world.getBlock(entryVx + dx, hy, entryVz + dz);
+        if (cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.PINE_DOOR_PANEL && cur !== BLOCK_IDS.WOOD_TRAPDOOR_CLOSED) {
+          world.setBlock(entryVx + dx, hy, entryVz + dz, BLOCK_IDS.AIR, false);
+        }
+      }
     }
   }
 
@@ -1631,6 +1656,29 @@ export function stampVaultBunker(
     }
   }
 
+  // Final vault entrance clearance pass: guarantee ZERO terrain/shell blocks obstruct the hatch, ladder shaft, or descending stairs
+  for (let dx = 0; dx <= 1; dx++) {
+    for (let dz = 0; dz <= 1; dz++) {
+      for (let y = shaftFloorY; y <= surfY - 2; y++) {
+        if (dx === 0 && dz === 0 && y < surfY - 1) continue; // preserve metal ladder spine
+        world.setBlock(entryVx + dx, y, entryVz + dz, BLOCK_IDS.AIR, false);
+      }
+    }
+  }
+  for (let s = 0; s <= stairs; s++) {
+    const sy = Math.max(layout.floorY, shaftFloorY - s);
+    const sz = stairOriginZ + s;
+    const ceilY = Math.min(surfY - 2, sy + 5);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let y = sy; y < ceilY; y++) {
+        const cur = world.getBlock(entryVx + dx, y, sz);
+        if (cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED && cur !== BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK) {
+          world.setBlock(entryVx + dx, y, sz, BLOCK_IDS.AIR, false);
+        }
+      }
+    }
+  }
+
   // 4) Furnish every room strictly in corners/walls (zero furniture ever blocks doors or corridors!)
   const isClearOfDoors = (rm: (typeof layout.rooms)[number], x: number, z: number): boolean => {
     const ddx = Math.abs(x - rm.doorX);
@@ -1787,6 +1835,24 @@ export function stampUraniumSludgeCave(ctx: StructureContext, mX: number, mZ: nu
   const { world } = ctx;
   const vaultY = Math.max(4, mY - 7);
 
+  // Clear adit entrance mouth directly into the armored stairwell (mZ - 2 .. mZ - 3)
+  for (let ez = mZ - 3; ez <= mZ - 1; ez++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      world.setBlock(mX + dx, mY - 1, ez, BLOCK_IDS.POURED_CONCRETE, false);
+      for (let dy = 0; dy <= 5; dy++) {
+        world.setBlock(mX + dx, mY + dy, ez, BLOCK_IDS.AIR, false);
+      }
+      if (dx === -2 || dx === 2) {
+        for (let dy = 0; dy <= 5; dy++) {
+          world.setBlock(mX + dx, mY + dy, ez, BLOCK_IDS.VAULT_STEEL_WALL, false);
+        }
+      }
+    }
+    for (let dx = -2; dx <= 2; dx++) {
+      world.setBlock(mX + dx, mY + 6, ez, BLOCK_IDS.REINFORCED_CONCRETE, false);
+    }
+  }
+
   // Armored concrete stairwell descending north from the adit entrance into the Continuity Vault Shelter
   for (let step = 0; step < 8; step++) {
     const ty = Math.max(vaultY, mY - step);
@@ -1796,11 +1862,12 @@ export function stampUraniumSludgeCave(ctx: StructureContext, mX: number, mZ: nu
         world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.AIR, false);
       }
       if (dx === -2 || dx === 2) {
-        for (let dy = -1; dy <= 4; dy++) {
+        for (let dy = -1; dy <= 6; dy++) {
           world.setBlock(mX + dx, ty + dy, tz, BLOCK_IDS.VAULT_STEEL_WALL, false);
         }
         continue;
       }
+      world.setBlock(mX + dx, ty + 6, tz, BLOCK_IDS.REINFORCED_CONCRETE, false);
       world.setBlock(mX + dx, ty - 1, tz, BLOCK_IDS.COBBLESTONE_STAIRS, false);
       world.setBlockFacing(mX + dx, ty - 1, tz, 1); // rises +Z back toward surface adit
     }

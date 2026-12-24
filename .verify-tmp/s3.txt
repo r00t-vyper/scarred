@@ -1,0 +1,220 @@
+### Page
+- Page URL: http://localhost:3000/
+- Page Title: SCARRED
+### Snapshot
+```yaml
+- main [ref=e3]:
+  - generic [ref=e53]:
+    - generic [ref=e54]:
+      - generic [ref=e55]:
+        - button "Back" [ref=e56] [cursor=pointer]
+        - img "SCARRED" [ref=e60]
+      - generic [ref=e61]: Co-Op Session · 20 Hz
+    - generic [ref=e62]:
+      - generic [ref=e64]:
+        - heading "Multiplayer" [level=2] [ref=e65]
+        - generic [ref=e66]: 20 Hz Co-Op
+      - generic [ref=e68]:
+        - generic [ref=e69]:
+          - generic [ref=e70]:
+            - generic [ref=e71]: Callsign
+            - textbox "Callsign" [ref=e75]: Survivor
+          - generic [ref=e76]:
+            - button "Connect" [ref=e77] [cursor=pointer]
+            - button "Host Server" [active] [ref=e82] [cursor=pointer]
+          - generic [ref=e86]:
+            - generic [ref=e87]:
+              - generic [ref=e88]:
+                - generic [ref=e89]: World Name
+                - textbox [ref=e90]: Ashfall Sector
+              - generic [ref=e91]:
+                - generic [ref=e92]: Starting Biome
+                - combobox [ref=e93]:
+                  - option "Random Biome" [selected]
+                  - option "Timberline Conifer Forest"
+                  - option "Sagebrush High Plains"
+                  - option "Snowmelt River Meadow"
+                  - option "Red Mesa Badlands"
+                  - option "Alpine Ridge"
+                  - option "Frontier Town"
+                  - option "Scorched Timber Burn"
+                  - option "Alkali Salt Flats & Badlands"
+                  - option "Peat Bog & Mire Marsh"
+                  - option "High Alpine Talus & Shale Ridge"
+                  - option "Ashfall Exclusion Zone"
+                  - option "Flooded Quarry & Industrial Silt Flats"
+            - generic [ref=e94]:
+              - generic [ref=e95]:
+                - generic [ref=e96]: Starting Weather
+                - combobox [ref=e97]:
+                  - option "Random Weather"
+                  - option "Clear Skies" [selected]
+                  - option "Timber Fog — Dense Haze"
+                  - option "Dry Gale — High Crosswinds"
+                  - option "Rain Squall — Stormfront"
+                  - option "Ridge Blizzard — Whiteout Snow"
+              - generic [ref=e98]:
+                - generic [ref=e99]: Starting Time
+                - combobox [ref=e100]:
+                  - option "Random Time"
+                  - option "Dawn (06:12)"
+                  - option "Morning (09:00)"
+                  - option "Noon (12:36)"
+                  - option "Afternoon (15:00)" [selected]
+                  - option "Dusk (19:12)"
+                  - option "Night (22:48)"
+                  - option "Full Moon (23:24)"
+              - generic [ref=e101]:
+                - generic [ref=e102]: Mode
+                - generic [ref=e103]:
+                  - button "survival" [ref=e104] [cursor=pointer]
+                  - button "creative" [ref=e105] [cursor=pointer]
+            - generic [ref=e106]:
+              - generic [ref=e107]:
+                - generic [ref=e108]: Server Loot Scarcity
+                - generic [ref=e109]: Serverside
+              - generic [ref=e110]:
+                - button "Barren" [ref=e111] [cursor=pointer]
+                - button "Scarce" [ref=e112] [cursor=pointer]
+                - button "Balanced" [ref=e113] [cursor=pointer]
+                - button "Plentiful" [ref=e114] [cursor=pointer]
+            - generic [ref=e115]:
+              - generic [ref=e116]:
+                - generic [ref=e117]: Player vs Player (PvP)
+                - generic [ref=e118]: Optional · Serverside
+              - generic [ref=e119]:
+                - button "Co-Op (PvP Off)" [ref=e120] [cursor=pointer]
+                - button "PvP Enabled" [ref=e121] [cursor=pointer]
+            - generic [ref=e122]:
+              - generic [ref=e123]:
+                - generic [ref=e124]:
+                  - generic [ref=e125]: Online Room Code (Internet)
+                  - generic [ref=e126]: Encrypted
+                - generic [ref=e130]:
+                  - textbox [ref=e131]: root-rope-mill-pry
+                  - button "Generate new 4-word code" [ref=e132] [cursor=pointer]
+              - generic [ref=e136]:
+                - generic [ref=e137]: Password (Optional)
+                - textbox "Leave empty for open room" [ref=e139]
+            - button "Host Encrypted Room" [ref=e140] [cursor=pointer]
+            - generic [ref=e144]: Works online over the internet (WebRTC STUN/TURN relay, not just LAN) — no port forwarding or IP sharing required. Share the 4-word code above to invite friends anywhere.
+        - generic [ref=e146]:
+          - generic [ref=e147]:
+            - img "Caleb" [ref=e149]
+            - generic [ref=e150]:
+              - generic [ref=e151]: Appearance · Caleb
+              - generic [ref=e152]: Matched face, neck & hands. Hair shows when unhelmeted.
+              - generic [ref=e153]:
+                - generic [ref=e154]: "Skin:"
+                - generic [ref=e156]: "Hair:"
+          - generic [ref=e158]:
+            - generic [ref=e159]: Male Faces (5)
+            - generic [ref=e160]:
+              - button "Caleb Caleb" [ref=e161] [cursor=pointer]:
+                - img "Caleb" [ref=e162]
+                - generic [ref=e163]: Caleb
+              - button "Hank Hank" [ref=e164] [cursor=pointer]:
+                - img "Hank" [ref=e165]
+                - generic [ref=e166]: Hank
+              - button "Mateo Mateo" [ref=e167] [cursor=pointer]:
+                - img "Mateo" [ref=e168]
+                - generic [ref=e169]: Mateo
+              - button "Marcus Marcus" [ref=e170] [cursor=pointer]:
+                - img "Marcus" [ref=e171]
+                - generic [ref=e172]: Marcus
+              - button "Kenji Kenji" [ref=e173] [cursor=pointer]:
+                - img "Kenji" [ref=e174]
+                - generic [ref=e175]: Kenji
+              - button "Wyatt Wyatt" [ref=e176] [cursor=pointer]:
+                - img "Wyatt" [ref=e177]
+                - generic [ref=e178]: Wyatt
+              - button "Dante Dante" [ref=e179] [cursor=pointer]:
+                - img "Dante" [ref=e180]
+                - generic [ref=e181]: Dante
+              - button "Viktor Viktor" [ref=e182] [cursor=pointer]:
+                - img "Viktor" [ref=e183]
+                - generic [ref=e184]: Viktor
+              - button "Boone Boone" [ref=e185] [cursor=pointer]:
+                - img "Boone" [ref=e186]
+                - generic [ref=e187]: Boone
+              - button "Ramon Ramon" [ref=e188] [cursor=pointer]:
+                - img "Ramon" [ref=e189]
+                - generic [ref=e190]: Ramon
+          - generic [ref=e191]:
+            - generic [ref=e192]: Female Faces (5)
+            - generic [ref=e193]:
+              - button "Tess Tess" [ref=e194] [cursor=pointer]:
+                - img "Tess" [ref=e195]
+                - generic [ref=e196]: Tess
+              - button "Maya Maya" [ref=e197] [cursor=pointer]:
+                - img "Maya" [ref=e198]
+                - generic [ref=e199]: Maya
+              - button "Elena Elena" [ref=e200] [cursor=pointer]:
+                - img "Elena" [ref=e201]
+                - generic [ref=e202]: Elena
+              - button "Amara Amara" [ref=e203] [cursor=pointer]:
+                - img "Amara" [ref=e204]
+                - generic [ref=e205]: Amara
+              - button "Hana Hana" [ref=e206] [cursor=pointer]:
+                - img "Hana" [ref=e207]
+                - generic [ref=e208]: Hana
+              - button "Cora Cora" [ref=e209] [cursor=pointer]:
+                - img "Cora" [ref=e210]
+                - generic [ref=e211]: Cora
+              - button "Sora Sora" [ref=e212] [cursor=pointer]:
+                - img "Sora" [ref=e213]
+                - generic [ref=e214]: Sora
+              - button "Nadia Nadia" [ref=e215] [cursor=pointer]:
+                - img "Nadia" [ref=e216]
+                - generic [ref=e217]: Nadia
+              - button "Freya Freya" [ref=e218] [cursor=pointer]:
+                - img "Freya" [ref=e219]
+                - generic [ref=e220]: Freya
+              - button "Vesper Vesper" [ref=e221] [cursor=pointer]:
+                - img "Vesper" [ref=e222]
+                - generic [ref=e223]: Vesper
+          - generic [ref=e224]:
+            - generic [ref=e225]:
+              - generic [ref=e226]: Hair Style (No Hat)
+              - combobox "Hair Style" [ref=e227]:
+                - option "Short Crop" [selected]
+                - option "Side Part"
+                - option "Slicked"
+                - option "Shaggy"
+                - option "Buzz"
+                - option "Ponytail"
+                - option "Bob Cut"
+                - option "Braid"
+                - option "Long Loose"
+                - option "Shaved"
+            - generic [ref=e228]:
+              - generic [ref=e229]: Natural Hair Color
+              - generic [ref=e230]:
+                - button "Hair color Jet Black" [ref=e231] [cursor=pointer]
+                - button "Hair color Espresso" [ref=e232] [cursor=pointer]
+                - button "Hair color Chestnut" [ref=e233] [cursor=pointer]
+                - button "Hair color Auburn" [ref=e234] [cursor=pointer]
+                - button "Hair color Dirty Blonde" [ref=e235] [cursor=pointer]
+                - button "Hair color Honey Blonde" [ref=e236] [cursor=pointer]
+                - button "Hair color Ash Gray" [ref=e237] [cursor=pointer]
+                - button "Hair color Silver" [ref=e238] [cursor=pointer]
+          - generic [ref=e239]:
+            - generic [ref=e240]: Jacket & Helmet Color
+            - generic [ref=e241]:
+              - button "Jacket & Helmet Color Ranger Olive" [ref=e242] [cursor=pointer]
+              - button "Jacket & Helmet Color Timber Amber" [ref=e243] [cursor=pointer]
+              - button "Jacket & Helmet Color Denim Cobalt" [ref=e244] [cursor=pointer]
+              - button "Jacket & Helmet Color Signal Rust" [ref=e245] [cursor=pointer]
+              - button "Jacket & Helmet Color Ash Slate" [ref=e246] [cursor=pointer]
+              - button "Jacket & Helmet Color Pine Sage" [ref=e247] [cursor=pointer]
+              - button "Jacket & Helmet Color Ochre Tan" [ref=e248] [cursor=pointer]
+              - button "Jacket & Helmet Color Oxblood Red" [ref=e249] [cursor=pointer]
+  - generic:
+    - generic:
+      - generic:
+        - img "SCARRED"
+      - generic:
+        - generic: Ready
+        - generic: 100%
+      - generic: Entering SCARRED
+```

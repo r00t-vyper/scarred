@@ -11,6 +11,8 @@
  */
 
 import * as THREE from 'three';
+import { computeSwimmingPose, createSwimmingPoseOutput } from '../sim/swimmingPose';
+import { createContactShadowMaterial, getSharedContactShadowGeo } from './contactShadow';
 import {
   GearTextureSpec,
   NetGearSignature,
@@ -24,6 +26,15 @@ import { computeDirectionalGait } from './directionalGait';
 import { CharacterAppearance, getFacePreset, sanitizeAppearance } from '../sim/appearance';
 import { getBlockTrait } from '../sim/catalog';
 import { drawEmblem16x16ToCanvas } from '../sim/teams';
+import { applyTwoHandGunIk, resetHumanoidShoulders } from './applyTwoHandGunIk';
+import {
+  createGoreStumpCap,
+  createSharedGoreStumpAssets,
+  type RagdollSeveredFlags,
+  type SharedGoreStumpAssets,
+} from './ragdollHelper';
+
+const SHARED_NVG_GEOS = new Map<string, THREE.BufferGeometry>();
 
 function createSeededRng(seed: number): () => number {
   let s = (seed ^ 0x9e3779b9) >>> 0;
@@ -487,6 +498,7 @@ export interface PlayerRigAnimOptions {
   moving?: boolean;    // Explicit locomotion flag independent of upper-body actions
   sprinting?: boolean;
   isSwimming?: boolean;
+  isUnderwater?: boolean;
   onLadder?: boolean;
   reloading?: boolean;
   aiming?: boolean;
@@ -499,6 +511,11 @@ export interface PlayerRigAnimOptions {
   vz?: number;
   meshYaw?: number;
   isBlocking?: boolean;  // Defensive melee-only guard pose (fists or melee weapon)
+  adsClose?: boolean;    // Tight close-to-eye cheek-weld ADS variant
+  woundedArm?: 'none' | 'left' | 'right';
+  woundedLeg?: 'none' | 'left' | 'right';
+  stumbleTimer?: number; // >0 triggers strong recoil/stumble impulse
+  baseBodyYaw?: number;  // Optional un-twisted body yaw (prevents twist accumulation on MP remote rigs)
 }
 
 export class PlayerRig {
@@ -517,6 +534,17 @@ export class PlayerRig {
   readonly heldBow = new THREE.Group();
   readonly heldMelee = new THREE.Group();
   readonly heldFood = new THREE.Group();
+  readonly heldPaddle = new THREE.Group();
+  private paddleWasActive = false;
+  private savedPrePaddleVis = {
+    gun: false,
+    bow: false,
+    melee: false,
+    block: false,
+    stair: false,
+    ladder: false,
+    food: false,
+  };
   readonly heldBlock: THREE.Mesh;
   readonly heldStairGroup: THREE.Group;
   private readonly heldStairMeshes: [THREE.Mesh, THREE.Mesh];
@@ -545,8 +573,19 @@ export class PlayerRig {
   private nvgLensMat: THREE.MeshStandardMaterial | null = null;
   private nvgActive = false;
   private shadowCircle: THREE.Mesh | null = null;
+  private readonly swimPoseScratch = createSwimmingPoseOutput();
   private shadowOnlyMode = false;
   private shootRecoil = 0;
+  private aimBlend = 0;
+  private sprintGunBlend = 0;
+  private bodyTwistBlend = 0;
+  private twoHandIkBlend = 0;
+  private goreStumpAssets: SharedGoreStumpAssets | null = null;
+  private neckStump: THREE.Group | null = null;
+  private lArmStump: THREE.Group | null = null;
+  private rArmStump: THREE.Group | null = null;
+  private lLegStump: THREE.Group | null = null;
+  private rLegStump: THREE.Group | null = null;
 
   // Base static geometries/materials/textures
   private readonly staticGeos: THREE.BufferGeometry[] = [];
@@ -686,6 +725,7 @@ export class PlayerRig {
     this.bodyGroup.add(this.leftArm);
 
     this.rightArm.position.set(-HUMANOID_SPEC.shoulder.x, HUMANOID_SPEC.shoulder.y, HUMANOID_SPEC.shoulder.z);
+    this.rightArm.rotation.order = 'YXZ';
     this.rSleeveMesh = makeStaticBox(HUMANOID_SPEC.upperArm.w, HUMANOID_SPEC.upperArm.h, HUMANOID_SPEC.upperArm.d, defaultMat);
     this.rSleeveMesh.position.set(0, HUMANOID_SPEC.upperArm.centerOffsetY, 0);
     this.rElbowCapMesh = makeStaticBox(HUMANOID_SPEC.elbow.capW, HUMANOID_SPEC.elbow.capH, HUMANOID_SPEC.elbow.capD, defaultMat);
@@ -783,7 +823,7 @@ export class PlayerRig {
     meleeBar.position.set(0, 0.0, 0.22);
     meleeBar.rotation.x = Math.PI * 0.5;
     this.heldMelee.add(meleeBar);
-    this.heldMelee.position.set(0, -0.24, 0.02);
+    this.heldMelee.position.set(0, -0.22, 0.0);
     this.heldMelee.rotation.set(Math.PI * 0.45, 0, 0);
     this.heldMelee.visible = false;
     this.rightElbow.add(this.heldMelee);
@@ -822,6 +862,28 @@ export class PlayerRig {
 
     this.bodyGroup.add(this.rightArm);
 
+    // Double-bladed touring kayak paddle mounted to torso for synced SP & MP rowing animations
+    const pShaftMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x676f78, roughness: 0.36, metalness: 0.78 }));
+    const pBladeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xc97b28, roughness: 0.54, metalness: 0.08 }));
+    const pShaftGeo = trackGeo(new THREE.CylinderGeometry(0.013, 0.013, 2.02, 8));
+    pShaftGeo.rotateZ(Math.PI * 0.5);
+    const pShaft = new THREE.Mesh(pShaftGeo, pShaftMat);
+    pShaft.castShadow = true;
+    pShaft.receiveShadow = true;
+    const pBladeGeo = trackGeo(new THREE.BoxGeometry(0.40, 0.145, 0.015));
+    const pBladeL = new THREE.Mesh(pBladeGeo, pBladeMat);
+    pBladeL.position.set(1.08, 0, 0);
+    pBladeL.rotation.x = 0.24;
+    pBladeL.castShadow = true;
+    const pBladeR = new THREE.Mesh(pBladeGeo, pBladeMat);
+    pBladeR.position.set(-1.08, 0, 0);
+    pBladeR.rotation.x = -0.28;
+    pBladeR.castShadow = true;
+    this.heldPaddle.add(pShaft, pBladeL, pBladeR);
+    this.heldPaddle.position.set(0, 1.06, 0.38);
+    this.heldPaddle.visible = false;
+    this.bodyGroup.add(this.heldPaddle);
+
     // Articulated Legs & boots — unified to Raider HUMANOID_SPEC proportions (+X left, -X right facing +Z)
     this.leftLeg.position.set(HUMANOID_SPEC.hip.x, HUMANOID_SPEC.hip.y, HUMANOID_SPEC.hip.z);
     this.lThighMesh = makeStaticBox(HUMANOID_SPEC.thigh.w, HUMANOID_SPEC.thigh.h, HUMANOID_SPEC.thigh.d, defaultMat);
@@ -852,26 +914,52 @@ export class PlayerRig {
     this.bodyGroup.add(this.rightLeg);
 
     if (options.showShadow !== false) {
-      const shadowGeo = trackGeo(new THREE.CircleGeometry(0.29, 14));
-      const shadowMat = trackMat(
-        new THREE.MeshBasicMaterial({
-          color: 0x090b0d,
-          transparent: true,
-          opacity: 0.24,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -2,
-        }),
-      );
-      const shadow = new THREE.Mesh(shadowGeo, shadowMat);
-      shadow.rotation.x = -Math.PI * 0.5;
+      const shadowMat = trackMat(createContactShadowMaterial(0.48));
+      const shadow = new THREE.Mesh(getSharedContactShadowGeo(), shadowMat);
+      shadow.scale.set(0.96, 1, 0.96);
       shadow.position.set(0, 0.016, 0);
+      shadow.castShadow = false;
+      shadow.receiveShadow = false;
+      shadow.renderOrder = 1;
+      shadow.userData.ignoreRaycast = true;
       this.shadowCircle = shadow;
       this.bodyGroup.add(shadow);
     }
 
+    const stumps = createSharedGoreStumpAssets();
+    this.goreStumpAssets = stumps;
+    this.neckStump = createGoreStumpCap(stumps, true, 'up');
+    this.neckStump.position.set(0, HUMANOID_SPEC.head.pivotY - 0.02, 0);
+    this.lArmStump = createGoreStumpCap(stumps, false, 'right');
+    this.lArmStump.position.set(HUMANOID_SPEC.shoulder.x - 0.06, HUMANOID_SPEC.shoulder.y - 0.02, 0);
+    this.rArmStump = createGoreStumpCap(stumps, false, 'left');
+    this.rArmStump.position.set(-HUMANOID_SPEC.shoulder.x + 0.06, HUMANOID_SPEC.shoulder.y - 0.02, 0);
+    this.lLegStump = createGoreStumpCap(stumps, false, 'down');
+    this.lLegStump.position.set(HUMANOID_SPEC.hip.x, HUMANOID_SPEC.hip.y - 0.02, 0);
+    this.rLegStump = createGoreStumpCap(stumps, false, 'down');
+    this.rLegStump.position.set(-HUMANOID_SPEC.hip.x, HUMANOID_SPEC.hip.y - 0.02, 0);
+    this.bodyGroup.add(this.neckStump, this.lArmStump, this.rArmStump, this.lLegStump, this.rLegStump);
+
     this.applyGear(options.gear ?? null, this.outfitHex);
+  }
+
+  setSeveredLimbs(sev?: RagdollSeveredFlags | null): void {
+    const sHead = Boolean(sev?.head);
+    const sLA = Boolean(sev?.leftArm);
+    const sRA = Boolean(sev?.rightArm);
+    const sLL = Boolean(sev?.leftLeg);
+    const sRL = Boolean(sev?.rightLeg);
+    this.headPivot.visible = !sHead;
+    this.leftArm.visible = !sLA;
+    this.rightArm.visible = !sRA;
+    this.leftLeg.visible = !sLL;
+    this.rightLeg.visible = !sRL;
+    if (this.neckStump) this.neckStump.visible = sHead;
+    if (this.lArmStump) this.lArmStump.visible = sLA;
+    if (this.rArmStump) this.rArmStump.visible = sRA;
+    if (this.lLegStump) this.lLegStump.visible = sLL;
+    if (this.rLegStump) this.rLegStump.visible = sRL;
+    if (sRA) this.muzzleFlash.sprite.visible = false;
   }
 
   private clearDynamicGear(): void {
@@ -902,6 +990,7 @@ export class PlayerRig {
 
   private shadowOnlyMat: THREE.MeshBasicMaterial | null = null;
   private origShadowMats = new WeakMap<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private origShadowFlags = new WeakMap<THREE.Mesh, { cast: boolean; recv: boolean }>();
 
   private applyShadowOnlyToObject(root: THREE.Object3D): void {
     if (!this.shadowOnlyMode) return;
@@ -915,6 +1004,11 @@ export class PlayerRig {
         return;
       }
       if (!(obj instanceof THREE.Mesh) || obj === this.shadowCircle) return;
+      if (!this.origShadowFlags.has(obj)) {
+        this.origShadowFlags.set(obj, { cast: obj.castShadow, recv: obj.receiveShadow });
+      }
+      obj.castShadow = true;
+      obj.receiveShadow = false;
       if (obj.material !== invisibleMat) {
         this.origShadowMats.set(obj, obj.material);
         obj.material = invisibleMat;
@@ -941,6 +1035,11 @@ export class PlayerRig {
         return;
       }
       if (shadowOnly) {
+        if (!this.origShadowFlags.has(obj)) {
+          this.origShadowFlags.set(obj, { cast: obj.castShadow, recv: obj.receiveShadow });
+        }
+        obj.castShadow = true;
+        obj.receiveShadow = false;
         if (obj.material !== invisibleMat) {
           this.origShadowMats.set(obj, obj.material);
           obj.material = invisibleMat;
@@ -951,8 +1050,15 @@ export class PlayerRig {
           obj.material = orig;
           this.origShadowMats.delete(obj);
         }
+        const flags = this.origShadowFlags.get(obj);
+        if (flags) {
+          obj.castShadow = flags.cast;
+          obj.receiveShadow = flags.recv;
+          this.origShadowFlags.delete(obj);
+        }
       }
     });
+    this.shadowOnlyMode = shadowOnly;
     if (this.shadowCircle) {
       this.shadowCircle.visible = !shadowOnly;
     }
@@ -1038,7 +1144,7 @@ export class PlayerRig {
       const geo = new THREE.BoxGeometry(w, h, d);
       this.hairGeos.push(geo);
       const m = new THREE.Mesh(geo, mat);
-      m.castShadow = true;
+      m.castShadow = false;
       m.receiveShadow = true;
       return m;
     });
@@ -1126,7 +1232,7 @@ export class PlayerRig {
     ): THREE.Mesh => {
       const mesh = new THREE.Mesh(makeGearGeo(w, h, d), mat);
       mesh.position.set(x, y, z);
-      mesh.castShadow = true;
+      mesh.castShadow = Math.max(w, h, d) >= 0.28;
       mesh.receiveShadow = true;
       parent.add(mesh);
       this.gearAttachments.push(mesh);
@@ -1272,26 +1378,36 @@ export class PlayerRig {
       nvgPivot.position.set(0, hc + 0.072, 0.148);
       nvgPivot.rotation.x = this.nvgActive ? 0.02 : -1.16;
 
+      const getSharedNvgGeo = (key: string, factory: () => THREE.BufferGeometry): THREE.BufferGeometry => {
+        let g = SHARED_NVG_GEOS.get(key);
+        if (!g) {
+          g = factory();
+          SHARED_NVG_GEOS.set(key, g);
+        }
+        return g;
+      };
       const addNvgMesh = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rx = 0) => {
-        this.gearGeos.push(geo);
         const m = new THREE.Mesh(geo, mat);
         m.position.set(x, y, z);
         m.rotation.x = rx;
-        m.castShadow = true;
+        m.castShadow = false;
         m.receiveShadow = true;
         nvgPivot.add(m);
       };
 
       // Flip mount arm + binocular bridge
-      addNvgMesh(new THREE.BoxGeometry(0.028, 0.022, 0.044), nvgMetalMat, 0, -0.008, 0.022);
-      addNvgMesh(new THREE.BoxGeometry(0.118, 0.024, 0.026), nvgBodyMat, 0, -0.042, 0.036);
+      addNvgMesh(getSharedNvgGeo('arm', () => new THREE.BoxGeometry(0.028, 0.022, 0.044)), nvgMetalMat, 0, -0.008, 0.022);
+      addNvgMesh(getSharedNvgGeo('bridge', () => new THREE.BoxGeometry(0.118, 0.024, 0.026)), nvgBodyMat, 0, -0.042, 0.036);
       // Left & right cylindrical PVS-31 intensifier tubes + objective lenses + battery pack stub
+      const tubeGeo = getSharedNvgGeo('tube', () => new THREE.CylinderGeometry(0.024, 0.026, 0.095, 10));
+      const lensGeo = getSharedNvgGeo('lens', () => new THREE.CylinderGeometry(0.021, 0.021, 0.008, 10));
+      const ringGeo = getSharedNvgGeo('ring', () => new THREE.TorusGeometry(0.025, 0.004, 6, 12));
       for (const sx of [-0.042, 0.042]) {
-        addNvgMesh(new THREE.CylinderGeometry(0.024, 0.026, 0.095, 10), nvgBodyMat, sx, -0.042, 0.046, Math.PI * 0.5);
-        addNvgMesh(new THREE.CylinderGeometry(0.021, 0.021, 0.008, 10), nvgLensMat, sx, -0.042, 0.095, Math.PI * 0.5);
-        addNvgMesh(new THREE.TorusGeometry(0.025, 0.004, 6, 12), nvgMetalMat, sx, -0.042, 0.088);
+        addNvgMesh(tubeGeo, nvgBodyMat, sx, -0.042, 0.046, Math.PI * 0.5);
+        addNvgMesh(lensGeo, nvgLensMat, sx, -0.042, 0.095, Math.PI * 0.5);
+        addNvgMesh(ringGeo, nvgMetalMat, sx, -0.042, 0.088);
       }
-      addNvgMesh(new THREE.BoxGeometry(0.032, 0.02, 0.022), nvgBodyMat, 0, -0.02, 0.036);
+      addNvgMesh(getSharedNvgGeo('stub', () => new THREE.BoxGeometry(0.032, 0.02, 0.022)), nvgBodyMat, 0, -0.02, 0.036);
       this.headPivot.add(nvgPivot);
       this.gearAttachments.push(nvgPivot);
       this.nvgPivot = nvgPivot;
@@ -1602,6 +1718,13 @@ export class PlayerRig {
     return this.muzzleFlash.sprite.getWorldPosition(out);
   }
 
+  /** Returns the exact world-space center of the left (+1) or right (-1) kayak paddle blade. */
+  getPaddleBladeWorldPos(side: 1 | -1, out: THREE.Vector3): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    out.set(side * 1.08, -0.02, 0);
+    return this.heldPaddle.localToWorld(out);
+  }
+
   applyAnimation(opts: PlayerRigAnimOptions): void {
     const alive = opts.alive !== false;
     const pitch = opts.pitch ?? 0;
@@ -1625,6 +1748,11 @@ export class PlayerRig {
 
     if (!alive || opts.anim === 'dead') {
       this.muzzleFlash.sprite.visible = false;
+      this.heldPaddle.visible = false;
+      this.paddleWasActive = false;
+      resetHumanoidShoulders(this.leftArm, this.rightArm);
+      this.bodyTwistBlend = 0;
+      this.twoHandIkBlend = 0;
       this.bodyGroup.position.y += (0.19 - this.bodyGroup.position.y) * smoothSlow;
       dampX(this.bodyGroup, -Math.PI * 0.49, smoothSlow);
       dampZ(this.bodyGroup, 0.22, smoothSlow);
@@ -1646,6 +1774,8 @@ export class PlayerRig {
     }
     if (opts.sleeping || opts.anim === 'sleep') {
       this.muzzleFlash.sprite.visible = false;
+      this.heldPaddle.visible = false;
+      this.paddleWasActive = false;
       this.bodyGroup.position.y += (0.2 - this.bodyGroup.position.y) * smoothSlow;
       dampX(this.bodyGroup, -Math.PI * 0.5, smoothSlow);
       dampZ(this.bodyGroup, 0, smoothSlow);
@@ -1711,85 +1841,126 @@ export class PlayerRig {
     let tLL = 0, tLLZ = 0, tLK = 0.04;
     let tRL = 0, tRLZ = 0, tRK = 0.04;
 
+    const isKayakPaddling = vehicle === 'kayak' && (opts.vehicleSeat ?? 0) === 0;
+    if (isKayakPaddling) {
+      if (!this.paddleWasActive) {
+        this.savedPrePaddleVis.gun = this.heldGun.visible;
+        this.savedPrePaddleVis.bow = this.heldBow.visible;
+        this.savedPrePaddleVis.melee = this.heldMelee.visible;
+        this.savedPrePaddleVis.block = this.heldBlock.visible;
+        this.savedPrePaddleVis.stair = this.heldStairGroup.visible;
+        this.savedPrePaddleVis.ladder = this.heldLadderMesh.visible;
+        this.savedPrePaddleVis.food = this.heldFood.visible;
+        this.paddleWasActive = true;
+      }
+      this.heldGun.visible = false;
+      this.heldBow.visible = false;
+      this.heldMelee.visible = false;
+      this.heldBlock.visible = false;
+      this.heldStairGroup.visible = false;
+      this.heldLadderMesh.visible = false;
+      this.heldFood.visible = false;
+      this.heldPaddle.visible = true;
+    } else {
+      this.heldPaddle.visible = false;
+      if (this.paddleWasActive) {
+        this.heldGun.visible = this.savedPrePaddleVis.gun;
+        this.heldBow.visible = this.savedPrePaddleVis.bow;
+        this.heldMelee.visible = this.savedPrePaddleVis.melee;
+        this.heldBlock.visible = this.savedPrePaddleVis.block;
+        this.heldStairGroup.visible = this.savedPrePaddleVis.stair;
+        this.heldLadderMesh.visible = this.savedPrePaddleVis.ladder;
+        this.heldFood.visible = this.savedPrePaddleVis.food;
+        this.paddleWasActive = false;
+      }
+    }
+
+    let snapPaddleArms = false;
+    let bodyTwistYaw = 0; // Applied atop bodyGroup.rotation.y for bladed 2H rifle stance; head & legs counter-rotate!
     if (vehicle === 'bike') {
-      // Seated accurately astride mountain bike saddle: hips planted above seat, knees pump smoothly synced to crank pedals
+      // Seated flush astride Trail Bike saddle (saddle top y=0.82, z=-0.28; player.y = bike.y+0.52; hips at 0.78 => bodyY=-0.49)
       const ped = opts.pedalPhase ?? opts.stridePhase;
       const steer = Math.max(-1, Math.min(1, opts.steerInput ?? 0));
-      const vLean = opts.vehicleLean ?? steer * -0.14;
-      targetBodyY = -0.22;
-      targetBodyX = 0.24;
-      targetBodyZ = vLean * 0.9;
-      targetBodyPosZ = -0.10;
-      dampX(this.headPivot, -0.18 + targetHeadPitch * 0.65, smooth);
-      tLA = -1.10;
-      tLE = -0.36;
-      tLAY = -steer * 0.22;
-      tLAZ = 0.16;
-      tRA = -1.10;
-      tRE = -0.36;
-      tRAY = -steer * 0.22;
-      tRAZ = -0.16;
+      const vLean = opts.vehicleLean ?? steer * 0.14;
+      targetBodyY = -0.49;
+      targetBodyX = 0.30;
+      targetBodyZ = vLean * 0.85;
+      targetBodyPosZ = -0.28;
+      // Torso stays forward; ONLY head pivots when looking around
+      targetHeadX = -0.24 + targetHeadPitch * 0.65;
+      // Arms reach straight to handlebar grips (y=0.87, z=+0.34)
+      tLA = -1.24;
+      tLE = -0.26;
+      tLAY = -steer * 0.24;
+      tLAZ = 0.20;
+      tRA = -1.24;
+      tRE = -0.26;
+      tRAY = -steer * 0.24;
+      tRAZ = -0.20;
       const pL = Math.sin(ped);
       const pR = -pL;
-      // Crank-aligned alternate pedaling arcs (knees stay forward over pedals!)
-      tLL = -0.84 + pL * 0.34;
-      tLK = 1.02 - pL * 0.40;
-      tRL = -0.84 + pR * 0.34;
-      tRK = 1.02 - pR * 0.40;
+      // Authentic crank-synced pedaling arcs forward over bottom bracket (y=0.32, z=-0.10)
+      tLL = -0.92 + pL * 0.36;
+      tLK = 1.08 - pL * 0.42;
+      tRL = -0.92 + pR * 0.36;
+      tRK = 1.08 - pR * 0.42;
     } else if (vehicle === 'moped') {
       const seat = opts.vehicleSeat ?? 0;
       const steer = Math.max(-1, Math.min(1, opts.steerInput ?? 0));
-      const vLean = opts.vehicleLean ?? steer * -0.18;
+      const vLean = opts.vehicleLean ?? steer * 0.16;
       if (seat === 1) {
-        // Rear passenger bench seat: upright straddle posture, arms free to rotate & aim weapon 360°!
-        targetBodyY = -0.26;
-        targetBodyX = 0.04;
-        targetBodyZ = vLean * 0.85;
-        targetBodyPosZ = -0.44;
-        dampX(this.headPivot, targetHeadPitch * 0.8, smooth);
-        tLL = -1.12;
-        tLK = 1.28;
-        tRL = -1.12;
-        tRK = 1.28;
-        tLA = this.heldGun.visible ? -1.32 : -0.48;
-        tLE = this.heldGun.visible ? -0.24 : -0.78;
-        tLAZ = 0.18;
-        tRA = this.heldGun.visible ? -1.38 : -0.48;
-        tRE = this.heldGun.visible ? -0.22 : -0.78;
-        tRAZ = -0.18;
+        // Rear passenger bench seat (player.y = bike.y+0.56, already -0.34 behind bike; seat top y=0.72 => bodyY=-0.62)
+        targetBodyY = -0.62;
+        targetBodyX = 0.06;
+        targetBodyZ = vLean * 0.82;
+        targetBodyPosZ = -0.22;
+        targetHeadX = targetHeadPitch * 0.78;
+        tLL = -1.16;
+        tLK = 1.24;
+        tRL = -1.16;
+        tRK = 1.24;
+        tLA = this.heldGun.visible ? -1.32 : -0.52;
+        tLE = this.heldGun.visible ? -0.26 : -0.78;
+        tLAZ = 0.20;
+        tRA = this.heldGun.visible ? -1.38 : -0.52;
+        tRE = this.heldGun.visible ? -0.24 : -0.78;
+        tRAZ = -0.20;
       } else {
-        // Driver front seat: planted upright cruiser pose, feet resting on floorboard, hands on bars
-        targetBodyY = -0.26;
-        targetBodyX = 0.14;
-        targetBodyZ = vLean * 0.92;
-        targetBodyPosZ = -0.12;
-        dampX(this.headPivot, -0.10 + targetHeadPitch * 0.7, smooth);
-        tLL = -1.24;
-        tLK = 1.32;
-        tRL = -1.24;
-        tRK = 1.32;
-        tLA = -1.04;
-        tLE = -0.32;
-        tLAY = -steer * 0.24;
+        // Driver front seat: hips planted flush on black seat (y=0.72, z=-0.22; player.y=bike.y+0.52 => bodyY=-0.58)
+        targetBodyY = -0.58;
+        targetBodyX = 0.16;
+        targetBodyZ = vLean * 0.88;
+        targetBodyPosZ = -0.22;
+        // Torso stays forward; ONLY head pivots when looking around
+        targetHeadX = -0.14 + targetHeadPitch * 0.7;
+        // Knees tucked cleanly over step-through floorboard (y=0.30, z=+0.05)
+        tLL = -1.28;
+        tLK = 1.34;
+        tRL = -1.28;
+        tRK = 1.34;
+        // Arms reach grips cleanly (y=0.90, z=+0.30)
+        tLA = -1.12;
+        tLE = -0.30;
+        tLAY = -steer * 0.26;
         tLAZ = 0.22;
-        tRA = -1.04;
-        tRE = -0.32;
-        tRAY = -steer * 0.24;
+        tRA = -1.12;
+        tRE = -0.30;
+        tRAY = -steer * 0.26;
         tRAZ = -0.22;
       }
     } else if (vehicle === 'kayak') {
       const seat = opts.vehicleSeat ?? 0;
       targetBodyY = -0.58;
-      targetBodyX = -0.06;
+      targetBodyX = -0.05;
       tLL = -1.5;
       tLK = 0.14;
       tRL = -1.5;
       tRK = 0.14;
       if (seat === 1) {
-        // Rear kayak passenger: seated low, free to look around & aim/shoot!
+        // Rear kayak passenger: seated low inside rear cockpit, torso straight forward, only head pivots
         targetBodyZ = 0;
-        targetBodyPosZ = -0.48;
-        dampX(this.headPivot, targetHeadPitch * 0.85, smooth);
+        targetBodyPosZ = -0.06;
+        targetHeadX = targetHeadPitch * 0.85;
         tLA = this.heldGun.visible ? -1.32 : -0.45;
         tLE = this.heldGun.visible ? -0.24 : -0.72;
         tLAZ = 0.18;
@@ -1797,23 +1968,68 @@ export class PlayerRig {
         tRE = this.heldGun.visible ? -0.22 : -0.72;
         tRAZ = -0.18;
       } else {
-        // Front driver paddling double-blade sweep
-        const pad = opts.paddlePhase ?? opts.timeSec * 4.2;
-        const stroke = Math.sin(pad);
-        const lift = Math.cos(pad);
-        targetBodyZ = stroke * 0.08;
-        dampX(this.headPivot, targetHeadPitch * 0.7, smooth);
-        tLA = -1.05 + stroke * 0.34;
-        tLE = -0.68 - Math.max(0, lift) * 0.22;
-        tLAY = -0.22 + stroke * 0.28;
-        tLAZ = 0.22;
-        tRA = -1.05 - stroke * 0.34;
-        tRE = -0.68 - Math.max(0, -lift) * 0.22;
-        tRAY = 0.22 + stroke * 0.28;
-        tRAZ = -0.22;
+        // Front rower: smooth double-blade figure-8 sweep with 2-bone arm IK keeping hands locked to shaft grips
+        // Aligned with kayaks.ts half-cycle splash triggers: [0..π] = left blade (+X), [π..2π] = right blade (-X)
+        const pad = opts.paddlePhase ?? 0;
+        const s = Math.sin(pad);
+        const c = Math.cos(pad);
+        targetBodyPosZ = -0.02;
+        // Subtle torso rock & lean with the pull stroke (stays facing straight forward!)
+        targetBodyX = 0.04 + Math.abs(s) * 0.08;
+        targetBodyZ = s * 0.06;
+        targetHeadX = -targetBodyX * 0.65 + targetHeadPitch * 0.7;
+
+        // Paddle shaft transform in bodyGroup local space (shaft along ±X, blades at ±1.08)
+        const px = -s * 0.06;
+        const py = 1.04 + Math.sin(pad * 2) * 0.022;
+        const pz = 0.31 + Math.abs(c) * 0.02;
+        const prx = s * 0.14;
+        const pry = -c * 0.56;
+        const prz = -s * 0.62;
+        this.heldPaddle.position.set(px, py, pz);
+        this.heldPaddle.rotation.set(prx, pry, prz, 'XYZ');
+
+        // Exact 2-bone IK solver from shoulder to paddle shaft grip (±0.25m along shaft)
+        const cosY = Math.cos(pry);
+        const sinY = Math.sin(pry);
+        const cosZ = Math.cos(prz);
+        const sinZ = Math.sin(prz);
+        const axisX = cosY * cosZ;
+        const axisY = sinZ;
+        const axisZ = -sinY * cosZ;
+
+        const L1 = Math.abs(HUMANOID_SPEC.elbow.y);
+        const L2 = Math.abs(HUMANOID_SPEC.hand.offsetY);
+        const solveArm = (sideSign: 1 | -1, gripDist: number) => {
+          const sx = sideSign * HUMANOID_SPEC.shoulder.x;
+          const sy = HUMANOID_SPEC.shoulder.y;
+          const sz = HUMANOID_SPEC.shoulder.z;
+          const tx = px + axisX * gripDist * sideSign;
+          const ty = py + axisY * gripDist * sideSign;
+          const tz = pz + axisZ * gripDist * sideSign;
+          const dx = tx - sx;
+          const dy = ty - sy;
+          const dz = tz - sz;
+          const dRaw = Math.hypot(dx, dy, dz);
+          const d = Math.max(0.14, Math.min(L1 + L2 - 0.008, dRaw));
+          const cosElbow = Math.max(-0.99, Math.min(0.99, (d * d - L1 * L1 - L2 * L2) / (2 * L1 * L2)));
+          const elbowBend = -Math.acos(cosElbow);
+          const hLen = Math.hypot(dx, dy);
+          const pitchDown = Math.atan2(dz, Math.max(0.02, hLen > 0.01 ? -dy : 0.02));
+          const alpha = Math.acos(Math.max(-0.99, Math.min(0.99, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
+          const armX = -pitchDown + alpha * 0.85;
+          const horizFwd = Math.max(0.08, Math.hypot(dy, dz));
+          const armZ = Math.atan2(dx, horizFwd) * 0.92;
+          const armY = sideSign * -0.14 + (sideSign * -s * 0.14);
+          return { x: Math.max(-2.15, Math.min(-0.15, armX)), y: armY, z: armZ, elbow: elbowBend };
+        };
+        const ikL = solveArm(1, 0.25);
+        const ikR = solveArm(-1, 0.25);
+        tLA = ikL.x; tLAY = ikL.y; tLAZ = ikL.z; tLE = ikL.elbow;
+        tRA = ikR.x; tRAY = ikR.y; tRAZ = ikR.z; tRE = ikR.elbow;
+        snapPaddleArms = true;
       }
     } else if (vehicle === 'couch') {
-      // Relaxed seated posture flush on couch cushion: thighs horizontal, knees bent 90°
       targetBodyY = -0.32;
       targetBodyX = -0.16;
       targetBodyZ = 0;
@@ -1829,7 +2045,6 @@ export class PlayerRig {
       tRE = this.heldGun.visible ? -0.25 : -0.78;
       tRAZ = -0.18;
     } else if (isSlide) {
-      // Grounded tactical power-slide: low hip clearance, leaned back torso, lead leg stretched, trail leg tucked
       const slideAim = Math.max(-0.4, Math.min(0.45, clampedPitch));
       targetBodyY = -0.38;
       targetBodyX = -0.84;
@@ -1846,74 +2061,90 @@ export class PlayerRig {
       tRE = this.heldGun.visible ? -0.22 : -0.42;
       tRAZ = -0.22;
     } else if (isProne) {
-      // Grounded military prone centered under player hitbox (+π/2 puts +Y head along +Z forward, bodyPosZ shifts torso/head under eye)
-      const pronePitch = Math.max(-0.28, Math.min(0.62, clampedPitch));
-      targetBodyY = 0.20;
-      targetBodyPosZ = -0.68;
-      targetBodyX = Math.PI * 0.455;
-      targetBodyZ = (moving ? Math.sin(opts.stridePhase) * 0.04 : 0) + lean * 0.14;
-      dampX(this.headPivot, -Math.PI * 0.43 - pronePitch * 0.52, smooth);
-      const crawl = moving ? Math.sin(opts.stridePhase) * 0.34 : 0;
-      const sideReach = moving ? Math.cos(opts.stridePhase) * 0.10 : 0;
+      // Authentic military low-crawl: flush on ground, alternating opposite-arm elbow pull + opposite-knee frog drive!
+      const pronePitch = Math.max(-0.26, Math.min(0.58, clampedPitch));
+      const sp = opts.stridePhase;
+      const crawlSin = moving ? Math.sin(sp) : 0;
+      const crawlCos = moving ? Math.cos(sp) : 0;
+      const pullL = Math.max(0, crawlSin);
+      const pullR = Math.max(0, -crawlSin);
+      targetBodyY = 0.175 + (moving ? Math.abs(crawlCos) * 0.018 : 0);
+      targetBodyPosZ = -0.66;
+      targetBodyX = Math.PI * 0.468;
+      targetBodyZ = (moving ? crawlSin * 0.075 : 0) + lean * 0.14;
+      targetHeadX = -Math.PI * 0.42 - pronePitch * 0.52;
+      targetHeadZ = this.heldGun.visible ? -0.10 : crawlSin * -0.05;
       if (this.heldGun.visible) {
-        tRA = -2.86 - pronePitch * 0.45;
-        tRE = -0.26 - pronePitch * 0.12;
-        tRAY = 0.04;
-        tRAZ = -0.04;
-        tLA = -2.62 - pronePitch * 0.36;
-        tLE = -0.46;
-        tLAY = -0.28;
-        tLAZ = 0.14;
+        const crawlShift = moving ? crawlSin * 0.14 : 0;
+        tRA = -2.84 - pronePitch * 0.45 + crawlShift * 0.45;
+        tRE = -0.34 - pronePitch * 0.10;
+        tRAY = 0.08;
+        tRAZ = -0.12;
+        tLA = -2.64 - pronePitch * 0.36 - crawlShift * 0.65;
+        tLE = -0.46 - pullR * 0.25;
+        tLAY = -0.34;
+        tLAZ = 0.18 + (moving ? pullR * 0.22 : 0);
       } else if (this.heldBow.visible) {
-        tLA = -2.92 - pronePitch * 0.45;
-        tLE = -0.14;
-        tLAY = -0.10;
+        tLA = -2.90 - pronePitch * 0.44;
+        tLE = -0.16;
+        tLAY = -0.12;
         tRA = -2.35 - pronePitch * 0.30;
         tRE = -0.92;
         tRAY = 0.18;
       } else {
-        tLA = -2.42 + crawl;
-        tLE = -0.68 + Math.max(0, -crawl) * 0.28;
-        tLAY = -0.18 - sideReach;
-        tLAZ = 0.16;
-        tRA = -2.42 - crawl;
-        tRE = -0.68 + Math.max(0, crawl) * 0.28;
-        tRAY = 0.18 + sideReach;
-        tRAZ = -0.16;
+        // True low-crawl elbow reach-and-pull (alternating left/right forearm planted flat)
+        tLA = -2.28 - pullL * 0.52 + pullR * 0.24;
+        tLE = -0.92 - pullR * 0.34 + pullL * 0.26;
+        tLAY = -0.26 - crawlCos * 0.14;
+        tLAZ = 0.36 + pullL * 0.26;
+        tRA = -2.28 - pullR * 0.52 + pullL * 0.24;
+        tRE = -0.92 - pullL * 0.34 + pullR * 0.26;
+        tRAY = 0.26 + crawlCos * 0.14;
+        tRAZ = -0.36 - pullR * 0.26;
       }
-      tLL = -0.06 - crawl * 0.32;
-      tLK = Math.max(0.08, -crawl * 0.48);
-      tRL = -0.06 + crawl * 0.32;
-      tRK = Math.max(0.08, crawl * 0.48);
+      // Opposite-knee frog-kick drive (when left arm pulls, right knee flares out & drives forward!)
+      tLL = -0.05 - pullR * 0.52;
+      tLLZ = moving ? -0.14 - pullR * 0.42 : -0.06;
+      tLK = moving ? 0.14 + pullR * 0.96 : 0.10;
+      tRL = -0.05 - pullL * 0.52;
+      tRLZ = moving ? 0.14 + pullL * 0.42 : 0.06;
+      tRK = moving ? 0.14 + pullL * 0.96 : 0.10;
     } else if (isSwim) {
       this.muzzleFlash.sprite.visible = false;
-      const swimFreq = moving ? 4.8 : 2.2;
-      const ph = opts.timeSec * swimFreq;
-      const strokeL = organicWave(Math.sin(ph), 0.82);
-      const strokeR = organicWave(Math.sin(ph + Math.PI), 0.82);
-      const catchL = Math.max(0, Math.cos(ph));
-      const catchR = Math.max(0, -Math.cos(ph));
-      const rollWave = Math.sin(ph) * (moving ? 0.22 : 0.06);
-      targetBodyY = (moving ? 0.56 : 0.34) + Math.sin(opts.timeSec * 2.4) * 0.045;
-      targetBodyX = (moving ? 1.32 : 0.88) + Math.sin(ph * 0.5) * 0.04;
-      targetBodyZ = rollWave;
-      targetHeadX = moving ? -0.78 + Math.sin(ph) * 0.06 : -0.45;
-      targetHeadY = Math.max(-0.72, Math.min(0.72, clampedHeadYaw * 0.85));
-      // Freestyle sweeping catch/pull/recovery arms
-      tLA = (moving ? -2.35 : -1.2) + strokeL * (moving ? 0.72 : 0.28);
-      tLE = (moving ? -0.26 : -0.58) - catchL * (moving ? 0.62 : 0.24);
-      tLAY = 0.12 + catchL * 0.26;
-      tLAZ = 0.24 + catchL * 0.34;
-      tRA = (moving ? -2.35 : -1.2) + strokeR * (moving ? 0.72 : 0.28);
-      tRE = (moving ? -0.26 : -0.58) - catchR * (moving ? 0.62 : 0.24);
-      tRAY = -0.12 - catchR * 0.26;
-      tRAZ = -0.24 - catchR * 0.34;
-      // Faster alternating flutter kick while swimming forward
-      const kick = Math.sin(opts.timeSec * (moving ? 9.6 : 4.2));
-      tLL = kick * (moving ? 0.44 : 0.24);
-      tLK = 0.14 + Math.max(0, -kick) * (moving ? 0.48 : 0.22);
-      tRL = -kick * (moving ? 0.44 : 0.24);
-      tRK = 0.14 + Math.max(0, kick) * (moving ? 0.48 : 0.22);
+      if (this.shadowCircle) this.shadowCircle.visible = false;
+      const sw = computeSwimmingPose(
+        {
+          vx: opts.vx ?? 0,
+          vy: opts.vy ?? 0,
+          vz: opts.vz ?? 0,
+          meshYaw: opts.meshYaw ?? 0,
+          timeSec: opts.timeSec,
+          isUnderwater: Boolean(opts.isUnderwater),
+          moving,
+          lookPitch: clampedPitch,
+        },
+        this.swimPoseScratch,
+      );
+      targetBodyY = sw.bodyY + 0.14;
+      targetBodyX = sw.bodyPitch;
+      targetBodyYawBias = sw.bodyYawOffset;
+      targetBodyZ = sw.bodyRoll;
+      targetHeadX = sw.headPitch;
+      targetHeadY = Math.max(-0.85, Math.min(0.85, sw.headYawOffset + clampedHeadYaw * 0.72));
+      tLA = sw.lArmX;
+      tLAY = sw.lArmY;
+      tLAZ = sw.lArmZ;
+      tLE = sw.lElbowX;
+      tRA = sw.rArmX;
+      tRAY = sw.rArmY;
+      tRAZ = sw.rArmZ;
+      tRE = sw.rElbowX;
+      tLL = sw.lLegX;
+      tLLZ = sw.lLegZ;
+      tLK = sw.lKneeX;
+      tRL = sw.rLegX;
+      tRLZ = sw.rLegZ;
+      tRK = sw.rKneeX;
     } else if (isLadder) {
       targetHeadX = targetHeadPitch * 0.5;
       const climb = organicWave(Math.sin(opts.stridePhase * 1.1), 0.8);
@@ -1989,24 +2220,45 @@ export class PlayerRig {
           tRAZ = isSprint ? -0.12 : -0.07;
         }
       } else {
-        // Organic idle breathing with subtle asymmetric weight shift
-        targetBodyY += breathe * 0.012;
-        targetBodyZ += breatheSlow * 0.012;
-        tLL = isCrouch || isLoot ? -0.56 : -0.025;
-        tRL = isCrouch || isLoot ? -0.52 : 0.025;
-        tLK = isCrouch || isLoot ? 1.06 : 0.055;
-        tRK = isCrouch || isLoot ? 1.02 : 0.065;
+        // Strictly grounded idle: ZERO foot movement and ZERO downward ground-clipping!
+        targetBodyY += Math.max(0, breathe) * 0.005;
+        targetBodyZ += breatheSlow * 0.008;
+        tLL = isCrouch || isLoot ? -0.54 : 0;
+        tRL = isCrouch || isLoot ? -0.54 : 0;
+        tLK = isCrouch || isLoot ? 1.02 : 0.0;
+        tRK = isCrouch || isLoot ? 1.02 : 0.0;
         if (!upperActionActive) {
-          tLA = breathe * 0.032 + 0.02;
-          tLE = -0.16 - Math.max(0, breathe) * 0.03;
-          tLAZ = 0.06 + breatheSlow * 0.01;
-          tRA = -breathe * 0.028 - 0.02;
-          tRE = -0.16 - Math.max(0, -breathe) * 0.03;
-          tRAZ = -0.06 - breatheSlow * 0.01;
+          tLA = breathe * 0.028 + 0.02;
+          tLE = -0.14 - Math.max(0, breathe) * 0.025;
+          tLAZ = 0.06 + breatheSlow * 0.008;
+          tRA = -breathe * 0.024 - 0.02;
+          tRE = -0.14 - Math.max(0, -breathe) * 0.025;
+          tRAZ = -0.06 - breatheSlow * 0.008;
         }
       }
 
       // ── UPPER BODY / ARMS LAYER (weapon carry, aim, reload, interact, swing, shove, eat) ──
+      const heldLower = (this.lastHeldItemKey || '').toLowerCase();
+      const isBullpup =
+        heldLower.includes('famas') || heldLower.includes('aug') || heldLower.includes('ksg');
+      const isPistolHeld =
+        heldLower.includes('pistol') ||
+        heldLower.includes('revolver') ||
+        heldLower.includes('9mm') ||
+        heldLower.includes('1911') ||
+        heldLower.includes('deagle') ||
+        heldLower.includes('22lr') ||
+        heldLower.includes('mac10') ||
+        heldLower.includes('uzi_micro');
+      const isTwoHandLongGun = hasRanged && !this.heldBow.visible && !isPistolHeld;
+      const targetAimBlend = hasRanged && (isAim || isShoot) ? 1 : 0;
+      const targetSprintGun = hasRanged && isSprint && !isAim && !isShoot ? 1 : 0;
+      const kAim = 1 - Math.exp(-10.5 * dt);
+      const kSpr = 1 - Math.exp(-7.5 * dt);
+      this.aimBlend += (targetAimBlend - this.aimBlend) * kAim;
+      this.sprintGunBlend += (targetSprintGun - this.sprintGunBlend) * kSpr;
+      const adsCloseAmt = opts.adsClose ? this.aimBlend : this.aimBlend * 0.55;
+
       if (this.heldBow.visible) {
         if (isSprint && !isAim && !isShoot) {
           const sb = organicWave(Math.sin(opts.stridePhase), 0.8) * 0.16;
@@ -2016,6 +2268,7 @@ export class PlayerRig {
           tLAZ = 0.14;
         } else {
           const isDrawing = isAim || isShoot;
+          bodyTwistYaw = isDrawing ? -0.48 : -0.22;
           tLA = -1.48 - clampedPitch * 0.82;
           tLE = -0.08;
           tLAY = -0.08;
@@ -2025,35 +2278,105 @@ export class PlayerRig {
           tRAY = isDrawing ? 0.18 : 0.26;
           tRAZ = -0.08;
         }
+      } else if (isTwoHandLongGun) {
+        const ab = this.aimBlend;
+        const sb = this.sprintGunBlend;
+        const kick = this.shootRecoil * 0.13 + (isShoot ? 0.055 : 0);
+        const carryBob = moving ? organicWave(Math.sin(opts.stridePhase), 0.8) * (0.04 + sb * 0.14) : 0;
+
+        // 1. Passive / low-ready carry (weapon tucked across chest, left hand locked on foregrip at 0mm error)
+        const pRA = -0.38 - clampedPitch * 0.14 + carryBob * 0.42;
+        const pRE = -1.28;
+        const pRAY = 0.72;
+        const pRAZ = -0.18;
+        const pLA = -0.74 - clampedPitch * 0.12 - carryBob * 0.36;
+        const pLE = -0.82;
+        const pLAY = -0.56;
+        const pLAZ = 0.18;
+
+        // 2. Active shouldered tactical stance + close-to-eye cheek-weld ADS variant
+        //    Right elbow tucked so stock seats in shoulder pocket; bodyTwistYaw (-0.62) aligns barrel dead straight forward!
+        const aRA = -0.78 - adsCloseAmt * 0.06 - clampedPitch * 0.86 - kick;
+        const aRE = -1.02 - adsCloseAmt * 0.08 - kick * 0.32;
+        const aRAY = 0.62;
+        const aRAZ = -0.12;
+        // Support arm fallback (overridden by exact 2-bone IK below!)
+        const aLA = -1.32 - adsCloseAmt * 0.10 - clampedPitch * 0.72 - kick * 0.22;
+        const aLE = -0.32 + adsCloseAmt * 0.16;
+        const aLAY = -0.42 - adsCloseAmt * 0.06;
+        const aLAZ = 0.18;
+
+        // 3. Tactical sprint lowered carry
+        const sRA = -0.28 + carryBob * 0.92;
+        const sRE = -1.34 - Math.abs(carryBob) * 0.22;
+        const sRAY = 0.78;
+        const sRAZ = -0.14;
+        const sLA = -0.54 - carryBob * 0.78;
+        const sLE = -0.94;
+        const sLAY = -0.62;
+        const sLAZ = 0.18;
+
+        const bRA = pRA + (sRA - pRA) * sb;
+        const bRE = pRE + (sRE - pRE) * sb;
+        const bRAY = pRAY + (sRAY - pRAY) * sb;
+        const bRAZ = pRAZ + (sRAZ - pRAZ) * sb;
+        const bLA = pLA + (sLA - pLA) * sb;
+        const bLE = pLE + (sLE - pLE) * sb;
+        const bLAY = pLAY + (sLAY - pLAY) * sb;
+        const bLAZ = pLAZ + (sLAZ - pLAZ) * sb;
+
+        tRA = bRA + (aRA - bRA) * ab;
+        tRE = bRE + (aRE - bRE) * ab;
+        tRAY = bRAY + (aRAY - bRAY) * ab;
+        tRAZ = bRAZ + (aRAZ - bRAZ) * ab;
+        tLA = bLA + (aLA - bLA) * ab;
+        tLE = bLE + (aLE - bLE) * ab;
+        tLAY = bLAY + (aLAY - bLAY) * ab;
+        tLAZ = bLAZ + (aLAZ - bLAZ) * ab;
+
+        // Bladed tactical torso cancels rightArm.y so rifle barrel points DEAD STRAIGHT downrange!
+        bodyTwistYaw = -(0.38 * (1 - sb) + ab * (0.62 - 0.38));
+        targetHeadZ += 0.08 * ab + 0.04 * adsCloseAmt;
+        targetHeadX += 0.04 * ab + 0.04 * adsCloseAmt;
+        targetBodyX = Math.max(targetBodyX, 0.06 + 0.08 * ab + 0.03 * adsCloseAmt);
+        // Subtle staggered fighting stance feet ONLY when actively aiming while standing (never slides during idle)
+        if (!moving && !isCrouch && ab > 0.25) {
+          tLL = -0.09 * ab;
+          tRL = 0.09 * ab;
+          tLK = 0.12 * ab;
+          tRK = 0.08 * ab;
+        }
       } else if (isAim || isShoot) {
-        const kick = this.shootRecoil * 0.14 + (isShoot ? 0.06 : 0);
-        tRA = -1.40 - clampedPitch * 0.82 - kick;
-        tRE = -0.18 - kick * 0.42;
-        tRAY = 0.04;
-        tRAZ = -0.02;
-        tLA = -1.18 - clampedPitch * 0.62 - kick * 0.25;
-        tLE = -0.42;
+        const kick = this.shootRecoil * 0.14 + (isShoot ? 0.05 : 0);
+        // Smooth 2-handed Weaver/isosceles pistol stance with zero split-second snap!
+        bodyTwistYaw = isAim ? -0.34 : -0.18;
+        tRA = -1.25 - clampedPitch * 0.84 - kick;
+        tRE = -0.38 - kick * 0.32;
+        tRAY = isAim ? 0.56 : 0.42;
+        tRAZ = 0.0;
+        tLA = -1.28 - clampedPitch * 0.66 - kick * 0.25;
+        tLE = -0.26;
         tLAY = -0.34;
-        tLAZ = 0.14;
+        tLAZ = 0.12;
       } else if (hasRanged) {
         if (isSprint) {
           const sb = organicWave(Math.sin(opts.stridePhase), 0.78) * 0.18;
-          tRA = -0.78 + sb * 0.75;
-          tRE = -0.88 - Math.abs(sb) * 0.35;
-          tRAY = 0.52;
+          tRA = -0.62 + sb * 0.75;
+          tRE = -0.92 - Math.abs(sb) * 0.35;
+          tRAY = 0.44;
           tRAZ = -0.12;
-          tLA = -0.90 - sb * 0.65;
+          tLA = -0.82 - sb * 0.65;
           tLE = -0.82;
-          tLAY = -0.56;
+          tLAY = -0.48;
           tLAZ = 0.16;
         } else {
-          tRA = -1.08 - clampedPitch * 0.42;
+          tRA = -1.04 - clampedPitch * 0.38;
           tRE = -0.46;
-          tRAY = 0.10;
+          tRAY = 0.08;
           tRAZ = -0.04;
-          tLA = -0.94 - clampedPitch * 0.34;
-          tLE = -0.62;
-          tLAY = -0.38;
+          tLA = -0.92 - clampedPitch * 0.32;
+          tLE = -0.60;
+          tLAY = -0.36;
           tLAZ = 0.14;
         }
       } else if (this.heldMelee.visible || this.heldBlock.visible) {
@@ -2067,17 +2390,19 @@ export class PlayerRig {
       }
 
       if (isReload) {
-        // Distinct 3-stage upper-body reload — NEVER freezes or modifies the legs layer!
+        // 3-stage reload (mag out, pouch reach, insert/rack); bullpups reach behind pistol grip!
         const rp = Math.max(0, Math.min(1, opts.reloadPhase ?? ((opts.timeSec * 0.75) % 1)));
         const stageOut = rp < 0.32 ? Math.sin((rp / 0.32) * (Math.PI * 0.5)) : rp < 0.68 ? 1 - (rp - 0.32) / 0.36 : 0;
         const stageRack = rp >= 0.72 ? Math.sin(((rp - 0.72) / 0.28) * Math.PI) : 0;
-        tRA = -0.96 - stageOut * 0.14;
-        tRE = -0.64 + stageOut * 0.1;
-        tRAY = 0.18 + stageOut * 0.24;
-        tRAZ = -0.22 - stageOut * 0.22;
-        tLA = -0.78 + stageOut * 0.42 - stageRack * 0.34;
-        tLE = -1.08 + stageOut * 0.35 - stageRack * 0.22;
-        tLAY = -0.52 + stageOut * 0.18;
+        const rearMagReach = isBullpup ? 0.32 : 0;
+        bodyTwistYaw = Math.max(bodyTwistYaw, 0.24);
+        tRA = -0.98 - stageOut * 0.16;
+        tRE = -0.62 + stageOut * 0.10;
+        tRAY = 0.22 + stageOut * 0.26;
+        tRAZ = -0.24 - stageOut * 0.22;
+        tLA = -0.76 + (stageOut * (0.44 + rearMagReach)) - stageRack * 0.36;
+        tLE = -1.10 + stageOut * 0.34 - stageRack * 0.22;
+        tLAY = -0.52 + stageOut * (0.20 + rearMagReach * 0.4);
         tLAZ = 0.18;
         targetBodyX = Math.max(targetBodyX, 0.14 + stageOut * 0.04);
         targetBodyZ += -stageOut * 0.05;
@@ -2202,6 +2527,74 @@ export class PlayerRig {
       }
     }
 
+    // Asymmetric wounded-leg limp (dips hip toward injured side, shortened drag stride)
+    const wLeg = opts.woundedLeg ?? 'none';
+    if (wLeg !== 'none' && vehicle === 'none' && !isSwim && !isProne) {
+      const limpCycle = moving ? Math.sin(opts.stridePhase) : 0;
+      const side = wLeg === 'left' ? 1 : -1;
+      const limpDip = moving ? Math.max(0, limpCycle * side) : 0.45;
+      targetBodyY -= limpDip * 0.095;
+      targetBodyZ += side * (0.09 + limpDip * 0.11);
+      targetBodyX += limpDip * 0.08;
+      if (wLeg === 'left') {
+        tLL = tLL * 0.35 - 0.12;
+        tLK = Math.max(tLK, 0.32);
+      } else {
+        tRL = tRL * 0.35 - 0.12;
+        tRK = Math.max(tRK, 0.32);
+      }
+    }
+
+    // Wounded-arm pose: injured arm tucked tight; free arm clutches across torso onto wounded limb!
+    const wArm = opts.woundedArm ?? 'none';
+    if (wArm !== 'none' && vehicle === 'none' && !isSwim && !isProne) {
+      const clutchBreath = Math.sin(opts.timeSec * 3.4) * 0.03;
+      if (wArm === 'right') {
+        tRA = -0.52 + clutchBreath;
+        tRE = -1.18;
+        tRAY = 0.46;
+        tRAZ = -0.18;
+        tLA = -0.94 - clutchBreath;
+        tLE = -1.12;
+        tLAY = -0.82;
+        tLAZ = 0.24;
+        targetBodyZ += -0.07;
+        targetBodyX += 0.08;
+      } else {
+        tLA = -0.52 + clutchBreath;
+        tLE = -1.18;
+        tLAY = -0.46;
+        tLAZ = 0.18;
+        tRA = -0.94 - clutchBreath;
+        tRE = -1.12;
+        tRAY = 0.82;
+        tRAZ = -0.24;
+        targetBodyZ += 0.07;
+        targetBodyX += 0.08;
+      }
+    }
+
+    // Strong kinetic stumble impulse (torso lurch, head snap, flailing recovery arms)
+    const stum = Math.max(0, Math.min(1, opts.stumbleTimer ?? 0));
+    if (stum > 0.01 && vehicle === 'none' && !isSwim) {
+      const wob = Math.sin(opts.timeSec * 22) * stum;
+      targetBodyX -= stum * 0.34;
+      targetBodyZ += wob * 0.22;
+      targetHeadX += stum * 0.28;
+      targetHeadY = Math.max(-1.02, Math.min(1.02, targetHeadY + wob * 0.24));
+      targetBodyY -= stum * 0.08;
+      tLL += stum * 0.28;
+      tRL -= stum * 0.18;
+      tLK += stum * 0.35;
+      tRK += stum * 0.24;
+      if (!isAim && !isShoot) {
+        tLAZ += stum * 0.42;
+        tRAZ -= stum * 0.42;
+        tLA -= stum * 0.36;
+        tRA -= stum * 0.22;
+      }
+    }
+
     // Subtle damped 3rd-person damage/hit twitch (spine flinch + head snap)
     const twitch = Math.max(opts.hitTwitch ?? 0, (opts.hitFlash ?? 0) > 0 ? Math.min(1, (opts.hitFlash ?? 0) * 3.2) : 0);
     if (twitch > 0.01) {
@@ -2212,31 +2605,92 @@ export class PlayerRig {
       targetHeadY = Math.max(-1.02, Math.min(1.02, targetHeadY + flinch * 0.18));
     }
 
+    if (this.shadowCircle && !isSwim) {
+      this.shadowCircle.visible = !this.shadowOnlyMode && (opts.alive !== false);
+    }
+    // Smoothly damp torso blade twist (prevents pistol shot rotation snapping AND remote twist accumulation)
+    const kTwist = 1 - Math.exp(-dt * 8.5);
+    this.bodyTwistBlend += (bodyTwistYaw - this.bodyTwistBlend) * kTwist;
+    const baseYaw = opts.baseBodyYaw !== undefined
+      ? opts.baseBodyYaw
+      : this.bodyGroup.rotation.y - this.bodyTwistBlend;
+    const effBodyYaw = baseYaw + this.bodyTwistBlend;
+    const targetBodyPosX = Math.sin(baseYaw) * targetBodyPosZ;
+    const targetBodyPosWorldZ = Math.cos(baseYaw) * targetBodyPosZ;
+    this.bodyGroup.position.x += (targetBodyPosX - this.bodyGroup.position.x) * smooth;
     this.bodyGroup.position.y += (targetBodyY - this.bodyGroup.position.y) * smooth;
-    this.bodyGroup.position.z += (targetBodyPosZ - this.bodyGroup.position.z) * smooth;
+    this.bodyGroup.position.z += (targetBodyPosWorldZ - this.bodyGroup.position.z) * smooth;
+    this.bodyGroup.rotation.y = effBodyYaw;
     dampX(this.bodyGroup, targetBodyX, smoothSlow);
     dampZ(this.bodyGroup, targetBodyZ, smooth);
-    // Independent head layer with realistic clamped yaw/pitch (never owl-turns!)
+    // Independent head layer counter-rotates against bodyTwistBlend so eyes track straight down the barrel!
     dampX(this.headPivot, targetHeadX, smooth);
-    dampY(this.headPivot, targetHeadY, smooth);
+    dampY(this.headPivot, Math.max(-1.02, Math.min(1.02, targetHeadY - this.bodyTwistBlend * 0.92)), smooth);
     dampZ(this.headPivot, targetHeadZ, smooth);
 
-    dampX(this.leftArm, tLA);
-    dampY(this.leftArm, tLAY);
-    dampZ(this.leftArm, tLAZ);
-    dampX(this.leftElbow, tLE);
+    const armSmooth = snapPaddleArms ? 1 - Math.exp(-dt * 28) : smooth;
+    dampX(this.leftArm, tLA, armSmooth);
+    dampY(this.leftArm, tLAY, armSmooth);
+    dampZ(this.leftArm, tLAZ, armSmooth);
+    dampX(this.leftElbow, tLE, armSmooth);
 
-    dampX(this.rightArm, tRA);
-    dampY(this.rightArm, tRAY);
-    dampZ(this.rightArm, tRAZ);
-    dampX(this.rightElbow, tRE);
+    dampX(this.rightArm, tRA, armSmooth);
+    dampY(this.rightArm, tRAY, armSmooth);
+    dampZ(this.rightArm, tRAZ, armSmooth);
+    dampX(this.rightElbow, tRE, armSmooth);
 
+    // Exact analytical 2-bone arm IK: lock support (left) hand directly onto weapon foregrip/pistol grip
+    const heldLowerIk = (this.lastHeldItemKey || '').toLowerCase();
+    const isPistolIk =
+      heldLowerIk.includes('pistol') ||
+      heldLowerIk.includes('revolver') ||
+      heldLowerIk.includes('9mm') ||
+      heldLowerIk.includes('1911') ||
+      heldLowerIk.includes('deagle') ||
+      heldLowerIk.includes('22lr') ||
+      heldLowerIk.includes('mac10') ||
+      heldLowerIk.includes('uzi_micro');
+    const canUseTwoHandIk =
+      this.heldGun.visible &&
+      !this.heldBow.visible &&
+      !isReload &&
+      !isLoot &&
+      !isInteract &&
+      !isShove &&
+      !isEat &&
+      !isSwim &&
+      !isLadder &&
+      !isSlide &&
+      !isProne &&
+      vehicle !== 'bike' &&
+      vehicle !== 'moped' &&
+      vehicle !== 'kayak' &&
+      (!isPistolIk || isAim || isShoot);
+    const targetIkBlend = canUseTwoHandIk ? 1 : 0;
+    const kIk = 1 - Math.exp(-dt * (targetIkBlend > this.twoHandIkBlend ? 16 : 12));
+    this.twoHandIkBlend += (targetIkBlend - this.twoHandIkBlend) * kIk;
+    if (this.twoHandIkBlend > 0.01 && this.heldGun.visible) {
+      applyTwoHandGunIk({
+        rightArm: this.rightArm,
+        rightElbow: this.rightElbow,
+        weaponObj: this.heldGun,
+        leftArm: this.leftArm,
+        leftElbow: this.leftElbow,
+        weaponCode: this.lastHeldItemKey,
+        rigKind: 'player',
+        blend: this.twoHandIkBlend,
+      });
+    } else {
+      resetHumanoidShoulders(this.leftArm, this.rightArm);
+    }
+
+    const legYawCounter = targetBodyYawBias - this.bodyTwistBlend * 0.55;
     dampX(this.leftLeg, tLL);
-    dampY(this.leftLeg, targetBodyYawBias, smoothSlow);
+    dampY(this.leftLeg, legYawCounter, smoothSlow);
     dampZ(this.leftLeg, tLLZ);
     dampX(this.leftKnee, tLK);
     dampX(this.rightLeg, tRL);
-    dampY(this.rightLeg, targetBodyYawBias, smoothSlow);
+    dampY(this.rightLeg, legYawCounter, smoothSlow);
     dampZ(this.rightLeg, tRLZ);
     dampX(this.rightKnee, tRK);
   }
@@ -2266,6 +2720,10 @@ export class PlayerRig {
     this.staticGeos.length = 0;
     this.staticMats.length = 0;
     this.staticTexs.length = 0;
+    if (this.goreStumpAssets) {
+      this.goreStumpAssets.dispose();
+      this.goreStumpAssets = null;
+    }
     this.root.parent?.remove(this.root);
   }
 }

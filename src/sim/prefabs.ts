@@ -167,23 +167,16 @@ export function clearDoorApproach(
 ): void {
   const perpX = outDz !== 0 ? 1 : 0;
   const perpZ = outDx !== 0 ? 1 : 0;
-  const isPavedGround =
-    groundBlock === BLOCK_IDS.ASPHALT_HIGHWAY ||
-    groundBlock === BLOCK_IDS.CRACKED_ASPHALT ||
-    groundBlock === BLOCK_IDS.POURED_CONCRETE;
   for (let d = 1; d <= depth; d++) {
     const cx = doorVx + outDx * d;
     const cz = doorVz + outDz * d;
-    // Never step downward into a flat paved street or sidewalk — prevents holes in front of town doors!
-    const targetGroundY =
-      d <= 2 || isPavedGround
-        ? floorY - 1
-        : Math.max(2, floorY - 1 - Math.floor((d - 2) / 2));
+    // Keep doorway apron flush at floorY - 1 across the full approach depth so
+    // flat yards, sidewalks, and barn aprons NEVER get carved into a sunken pit.
+    const targetGroundY = floorY - 1;
     for (let w = -halfWidth; w <= halfWidth; w++) {
       const vx = cx + perpX * w;
       const vz = cz + perpZ * w;
-      // Preserve any stairs, porch planks, roads, or sidewalks already placed at the doorway threshold
-      const curFloor = world.getBlock(vx, floorY - 1, vz);
+      const curFloor = world.getBlock(vx, targetGroundY, vz);
       const isProtectedFloor =
         curFloor === BLOCK_IDS.PINE_FLOOR_PLANK ||
         curFloor === BLOCK_IDS.PINE_STAIRS ||
@@ -193,22 +186,36 @@ export function clearDoorApproach(
         curFloor === BLOCK_IDS.ASPHALT_HIGHWAY ||
         curFloor === BLOCK_IDS.CRACKED_ASPHALT ||
         curFloor === BLOCK_IDS.POURED_CONCRETE ||
+        curFloor === BLOCK_IDS.REINFORCED_CONCRETE ||
         curFloor === BLOCK_IDS.CREEK_GRAVEL ||
+        curFloor === BLOCK_IDS.TOWN_BRICK_WALL ||
+        curFloor === BLOCK_IDS.COBBLESTONE_WALL ||
+        curFloor === BLOCK_IDS.WIND_RIVER_GRANITE ||
+        curFloor === BLOCK_IDS.RED_DESERT_SANDSTONE ||
         curFloor === BLOCK_IDS.ASPHALT_HIGHWAY_SLAB ||
         curFloor === BLOCK_IDS.CRACKED_ASPHALT_SLAB ||
         curFloor === BLOCK_IDS.POURED_CONCRETE_SLAB;
       if (!isProtectedFloor) {
         // Fill solid ground underneath if terrain drops off sharply outside the door
-        for (let y = Math.max(2, targetGroundY - 3); y <= targetGroundY; y++) {
+        for (let y = Math.max(2, targetGroundY - 5); y <= targetGroundY; y++) {
           const b = world.getBlock(vx, y, vz);
           if (b === BLOCK_IDS.AIR || b === BLOCK_IDS.SNOWMELT_WATER) {
             world.setBlock(vx, y, vz, y === targetGroundY ? groundBlock : BLOCK_IDS.DRY_BENTONITE_CLAY, false);
           }
         }
-        // Carve obstructing hillside/dirt/foliage above the approach path (capped at door height)
+        // Carve obstructing hillside/dirt/foliage above the approach path (preserve doors, stairs, fences, and canopies!)
         for (let y = targetGroundY + 1; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
-          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_STAIRS && b !== BLOCK_IDS.BRICK_STAIRS && b !== BLOCK_IDS.CONCRETE_STAIRS) {
+          if (
+            b !== BLOCK_IDS.AIR &&
+            b !== BLOCK_IDS.PINE_DOOR_PANEL &&
+            b !== BLOCK_IDS.IRON_DOOR_CLOSED &&
+            b !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED &&
+            b !== BLOCK_IDS.PINE_STAIRS &&
+            b !== BLOCK_IDS.BRICK_STAIRS &&
+            b !== BLOCK_IDS.CONCRETE_STAIRS &&
+            b !== BLOCK_IDS.COBBLESTONE_STAIRS
+          ) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
           }
         }
@@ -216,7 +223,12 @@ export function clearDoorApproach(
         // Clear door-height headroom without punching holes through porch eaves, canopies, or shed roofs
         for (let y = floorY; y <= floorY + 3; y++) {
           const b = world.getBlock(vx, y, vz);
-          if (b !== BLOCK_IDS.AIR && b !== BLOCK_IDS.PINE_DOOR_PANEL && b !== BLOCK_IDS.IRON_DOOR_CLOSED) {
+          if (
+            b !== BLOCK_IDS.AIR &&
+            b !== BLOCK_IDS.PINE_DOOR_PANEL &&
+            b !== BLOCK_IDS.IRON_DOOR_CLOSED &&
+            b !== BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED
+          ) {
             world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
           }
         }
@@ -599,7 +611,7 @@ export function buildPropAndContainerColliders(
         }
       }
     } else if (p.kind === 'water_tower') {
-      const wtBoxes = getWaterTowerColliderBoxes(p.x, p.y, p.z);
+      const wtBoxes = getWaterTowerColliderBoxes(p.x, p.y, p.z, p.yaw ?? 0);
       for (let i = 0; i < wtBoxes.length; i++) boxes.push(wtBoxes[i]);
     }
   }
@@ -607,46 +619,61 @@ export function buildPropAndContainerColliders(
   for (const c of containers) {
     switch (c.kind) {
       case 'luggage':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.16, 0, 0.68, 0.32, 0.46);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.175, 0, 0.68, 0.35, 0.46);
+        break;
+      case 'duffle_bag':
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.165, 0, 0.72, 0.33, 0.34);
+        break;
+      case 'backpack_loot':
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.25, 0, 0.46, 0.50, 0.34);
+        break;
+      case 'bird_nest':
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.05, 0, 0.34, 0.10, 0.34);
         break;
       case 'ambulance_med':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.44, 0, 0.76, 0.88, 0.46);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.51, 0, 0.86, 1.02, 0.51);
         break;
       case 'grocery_shelf':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.725, 0, 1.35, 1.45, 0.46);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.75, 0, 1.38, 1.50, 0.46);
         break;
       case 'gun_case':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.50, 0, 1.25, 1.00, 0.54);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.535, 0, 1.30, 1.07, 0.58);
         break;
       case 'dresser':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.43, 0, 0.95, 0.86, 0.52);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.445, 0, 1.04, 0.89, 0.56);
         break;
       case 'footlocker':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.24, 0, 0.94, 0.48, 0.52);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.24, 0, 0.96, 0.48, 0.52);
         break;
       case 'vault_locker':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.86, 0, 0.84, 1.72, 0.58);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.89, 0, 0.90, 1.78, 0.62);
         break;
       case 'rad_barrel':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.43, 0, 0.60, 0.86, 0.60);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.44, 0, 0.61, 0.88, 0.61);
+        break;
+      case 'airdrop_pallet':
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.385, 0, 1.38, 0.77, 1.24);
+        break;
+      case 'distress_cache':
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.18, 0, 0.84, 0.36, 0.58);
         break;
       case 'bed':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.28, 0, 1.06, 0.56, 1.86);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.27, 0, 1.06, 0.54, 1.86);
         break;
       case 'bedroll':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.08, 0, 0.88, 0.16, 1.82);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.08, 0, 0.88, 0.16, 1.84);
         break;
       case 'couch':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.24, 0, 1.68, 0.48, 0.78);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.215, 0, 1.74, 0.43, 0.80);
         pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.62, -0.30, 1.68, 0.56, 0.18);
         break;
       case 'coffee_table':
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.21, 0, 1.12, 0.42, 0.64);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.22, 0, 1.16, 0.44, 0.66);
         break;
       case 'crate':
       case 'table':
       default:
-        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.32, 0, 0.78, 0.64, 0.78);
+        pushRotatedBox(c.x, c.y, c.z, c.yaw, 0, 0.35, 0, 0.78, 0.70, 0.78);
         break;
     }
   }
@@ -664,7 +691,7 @@ export function buildPropLadderZones(props: WorldPropPlacement[]): SolidCollider
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
     if (p.kind === 'water_tower') {
-      zones.push(getWaterTowerLadderZone(p.x, p.y, p.z));
+      zones.push(getWaterTowerLadderZone(p.x, p.y, p.z, p.yaw ?? 0));
     }
   }
   return zones;

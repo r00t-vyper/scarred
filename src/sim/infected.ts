@@ -702,6 +702,8 @@ export interface InfectedEntity {
   stumbleDirX?: number;
   stumbleDirZ?: number;
   stumbleZone?: 'head' | 'torso' | 'limbs';
+  woundedArm?: 'none' | 'left' | 'right';
+  woundedLeg?: 'none' | 'left' | 'right';
   state: 'idle' | 'investigate' | 'chase' | 'windup' | 'recover' | 'eat';
   targetX: number;
   targetZ: number;
@@ -1092,7 +1094,7 @@ export function spawnAlertedInfectedPack(
     const spot = findGroundedNpcSpot(world, rx, rz, 0.3, 1.68, true);
     if (!spot) continue;
     const arch = arches[(i + Math.floor(Math.random() * arches.length)) % arches.length];
-    const yawToTarget = Math.atan2(-(targetX - spot.x), -(targetZ - spot.z));
+    const yawToTarget = Math.atan2(targetX - spot.x, targetZ - spot.z);
     const z = makeInfectedEntity(arch, spot.x, spot.y, spot.z, yawToTarget, hpMult, false);
     z.state = 'investigate';
     z.targetX = targetX;
@@ -1561,6 +1563,13 @@ export function applyInfectedBallisticHit(
       ? specificLimb
       : null;
 
+  if (zone === 'limbs' && inf.alive) {
+    if (specificLimb === 'leftArm') inf.woundedArm = 'left';
+    else if (specificLimb === 'rightArm') inf.woundedArm = 'right';
+    else if (specificLimb === 'leftLeg') inf.woundedLeg = 'left';
+    else if (specificLimb === 'rightLeg') inf.woundedLeg = 'right';
+  }
+
   if (zone === 'limbs' && legTarget && inf.alive) {
     inf.legHp ??= {
       leftLeg: Math.max(20, Math.round(inf.maxHp * 0.34)),
@@ -1724,9 +1733,13 @@ export function stepInfectedAI(
   playerBlockingMelee = false,
 ): {
   playerHit?: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number; blocked?: boolean };
+  playerHits?: Array<{ zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number; blocked?: boolean }>;
   raiderKilledId?: number;
+  raiderKilledIds?: number[];
   wildlifeKilledId?: number;
+  wildlifeKilledIds?: number[];
   npcKilledId?: string;
+  npcKilledIds?: string[];
   telegraphTriggered: boolean;
   eatingTriggered: boolean;
   woodBreached?: { vx: number; vy: number; vz: number };
@@ -1735,9 +1748,13 @@ export function stepInfectedAI(
 } {
   infectedAiTick = (infectedAiTick + 1) | 0;
   let playerHit: { zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number; blocked?: boolean } | undefined;
+  const playerHits: Array<{ zone: HitZoneId; damage: number; attackerLabel: string; victimChar?: CharacterState; attackerX?: number; attackerZ?: number; blocked?: boolean }> = [];
   let raiderKilledId: number | undefined;
+  const raiderKilledIds: number[] = [];
   let wildlifeKilledId: number | undefined;
+  const wildlifeKilledIds: number[] = [];
   let npcKilledId: string | undefined;
+  const npcKilledIds: string[] = [];
   let telegraphTriggered = false;
   let eatingTriggered = false;
   let woodBreached: { vx: number; vy: number; vz: number } | undefined;
@@ -2125,10 +2142,12 @@ export function stepInfectedAI(
       if (!perceived && inf.state === 'idle') {
         const windLen = Math.hypot(climate.windX, climate.windZ);
         for (const sc of scents) {
+          if (sc.intensity <= 0.15) continue;
           const sdx = inf.x - sc.x;
           const sdz = inf.z - sc.z;
-          const sd = Math.hypot(sdx, sdz);
-          if (sc.intensity <= 0.15 || sd > 12) continue;
+          const sd2 = sdx * sdx + sdz * sdz;
+          if (sd2 > 144) continue;
+          const sd = Math.sqrt(sd2);
           const downwindAlign = windLen > 0.2 && sd > 0.5 ? (sdx * climate.windX + sdz * climate.windZ) / (sd * windLen) : 0;
           const maxScentRange = 7.0 + downwindAlign * 4.5;
           if (sd < maxScentRange && hasLosBetween(inf.x, infEyeY, inf.z, sc.x, inf.y + 0.8, sc.z)) {
@@ -2256,6 +2275,7 @@ export function stepInfectedAI(
             lockedRaider.alive = false;
             lockedRaider.koTimer = 0.01;
             raiderKilledId = lockedRaider.id;
+            raiderKilledIds.push(lockedRaider.id);
             if (!playerVulnerable || distP > 6.5) {
               inf.state = 'eat';
               inf.eatTimer = 3.5;
@@ -2279,6 +2299,7 @@ export function stepInfectedAI(
           if (lockedNpc.hp <= 0) {
             lockedNpc.alive = false;
             npcKilledId = lockedNpc.id;
+            npcKilledIds.push(lockedNpc.id);
             if (!playerVulnerable || distP > 6.5) {
               inf.state = 'eat';
               inf.eatTimer = 3.6;
@@ -2302,6 +2323,7 @@ export function stepInfectedAI(
             lockedWild.alive = false;
             lockedWild.fallTimer = 0;
             wildlifeKilledId = lockedWild.id;
+            wildlifeKilledIds.push(lockedWild.id);
             inf.state = 'eat';
             inf.eatTimer = 3.8;
             inf.eatTargetX = lockedWild.x;
@@ -2339,7 +2361,9 @@ export function stepInfectedAI(
             inf.lastAnkleAttackAt = Date.now();
           }
           applyPlayerTrauma(activePlayer, hitZone, finalDmg, bleed, fracChance);
-          playerHit = { zone: hitZone, damage: finalDmg, attackerLabel: isInfectedCrawling(inf) ? 'Crawler (Ankle Bite)' : spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z, blocked };
+          const hitRec = { zone: hitZone, damage: finalDmg, attackerLabel: isInfectedCrawling(inf) ? 'Crawler (Ankle Bite)' : spec.label, victimChar: activePlayer, attackerX: inf.x, attackerZ: inf.z, blocked };
+          playerHit = hitRec;
+          playerHits.push(hitRec);
         }
         windupTargets.delete(inf.id);
         if (!enteredEat) {
@@ -2450,10 +2474,11 @@ export function stepInfectedAI(
 
     let desiredX = inf.targetX;
     let desiredZ = inf.targetZ;
-    let moveSpeed = (isCrawlingNow ? Math.min(spec.baseSpeedMs, 0.92) : spec.baseSpeedMs) * coldPenalty;
+    const zLegMult = !isCrawlingNow && (inf.woundedLeg === 'left' || inf.woundedLeg === 'right') ? 0.52 : 1.0;
+    let moveSpeed = (isCrawlingNow ? Math.min(spec.baseSpeedMs, 0.92) : spec.baseSpeedMs) * coldPenalty * zLegMult;
 
     if (inf.state === 'chase') {
-      moveSpeed = (isCrawlingNow ? Math.min(spec.chaseSpeedMs, 1.45) : spec.chaseSpeedMs) * coldPenalty;
+      moveSpeed = (isCrawlingNow ? Math.min(spec.chaseSpeedMs, 1.45) : spec.chaseSpeedMs) * coldPenalty * zLegMult;
       if (inf.archetype === 'brisk_jogger' && distP < 10) moveSpeed *= 1.15;
       // Pack flanking slots so hordes surround rather than stacking in one line
       if (perceived && chaseTargetKind === 'player' && distP > 2.2 && distP < 12) {
@@ -2630,8 +2655,8 @@ export function stepInfectedAI(
           const footVy = Math.floor((inf.y + 0.08) / VOXEL_SIZE);
           for (let ci = 0; ci < 2; ci++) {
             const checkVy = ci === 0 ? footVy + 1 : footVy;
-            if (world.isSolid(nextVx, checkVy, nextVz)) {
-              const checkId = world.getBlock(nextVx, checkVy, nextVz);
+            const checkId = world.getBlock(nextVx, checkVy, nextVz);
+            if (checkId !== BLOCK_IDS.AIR) {
               const tr = getBlockTrait(checkId);
               const isClosedDoor = Boolean(tr?.isDoor && !tr.doorOpen);
               const isDoorOrBarricade = Boolean(
@@ -2742,10 +2767,9 @@ export function stepInfectedAI(
         if (!isRelaxingTrapped) {
           if (inf.steerHoldTimer <= 0) {
             inf.steerBias *= -1;
-            inf.steerHoldTimer = 0.5;
+            inf.steerHoldTimer = 1.2;
+            sharedInfectedPathCache.clear(inf.id);
           }
-          // Force path recompute next tick if blocked unexpectedly
-          sharedInfectedPathCache.clear(inf.id);
         }
         applySimpleGravity(inf, npcRadius);
       }
@@ -2766,7 +2790,7 @@ export function stepInfectedAI(
         inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + fdy * (1 - Math.exp(-10 * dt));
         inf.stridePhase += dt * 4.5;
       }
-      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !bangingClosedDoorNow && !isRelaxingTrapped, moved, dt, 4.1);
+      sharedInfectedTrappedRegister.update(inf.id, inf.x, inf.z, !breachingWoodNow && !isRelaxingTrapped, moved, dt, 4.1);
 
       // Smooth crawler terrain-slope pitch conformance
       if (isCrawlingNow) {
@@ -2836,9 +2860,13 @@ export function stepInfectedAI(
 
   return {
     playerHit,
+    playerHits,
     raiderKilledId,
+    raiderKilledIds,
     wildlifeKilledId,
+    wildlifeKilledIds,
     npcKilledId,
+    npcKilledIds,
     telegraphTriggered,
     eatingTriggered,
     woodBreached,

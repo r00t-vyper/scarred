@@ -31140,7 +31140,6 @@ var HalfVoxelWorld = class {
     /** Multi-part solid AABB colliders for world props (HL-482 plane) and furniture/crates */
     this.extraColliders = [];
     this.extraColliderCols = /* @__PURE__ */ new Map();
-    this.ladderZones = [];
     this.surfaceYCache = /* @__PURE__ */ new Map();
     this.radiationIndexMap = /* @__PURE__ */ new Map();
     this.waterFlowQueue = [];
@@ -31969,12 +31968,6 @@ var HalfVoxelWorld = class {
         if (tr?.isLadder) return true;
       }
     }
-    for (let i = 0; i < this.ladderZones.length; i++) {
-      const lz = this.ladderZones[i];
-      if (x >= lz.minX && x <= lz.maxX && z >= lz.minZ && z <= lz.maxZ && y + 1.48 >= lz.minY && y - 0.08 <= lz.maxY) {
-        return true;
-      }
-    }
     return false;
   }
   /**
@@ -32221,15 +32214,6 @@ var HalfVoxelWorld = class {
   }
   getExtraColliders() {
     return this.extraColliders;
-  }
-  setLadderZones(zones) {
-    this.ladderZones = zones.slice();
-  }
-  addLadderZones(zones) {
-    for (let i = 0; i < zones.length; i++) this.ladderZones.push(zones[i]);
-  }
-  getLadderZones() {
-    return this.ladderZones;
   }
   /**
    * Returns top water surface elevation (meters) if there is water at (worldX, worldZ)
@@ -33417,50 +33401,6 @@ function stampBackyardShed(world, x0, z0, floorY, callbacks, hideVaultHatch = fa
     )
   );
   return { hatchVx, hatchVz };
-}
-
-// src/sim/truckSpawner.ts
-function isVehiclePoseClearOfBuildings(world, cx, groundY, cz, yaw, kind) {
-  const halfLen = kind === "moving_truck" ? 2.95 : kind === "broken_ambulance" ? 2.25 : kind === "broken_pickup" ? 2.1 : 1.95;
-  const halfWid = kind === "moving_truck" ? 1.28 : kind === "broken_ambulance" ? 1.05 : 0.98;
-  const bodyH = kind === "moving_truck" ? 2.65 : kind === "broken_ambulance" ? 2.25 : 1.65;
-  const cosY = Math.cos(yaw);
-  const sinY = Math.sin(yaw);
-  const baseVy = Math.floor((groundY + 0.12) / VOXEL_SIZE);
-  const maxBodyVy = Math.min(world.sizeY - 1, Math.floor((groundY + bodyH) / VOXEL_SIZE));
-  const roofCheckMaxVy = Math.min(world.sizeY - 1, baseVy + 13);
-  const xSamples = [-halfLen, -halfLen * 0.45, 0, halfLen * 0.45, halfLen];
-  const zSamples = [-halfWid, 0, halfWid];
-  for (let xi = 0; xi < xSamples.length; xi++) {
-    const lx = xSamples[xi];
-    for (let zi = 0; zi < zSamples.length; zi++) {
-      const lz = zSamples[zi];
-      const wx = cx + lx * cosY + lz * sinY;
-      const wz = cz - lx * sinY + lz * cosY;
-      const vx = Math.floor(wx / VOXEL_SIZE);
-      const vz = Math.floor(wz / VOXEL_SIZE);
-      for (let vy = baseVy + 1; vy <= maxBodyVy; vy++) {
-        const id = world.getBlock(vx, vy, vz);
-        if (id === BLOCK_IDS.AIR) continue;
-        const tr = getBlockTrait(id);
-        if (!tr) continue;
-        if (tr.isFoliage || tr.isLiquid) continue;
-        if (tr.isSolid || tr.isDoor || tr.isFence || tr.isTreeLog) {
-          return false;
-        }
-      }
-      if (xi >= 1 && xi <= 3 && zi === 1) {
-        for (let vy = maxBodyVy + 1; vy <= roofCheckMaxVy; vy++) {
-          const id = world.getBlock(vx, vy, vz);
-          if (id === BLOCK_IDS.AIR) continue;
-          const tr = getBlockTrait(id);
-          if (!tr || tr.isFoliage || tr.isLiquid) continue;
-          if (tr.isSolid) return false;
-        }
-      }
-    }
-  }
-  return true;
 }
 
 // src/sim/gearRegistry.ts
@@ -38729,7 +38669,7 @@ function generateProceduralTownPlan(cx, cz, seed, name, floorVy, forceAbandoned)
       const vBox = { minX: vx - hx, maxX: vx + hx, minZ: vz - hz, maxZ: vz + hz };
       let blocked = false;
       for (const bb of buildingBoxes) {
-        if (boxesOverlap2D(vBox, bb, 3.5)) {
+        if (boxesOverlap2D(vBox, bb, 1.5)) {
           blocked = true;
           break;
         }
@@ -39965,6 +39905,14 @@ function stampTownWaterTower(ctx, wtVx, wtVz, townY, townName, texSeed) {
   world.setBlock(wtVx, townY - 1, wtVz, BLOCK_IDS.POURED_CONCRETE, false);
   world.setBlock(wtVx, townY, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
   world.setBlock(wtVx, townY + 1, wtVz, BLOCK_IDS.WATER_TOWER_PIPE, false);
+  const ladderVz = wtVz + Math.round(WATER_TOWER_DIMS.ladderOffsetZM / VOXEL_SIZE);
+  const ladderTopVy = townY + Math.round(WATER_TOWER_DIMS.catwalkHeightM / VOXEL_SIZE);
+  for (let vy = townY; vy < ladderTopVy; vy++) {
+    world.setBlock(wtVx, vy, ladderVz, BLOCK_IDS.RUSTED_METAL_LADDER, false);
+    world.setBlockFacing(wtVx, vy, ladderVz, 0);
+  }
+  world.setBlock(wtVx - 1, ladderTopVy - 1, ladderVz - 1, BLOCK_IDS.WATER_TOWER_CATWALK, false);
+  world.setBlock(wtVx + 1, ladderTopVy - 1, ladderVz - 1, BLOCK_IDS.WATER_TOWER_CATWALK, false);
   ctx.registerProp(
     makeProp(
       "water_tower",
@@ -42829,7 +42777,7 @@ function applyWeatherPreset(climate, preset, immediate = false, preserveTime = f
     climate.snowIntensity = targetSnow;
     climate.visibilityM = targetVis;
   }
-  climate.weatherHoldTimer = preset === "rain" || preset === "thunder" || preset === "squall" ? 320 + Math.random() * 240 : 180 + Math.random() * 140;
+  climate.weatherHoldTimer = 180 + Math.random() * 140;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
 }
@@ -42845,13 +42793,12 @@ function stepClimate(climate, dt) {
   climate.weatherHoldTimer -= dt;
   if (climate.weatherHoldTimer <= 0) {
     const roll = Math.random();
-    const nextWeather = roll < 0.38 ? "clear" : roll < 0.52 ? "cloudy" : roll < 0.64 ? "fog" : roll < 0.74 ? "chinook" : roll < 0.87 ? "rain" : roll < 0.93 ? "squall" : roll < 0.975 ? "thunder" : "blizzard";
+    const nextWeather = roll < 0.48 ? "clear" : roll < 0.66 ? "fog" : roll < 0.84 ? "chinook" : roll < 0.975 ? "squall" : "blizzard";
     applyWeatherPreset(climate, nextWeather, false, true);
-    climate.weatherHoldTimer = nextWeather === "rain" || nextWeather === "thunder" || nextWeather === "squall" ? 340 + Math.random() * 240 : 180 + Math.random() * 180;
+    climate.weatherHoldTimer = 180 + Math.random() * 180;
   }
-  const lerpK = Math.min(1, dt * 0.06);
-  const rainLerpK = Math.min(1, dt * 0.028);
-  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * rainLerpK;
+  const lerpK = Math.min(1, dt * 0.08);
+  if (climate.targetRain !== void 0) climate.rainIntensity += (climate.targetRain - climate.rainIntensity) * lerpK;
   if (climate.targetSnow !== void 0) climate.snowIntensity += (climate.targetSnow - climate.snowIntensity) * lerpK;
   if (climate.targetWindMs !== void 0) climate.windSpeedMs += (climate.targetWindMs - climate.windSpeedMs) * lerpK;
   if (climate.targetVisibilityM !== void 0) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
@@ -42860,11 +42807,10 @@ function stepClimate(climate, dt) {
   const effWind = Math.max(1.2, climate.windSpeedMs + gust);
   climate.windX = Math.cos(climate.windDirRad) * effWind;
   climate.windZ = Math.sin(climate.windDirRad) * effWind;
-  const targetWet = climate.rainIntensity > 0.08 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0;
-  const wetRate = targetWet > climate.surfaceWetness ? 0.045 : 0.014;
-  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * wetRate);
+  const targetWet = climate.rainIntensity > 0.1 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0.04;
+  climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * 0.12);
   const targetSnow = climate.snowIntensity > 0.1 ? 0.9 : climate.ambientTempC < -2 ? 0.45 : 0;
-  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.06);
+  climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.08);
 }
 function sampleRiverFactor(vx, vz, seed = activeWorldSeed) {
   const warpX = (fbm2D(vx * 42e-4, vz * 42e-4, seed + 51, 3) - 0.5) * 58;
@@ -43709,22 +43655,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
     pendingNewContainers.push(finalC);
   };
   const registerProp = (p) => {
-    const isVehicle = p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "moving_truck";
-    if (isVehicle) {
-      if (!isVehiclePoseClearOfBuildings(world, p.x, p.y, p.z, p.yaw, p.kind)) {
-        return;
-      }
-      const overlapVeh = props.some((o) => {
-        if (o.kind !== "broken_pickup" && o.kind !== "broken_sedan" && o.kind !== "broken_ambulance" && o.kind !== "moving_truck") {
-          return false;
-        }
-        const dx = o.x - p.x;
-        const dz = o.z - p.z;
-        return dx * dx + dz * dz < 19.36;
-      });
-      if (overlapVeh) return;
-    }
-    const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || isVehicle || p.kind === "street_sign" || p.kind === "street_lamp";
+    const isExempt = p.kind === "skeleton" || p.kind === "corpse_survivor" || p.kind === "corpse_worker" || p.kind === "crashed_plane" || p.kind === "broken_pickup" || p.kind === "broken_sedan" || p.kind === "broken_ambulance" || p.kind === "street_sign" || p.kind === "street_lamp";
     if (!isExempt) {
       const clashContainer = containers.some((c) => {
         if (Math.abs(c.y - p.y) >= 1.1) return false;
@@ -43734,7 +43665,7 @@ function generateWyomingWorld(seed = 430720, weather = "clear", startingBiome, o
       });
       const clashProp = props.some(
         (o) => {
-          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || o.kind === "moving_truck" || Math.abs(o.y - p.y) >= 1.1) {
+          if (o.kind === "skeleton" || o.kind.startsWith("corpse_") || o.kind.startsWith("broken_") || Math.abs(o.y - p.y) >= 1.1) {
             return false;
           }
           const dx = o.x - p.x;
@@ -45738,17 +45669,10 @@ var TERRACOTTA_RIDGE_CAP_ID = 177;
 var STANDING_SEAM_TIN_ROOF_ID = 178;
 var DARK_PINE_SHINGLE_ROOF_ID = 179;
 function xyzKey(vx, vz, y) {
-  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 0.75) + 32));
+  const yBucket = Math.max(0, Math.min(255, Math.floor(y / 1.5) + 16));
   const ix = Math.max(0, Math.min(131071, vx + 65536));
   const iz = Math.max(0, Math.min(131071, vz + 65536));
   return (ix * 131072 + iz) * 256 + yBucket;
-}
-function octileDist(dx, dz) {
-  const ax = Math.abs(dx);
-  const az = Math.abs(dz);
-  const mn = ax < az ? ax : az;
-  const mx = ax < az ? az : ax;
-  return mx + 0.41421356 * mn;
 }
 function isRoofBlockId(id) {
   return id === BLOCK_IDS.CEDAR_SHINGLE_ROOF || id === BLOCK_IDS.SLATE_ROOF_TILE || id === BLOCK_IDS.CORRUGATED_TIN_SHEET || id === TERRACOTTA_RIDGE_CAP_ID || id === STANDING_SEAM_TIN_ROOF_ID || id === DARK_PINE_SHINGLE_ROOF_ID;
@@ -45821,13 +45745,6 @@ function sampleCellTransition(world, vx, vz, fromY, opts, fromInWater = false) {
     }
     return null;
   }
-  const wallVy = Math.max(0, Math.min(world.sizeY - 1, Math.floor((surfaceY + 0.65) / VOXEL_SIZE)));
-  let wallAdj = 0;
-  if (getBlockTrait(world.getBlock(vx + 1, wallVy, vz))?.isSolid) wallAdj++;
-  if (getBlockTrait(world.getBlock(vx - 1, wallVy, vz))?.isSolid) wallAdj++;
-  if (getBlockTrait(world.getBlock(vx, wallVy, vz + 1))?.isSolid) wallAdj++;
-  if (getBlockTrait(world.getBlock(vx, wallVy, vz - 1))?.isSolid) wallAdj++;
-  extraCost += wallAdj * 0.16;
   _sampleTrOut.y = surfaceY;
   _sampleTrOut.extraCost = extraCost;
   _sampleTrOut.inWater = inWater;
@@ -45964,7 +45881,7 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   open.length = 0;
   const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
-  const startH = octileDist(gVx - sVx, gVz - sVz);
+  const startH = Math.hypot(gVx - sVx, gVz - sVz);
   nodes.push({
     vx: sVx,
     vz: sVz,
@@ -45988,12 +45905,12 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
     if (closed.has(cur.key)) continue;
     closed.set(cur.key, cur.passable);
     expansions++;
-    const curH = octileDist(gVx - cur.vx, gVz - cur.vz);
+    const curH = Math.hypot(gVx - cur.vx, gVz - cur.vz);
     if (curH < bestNodeH) {
       bestNodeH = curH;
       bestNodeIdx = curIdx;
     }
-    if (curH <= 1.25) {
+    if (curH <= 1.15) {
       bestNodeIdx = curIdx;
       break;
     }
@@ -46022,9 +45939,9 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
       const prevG = bestG.get(nk);
       if (prevG === void 0 || ng < prevG) {
         bestG.set(nk, ng);
-        const h = octileDist(gVx - nvx, gVz - nvz);
+        const h = Math.hypot(gVx - nvx, gVz - nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable });
         heapPush(open, nodes, idx);
       }
     }
@@ -46044,9 +45961,9 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
       const prevG = bestG.get(nk);
       if (prevG === void 0 || ng < prevG) {
         bestG.set(nk, ng);
-        const h = octileDist(gVx - nvx, gVz - nvz);
+        const h = Math.hypot(gVx - nvx, gVz - nvz);
         const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6 });
+        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.15, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6 });
         heapPush(open, nodes, idx);
       }
     }
@@ -46068,7 +45985,7 @@ function findLocalPath(world, startX, startY, startZ, goalX, goalZ, options) {
   let i = 0;
   while (i < raw.length) {
     let furthest = i;
-    const maxLook = Math.min(raw.length - 1, i + 16);
+    const maxLook = Math.min(raw.length - 1, i + 8);
     for (let j = maxLook; j > i; j--) {
       if (hasWalkableLine(world, curX, curY, curZ, raw[j].x, raw[j].z, opts)) {
         furthest = j;
@@ -46112,30 +46029,15 @@ var AiPathCache = class {
       }
     }
     let entry = this.entries.get(id);
-    let stuckRecompute = false;
     if (entry) {
       entry.lastUsedSec = this.simTimeSec;
       entry.ttlSec = Math.max(0, entry.ttlSec - dt);
       entry.failCooldownSec = Math.max(0, entry.failCooldownSec - dt);
-      const movedSq = (x - entry.lastProgressX) ** 2 + (z - entry.lastProgressZ) ** 2;
-      if (movedSq > 0.14 * 0.14) {
-        entry.lastProgressX = x;
-        entry.lastProgressZ = z;
-        entry.stuckTimerSec = 0;
-      } else {
-        entry.stuckTimerSec += dt;
-        if (entry.stuckTimerSec >= 0.6 && entry.failCooldownSec <= 0) {
-          stuckRecompute = true;
-          entry.stuckTimerSec = 0;
-          entry.lastProgressX = x;
-          entry.lastProgressZ = z;
-        }
-      }
       while (entry.wpIndex < entry.waypoints.length) {
         const wp = entry.waypoints[entry.wpIndex];
         const wdx = wp.x - x;
         const wdz = wp.z - z;
-        if (wdx * wdx + wdz * wdz < 0.48 * 0.48) {
+        if (wdx * wdx + wdz * wdz < 0.34 * 0.34) {
           entry.wpIndex++;
         } else {
           break;
@@ -46146,7 +46048,7 @@ var AiPathCache = class {
     const gdx = entry ? goalX - entry.goalX : 0;
     const gdz = entry ? goalZ - entry.goalZ : 0;
     const goalMovedSq = entry ? gdx * gdx + gdz * gdz : Infinity;
-    const needPath = forceRecompute || stuckRecompute || !entry || entry.failCooldownSec <= 0 && (goalMovedSq > 1.35 * 1.35 || entry.ttlSec <= 0 || remaining <= 0);
+    const needPath = forceRecompute || !entry || entry.failCooldownSec <= 0 && (goalMovedSq > 1.35 * 1.35 || entry.ttlSec <= 0 || remaining <= 0);
     if (needPath) {
       const dxGoal = goalX - x;
       const dzGoal = goalZ - z;
@@ -46157,12 +46059,9 @@ var AiPathCache = class {
           wpIndex: 0,
           goalX,
           goalZ,
-          ttlSec: waypoints.length > 0 ? 0.68 : 0.45,
+          ttlSec: waypoints.length > 0 ? 0.65 : 0.45,
           failCooldownSec: waypoints.length > 0 ? 0.12 : 0.35,
-          lastUsedSec: this.simTimeSec,
-          lastProgressX: x,
-          lastProgressZ: z,
-          stuckTimerSec: 0
+          lastUsedSec: this.simTimeSec
         };
         if (this.entries.size >= 256 && !this.entries.has(id)) {
           const firstKey = this.entries.keys().next().value;
@@ -46175,9 +46074,6 @@ var AiPathCache = class {
         entry.goalX = goalX;
         entry.goalZ = goalZ;
         entry.lastUsedSec = this.simTimeSec;
-        entry.lastProgressX = x;
-        entry.lastProgressZ = z;
-        entry.stuckTimerSec = 0;
       }
     }
     if (entry && entry.wpIndex < entry.waypoints.length) {
@@ -47785,15 +47681,16 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           }
         }
       }
-      if (!perceived && activePlayer.underRoof && distP < 8.5 && Math.abs(activePlayer.y - inf.y) < 3.5) {
-        const isMovingAudibly = activePlayer.vx * activePlayer.vx + activePlayer.vz * activePlayer.vz > 0.36;
-        const indoorDetectRange = activePlayer.stance === "prone" ? 0 : activePlayer.stance === "crouch" ? isMovingAudibly ? 4.2 : 0 : isMovingAudibly ? 7.8 : 2.8;
-        if (indoorDetectRange > 0 && distP < indoorDetectRange * Math.max(0.8, detectMult)) {
+      if (!perceived && activePlayer.underRoof && distP < 18 && Math.abs(activePlayer.y - inf.y) < 5.5) {
+        const indoorDetectRange = activePlayer.stance === "crouch" ? 9.5 : activePlayer.stance === "prone" ? 6.5 : 15;
+        if (distP < indoorDetectRange * Math.max(0.85, detectMult)) {
+          perceived = true;
+          chaseTargetKind = "player";
           inf.targetX = activePlayer.x;
           inf.targetZ = activePlayer.z;
-          inf.alertTimer = Math.max(inf.alertTimer, 6.5);
-          if (inf.state === "idle") {
-            inf.state = "investigate";
+          inf.alertTimer = Math.max(inf.alertTimer, 14);
+          if (inf.state === "idle" || inf.state === "investigate") {
+            inf.state = "chase";
           }
         }
       }
@@ -47849,10 +47746,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       const lockedWild = tgtKind === "wildlife" ? wCand && wCand.alive ? wCand : nearestWildlife : null;
       const strikeX = lockedRaider ? lockedRaider.x : lockedNpc ? lockedNpc.x : lockedWild ? lockedWild.x : activePlayer.x;
       const strikeZ = lockedRaider ? lockedRaider.z : lockedNpc ? lockedNpc.z : lockedWild ? lockedWild.z : activePlayer.z;
-      const strikeYaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
-      const strikeDy = Math.atan2(Math.sin(strikeYaw - inf.yaw), Math.cos(strikeYaw - inf.yaw));
-      const windupTurnRate = inf.archetype === "fresh_sprinter" ? 11.5 : inf.archetype === "ranch_heavy" ? 6.2 : 8.5;
-      inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + strikeDy * (1 - Math.exp(-windupTurnRate * dt));
+      inf.yaw = Math.atan2(strikeX - inf.x, strikeZ - inf.z);
       if (inf.attackWindupTimer <= 0) {
         let enteredEat = false;
         const vReach = isCrawlingNow ? 0.95 : 1.35;
@@ -48007,10 +47901,10 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
           const leader = hordeLeaders.get(inf.hordeId);
           const anchorX = leader ? leader.x : inf.homeX;
           const anchorZ = leader ? leader.z : inf.homeZ;
-          const driftAng = leader && leader.id !== inf.id ? leader.yaw + (Math.random() - 0.5) * 1.4 : Math.random() * Math.PI * 2;
-          const r = 1.6 + Math.random() * 3.8;
-          inf.targetX = anchorX + Math.sin(driftAng) * r;
-          inf.targetZ = anchorZ + Math.cos(driftAng) * r;
+          const ang = Math.random() * Math.PI * 2;
+          const r = 1.8 + Math.random() * 4;
+          inf.targetX = anchorX + Math.cos(ang) * r;
+          inf.targetZ = anchorZ + Math.sin(ang) * r;
         } else {
           const ang = Math.random() * Math.PI * 2;
           const r = 2 + Math.random() * 5;
@@ -48213,8 +48107,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
             const moveAng = velSpd > 0.15 ? Math.atan2(inf.vx, inf.vz) : ang;
             const rawDyaw = moveAng - inf.yaw;
             const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;
-            const turnRate = inf.archetype === "fresh_sprinter" ? 9.5 : inf.archetype === "brisk_jogger" ? 7.8 : inf.archetype === "ranch_heavy" || inf.archetype === "national_guard" ? 4.6 : 6.2;
-            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-turnRate * dt));
+            inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + dyaw * (1 - Math.exp(-7.5 * dt));
             inf.stridePhase += (vRes.horizontalAllowed ? velSpd : targetSpeed * 0.4) * dt * 2.4;
             moved = vRes.horizontalAllowed || Boolean(vRes.jumping);
             break;
@@ -48291,12 +48184,7 @@ function stepInfectedAI(infectedList, player, world, climate, sounds, scents, dt
       inf.vx *= Math.exp(-10 * dt);
       inf.vz *= Math.exp(-10 * dt);
       applySimpleGravity(inf, npcRadius);
-      if (inf.state === "investigate" && !perceived) {
-        const sweepRate = inf.archetype === "fresh_sprinter" ? 2.4 : 1.45;
-        const sweepAmp = 1.25;
-        inf.yaw = (Number.isFinite(inf.yaw) ? inf.yaw : 0) + Math.sin(infectedAiTick * 0.08 * sweepRate + inf.id * 1.7) * sweepAmp * dt;
-        inf.alertTimer = Math.max(0, inf.alertTimer - dt * 0.35);
-      } else if (toDist > 0.08) {
+      if (toDist > 0.08) {
         const targetYaw = Math.atan2(toTx, toTz);
         const rawDyaw = targetYaw - inf.yaw;
         const dyaw = Number.isFinite(rawDyaw) ? Math.atan2(Math.sin(rawDyaw), Math.cos(rawDyaw)) : 0;

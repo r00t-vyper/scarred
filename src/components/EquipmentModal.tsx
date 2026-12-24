@@ -81,6 +81,9 @@ interface EquipmentModalProps {
   onUpdateCustomTeam?: (team: CustomTeamDef) => void;
   onSaveCharacter: () => void;
   onSaveWorld: () => void;
+  onSortInventory?: () => void;
+  onAutoStackInventory?: () => void;
+  onSplitInventorySlot?: (slotIdx: number) => void;
   onClose: () => void;
 }
 
@@ -134,6 +137,9 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
   onUpdateCustomTeam,
   onSaveCharacter,
   onSaveWorld,
+  onSortInventory,
+  onAutoStackInventory,
+  onSplitInventorySlot,
   onClose,
 }) => {
   const [tab, setTab] = useState<ModalTab>(initialTab ?? hud.preferredDrawerTab ?? 'equipment');
@@ -678,7 +684,7 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
         </div>
 
         {/* 5-TAB RIVETED NAVIGATION BAR */}
-        <div className="grid grid-cols-5 gap-1.5 bg-[#24201c] px-3 pt-2 border-b-2 border-[#7b5236]">
+        <div role="tablist" aria-label="Field Kit tabs" className="grid grid-cols-5 gap-1.5 bg-[#24201c] px-3 pt-2 border-b-2 border-[#7b5236]">
           {[
             { id: 'equipment' as const, label: 'Equipment', icon: Backpack },
             { id: 'skills' as const, label: 'Skills', icon: Award },
@@ -692,6 +698,8 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
               <button
                 key={t.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setTab(t.id)}
                 className={`${active ? 'scarred-kit-tab-active -mb-[2px]' : 'scarred-kit-tab'} flex items-center justify-center gap-1.5 py-1.5 font-display text-sm font-bold uppercase tracking-[0.12em] cursor-pointer`}
               >
@@ -957,6 +965,15 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                           </button>
                         );
                       })()}
+                      {onSplitInventorySlot && selectedItem.quantity > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => onSplitInventorySlot(selectedSlotIdx)}
+                          className="scarred-btn-iron px-2 py-0.5 font-mono text-[9px] font-bold uppercase cursor-pointer"
+                        >
+                          Split
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -969,9 +986,29 @@ export const EquipmentModal: React.FC<EquipmentModalProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <span className="font-mono text-[9px] text-[#9b8f82]">
-                      Double-click or drag gear to equip &middot; Hover bags for fullness
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {onAutoStackInventory && (
+                        <button
+                          type="button"
+                          onClick={onAutoStackInventory}
+                          className="scarred-btn-iron px-2 py-0.5 font-mono text-[9px] font-bold uppercase cursor-pointer"
+                        >
+                          Stack
+                        </button>
+                      )}
+                      {onSortInventory && (
+                        <button
+                          type="button"
+                          onClick={onSortInventory}
+                          className="scarred-btn-iron px-2 py-0.5 font-mono text-[9px] font-bold uppercase cursor-pointer"
+                        >
+                          Sort
+                        </button>
+                      )}
+                      <span className="font-mono text-[9px] text-[#9b8f82]">
+                        Double-click or drag gear to equip
+                      </span>
+                    </div>
                   )}
                 </div>
 

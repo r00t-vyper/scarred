@@ -68,6 +68,21 @@ function saveGpuPrefsSync(prefs) {
   }
 }
 
+let gpuPrefsWriteChain = Promise.resolve();
+function saveGpuPrefsAsync(prefs) {
+  const file = PREFS_FILE();
+  const payload = JSON.stringify(sanitizeGpuPrefs(prefs), null, 2);
+  gpuPrefsWriteChain = gpuPrefsWriteChain
+    .then(async () => {
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      await fs.promises.writeFile(file, payload, 'utf8');
+    })
+    .catch((err) => {
+      console.warn('[SCARRED GPU] Failed to persist GPU prefs:', err.message);
+    });
+  return gpuPrefsWriteChain;
+}
+
 // ---------------------------------------------------------------------------
 // Pre-ready GPU & ANGLE Backend Initialization (MUST run before app.whenReady)
 // ---------------------------------------------------------------------------
@@ -125,10 +140,12 @@ async function stopEmbeddedHost() {
 app.on('child-process-gone', (_event, details) => {
   if (details.type !== 'GPU') return;
   console.warn('[SCARRED GPU] GPU process exited unexpectedly:', details.reason, details.exitCode);
-  if (gpuLaunch.effectiveBackend === 'vulkan' && !rendererStable) {
+  if ((gpuLaunch.effectiveBackend === 'vulkan' || gpuLaunch.effectiveBackend === 'dx12') && !rendererStable) {
+    const isDx12 = gpuLaunch.effectiveBackend === 'dx12';
     const fallbackPrefs = {
       ...currentPrefs,
-      vulkanFailedOnce: true,
+      vulkanFailedOnce: isDx12 ? currentPrefs.vulkanFailedOnce : true,
+      dx12FailedOnce: isDx12 ? true : currentPrefs.dx12FailedOnce,
       graphicsBackend: process.platform === 'win32' ? 'dx11' : 'opengl',
     };
     saveGpuPrefsSync(fallbackPrefs);
@@ -213,7 +230,7 @@ function createWindow() {
 
   const notifyFullscreen = (isFs) => {
     currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, fullscreen: Boolean(isFs) });
-    saveGpuPrefsSync(currentPrefs);
+    saveGpuPrefsAsync(currentPrefs);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('scarred:fullscreen-changed', Boolean(isFs));
     }
@@ -237,7 +254,7 @@ function createWindow() {
       rendererStable = true;
       if (currentPrefs.vulkanFailedOnce && gpuLaunch.effectiveBackend === 'vulkan') {
         currentPrefs = { ...currentPrefs, vulkanFailedOnce: false };
-        saveGpuPrefsSync(currentPrefs);
+        saveGpuPrefsAsync(currentPrefs);
       }
     }, 8000);
   });
@@ -267,7 +284,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('scarred:set-frame-limit', (_evt, fps) => {
     currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, frameLimitFps: Number(fps) || 0 });
-    saveGpuPrefsSync(currentPrefs);
+    saveGpuPrefsAsync(currentPrefs);
     return { ok: true };
   });
 
@@ -281,7 +298,7 @@ function registerIpcHandlers() {
       resolutionHeight: h,
       resolutionPreset: preset,
     });
-    saveGpuPrefsSync(currentPrefs);
+    saveGpuPrefsAsync(currentPrefs);
     if (mainWindow && !mainWindow.isFullScreen() && w && h) {
       mainWindow.setContentSize(w, h, true);
       mainWindow.center();
@@ -291,7 +308,7 @@ function registerIpcHandlers() {
 
   ipcMain.handle('scarred:set-latency-mode', (_evt, mode) => {
     currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, nvidiaReflex: String(mode || 'on') });
-    saveGpuPrefsSync(currentPrefs);
+    saveGpuPrefsAsync(currentPrefs);
     return { ok: true };
   });
 
@@ -301,15 +318,16 @@ function registerIpcHandlers() {
       ...currentPrefs,
       graphicsBackend: api,
       vulkanFailedOnce: api === 'vulkan' ? false : currentPrefs.vulkanFailedOnce,
+      dx12FailedOnce: api === 'dx12' ? false : currentPrefs.dx12FailedOnce,
     });
-    saveGpuPrefsSync(currentPrefs);
+    saveGpuPrefsAsync(currentPrefs);
     return { ok: true, effectiveBackend: gpuLaunch.effectiveBackend };
   });
 
   ipcMain.handle('scarred:set-fullscreen', (_evt, fullscreen) => {
     const flag = Boolean(fullscreen);
     currentPrefs = sanitizeGpuPrefs({ ...currentPrefs, fullscreen: flag });
-    saveGpuPrefsSync(currentPrefs);
+    saveGpuPrefsAsync(currentPrefs);
     if (mainWindow) mainWindow.setFullScreen(flag);
     return { ok: true, fullscreen: flag };
   });
@@ -394,6 +412,42 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('scarred:ensure-reflex2-dlls', async () => {
+    const sendReflexProgress = (payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('scarred:reflex2-download-progress', payload);
+      }
+    };
+    try {
+      // eslint-disable-next-line global-require
+      const { ensureReflex2Dlls } = require(path.join(__dirname, 'upscaling', 'nativeBridge.cjs'));
+      return await ensureReflex2Dlls({
+        userDataDir: app.getPath('userData'),
+        onProgress: sendReflexProgress,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      sendReflexProgress({ state: 'error', percent: 0, doneCount: 0, totalCount: 2, error: msg });
+      return {
+        baseDir: path.join(__dirname, 'upscaling'),
+        fsr3: { webgl2RuntimeActive: true, shadersPresent: false, nativeDx12Present: false, files: {} },
+        dlss4: {
+          nativeNgxPresent: false,
+          frameGenDllPresent: false,
+          rayReconDllPresent: false,
+          streamlineInterposerPresent: false,
+          files: {},
+        },
+        reflex2: {
+          reflexDllPresent: false,
+          streamlineInterposerPresent: false,
+          files: {},
+        },
+        error: msg,
+      };
+    }
+  });
+
   ipcMain.handle('scarred:mp-host-start', async (_evt, options) => {
     try {
       await stopEmbeddedHost();
@@ -416,9 +470,10 @@ function registerIpcHandlers() {
         playMode: safeOpts.playMode === 'creative' ? 'creative' : 'survival',
         difficulty: safeOpts.difficulty === 'scavenger' || safeOpts.difficulty === 'hardcore' ? safeOpts.difficulty : 'frontier',
         lootDifficulty: typeof safeOpts.lootDifficulty === 'string' ? safeOpts.lootDifficulty : 'scarce',
+        pvpEnabled: Boolean(safeOpts.pvpEnabled),
         maxPlayers: Number.isFinite(Number(safeOpts.maxPlayers)) ? Math.max(2, Math.min(32, Number(safeOpts.maxPlayers))) : 12,
         password: typeof safeOpts.password === 'string' ? safeOpts.password.slice(0, 128) : '',
-        host: '0.0.0.0',
+        host: safeOpts.lanHost === true ? '0.0.0.0' : '127.0.0.1',
         port: 0,
       };
       const workerCode = `

@@ -591,7 +591,11 @@ export class WorldLootRenderer {
       lbl.includes('injector') ||
       lbl.includes('cbd') ||
       lbl.includes('joint') ||
-      lbl.includes('ki ')
+      lbl.includes('ki ') ||
+      lbl.includes('dynamite') ||
+      lbl.includes('tnt') ||
+      lbl.includes('grenade') ||
+      lbl.includes('m67')
     ) {
       const cKey = resolveConsumableVisualKey({
         foodItemKey: item.foodItemKey ?? null,
@@ -1199,7 +1203,7 @@ export class WorldLootRenderer {
         }
         const showRing = showRings;
         if (node.ring.visible !== showRing) node.ring.visible = showRing;
-        if (showRing) node.ring.scale.setScalar(pulse);
+        if (showRing && Math.abs(node.ring.scale.x - pulse) > 0.015) node.ring.scale.setScalar(pulse);
       }
     }
 

@@ -339,6 +339,7 @@ export class WorldPropsRenderer {
   private readonly unitBoxGeoCache = new Map<string, THREE.BoxGeometry>();
   private readonly octagonBackGeoCache = new Map<string, THREE.ExtrudeGeometry>();
   private readonly octagonFaceGeoCache = new Map<string, THREE.ShapeGeometry>();
+  private readonly tentGableGeoCache = new Map<string, THREE.ExtrudeGeometry>();
   private readonly fireflies: THREE.Points;
   private readonly fireflyPos: Float32Array;
   private readonly fireflyCol: Float32Array;
@@ -595,7 +596,7 @@ export class WorldPropsRenderer {
       const t = new THREE.CanvasTexture(canvas);
       t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = THREE.RepeatWrapping;
-      t.wrapT = THREE.ClampToEdgeWrapping;
+      t.wrapT = THREE.RepeatWrapping;
       t.magFilter = THREE.NearestFilter;
       t.minFilter = THREE.NearestMipmapLinearFilter;
       t.generateMipmaps = true;
@@ -628,6 +629,8 @@ export class WorldPropsRenderer {
       }
       const tex = makeTex(c, true);
       const rMap = makePixelatedRoughnessMapFromCanvas(c, rough, 0.25, style.texSeed & 255, 6);
+      rMap.wrapS = THREE.RepeatWrapping;
+      rMap.wrapT = THREE.RepeatWrapping;
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: tex,
@@ -1098,6 +1101,7 @@ export class WorldPropsRenderer {
         // Tattered cloth scrap beneath seated skeleton
         box(0.42, 0.022, 0.36, 0, 0.012, 0.04, this.mats.pilotCloth, 0, 0.12, 0, sk);
         root.add(sk);
+        mergeStaticGroupByMaterial(root, { minShadowExtent: 999 });
         root.traverse((obj) => {
           if ((obj as THREE.Mesh).isMesh) obj.castShadow = false;
         });
@@ -1543,20 +1547,25 @@ export class WorldPropsRenderer {
           shape.lineTo(0, 1.22);
           shape.lineTo(-0.76, 0.82);
           shape.closePath();
-          const gableGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
-          const gPos = gableGeo.getAttribute('position') as THREE.BufferAttribute;
-          const gUv = gableGeo.getAttribute('uv') as THREE.BufferAttribute;
-          for (let vi = 0; vi < gPos.count; vi++) {
-            gUv.setXY(vi, (gPos.getX(vi) + 1.02) / 2.04, gPos.getY(vi) / 1.22);
+          const gableKey = 'dome_1.02_1.22_0.06';
+          let gableGeo = this.tentGableGeoCache.get(gableKey);
+          if (!gableGeo) {
+            gableGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: false });
+            const gPos = gableGeo.getAttribute('position') as THREE.BufferAttribute;
+            const gUv = gableGeo.getAttribute('uv') as THREE.BufferAttribute;
+            for (let vi = 0; vi < gPos.count; vi++) {
+              gUv.setXY(vi, (gPos.getX(vi) + 1.02) / 2.04, gPos.getY(vi) / 1.22);
+            }
+            gUv.needsUpdate = true;
+            this.tentGableGeoCache.set(gableKey, gableGeo);
           }
-          gUv.needsUpdate = true;
           const gable = new THREE.Mesh(gableGeo, fabricMat);
           gable.position.set(0, 0, -1.19);
           gable.castShadow = true;
           gable.receiveShadow = true;
           root.add(gable);
         }
-        worldBox(2.08, 0.04, 2.36, 0, 0.02, 0, this.mats.tentTrim);
+        worldBox(2.08, 0.04, 2.36, 0, 0.02, 0, this.mats.tentTrim).castShadow = false;
         box(0.16, 1.12, 0.12, -0.82, 0.56, 1.16, this.mats.tentTrim, 0, 0, -0.2);
         box(0.16, 1.12, 0.12, 0.82, 0.56, 1.16, this.mats.tentTrim, 0, 0, 0.2);
       } else {
@@ -1576,13 +1585,18 @@ export class WorldPropsRenderer {
           shape.lineTo(halfBase, 0);
           shape.lineTo(0, ridgeH);
           shape.closePath();
-          const gableGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.065, bevelEnabled: false });
-          const gPos = gableGeo.getAttribute('position') as THREE.BufferAttribute;
-          const gUv = gableGeo.getAttribute('uv') as THREE.BufferAttribute;
-          for (let vi = 0; vi < gPos.count; vi++) {
-            gUv.setXY(vi, (gPos.getX(vi) + halfBase) / (halfBase * 2), gPos.getY(vi) / ridgeH);
+          const gableKey = `aframe_${halfBase}_${ridgeH}_0.065`;
+          let gableGeo = this.tentGableGeoCache.get(gableKey);
+          if (!gableGeo) {
+            gableGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.065, bevelEnabled: false });
+            const gPos = gableGeo.getAttribute('position') as THREE.BufferAttribute;
+            const gUv = gableGeo.getAttribute('uv') as THREE.BufferAttribute;
+            for (let vi = 0; vi < gPos.count; vi++) {
+              gUv.setXY(vi, (gPos.getX(vi) + halfBase) / (halfBase * 2), gPos.getY(vi) / ridgeH);
+            }
+            gUv.needsUpdate = true;
+            this.tentGableGeoCache.set(gableKey, gableGeo);
           }
-          gUv.needsUpdate = true;
           const gable = new THREE.Mesh(gableGeo, fabricMat);
           gable.position.set(0, 0, -1.27);
           gable.castShadow = true;
@@ -1596,7 +1610,7 @@ export class WorldPropsRenderer {
         box(0.18, 1.48, 0.14, 0.96, 0.74, 1.26, this.mats.tentTrim, 0, 0, 0.22);
         box(0.22, 0.06, 0.18, -0.96, 0.62, 1.26, this.mats.pilotCloth, 0, 0, -0.22);
         box(0.22, 0.06, 0.18, 0.96, 0.62, 1.26, this.mats.pilotCloth, 0, 0, 0.22);
-        worldBox(2.14, 0.04, 2.52, 0, 0.02, 0, this.mats.tentTrim);
+        worldBox(2.14, 0.04, 2.52, 0, 0.02, 0, this.mats.tentTrim).castShadow = false;
         // Tensioned guy-lines & driven tent pegs
         for (const sx of [-1, 1]) {
           for (const sz of [-0.96, 0.96]) {
@@ -2235,7 +2249,7 @@ export class WorldPropsRenderer {
       }
       // Crisp pixelated town-name sign plates mounted cleanly on +Z, -Z, +X, -X tank faces
       const signW = tankNarrow * 1.25;
-      const signH = tankHeightM * 0.44;
+      const signH = signW * (64 / 160);
       const signGeo = new THREE.PlaneGeometry(signW, signH);
       const signOff = tankRadiusM * 0.96 + 0.04;
       for (const [sx, sz, ry] of [
@@ -2398,7 +2412,7 @@ export class WorldPropsRenderer {
       leg.rotation.order = 'YXZ';
       leg.rotation.y = -ang + Math.PI * 0.5;
       leg.rotation.x = -0.41;
-      leg.castShadow = true;
+      leg.castShadow = false;
       leg.receiveShadow = true;
       potAssembly.add(leg);
     }
@@ -2425,7 +2439,7 @@ export class WorldPropsRenderer {
     // Cast-iron Dutch oven / camp cooking pot body, rim lip & lid knob (bottom y=0.53m, plenty of flame room!)
     const potBody = new THREE.Mesh(this.getBoxGeo(0.28, 0.20, 0.28), this.mats.chassisDark);
     potBody.position.set(0, 0.63, 0);
-    potBody.castShadow = true;
+    potBody.castShadow = false;
     potBody.receiveShadow = true;
     potAssembly.add(potBody);
 
@@ -2442,13 +2456,20 @@ export class WorldPropsRenderer {
     potAssembly.add(lidKnob);
 
     root.add(potAssembly);
+    mergeStaticGroupByMaterial(root, { exclude: new Set<THREE.Object3D>(flames), minShadowExtent: 999 });
 
     return { root, flames };
   }
 
-  syncCampfires(campfires: Array<{ key: string; x: number; y: number; z: number }>, elapsed: number): void {
+  syncCampfires(
+    campfires: Array<{ key: string; x: number; y: number; z: number }>,
+    elapsed: number,
+    playerX?: number,
+    playerZ?: number,
+  ): void {
     const alive = this.aliveCampfireIds;
     alive.clear();
+    const hasPos = playerX !== undefined && playerZ !== undefined;
     for (const cf of campfires) {
       alive.add(cf.key);
       let entry = this.campfireMeshes.get(cf.key);
@@ -2458,6 +2479,11 @@ export class WorldPropsRenderer {
         this.group.add(entry.root);
       }
       entry.root.position.set(cf.x, cf.y, cf.z);
+      if (hasPos) {
+        const dx = cf.x - playerX;
+        const dz = cf.z - playerZ;
+        if (dx * dx + dz * dz > 6400) continue;
+      }
       for (let i = 0; i < entry.flames.length; i++) {
         const fl = entry.flames[i];
         const wave = Math.sin(elapsed * 11 + i * 2.3 + cf.x * 3.1);
@@ -2470,6 +2496,7 @@ export class WorldPropsRenderer {
     for (const [key, entry] of this.campfireMeshes) {
       if (!alive.has(key)) {
         this.group.remove(entry.root);
+        disposeBatchedGroup(entry.root);
         this.campfireMeshes.delete(key);
       }
     }

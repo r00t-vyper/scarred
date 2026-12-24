@@ -118,12 +118,14 @@ export interface MpClientCallbacks {
   onTownEvent?: (msg: Extract<ServerNetMessage, { type: 'town_event' }>) => void;
   onBikeSync?: (msg: Extract<ServerNetMessage, { type: 'bike_sync' }>) => void;
   onPlayerDamage?: (msg: Extract<ServerNetMessage, { type: 'player_damage' }>) => void;
-  onSleepState?: (status: NetSleepStatus, wakeupHours?: number) => void;
+  onSleepState?: (status: NetSleepStatus, wakeupHours?: number, dayCount?: number) => void;
   onPlayerRespawn?: (msg: Extract<ServerNetMessage, { type: 'player_respawn' }>) => void;
   onChat?: (speaker: string, text: string, colorHex: number) => void;
   onAdminEffect?: (msg: Extract<ServerNetMessage, { type: 'admin_effect' }>) => void;
   onTeamsSync?: (teams: import('../sim/teams').CustomTeamDef[]) => void;
   onFlagClaimed?: (msg: Extract<ServerNetMessage, { type: 'flag_claimed' }>) => void;
+  onOwnerUpdate?: (isOwner: boolean) => void;
+  onDeathPackSpawn?: (pack: Extract<ServerNetMessage, { type: 'death_pack_spawn' }>['pack'], byPlayerId: string) => void;
 }
 
 export class ScarredMpClient {
@@ -152,6 +154,7 @@ export class ScarredMpClient {
   private readonly lockedContainers = new Map<string, string>();
   private readonly pendingInputs: Array<{ seq: number; x: number; y: number; z: number }> = [];
   private sleepStatus: NetSleepStatus | null = null;
+  private lastSnapshotTick = -1;
   private connectGeneration = 0;
 
   constructor(callbacks: MpClientCallbacks) {
@@ -165,6 +168,7 @@ export class ScarredMpClient {
   getServerUrl(): string { return this.serverUrl; }
   getJoinLabel(): string { return this.joinAddressLabel; }
   getRemotePlayers(): NetPlayerState[] { return Array.from(this.remotePlayers.values()); }
+  forEachRemotePlayer(cb: (p: NetPlayerState) => void): void { this.remotePlayers.forEach(cb); }
   getRemotePlayer(id: string): NetPlayerState | undefined { return this.remotePlayers.get(id); }
   getPlayerCount(): number { return this.remotePlayers.size + (this.status === 'connected' ? 1 : 0); }
   getSleepStatus(): NetSleepStatus | null { return this.sleepStatus; }
@@ -219,7 +223,6 @@ export class ScarredMpClient {
         timeoutMs: opts.timeoutMs ?? 12_000,
         onOpen: () => {
           if (this.connectGeneration !== gen) return;
-          this.reconnectAttempts = 0;
           this.setStatus('connecting', `Authenticated with ${code}. Entering world...`);
           window.clearTimeout(this.helloFallbackTimer);
           this.helloFallbackTimer = window.setTimeout(() => {
@@ -235,7 +238,7 @@ export class ScarredMpClient {
         },
         onError: (msg) => {
           if (this.connectGeneration !== gen) return;
-          this.manualDisconnect = true;
+          if (!this.wasConnected) this.manualDisconnect = true;
           this.setStatus('error', msg);
           this.cleanupSocket();
         },
@@ -274,7 +277,8 @@ export class ScarredMpClient {
           }
           this.p2p = sock;
           while (this.pendingP2pMessages.length > 0) {
-            this.p2p.send(this.pendingP2pMessages.shift()!);
+            const pending = this.pendingP2pMessages.shift()!;
+            try { sock.send(pending); } catch { /* channel closed mid-flush */ }
           }
         })
         .catch((err) => {
@@ -320,7 +324,6 @@ export class ScarredMpClient {
 
       ws.onopen = () => {
         if (this.ws !== ws) return;
-        this.reconnectAttempts = 0;
         // Fallback hello for legacy servers that don't send auth_challenge
         window.clearTimeout(this.helloFallbackTimer);
         this.helloFallbackTimer = window.setTimeout(() => {
@@ -447,6 +450,7 @@ export class ScarredMpClient {
         this.helloFallbackTimer = 0;
         this.playerId = msg.playerId;
         this.isOwner = Boolean(msg.isOwner);
+        this.lastSnapshotTick = -1;
         this.remotePlayers.clear();
         for (const p of msg.players) {
           if (p && typeof p.id === 'string' && p.id !== msg.playerId) this.remotePlayers.set(p.id, p);
@@ -478,6 +482,8 @@ export class ScarredMpClient {
       }
       case 'snapshot': {
         if (!Array.isArray(msg.players)) return;
+        if (typeof msg.tick === 'number' && msg.tick <= this.lastSnapshotTick) return;
+        if (typeof msg.tick === 'number') this.lastSnapshotTick = msg.tick;
         for (const p of msg.players) {
           if (p && typeof p.id === 'string' && p.id !== this.playerId) {
             this.remotePlayers.set(p.id, p);
@@ -555,7 +561,7 @@ export class ScarredMpClient {
         break;
       case 'sleep_state':
         this.sleepStatus = msg.status;
-        this.callbacks.onSleepState?.(msg.status, msg.wakeupHours);
+        this.callbacks.onSleepState?.(msg.status, msg.wakeupHours, msg.dayCount);
         break;
       case 'player_respawn':
         this.callbacks.onPlayerRespawn?.(msg);
@@ -572,6 +578,13 @@ export class ScarredMpClient {
       case 'flag_claimed':
         this.callbacks.onFlagClaimed?.(msg);
         break;
+      case 'owner_update':
+        this.isOwner = Boolean(msg.isOwner);
+        this.callbacks.onOwnerUpdate?.(this.isOwner);
+        break;
+      case 'death_pack_spawn':
+        this.callbacks.onDeathPackSpawn?.(msg.pack, msg.byPlayerId);
+        break;
       case 'error':
         this.manualDisconnect = true;
         this.setStatus('error', String(msg.message || 'Server error.'));
@@ -582,10 +595,14 @@ export class ScarredMpClient {
 
   send(msg: ClientNetMessage): void {
     try {
-      const canQueueP2p = !this.p2p && this.serverUrl.startsWith('p2p://') && !this.manualDisconnect;
+      const canQueueP2p =
+        !this.p2p &&
+        this.status === 'connecting' &&
+        this.serverUrl.startsWith('p2p://') &&
+        !this.manualDisconnect;
       if (!this.p2p && !canQueueP2p && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) return;
       const encoded = JSON.stringify(msg);
-      if (utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
+      if (encoded.length * 3 > MP_MAX_MESSAGE_BYTES && utf8ByteLength(encoded) > MP_MAX_MESSAGE_BYTES) return;
       if (this.p2p) {
         this.p2p.send(encoded);
         return;
@@ -622,8 +639,17 @@ export class ScarredMpClient {
     this.send({ type: 'flag_claim', ...claim });
   }
 
-  sendPlayerDied(cause: import('../sim/teams').PlayerDeathCause | string, detail?: string): void {
-    this.send({ type: 'player_died', cause, detail });
+  sendPlayerDied(
+    cause: import('../sim/teams').PlayerDeathCause | string,
+    detail?: string,
+    ragdoll?: {
+      deathImpulseX?: number;
+      deathImpulseZ?: number;
+      deathZone?: string;
+      severedLimbs?: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean };
+    },
+  ): void {
+    this.send({ type: 'player_died', cause, detail, ...(ragdoll ?? {}) });
   }
 
   private cleanupSocket(): void {
@@ -633,6 +659,7 @@ export class ScarredMpClient {
     this.helloFallbackTimer = 0;
     window.clearInterval(this.pingTimer);
     this.pingTimer = 0;
+    this.pendingP2pMessages.length = 0;
     const prevP2p = this.p2p;
     this.p2p = null;
     if (prevP2p) {
@@ -641,6 +668,10 @@ export class ScarredMpClient {
     const prev = this.ws;
     this.ws = null;
     if (prev) {
+      prev.onopen = null;
+      prev.onmessage = null;
+      prev.onerror = null;
+      prev.onclose = null;
       try { prev.close(); } catch { /* ignore */ }
     }
   }
@@ -653,6 +684,7 @@ export class ScarredMpClient {
     this.cleanupSocket();
     this.playerId = null;
     this.isOwner = false;
+    this.lastSnapshotTick = -1;
     this.activePassword = '';
     this.serverUrl = '';
     this.joinAddressLabel = '';
@@ -666,6 +698,7 @@ export class ScarredMpClient {
     this.pendingP2pMessages.length = 0;
     this.sleepStatus = null;
     this.pingMs = 0;
+    this.lastConnectOpts = null;
     if (emitStatus) this.setStatus('idle');
   }
 }

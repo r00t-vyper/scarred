@@ -33,6 +33,11 @@ export interface NativeUpscalerStatus {
     streamlineInterposerPresent: boolean;
     files: Record<string, boolean>;
   };
+  reflex2?: {
+    reflexDllPresent: boolean;
+    streamlineInterposerPresent: boolean;
+    files: Record<string, boolean>;
+  };
   error?: string;
 }
 
@@ -68,6 +73,8 @@ export interface ScarredElectronBridge {
   getUpscalerStatus?: () => Promise<NativeUpscalerStatus>;
   ensureUpscalerDlls?: () => Promise<NativeUpscalerStatus>;
   onUpscalerDownloadProgress?: (callback: (progress: UpscalerDownloadProgress) => void) => () => void;
+  ensureReflex2Dlls?: () => Promise<NativeUpscalerStatus>;
+  onReflex2DownloadProgress?: (callback: (progress: UpscalerDownloadProgress) => void) => () => void;
   startHostServer?: (options: {
     seed?: number;
     worldName?: string;
@@ -77,6 +84,7 @@ export interface ScarredElectronBridge {
     playMode?: 'survival' | 'creative';
     difficulty?: string;
     lootDifficulty?: string;
+    pvpEnabled?: boolean;
     maxPlayers?: number;
     password?: string;
   }) => Promise<{ ok: boolean; port?: number; wsUrl?: string; error?: string }>;
@@ -151,6 +159,9 @@ export function detectWebGLRendererString(gl: WebGLRenderingContext | WebGL2Rend
 export function detectBackendFromRendererString(rendererStr: string): GraphicsBackendApi {
   const lower = rendererStr.toLowerCase();
   if (lower.includes('vulkan')) return 'vulkan';
+  if (lower.includes('d3d11on12') || lower.includes('direct3d12') || lower.includes('d3d12') || lower.includes('dx12')) {
+    return 'dx12';
+  }
   if (lower.includes('direct3d11') || lower.includes('d3d11') || lower.includes('directx')) return 'dx11';
   if (lower.includes('opengl') || /\bgl\b/.test(lower) || lower.includes('mesa')) return 'opengl';
   return 'auto';

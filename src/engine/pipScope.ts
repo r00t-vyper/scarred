@@ -223,6 +223,9 @@ export interface PipScopeRenderParams {
   ambientLux?: number;
   /** Objects to hide during inner lens pass (e.g. local player rig). */
   hideObjects?: THREE.Object3D[];
+  /** Optional hook run strictly around the offscreen magnified scope pass (e.g. thermal emissive swap). */
+  onBeforeRender?: () => void;
+  onAfterRender?: () => void;
 }
 
 export class PipScopeRenderer {
@@ -238,6 +241,9 @@ export class PipScopeRenderer {
   private supported = true;
   private lastPipFov = -1;
   private lastPipFar = -1;
+  private readonly lastPipQuat = new THREE.Quaternion();
+  private hasLastPipQuat = false;
+  private pipFrameToggle = false;
 
   constructor(sizePx = 512) {
     this.rtSize = Math.max(128, Math.min(1024, Math.round(sizePx)));
@@ -363,16 +369,31 @@ export class PipScopeRenderer {
     const prevTarget = params.renderer.getRenderTarget();
     const prevShadowAuto = params.renderer.shadowMap.autoUpdate;
     const prevMatrixAuto = params.scene.matrixWorldAutoUpdate;
+    const qDot = this.hasLastPipQuat ? Math.abs(this.lastPipQuat.dot(this.pipCam.quaternion)) : 1;
+    this.pipFrameToggle = !this.pipFrameToggle;
+    const skipFastTurn = this.hasLastPipQuat && qDot < 0.9992 && this.pipFrameToggle && this.rt !== null;
+    this.lastPipQuat.copy(this.pipCam.quaternion);
+    this.hasLastPipQuat = true;
+    let calledBefore = false;
     try {
-      params.renderer.shadowMap.autoUpdate = false;
-      // Scene world matrices were already computed for the main pass this exact frame — skip duplicate traversal!
-      params.scene.matrixWorldAutoUpdate = false;
-      params.renderer.setRenderTarget(this.ensureRenderTarget());
-      params.renderer.render(params.scene, this.pipCam);
+      if (!skipFastTurn) {
+        params.renderer.shadowMap.autoUpdate = false;
+        // Scene world matrices were already computed for the main pass this exact frame — skip duplicate traversal!
+        params.scene.matrixWorldAutoUpdate = false;
+        if (params.onBeforeRender) {
+          calledBefore = true;
+          params.onBeforeRender();
+        }
+        params.renderer.setRenderTarget(this.ensureRenderTarget());
+        params.renderer.render(params.scene, this.pipCam);
+      }
     } catch {
       this.supported = false;
       this.activeVisual = null;
     } finally {
+      if (calledBefore && params.onAfterRender) {
+        params.onAfterRender();
+      }
       params.scene.matrixWorldAutoUpdate = prevMatrixAuto;
       params.renderer.setRenderTarget(prevTarget);
       params.renderer.shadowMap.autoUpdate = prevShadowAuto;

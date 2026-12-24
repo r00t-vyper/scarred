@@ -28,6 +28,13 @@ contextBridge.exposeInMainWorld('scarredElectron', {
     ipcRenderer.on('scarred:upscaler-download-progress', handler);
     return () => ipcRenderer.removeListener('scarred:upscaler-download-progress', handler);
   },
+  ensureReflex2Dlls: () => ipcRenderer.invoke('scarred:ensure-reflex2-dlls'),
+  onReflex2DownloadProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_evt, payload) => callback(payload);
+    ipcRenderer.on('scarred:reflex2-download-progress', handler);
+    return () => ipcRenderer.removeListener('scarred:reflex2-download-progress', handler);
+  },
   startHostServer: (options) => ipcRenderer.invoke('scarred:mp-host-start', options),
   stopHostServer: () => ipcRenderer.invoke('scarred:mp-host-stop'),
   getHostStatus: () => ipcRenderer.invoke('scarred:mp-host-status'),

@@ -256,7 +256,7 @@ test('Proprietary .wytex 112-tile RGBA binary packs, decodes, supports Fancy alp
   assert.equal(dec.header.magic, WYTEX_MAGIC);
   assert.equal(dec.header.tileResolution, WYTEX_TILE_RES);
   assert.equal(dec.header.tileCount, WYTEX_TILE_COUNT);
-  assert.equal(WYTEX_TILE_COUNT, 118);
+  assert.equal(WYTEX_TILE_COUNT, 128);
   assert.equal(dec.lut.length, 256 * 3);
 
   const dry = evaluateWytexSurface(dec, 1, 4, 4, {

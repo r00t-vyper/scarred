@@ -101,7 +101,7 @@ function sampleCellTransition(
   const wz = (vz + 0.5) * VOXEL_SIZE;
 
   const waterY = world.getWaterSurfaceY(wx, fromY + 0.45, wz, 2.6, true);
-  let surfaceY = world.getSupportFloorY(wx, fromY + 0.14, wz, Math.min(0.18, opts.radius * 0.72), Math.max(opts.maxJumpM, 1.65));
+  let surfaceY = world.getSupportFloorY(wx, fromY + 0.14, wz, opts.radius, Math.max(opts.maxJumpM, 1.65));
 
   let extraCost = 0;
   let inWater = false;
@@ -224,12 +224,17 @@ function traceWalkableLineEndY(
   _lineScratchOpts.avoidSludge = opts.avoidSludge;
   _lineScratchOpts.avoidRoofs = opts.avoidRoofs;
   _lineScratchOpts.breachWood = false;
+  let prevVx = -0x7fffffff;
+  let prevVz = -0x7fffffff;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const sx = ax + (bx - ax) * t;
     const sz = az + (bz - az) * t;
     const vx = Math.floor(sx / VOXEL_SIZE);
     const vz = Math.floor(sz / VOXEL_SIZE);
+    if (vx === prevVx && vz === prevVz) continue;
+    prevVx = vx;
+    prevVz = vz;
     const tr = sampleCellTransition(world, vx, vz, curY, _lineScratchOpts, curInWater);
     if (!tr || tr.extraCost >= 5.2) return null;
     curY = tr.y;
@@ -359,7 +364,36 @@ export function findLocalPath(
 
   const maxRadCells = Math.ceil(opts.maxRadiusM / VOXEL_SIZE);
   const nodes = _astarNodes;
-  nodes.length = 0;
+  let nodeCount = 0;
+  const allocNode = (
+    vx: number,
+    vz: number,
+    y: number,
+    g: number,
+    f: number,
+    parent: number,
+    key: number,
+    inWater: boolean,
+    passable: boolean,
+  ): number => {
+    const idx = nodeCount++;
+    let slot = nodes[idx];
+    if (!slot) {
+      slot = { vx, vz, y, g, f, parent, key, inWater, passable };
+      nodes[idx] = slot;
+    } else {
+      slot.vx = vx;
+      slot.vz = vz;
+      slot.y = y;
+      slot.g = g;
+      slot.f = f;
+      slot.parent = parent;
+      slot.key = key;
+      slot.inWater = inWater;
+      slot.passable = passable;
+    }
+    return idx;
+  };
   const bestG = _astarBestG;
   const closed = _astarClosed;
   bestG.clear();
@@ -370,17 +404,7 @@ export function findLocalPath(
   const startKey = xyzKey(sVx, sVz, startY);
   const startInWater = world.getWaterSurfaceY(startX, startY + 0.45, startZ, 2.4, true) > 0;
   const startH = octileDist(gVx - sVx, gVz - sVz);
-  nodes.push({
-    vx: sVx,
-    vz: sVz,
-    y: startY,
-    g: 0,
-    f: startH,
-    parent: -1,
-    key: startKey,
-    inWater: startInWater,
-    passable: true,
-  });
+  allocNode(sVx, sVz, startY, 0, startH, -1, startKey, startInWater, true);
   bestG.set(startKey, 0);
   heapPush(open, nodes, 0);
 
@@ -413,9 +437,9 @@ export function findLocalPath(
     cardOk[2] = false;
     cardOk[3] = false;
     for (let d = 0; d < 4; d++) {
-      const [dx, dz, stepCost] = CARDINAL_DIRS[d];
-      const nvx = cur.vx + dx;
-      const nvz = cur.vz + dz;
+      const dir = CARDINAL_DIRS[d];
+      const nvx = cur.vx + dir[0];
+      const nvz = cur.vz + dir[1];
       if (Math.abs(nvx - sVx) > maxRadCells || Math.abs(nvz - sVz) > maxRadCells) continue;
       const curBucketKey = xyzKey(nvx, nvz, cur.y);
       const closedPass = closed.get(curBucketKey);
@@ -429,20 +453,21 @@ export function findLocalPath(
       if (passable) cardOk[d] = true;
       const nk = xyzKey(nvx, nvz, tr.y);
       if (closed.has(nk)) continue;
-      const ng = cur.g + stepCost + tr.extraCost;
+      const ng = cur.g + dir[2] + tr.extraCost;
       const prevG = bestG.get(nk);
       if (prevG === undefined || ng < prevG) {
         bestG.set(nk, ng);
         const h = octileDist(gVx - nvx, gVz - nvz);
-        const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable });
+        const idx = allocNode(nvx, nvz, tr.y, ng, ng + h * 1.12, curIdx, nk, tr.inWater, passable);
         heapPush(open, nodes, idx);
       }
     }
 
     // Evaluate diagonals only when BOTH orthogonal neighbors are open (zero doorway/wall snagging!)
     for (let d = 0; d < 4; d++) {
-      const [dx, dz, stepCost] = DIAGONAL_DIRS[d];
+      const dir = DIAGONAL_DIRS[d];
+      const dx = dir[0];
+      const dz = dir[1];
       const needX = dx > 0 ? cardOk[0] : cardOk[1];
       const needZ = dz > 0 ? cardOk[2] : cardOk[3];
       if (!needX || !needZ) continue;
@@ -453,13 +478,12 @@ export function findLocalPath(
       if (!tr) continue;
       const nk = xyzKey(nvx, nvz, tr.y);
       if (closed.has(nk)) continue;
-      const ng = cur.g + stepCost + tr.extraCost;
+      const ng = cur.g + dir[2] + tr.extraCost;
       const prevG = bestG.get(nk);
       if (prevG === undefined || ng < prevG) {
         bestG.set(nk, ng);
         const h = octileDist(gVx - nvx, gVz - nvz);
-        const idx = nodes.length;
-        nodes.push({ vx: nvx, vz: nvz, y: tr.y, g: ng, f: ng + h * 1.12, parent: curIdx, key: nk, inWater: tr.inWater, passable: tr.extraCost < 6.0 });
+        const idx = allocNode(nvx, nvz, tr.y, ng, ng + h * 1.12, curIdx, nk, tr.inWater, tr.extraCost < 6.0);
         heapPush(open, nodes, idx);
       }
     }
@@ -516,10 +540,27 @@ interface CachedEntityPath {
   stuckTimerSec: number;
 }
 
+const allAiPathCaches = new Set<AiPathCache>();
+
 export class AiPathCache {
   private readonly entries = new Map<number | string, CachedEntityPath>();
   private simTimeSec = 0;
   private lastSweepSec = 0;
+
+  constructor() {
+    allAiPathCaches.add(this);
+  }
+
+  advance(dt: number): void {
+    this.simTimeSec += Math.max(0, Math.min(0.25, dt));
+    if (this.entries.size > 64 && this.simTimeSec - this.lastSweepSec > 5.0) {
+      this.lastSweepSec = this.simTimeSec;
+      const cutoff = this.simTimeSec - 20.0;
+      for (const [k, v] of this.entries) {
+        if (v.lastUsedSec < cutoff) this.entries.delete(k);
+      }
+    }
+  }
 
   clear(id: number | string): void {
     this.entries.delete(id);
@@ -547,14 +588,6 @@ export class AiPathCache {
     options: PathQueryOptions,
     forceRecompute = false,
   ): { x: number; z: number } {
-    this.simTimeSec += Math.max(0, Math.min(0.25, dt));
-    if (this.entries.size > 64 && this.simTimeSec - this.lastSweepSec > 5.0) {
-      this.lastSweepSec = this.simTimeSec;
-      const cutoff = this.simTimeSec - 20.0;
-      for (const [k, v] of this.entries) {
-        if (v.lastUsedSec < cutoff) this.entries.delete(k);
-      }
-    }
     let entry = this.entries.get(id);
     let stuckRecompute = false;
     if (entry) {
@@ -638,6 +671,17 @@ export class AiPathCache {
       const wp = entry.waypoints[entry.wpIndex];
       return { x: wp.x, z: wp.z };
     }
+    // If A* returned no path for a distant goal, sidestep along tangent rather than walking into the wall
+    if (entry && entry.waypoints.length === 0) {
+      const gdx = goalX - x;
+      const gdz = goalZ - z;
+      const gLen = Math.hypot(gdx, gdz);
+      if (gLen > 0.85) {
+        const parity = typeof id === 'number' ? id : id.charCodeAt(id.length - 1) || 0;
+        const sign = (parity & 1) === 0 ? 1 : -1;
+        return { x: x - (gdz / gLen) * sign * 0.8, z: z + (gdx / gLen) * sign * 0.8 };
+      }
+    }
     return { x: goalX, z: goalZ };
   }
 }
@@ -646,6 +690,12 @@ export const sharedInfectedPathCache = new AiPathCache();
 export const sharedRaiderPathCache = new AiPathCache();
 export const sharedNpcPathCache = new AiPathCache();
 export const sharedWildlifePathCache = new AiPathCache();
+
+export function advanceAiPathCaches(dt: number): void {
+  for (const cache of allAiPathCaches) {
+    cache.advance(dt);
+  }
+}
 
 export function resetAllAiPathCaches(): void {
   sharedInfectedPathCache.resetAll();

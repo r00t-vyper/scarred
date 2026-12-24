@@ -732,38 +732,75 @@ export function buildNewFirearmModels(M: WeaponMaterialBank): NewFirearmBuildRes
     poses.scar_h = applyGunFinish('scar_h', g, riflePose, 0.026);
   }
 
-  // 6. AUG A3 5.56mm Bullpup (olive futuristic bullpup, rear magazine, forward grip)
+  // 6. AUG A3 5.56mm Bullpup (authentic continuous polymer chassis, integrated trigger guard, railed top & forward grip)
   {
     const g = new THREE.Group();
-    addBox(g, 0.056, 0.108, 0.44, M.olive, 0, 0.0, 0.08); // sleek olive bullpup body
-    addBox(g, 0.058, 0.112, 0.024, M.polymer, 0, 0.0, 0.305);
-    addBox(g, 0.048, 0.042, 0.24, M.dark, 0, 0.048, -0.08); // high receiver spine
-    addBox(g, 0.028, 0.155, 0.06, M.camo, 0, -0.092, 0.15, 0.18); // rear bullpup mag
-    addBox(g, 0.032, 0.098, 0.046, M.olive, 0, -0.058, -0.06, 0.26); // grip
-    addCyl(g, 0.014, 0.014, 0.095, 8, M.olive, 0, -0.058, -0.22, 0.28); // integrated forward grip
-    addCyl(g, 0.011, 0.013, 0.32, 10, M.steel, 0, 0.036, -0.32, Math.PI / 2);
-    addBox(g, 0.008, 0.018, 0.052, M.stainless, 0.03, 0.022, 0.12); // bullpup port
-    addRail(g, M, 0.072, -0.08, 0.24);
+    // Main upper + lower continuous bullpup stock/receiver chassis (spans buttpad z=+0.30 to forend z=-0.26)
+    addBox(g, 0.056, 0.098, 0.48, M.olive, 0, 0.004, 0.05);
+    addBox(g, 0.052, 0.044, 0.34, M.olive, 0, -0.042, 0.12); // lower chassis floor connecting grip -> magwell -> buttpad
+    addBox(g, 0.058, 0.132, 0.026, rubber, 0, -0.008, 0.305); // angled rubber buttpad
+    addBox(g, 0.044, 0.024, 0.17, M.dark, 0, 0.058, 0.15); // raised cheek comb
+    // Aluminum upper receiver & barrel shroud block
+    addBox(g, 0.048, 0.052, 0.28, M.dark, 0, 0.046, -0.09);
+    addBox(g, 0.044, 0.040, 0.12, M.olive, 0, 0.022, -0.22); // handguard nose collar
+    // Pistol grip integrated cleanly into lower chassis with enclosed trigger guard (no floating handle!)
+    addBox(g, 0.032, 0.104, 0.046, M.olive, 0, -0.068, -0.055, 0.20);
+    addBox(g, 0.024, 0.012, 0.115, M.olive, 0, -0.096, -0.115); // iconic full-hand guard bridge
+    addBox(g, 0.024, 0.062, 0.016, M.olive, 0, -0.065, -0.168); // guard front strut into receiver
+    // Rear bullpup magazine seated squarely INSIDE the lower magwell
+    addBox(g, 0.036, 0.028, 0.072, M.dark, 0, -0.062, 0.155); // magwell collar
+    addBox(g, 0.028, 0.142, 0.058, M.camo, 0, -0.125, 0.165, 0.16);
+    // Integrated folding vertical foregrip anchored beneath barrel block
+    addBox(g, 0.030, 0.024, 0.040, M.dark, 0, -0.016, -0.24);
+    addCyl(g, 0.014, 0.014, 0.095, 8, M.olive, 0, -0.064, -0.245, 0.18);
+    // Heavy barrel, gas piston block & birdcage muzzle device
+    addCyl(g, 0.012, 0.014, 0.30, 10, M.steel, 0, 0.034, -0.33, Math.PI / 2);
+    addBox(g, 0.024, 0.036, 0.044, M.dark, 0, 0.022, -0.27); // gas block
+    addCyl(g, 0.014, 0.014, 0.046, 8, M.dark, 0, 0.034, -0.475, Math.PI / 2); // flash hider
+    addBox(g, 0.008, 0.018, 0.052, M.stainless, 0.030, 0.020, 0.12); // ejection port
+    addRail(g, M, 0.076, -0.08, 0.28);
     models.aug_a3 = g;
-    sockets.aug_a3 = { muzzleZ: -0.5, muzzleY: 0.036, optic: [0, 0.086, -0.08], muzzle: [0, 0.036, -0.48], underbarrel: [0, -0.04, -0.22], rail: [0.034, 0.026, -0.22], mag: [0, -0.1, 0.15], stock: [0, 0.008, 0.22] };
+    sockets.aug_a3 = { muzzleZ: -0.5, muzzleY: 0.034, optic: [0, 0.088, -0.08], muzzle: [0, 0.034, -0.48], underbarrel: [0, -0.04, -0.22], rail: [0.034, 0.026, -0.22], mag: [0, -0.11, 0.16], stock: [0, 0.008, 0.24] };
     poses.aug_a3 = applyGunFinish('aug_a3', g, bullpupPose, 0.022);
   }
 
-  // 7. FAMAS F1 5.56mm Bullpup (iconic arched carry-handle shroud!)
+  // 7. FAMAS F1 5.56mm Bullpup (full continuous lower receiver, integrated trigger guard, shrouded handguard & iconic carry handle)
   {
     const g = new THREE.Group();
-    addBox(g, 0.054, 0.102, 0.42, M.polymer, 0, -0.004, 0.08);
-    addBox(g, 0.056, 0.108, 0.024, M.dark, 0, -0.004, 0.295);
-    addBox(g, 0.034, 0.018, 0.34, M.polymer, 0, 0.088, -0.03); // signature high carry handle
-    addBox(g, 0.034, 0.046, 0.026, M.polymer, 0, 0.062, 0.13);
-    addBox(g, 0.034, 0.046, 0.026, M.polymer, 0, 0.062, -0.19);
-    addBox(g, 0.028, 0.145, 0.056, M.dark, 0, -0.09, 0.16); // straight rear mag
-    addBox(g, 0.03, 0.092, 0.044, M.polymer, 0, -0.056, -0.05, 0.22);
-    addCyl(g, 0.01, 0.012, 0.3, 10, M.steel, 0, 0.024, -0.32, Math.PI / 2);
-    addBox(g, 0.008, 0.018, 0.048, M.stainless, 0.029, 0.018, 0.14); // ejection port
-    addRail(g, M, 0.101, -0.03, 0.24);
+    // Full upper steel/polymer receiver core spanning buttpad to forend
+    addBox(g, 0.054, 0.082, 0.50, M.polymer, 0, 0.012, 0.03);
+    // Solid continuous LOWER receiver connecting pistol grip -> magwell -> buttpad (fixes floating handle!)
+    addBox(g, 0.052, 0.052, 0.44, M.dark, 0, -0.036, 0.08);
+    // Sloped rubber buttpad & molded cheek rest
+    addBox(g, 0.056, 0.126, 0.026, rubber, 0, -0.006, 0.302);
+    addBox(g, 0.044, 0.022, 0.16, M.polymer, 0, 0.060, 0.155);
+    // Ventilated forward handguard shroud enclosing the rear half of the barrel
+    addBox(g, 0.048, 0.068, 0.18, M.polymer, 0, 0.008, -0.21);
+    for (let s = 0; s < 3; s++) {
+      addBox(g, 0.052, 0.012, 0.018, M.dark, 0, 0.018, -0.15 - s * 0.048); // vent slots
+    }
+    // Integrated pistol grip anchored flush into the solid lower receiver + enclosed full handguard bar
+    addBox(g, 0.030, 0.098, 0.044, M.polymer, 0, -0.086, -0.06, 0.22);
+    addBox(g, 0.022, 0.012, 0.105, M.polymer, 0, -0.114, -0.115); // full-length winter trigger guard
+    addBox(g, 0.022, 0.060, 0.016, M.polymer, 0, -0.084, -0.165); // front strut welded to lower receiver
+    // Rear bullpup magazine well collar + straight 25-round steel magazine seated squarely inside receiver
+    addBox(g, 0.038, 0.032, 0.070, M.polymer, 0, -0.068, 0.155);
+    addBox(g, 0.028, 0.132, 0.056, M.steel, 0, -0.128, 0.162, 0.06);
+    addBox(g, 0.032, 0.012, 0.060, M.dark, 0, -0.194, 0.166); // mag floorplate
+    // Signature FAMAS F1 high arched carry handle shroud with recessed charging handle inside
+    addBox(g, 0.036, 0.020, 0.36, M.polymer, 0, 0.094, -0.03);
+    addBox(g, 0.036, 0.050, 0.030, M.polymer, 0, 0.068, 0.135); // rear handle pillar
+    addBox(g, 0.036, 0.050, 0.030, M.polymer, 0, 0.068, -0.195); // front handle pillar
+    addBox(g, 0.018, 0.018, 0.028, M.steel, 0, 0.064, -0.04); // internal charging handle knob
+    addBox(g, 0.010, 0.022, 0.010, M.dark, 0, 0.112, -0.195); // hooded front sight post
+    addBox(g, 0.016, 0.020, 0.010, M.dark, 0, 0.111, 0.135); // rear aperture sight
+    // Centered steel barrel & classic grenade-ring birdcage flash hider
+    addCyl(g, 0.011, 0.012, 0.24, 10, M.steel, 0, 0.022, -0.35, Math.PI / 2);
+    addCyl(g, 0.013, 0.013, 0.052, 8, M.dark, 0, 0.022, -0.465, Math.PI / 2);
+    addBox(g, 0.008, 0.018, 0.050, M.stainless, 0.029, 0.018, 0.145); // ejection port
+    addRail(g, M, 0.106, -0.03, 0.24);
     models.famas_f1 = g;
-    sockets.famas_f1 = { muzzleZ: -0.49, muzzleY: 0.024, optic: [0, 0.114, -0.03], muzzle: [0, 0.024, -0.47], underbarrel: [0, -0.032, -0.2], rail: [0.032, 0.02, -0.2], mag: [0, -0.095, 0.16], stock: [0, 0.008, 0.2] };
+    sockets.famas_f1 = { muzzleZ: -0.495, muzzleY: 0.022, optic: [0, 0.118, -0.03], muzzle: [0, 0.022, -0.475], underbarrel: [0, -0.032, -0.22], rail: [0.032, 0.02, -0.21], mag: [0, -0.11, 0.16], stock: [0, 0.008, 0.22] };
     poses.famas_f1 = applyGunFinish('famas_f1', g, bullpupPose, 0.02);
   }
 
@@ -913,16 +950,19 @@ export function buildNewFirearmModels(M: WeaponMaterialBank): NewFirearmBuildRes
     poses.benelli_m4 = applyGunFinish('benelli_m4', g, shotgunPose, 0.022);
   }
 
-  // 16. KSG 12ga Twin-Tube Bullpup (boxy dual underbarrel tubes!)
+  // 16. KSG 12ga Twin-Tube Bullpup (continuous lower chassis, enclosed trigger guard & dual underbarrel tubes!)
   {
     const g = new THREE.Group();
-    addBox(g, 0.064, 0.105, 0.44, M.polymer, 0, 0.0, 0.02);
-    addBox(g, 0.066, 0.11, 0.026, rubber, 0, 0.0, 0.245);
+    addBox(g, 0.064, 0.090, 0.46, M.polymer, 0, 0.010, 0.02); // main upper body
+    addBox(g, 0.060, 0.044, 0.42, M.dark, 0, -0.032, 0.04); // continuous lower receiver bridging grip to buttpad
+    addBox(g, 0.066, 0.122, 0.028, rubber, 0, -0.002, 0.255); // thick rubber recoil pad
     addCyl(g, 0.015, 0.016, 0.42, 10, M.steel, 0, 0.038, -0.18, Math.PI / 2); // barrel
-    addCyl(g, 0.013, 0.013, 0.4, 8, M.dark, -0.017, 0.004, -0.17, Math.PI / 2); // twin left tube!
-    addCyl(g, 0.013, 0.013, 0.4, 8, M.dark, 0.017, 0.004, -0.17, Math.PI / 2); // twin right tube!
-    addBox(g, 0.03, 0.095, 0.046, rubber, 0, -0.062, -0.03, 0.26);
-    const ksgPump = addBox(g, 0.058, 0.042, 0.14, M.dark, 0, -0.004, -0.22); // pump forend
+    addCyl(g, 0.013, 0.013, 0.40, 8, M.dark, -0.017, 0.004, -0.17, Math.PI / 2); // twin left tube
+    addCyl(g, 0.013, 0.013, 0.40, 8, M.dark, 0.017, 0.004, -0.17, Math.PI / 2); // twin right tube
+    addBox(g, 0.032, 0.096, 0.046, rubber, 0, -0.082, -0.03, 0.22); // grip seated cleanly into lower chassis
+    addBox(g, 0.024, 0.012, 0.082, M.dark, 0, -0.104, -0.075); // enclosed trigger guard
+    addBox(g, 0.024, 0.056, 0.014, M.dark, 0, -0.076, -0.112); // guard front strut
+    const ksgPump = addBox(g, 0.058, 0.044, 0.15, M.dark, 0, -0.004, -0.22); // ribbed pump forend
     actionParts.pumps.ksg_12 = ksgPump;
     addRail(g, M, 0.062, -0.12, 0.34);
     models.ksg_12 = g;
@@ -1604,6 +1644,27 @@ export function buildAttachmentMeshGroup(
       addCyl(g, 0.008, 0.008, 0.013, 12, M.brass, 0.02, py, -0.012, 0, 0, Math.PI / 2);
       addCyl(g, 0.019, 0.019, 0.002, 12, M.glass, 0, py, -0.176, Math.PI / 2);
       addPipOcularLens(g, M, 0.016, py, 0.1302);
+    } else if (id === 'opt_cobra_reflex') {
+      const gy = 0.029;
+      addBox(g, 0.026, 0.012, 0.056, M.dark, 0, 0.004, 0);
+      addBox(g, 0.028, 0.006, 0.044, M.steel, 0, 0.013, -0.004);
+      addBox(g, 0.004, 0.028, 0.014, M.dark, -0.014, gy, -0.014);
+      addBox(g, 0.004, 0.028, 0.014, M.dark, 0.014, gy, -0.014);
+      addBox(g, 0.032, 0.004, 0.014, M.dark, 0, gy + 0.014, -0.014);
+      addCyl(g, 0.005, 0.005, 0.014, 8, M.brass, -0.016, 0.006, 0.012, 0, 0, Math.PI / 2);
+      addCollimatedLens(g, M, 'dot_amber', 0.024, 0.024, gy, -0.013, false);
+      addDot(0.0022, M.redDot, 0, gy, -0.012, true);
+    } else if (id === 'opt_elcan_1_4x') {
+      const py = 0.038;
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x6c5a3e, roughness: 0.42, metalness: 0.65 });
+      addBox(g, 0.032, 0.014, 0.112, M.dark, 0, 0.002, -0.006);
+      addBox(g, 0.028, 0.026, 0.088, M.dark, 0, 0.018, -0.006);
+      addCyl(g, 0.019, 0.018, 0.128, 16, bronzeMat, 0, py, -0.008, Math.PI / 2);
+      addCyl(g, 0.023, 0.019, 0.032, 16, bronzeMat, 0, py, -0.082, Math.PI / 2);
+      addCyl(g, 0.0205, 0.0185, 0.026, 16, M.dark, 0, py, 0.062, Math.PI / 2);
+      addBox(g, 0.022, 0.008, 0.012, M.rubber ?? M.dark, 0, py + 0.022, 0.012); // throw lever
+      addCyl(g, 0.018, 0.018, 0.002, 12, M.glass, 0, py, -0.097, Math.PI / 2);
+      addPipOcularLens(g, M, 0.016, py, 0.076);
     }
   } else if (slot === 'muzzle') {
     if (id === 'muz_oil_can_supp') {
@@ -1702,6 +1763,19 @@ export function buildAttachmentMeshGroup(
       addBox(g, 0.054, 0.02, 0.072, M.steel, 0, 0, -0.038);
       addBox(g, 0.046, 0.012, 0.006, M.bore, 0, 0, -0.075);
       addBox(g, 0.058, 0.006, 0.012, M.dark, 0, 0, -0.032);
+    } else if (id === 'muz_tank_brake') {
+      addCyl(g, 0.015, 0.015, 0.018, 8, M.brass, 0, 0, -0.006, Math.PI / 2);
+      addBox(g, 0.054, 0.034, 0.092, M.steel, 0, 0, -0.048);
+      addBox(g, 0.058, 0.018, 0.016, M.bore, 0, 0, -0.03);
+      addBox(g, 0.058, 0.018, 0.016, M.bore, 0, 0, -0.064);
+      addCyl(g, 0.012, 0.012, 0.006, 8, M.bore, 0, 0, -0.096, Math.PI / 2);
+    } else if (id === 'muz_osprey_can') {
+      addCyl(g, 0.016, 0.016, 0.022, 10, M.brass, 0, 0, -0.006, Math.PI / 2);
+      // Eccentric rectangular body offset downward so iron sights remain visible
+      addBox(g, 0.032, 0.044, 0.21, M.dark, 0, -0.012, -0.112);
+      addBox(g, 0.035, 0.006, 0.018, M.alloy, 0, -0.012, -0.04);
+      addBox(g, 0.035, 0.006, 0.018, M.alloy, 0, -0.012, -0.185);
+      addCyl(g, 0.009, 0.009, 0.006, 10, M.bore, 0, 0, -0.218, Math.PI / 2);
     }
   } else if (slot === 'underbarrel') {
     if (id === 'und_angled_grip' || id === 'und_bm_carbon_grip') {
@@ -1766,6 +1840,17 @@ export function buildAttachmentMeshGroup(
       addCyl(g, 0.014, 0.014, 0.026, 12, M.olive, 0, 0, -0.22, Math.PI / 2);
       addCyl(g, 0.018, 0.018, 0.028, 12, M.brass, 0, 0, -0.248, Math.PI / 2);
       addCyl(g, 0.013, 0.013, 0.022, 10, M.rubber ?? M.dark, 0, 0, -0.18, Math.PI / 2);
+    } else if (id === 'und_wood_dong_grip') {
+      addBox(g, 0.028, 0.014, 0.068, M.walnut, 0, 0, 0);
+      addBox(g, 0.026, 0.098, 0.034, M.walnut, 0, -0.046, -0.008, -0.22);
+      addBox(g, 0.03, 0.012, 0.038, M.brass, 0, -0.092, -0.018, -0.22);
+    } else if (id === 'und_tac_bipod_grip') {
+      addBox(g, 0.03, 0.016, 0.052, M.dark, 0, 0, 0);
+      addCyl(g, 0.014, 0.016, 0.11, 10, M.dark, 0, -0.055, 0);
+      addCyl(g, 0.005, 0.0045, 0.14, 8, M.alloy, -0.016, -0.09, -0.018, 0.2, 0, 0.28);
+      addCyl(g, 0.005, 0.0045, 0.14, 8, M.alloy, 0.016, -0.09, -0.018, 0.2, 0, -0.28);
+      addCyl(g, 0.007, 0.007, 0.014, 8, M.rubber ?? M.polymer, -0.036, -0.15, -0.032);
+      addCyl(g, 0.007, 0.007, 0.014, 8, M.rubber ?? M.polymer, 0.036, -0.15, -0.032);
     }
   } else if (slot === 'rail') {
     if (id === 'rail_taped_light') {
@@ -1806,6 +1891,16 @@ export function buildAttachmentMeshGroup(
       addCyl(g, 0.009, 0.009, 0.006, 10, M.glass, 0.012, 0.006, -0.041, Math.PI / 2);
       if (isCalc) addBox(g, 0.004, 0.016, 0.028, M.cyanOled, 0.031, 0.008, 0.004);
       else addBox(g, 0.004, 0.012, 0.022, M.amberGlow, 0.031, 0.008, 0.004);
+    } else if (id === 'rail_dual_laser_light') {
+      addBox(g, 0.024, 0.032, 0.072, M.dark, 0.008, 0.002, 0);
+      addCyl(g, 0.011, 0.011, 0.076, 10, M.alloy, 0.01, -0.012, -0.006, Math.PI / 2);
+      addCyl(g, 0.01, 0.01, 0.004, 10, M.amberGlow, 0.01, -0.012, -0.045, Math.PI / 2);
+      addDot(0.0042, M.greenDot, 0.01, 0.01, -0.038);
+    } else if (id === 'rail_amber_beacon') {
+      addBox(g, 0.02, 0.018, 0.042, M.steel, 0.002, 0, 0);
+      addCyl(g, 0.012, 0.012, 0.088, 10, M.dark, 0.009, 0, 0, Math.PI / 2);
+      addCyl(g, 0.016, 0.013, 0.024, 10, M.brass, 0.009, 0, -0.048, Math.PI / 2);
+      addCyl(g, 0.013, 0.013, 0.004, 10, M.amberGlow, 0.009, 0, -0.061, Math.PI / 2);
     }
   } else if (slot === 'mag') {
     if (id === 'mag_extended' || id === 'mag_skeleton_light') {
@@ -1866,6 +1961,19 @@ export function buildAttachmentMeshGroup(
           addCyl(g, 0.0038, 0.0038, 0.34, 8, M.brass, -0.026, 0.04, off);
         }
       }
+    } else if (id === 'mag_beta_drum_100') {
+      addCyl(g, 0.062, 0.062, 0.072, 16, M.dark, -0.056, -0.04, 0, Math.PI / 2);
+      addCyl(g, 0.062, 0.062, 0.072, 16, M.dark, 0.056, -0.04, 0, Math.PI / 2);
+      addBox(g, 0.05, 0.076, 0.062, M.steel, 0, -0.02, 0);
+      addCyl(g, 0.024, 0.024, 0.076, 12, M.brass, -0.056, -0.04, 0, Math.PI / 2);
+      addCyl(g, 0.024, 0.024, 0.076, 12, M.brass, 0.056, -0.04, 0, Math.PI / 2);
+    } else if (id === 'mag_bakelite_45') {
+      const bakMat = new THREE.MeshStandardMaterial({ color: 0xa14c22, roughness: 0.48, metalness: 0.08 });
+      addBox(g, 0.03, 0.145, 0.052, bakMat, 0, -0.055, -0.008, 0.2);
+      for (let r = -2; r <= 2; r++) {
+        addBox(g, 0.034, 0.005, 0.048, M.dark, 0, -0.055 + r * 0.022, -0.008, 0.2);
+      }
+      addBox(g, 0.033, 0.012, 0.058, M.steel, 0, -0.125, -0.022, 0.2);
     }
   } else if (slot === 'stock') {
     if (id === 'stk_cheek_riser' || id === 'stk_heavy_cheeks') {
@@ -1904,6 +2012,19 @@ export function buildAttachmentMeshGroup(
       if (id === 'stk_ghillie_wrap') {
         addBox(g, 0.06, 0.048, 0.1, M.camo, 0, 0.012, -0.14);
       }
+    } else if (id === 'stk_skeleton_dmr') {
+      addBox(g, 0.026, 0.018, 0.19, M.alloy, 0, 0.022, 0);
+      addBox(g, 0.022, 0.016, 0.18, M.alloy, 0, -0.026, 0.004);
+      addBox(g, 0.024, 0.042, 0.018, M.dark, 0, -0.002, -0.04);
+      addBox(g, 0.024, 0.042, 0.018, M.dark, 0, -0.002, 0.035);
+      addBox(g, 0.034, 0.094, 0.018, M.rubber ?? M.polymer, 0, -0.002, 0.098);
+    } else if (id === 'stk_leather_wrap') {
+      addBox(g, 0.06, 0.076, 0.145, M.leather, 0, -0.004, 0.01);
+      for (let c = -2; c <= 2; c++) {
+        addCyl(g, 0.0052, 0.0052, 0.048, 8, M.brass, 0.033, 0.002, c * 0.022);
+      }
+      addBox(g, 0.064, 0.007, 0.014, M.dark, 0, 0.002, 0.068);
+      addBox(g, 0.064, 0.007, 0.014, M.dark, 0, 0.002, -0.048);
     }
   }
 

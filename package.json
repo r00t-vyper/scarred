@@ -16,6 +16,7 @@
     "lint": "tsc --noEmit",
     "electron:dev": "electron .",
     "electron:dx11": "npm run build && npm run build:mp-bundle && electron . --backend=dx11 --unlock-fps",
+    "electron:dx12": "npm run build && npm run build:mp-bundle && electron . --backend=dx12 --unlock-fps",
     "electron:vulkan": "npm run build && npm run build:mp-bundle && electron . --backend=vulkan --unlock-fps",
     "electron:opengl": "npm run build && npm run build:mp-bundle && electron . --backend=opengl --unlock-fps",
     "electron:build:win": "npm run build && npm run build:mp-bundle && electron-builder --win --x64"

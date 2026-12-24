@@ -41,6 +41,16 @@ const DLSS4_AUTO_DOWNLOAD_URLS = {
   'nvngx_dlssd.dll': 'https://github.com/NVIDIA/DLSS/raw/main/lib/Windows_x86_64/rel/nvngx_dlssd.dll',
 };
 
+const REFLEX2_FILES = [
+  'sl.reflex.dll',
+  'sl.interposer.dll',
+];
+
+const REFLEX2_AUTO_DOWNLOAD_URLS = {
+  'sl.reflex.dll': 'https://github.com/NVIDIAGameWorks/Streamline/raw/main/bin/x64/sl.reflex.dll',
+  'sl.interposer.dll': 'https://github.com/NVIDIAGameWorks/Streamline/raw/main/bin/x64/sl.interposer.dll',
+};
+
 const ALLOWED_DOWNLOAD_HOSTS = new Set([
   'github.com',
   'raw.githubusercontent.com',
@@ -53,6 +63,7 @@ const MAX_REDIRECTS = 6;
 const SOCKET_TIMEOUT_MS = 30000;
 
 let activeDownloadPromise = null;
+let activeReflex2DownloadPromise = null;
 
 function resolveUpscalingBaseDirs(userDataDir) {
   const dirs = [];
@@ -205,6 +216,14 @@ function scanUpscalerStatus(overrideBaseDir, userDataDir) {
       if (found) resolvedDlssBinDir = path.dirname(found);
     }
 
+    const reflex2Files = {};
+    for (const dll of REFLEX2_FILES) {
+      const found =
+        findValidFileAcrossDirs(baseDirs, path.join('reflex2', 'bin', dll), isValidPeDll) ||
+        findValidFileAcrossDirs(baseDirs, path.join('dlss4', 'bin', dll), isValidPeDll);
+      reflex2Files[dll] = Boolean(found);
+    }
+
     return {
       baseDir: primaryDir,
       dlssBinDir: resolvedDlssBinDir,
@@ -221,6 +240,11 @@ function scanUpscalerStatus(overrideBaseDir, userDataDir) {
         streamlineInterposerPresent: Boolean(dlss4Files['sl.interposer.dll']),
         files: dlss4Files,
       },
+      reflex2: {
+        reflexDllPresent: Boolean(reflex2Files['sl.reflex.dll']),
+        streamlineInterposerPresent: Boolean(reflex2Files['sl.interposer.dll']),
+        files: reflex2Files,
+      },
     };
   } catch (err) {
     return {
@@ -236,6 +260,11 @@ function scanUpscalerStatus(overrideBaseDir, userDataDir) {
         nativeNgxPresent: false,
         frameGenDllPresent: false,
         rayReconDllPresent: false,
+        streamlineInterposerPresent: false,
+        files: {},
+      },
+      reflex2: {
+        reflexDllPresent: false,
         streamlineInterposerPresent: false,
         files: {},
       },
@@ -471,14 +500,125 @@ async function ensureDlss4Dlls(opts = {}) {
   }
 }
 
+async function ensureReflex2Dlls(opts = {}) {
+  const { userDataDir, onProgress } = opts;
+  if (activeReflex2DownloadPromise) return activeReflex2DownloadPromise;
+
+  activeReflex2DownloadPromise = (async () => {
+    const emit = (payload) => {
+      if (typeof onProgress === 'function') {
+        try {
+          onProgress(payload);
+        } catch {
+          // ignore callback errors
+        }
+      }
+    };
+
+    const initialStatus = scanUpscalerStatus(undefined, userDataDir);
+    const entries = Object.entries(REFLEX2_AUTO_DOWNLOAD_URLS);
+    const missing = entries.filter(([name]) => !initialStatus.reflex2?.files?.[name]);
+
+    if (missing.length === 0) {
+      emit({
+        state: 'ready',
+        percent: 100,
+        doneCount: entries.length,
+        totalCount: entries.length,
+        status: initialStatus,
+      });
+      return initialStatus;
+    }
+
+    const targetDir = resolveWritableDlss4BinDir(userDataDir);
+    emit({
+      state: 'checking',
+      percent: 0,
+      doneCount: entries.length - missing.length,
+      totalCount: entries.length,
+      targetDir,
+      status: initialStatus,
+    });
+
+    const errors = [];
+    let completed = entries.length - missing.length;
+
+    for (const [fileName, url] of missing) {
+      const destPath = path.join(targetDir, fileName);
+      emit({
+        state: 'downloading',
+        file: fileName,
+        receivedBytes: 0,
+        totalBytes: 0,
+        percent: Math.round((completed / entries.length) * 100),
+        doneCount: completed,
+        totalCount: entries.length,
+        targetDir,
+      });
+
+      try {
+        await downloadFileHttps(url, destPath, (receivedBytes, totalBytes) => {
+          const fileFrac = totalBytes > 0 ? Math.min(1, receivedBytes / totalBytes) : 0;
+          const overallPct = Math.round(((completed + fileFrac) / entries.length) * 100);
+          emit({
+            state: 'downloading',
+            file: fileName,
+            receivedBytes,
+            totalBytes,
+            percent: overallPct,
+            doneCount: completed,
+            totalCount: entries.length,
+            targetDir,
+          });
+        });
+        completed++;
+      } catch (err) {
+        errors.push(`${fileName}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    const finalStatus = scanUpscalerStatus(undefined, userDataDir);
+    if (errors.length > 0) {
+      emit({
+        state: 'error',
+        percent: Math.round((completed / entries.length) * 100),
+        doneCount: completed,
+        totalCount: entries.length,
+        targetDir,
+        error: errors.join(' | '),
+        status: finalStatus,
+      });
+    } else {
+      emit({
+        state: 'ready',
+        percent: 100,
+        doneCount: entries.length,
+        totalCount: entries.length,
+        targetDir,
+        status: finalStatus,
+      });
+    }
+    return finalStatus;
+  })();
+
+  try {
+    return await activeReflex2DownloadPromise;
+  } finally {
+    activeReflex2DownloadPromise = null;
+  }
+}
+
 module.exports = {
   FSR3_SHADER_FILES,
   FSR3_NATIVE_DLLS,
   DLSS4_FILES,
   DLSS4_AUTO_DOWNLOAD_URLS,
+  REFLEX2_FILES,
+  REFLEX2_AUTO_DOWNLOAD_URLS,
   resolveUpscalingBaseDir,
   resolveUpscalingBaseDirs,
   resolveWritableDlss4BinDir,
   scanUpscalerStatus,
   ensureDlss4Dlls,
+  ensureReflex2Dlls,
 };

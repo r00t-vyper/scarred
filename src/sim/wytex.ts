@@ -34,7 +34,7 @@ export const WYTEX_MAGIC = 'WYTX';
 export const WYTEX_HEADER_BYTES = 32;
 export const WYTEX_LUT_BYTES = 256 * 3;
 export const WYTEX_TILE_RES = 16;
-export const WYTEX_TILE_COUNT = 126;
+export const WYTEX_TILE_COUNT = 128;
 export const WYTEX_FLAG_EMISSIVE = 1;
 export const WYTEX_FLAG_CUTOUT = 2;
 export const WYTEX_FLAG_GLASS = 4;
@@ -1374,6 +1374,68 @@ export function buildWyomingWytexBinary(): Uint8Array {
     if (band) return [rampIdx(2, Math.max(0.14, 0.34 + edgeShade)), 3, 0, 3, 0];
     if (rust) return [rampIdx(5, Math.max(0.18, 0.36 + edgeShade + n)), 5, 1, 2, 0];
     return [rampIdx(7, Math.max(0.28, 0.62 + edgeShade + n)), 4, 1, 2, 0];
+  });
+
+  // 126: Unified 1x2 Tall Grass — BOTTOM HALF (dense rooted base matching TALL_GRASS / GRASS_TUFT ramp 8-10, seamless columns at y=0)
+  writeTile(WYTEX_TILES.TALL_GRASS_BOTTOM, [0.86, 0.5, 0.14, 0.65, WYTEX_FLAG_CUTOUT], (x, y) => {
+    const blades: Array<[number, number, number, number]> = [
+      // [baseX, topY, leanPerPx, widthBase]
+      [1.5, 0, -0.04, 1.05],
+      [3.8, 0, 0.05, 1.15],
+      [6.2, 0, -0.03, 1.15],
+      [8.5, 0, 0.04, 1.2],
+      [10.8, 0, -0.05, 1.12],
+      [13.1, 0, 0.04, 1.08],
+      [14.7, 5, 0.06, 0.9],
+      [5.0, 7, -0.06, 0.95],
+      [9.7, 6, 0.05, 0.95],
+    ];
+    let hit = false;
+    let hFrac = 0;
+    for (const [bx, topY, lean, wBase] of blades) {
+      if (y < topY) continue;
+      const cx = bx + (15 - y) * lean;
+      const width = y > 11 ? wBase : y > 5 ? wBase * 0.78 : wBase * 0.66;
+      if (Math.abs(x - cx) <= width) {
+        hit = true;
+        hFrac = (15 - y) / 31; // 0.0 at root -> ~0.48 at mid seam
+        break;
+      }
+    }
+    if (!hit) return [rampIdx(8, 0.2), 6, 2, 0, 1];
+    const n = hash2d(x, y, 1260);
+    const ramp = n > 0.36 ? 8 : 9;
+    return [rampIdx(ramp, 0.22 + hFrac * 0.55 + n * 0.16), 5, 2, 2, 0];
+  });
+
+  // 127: Unified 1x2 Tall Grass — TOP HALF (seamless continuation from y=15, gracefully tapering & bending into wind!)
+  writeTile(WYTEX_TILES.TALL_GRASS_TOP, [0.86, 0.48, 0.14, 0.66, WYTEX_FLAG_CUTOUT], (x, y) => {
+    const blades: Array<[number, number, number]> = [
+      // Match exact mid-seam X coordinates from TALL_GRASS_BOTTOM at y=0: bx + 15*lean
+      [0.9, 6, 0.09],
+      [4.55, 2, 0.14],
+      [5.75, 4, 0.06],
+      [9.1, 1, 0.12],
+      [10.05, 3, 0.16],
+      [13.7, 5, 0.10],
+    ];
+    let hit = false;
+    let tipFade = 0;
+    for (const [bx, topY, lean] of blades) {
+      if (y < topY) continue;
+      const t = (15 - y) / 15;
+      const cx = bx + (15 - y) * lean + t * t * 1.1; // subtle natural wind-curve near tips
+      const width = y > 10 ? 0.68 : y > 5 ? 0.56 : 0.42;
+      if (Math.abs(x - cx) <= width) {
+        hit = true;
+        tipFade = 0.5 + t * 0.5; // 0.50 at mid seam -> 1.00 at tip
+        break;
+      }
+    }
+    if (!hit) return [rampIdx(8, 0.2), 6, 2, 0, 1];
+    const n = hash2d(x, y, 1270);
+    const ramp = tipFade > 0.78 && n > 0.42 ? 10 : n > 0.35 ? 8 : 9;
+    return [rampIdx(ramp, 0.28 + tipFade * 0.44 + n * 0.18), 5, 2, 2, 0];
   });
 
   return buffer;

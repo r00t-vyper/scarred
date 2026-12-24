@@ -1,5 +1,5 @@
 ; =============================================================================
-; SCARRED v1.0.0 — Standalone Windows x64 Installer (Inno Setup 6)
+; SCARRED v1.0.0 — Standalone Windows x64 Installer (Inno Setup 6 / 7)
 ;
 ; Packages the complete output of `BUILD_WINDOWS_EXE.bat` (release\win-unpacked\*)
 ; into a single self-contained installer with ZERO external dependencies required
@@ -120,7 +120,8 @@ var
 
 procedure StyleLabel(L: TNewStaticText; TextCol: TColor; Bold: Boolean; SizePts: Integer);
 begin
-  L.Transparent := True;
+  L.ParentColor := False;
+  L.Color := COL_PANEL;
   L.Font.Name := 'Segoe UI';
   L.Font.Color := TextCol;
   if SizePts > 0 then
@@ -133,7 +134,7 @@ end;
 
 procedure InitializeWizard();
 var
-  BrandTag: TNewStaticText;
+  BrandTag: TLabel;
 begin
   // Base window shell -> dark rusted-steel canvas
   WizardForm.Color := COL_CANVAS;
@@ -224,7 +225,7 @@ begin
   WizardForm.RunList.Font.Color := COL_BONE;
 
   // Subtle version stamp in bottom-left footer matching Title Screen
-  BrandTag := TNewStaticText.Create(WizardForm);
+  BrandTag := TLabel.Create(WizardForm);
   BrandTag.Parent := WizardForm;
   BrandTag.Caption := 'SCARRED // v{#MyAppVersion}  •  WINDOWS x64';
   BrandTag.Left := ScaleX(18);

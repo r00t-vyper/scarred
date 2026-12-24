@@ -1358,6 +1358,196 @@ export const ATTACHMENT_REGISTRY: Record<string, WeaponAttachmentDef> = {
     reloadSpeedMult: 1.1,
     compatibleWeapons: 'all',
   },
+  // ── 12 HIGH-QUALITY EXPANDED ATTACHMENTS (2 PER SLOT) ──
+  opt_cobra_reflex: {
+    id: 'opt_cobra_reflex',
+    name: 'Cobra Open-Frame Reflex',
+    shortTag: 'CBR',
+    slot: 'optic',
+    rarity: 'rare',
+    weightKg: 0.24,
+    colorHex: '#2c3034',
+    accentHex: '#ff4838',
+    description: 'Rugged eastern-bloc open-frame reflex sight offering crisp peripheral tracking and fast ADS.',
+    adsFovOverride: 49,
+    adsSpeedMult: 1.16,
+    swayMult: 0.89,
+    scopeType: 'red_dot',
+    scopeVisual: 'dot_amber',
+    compatibleWeapons: 'all',
+  },
+  opt_elcan_1_4x: {
+    id: 'opt_elcan_1_4x',
+    name: 'Specter 1-4× Dual-Role Optic',
+    shortTag: 'SPC',
+    slot: 'optic',
+    rarity: 'military',
+    weightKg: 0.48,
+    colorHex: '#6c5a3e',
+    accentHex: '#ffd166',
+    description: 'Bronze-anodized armored prism optic delivering crisp 4× clarity with quick throw-lever handling.',
+    adsFovOverride: 24,
+    adsSpeedMult: 1.04,
+    swayMult: 0.84,
+    spreadMult: 0.86,
+    scopeType: 'acog_4x',
+    scopeVisual: 'acog_4x',
+    compatibleWeapons: 'all',
+  },
+  muz_tank_brake: {
+    id: 'muz_tank_brake',
+    name: 'Chevron Dual-Chamber Brake',
+    shortTag: 'TNK',
+    slot: 'muzzle',
+    rarity: 'rare',
+    weightKg: 0.34,
+    colorHex: '#373b40',
+    accentHex: '#d4a34a',
+    description: 'Oversized angled-baffle brake slashing heavy recoil 34% while venting fierce side blast.',
+    recoilMult: 0.66,
+    muzzleFlashMult: 1.18,
+    soundDbDelta: 7,
+    compatibleWeapons: 'all',
+  },
+  muz_osprey_can: {
+    id: 'muz_osprey_can',
+    name: 'Osprey Eccentric Suppressor',
+    shortTag: 'OSP',
+    slot: 'muzzle',
+    rarity: 'military',
+    weightKg: 0.31,
+    colorHex: '#25292d',
+    accentHex: '#8da0b0',
+    description: 'Offset rectangular baffle suppressor clearing iron sights while cutting flash 92% and signature sharply.',
+    soundDbDelta: -26,
+    suppressesShot: true,
+    muzzleFlashMult: 0.08,
+    recoilMult: 0.88,
+    velocityMult: 1.03,
+    compatibleWeapons: 'all',
+  },
+  und_wood_dong_grip: {
+    id: 'und_wood_dong_grip',
+    name: 'Carved Walnut Dong Grip',
+    shortTag: 'DNG',
+    slot: 'underbarrel',
+    rarity: 'uncommon',
+    weightKg: 0.24,
+    colorHex: '#6c4327',
+    accentHex: '#a36b3e',
+    description: 'Classic frontier-carved laminate foregrip steadying rapid fire and tightening hipfire bloom.',
+    recoilMult: 0.83,
+    hipfireSpreadMult: 0.84,
+    adsSpeedMult: 0.98,
+    compatibleWeapons: 'all',
+  },
+  und_tac_bipod_grip: {
+    id: 'und_tac_bipod_grip',
+    name: 'QD Grip-Pod Combo',
+    shortTag: 'GPD',
+    slot: 'underbarrel',
+    rarity: 'rare',
+    weightKg: 0.39,
+    colorHex: '#33393e',
+    accentHex: '#929fa8',
+    description: 'Vertical foregrip hiding spring-loaded twin bipod legs for dead-steady crouched holds.',
+    recoilMult: 0.78,
+    swayMult: 0.85,
+    crouchSwayMult: 0.62,
+    adsSpeedMult: 0.94,
+    compatibleWeapons: 'all',
+  },
+  rail_dual_laser_light: {
+    id: 'rail_dual_laser_light',
+    name: 'Compact Laser / Light Combo',
+    shortTag: 'CLL',
+    slot: 'rail',
+    rarity: 'rare',
+    weightKg: 0.21,
+    colorHex: '#2b3036',
+    accentHex: '#52ff8d',
+    description: 'Micro rail-mounted LED weapon light stacked beneath a crisp green hipfire targeting laser.',
+    providesFlashlight: true,
+    laserColor: 0x4dff82,
+    hipfireSpreadMult: 0.68,
+    compatibleWeapons: 'all',
+  },
+  rail_amber_beacon: {
+    id: 'rail_amber_beacon',
+    name: 'Low-Glare Amber Task Light',
+    shortTag: 'AMT',
+    slot: 'rail',
+    rarity: 'uncommon',
+    weightKg: 0.16,
+    colorHex: '#463f33',
+    accentHex: '#ffbe66',
+    description: 'Warm amber-filtered rail beam giving soft interior illumination without harsh glare.',
+    providesFlashlight: true,
+    swayMult: 0.96,
+    compatibleWeapons: 'all',
+  },
+  mag_beta_drum_100: {
+    id: 'mag_beta_drum_100',
+    name: 'Twin-Saddle 100rd Drum',
+    shortTag: 'BTA',
+    slot: 'mag',
+    rarity: 'military',
+    weightKg: 1.18,
+    colorHex: '#23272b',
+    accentHex: '#cca24c',
+    description: 'Dual-drum steel saddle magazine engineered for relentless suppressive fire.',
+    magBonus: 50,
+    reloadSpeedMult: 1.48,
+    adsSpeedMult: 0.82,
+    swayMult: 1.14,
+    compatibleWeapons: 'all',
+  },
+  mag_bakelite_45: {
+    id: 'mag_bakelite_45',
+    name: 'Ribbed Bakelite 45rd Mag',
+    shortTag: 'BKL',
+    slot: 'mag',
+    rarity: 'rare',
+    weightKg: 0.29,
+    colorHex: '#a14c22',
+    accentHex: '#d87a40',
+    description: 'Lightweight burnt-orange ribbed polymer extended magazine built for rapid reloads.',
+    magBonus: 15,
+    reloadSpeedMult: 0.88,
+    adsSpeedMult: 1.04,
+    compatibleWeapons: 'all',
+  },
+  stk_skeleton_dmr: {
+    id: 'stk_skeleton_dmr',
+    name: 'CNC Skeleton Marksman Stock',
+    shortTag: 'SKD',
+    slot: 'stock',
+    rarity: 'military',
+    weightKg: 0.42,
+    colorHex: '#343a40',
+    accentHex: '#aeb8c2',
+    description: 'Open-truss billet aluminum buttstock pairing ultra-low sway with crisp shoulder indexing.',
+    recoilMult: 0.82,
+    swayMult: 0.78,
+    crouchSwayMult: 0.7,
+    adsSpeedMult: 1.05,
+    compatibleWeapons: 'all',
+  },
+  stk_leather_wrap: {
+    id: 'stk_leather_wrap',
+    name: 'Saddle Leather Cartridge Cuff',
+    shortTag: 'LTH',
+    slot: 'stock',
+    rarity: 'uncommon',
+    weightKg: 0.17,
+    colorHex: '#6b4228',
+    accentHex: '#d6ae63',
+    description: 'Stitched bison-leather butt cuff holding brass shells on-gun for brisk reloads and soft recoil.',
+    reloadSpeedMult: 0.86,
+    recoilMult: 0.91,
+    swayMult: 0.9,
+    compatibleWeapons: 'all',
+  },
 };
 
 export const ALL_ATTACHMENT_IDS: string[] = Object.keys(ATTACHMENT_REGISTRY);
@@ -1530,60 +1720,21 @@ export function computeEffectiveFirearmStats(
 }
 
 /**
- * Default factory-issued attachments for weapons that visually start with an optic/suppressor.
+ * Formats a firearm display name, appending "(Suppressed)" only when a suppressor is actually attached.
  */
-export function createDefaultWeaponAttachments(weaponCode: string): WeaponAttachmentLoadout {
-  if (weaponCode === 'wpn_300blk_suppressed') {
-    return { optic: 'opt_prism_2x', muzzle: 'muz_machined_supp' };
-  }
-  if (weaponCode === 'wpn_ranch_3006_bolt') {
-    return { optic: 'opt_acog_4x' };
-  }
-  if (weaponCode === 'wpn_3030_lever') {
-    return { optic: 'opt_prism_2x' };
-  }
-  if (weaponCode === 'wpn_ar15_556') {
-    return { optic: 'opt_red_dot' };
-  }
-  if (weaponCode === 'wpn_mp5_smg') {
-    return { optic: 'opt_holo' };
-  }
-  if (weaponCode === 'wpn_akm_762') {
-    return { optic: 'opt_red_dot' };
-  }
-  if (weaponCode === 'wpn_m24_sniper_308') {
-    return { optic: 'opt_sniper_8x', underbarrel: 'und_bipod' };
-  }
-  if (weaponCode === 'wpn_barrett_50_amr') {
-    return { optic: 'opt_sniper_12x_mil', muzzle: 'muz_brake', underbarrel: 'und_bipod' };
-  }
-  if (weaponCode === 'wpn_svd_dragunov_762') {
-    return { optic: 'opt_acog_4x' };
-  }
-  if (weaponCode === 'wpn_mk14_ebr_762') {
-    return { optic: 'opt_prism_2x' };
-  }
-  if (weaponCode === 'wpn_scar_h_308') {
-    return { optic: 'opt_holo', underbarrel: 'und_angled_grip' };
-  }
-  if (weaponCode === 'wpn_aug_a3_556') {
-    return { optic: 'opt_scout_3x_long' };
-  }
-  if (weaponCode === 'wpn_p90_pdw_57') {
-    return { optic: 'opt_reflex_rmr' };
-  }
-  if (weaponCode === 'wpn_vector_45_smg') {
-    return { optic: 'opt_red_dot', underbarrel: 'und_stubby_grip' };
-  }
-  if (weaponCode === 'wpn_ump45_smg') {
-    return { optic: 'opt_red_dot' };
-  }
-  if (weaponCode === 'wpn_benelli_m4_12ga') {
-    return { optic: 'opt_reflex_rmr' };
-  }
-  if (weaponCode === 'wpn_crossbow_tactical') {
-    return { optic: 'opt_scout_3x_long' };
-  }
+export function formatFirearmDisplayName(baseName: string, suppressed: boolean): string {
+  const clean = baseName
+    .replace(/\s*\(Suppressed\)\s*/gi, ' ')
+    .replace(/\bSuppressed\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return suppressed ? `${clean} (Suppressed)` : clean;
+}
+
+/**
+ * All weapons spawn bare (no pre-mounted optics, suppressors, grips, or bipods).
+ */
+export function createDefaultWeaponAttachments(_weaponCode: string): WeaponAttachmentLoadout {
   return {};
 }
 

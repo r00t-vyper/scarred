@@ -15,6 +15,7 @@ import { RaiderEntity, applyRaiderHit, pickRaiderWeaponForRole, type RaiderRole 
 import { HalfVoxelWorld, VOXEL_SIZE, findSafeTerrainSpawnY } from './voxelWorld';
 import { sharedNpcTrappedRegister } from './aiTrappedRegister';
 import { sharedNpcPathCache, resolveEntityVerticalMove } from './aiPathfinding';
+import { getWeaponFireRateStats } from './combatRules';
 import { computeStuckBlockJump } from './tacticsRules';
 import { evaluateTownRescueState } from './townLayout';
 import {
@@ -23,7 +24,10 @@ import {
   stepAiMindMemory,
   selectAiTactic,
   computeHeadBodyAngles,
+  selectHumanTacticalMode,
+  getHumanTacticalPosture,
   type AiMindState,
+  type HumanTacticalMode,
 } from './aiMind';
 import {
   classifyStealthLineOfSight,
@@ -70,6 +74,8 @@ export interface FrontierNpc {
   townCenterZ?: number;
   streetY?: number;
   vy?: number;
+  tacticalMode?: HumanTacticalMode;
+  inCover?: boolean;
   routineState?: 'stroll' | 'pause' | 'chat' | 'visit_house' | 'indoors' | 'exit_house';
   chatPartnerId?: string;
   chatCooldown?: number;
@@ -133,7 +139,7 @@ export interface FrontierNpc {
   investigateX?: number;
   investigateZ?: number;
   investigateTimer?: number;
-  investigateReason?: 'witness_kill' | 'foliage_spot' | 'sound';
+  investigateReason?: 'witness_kill' | 'foliage_spot' | 'sound' | 'last_known';
   /** Remaining duration of active melee swing animation (seconds). */
   meleeSwingTimer?: number;
   /** Remaining duration of active melee-only guard/block stance (seconds). */
@@ -150,6 +156,18 @@ export interface FrontierNpc {
   goreLimbHits?: Partial<Record<'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg', number>>;
   deathImpulseX?: number;
   deathImpulseZ?: number;
+  /** Remaining duration of directional hit/shot stumble reaction (seconds). */
+  stumbleTimer?: number;
+  stumbleMaxTimer?: number;
+  stumbleDirX?: number;
+  stumbleDirZ?: number;
+  stumbleZone?: 'head' | 'torso' | 'limbs';
+  stumbleVariant?: number;
+  woundedArm?: 'none' | 'left' | 'right';
+  woundedLeg?: 'none' | 'left' | 'right';
+  stowedWeapon?: string;
+  disarmedFlee?: boolean;
+  adsClose?: boolean;
 }
 
 export interface PlantGuideEntry {
@@ -453,14 +471,14 @@ export function spawnFrontierTownNpcs(
     },
   ];
 
-  const isValidStreetSpawn = (wx: number, wz: number): { ok: boolean; y: number } => {
+  const isValidStreetSpawn = (wx: number, wz: number, centerStreetY: number): { ok: boolean; y: number } => {
     world.ensureColumn(Math.floor(wx / 8), Math.floor(wz / 8));
-    const gy = world.getGroundHeightAt(wx, wz);
+    const gy = world.getStandableTerrainHeightAt(wx, wz);
     const vx = Math.floor(wx / VOXEL_SIZE);
     const vz = Math.floor(wz / VOXEL_SIZE);
     const vy = Math.floor((gy - 0.08) / VOXEL_SIZE);
     const floorBlk = world.getBlock(vx, vy, vz);
-    // Reject roof tiles, shingles, roof stairs, water, or elevated walls (only spawn on street/plaza/natural ground!)
+    // Reject roof tiles, shingles, roof stairs, water, leaves, or elevated walls (only spawn on street/plaza/natural ground!)
     const isStreetOrGround =
       floorBlk === BLOCK_IDS.ASPHALT_HIGHWAY ||
       floorBlk === BLOCK_IDS.CRACKED_ASPHALT ||
@@ -470,17 +488,21 @@ export function spawnFrontierTownNpcs(
     if (!isStreetOrGround) return { ok: false, y: gy };
     // Verify clear headroom and no solid blocks directly above (prevents spawning inside roofs or clipped in walls)
     if (world.collidesBox(wx, gy + 0.06, wz, 0.34, 1.75)) return { ok: false, y: gy };
-    // Ensure not perched high above street level (> 1.6m above town center street height)
-    world.ensureColumn(Math.floor(townCenterX / 8), Math.floor(townCenterZ / 8));
-    const centerStreetY = world.getGroundHeightAt(townCenterX, townCenterZ);
-    if (gy > centerStreetY + 1.6) return { ok: false, y: gy };
+    // Ensure not perched high above street level (> 1.4m above town center street height)
+    if (gy > centerStreetY + 1.4) return { ok: false, y: gy };
     return { ok: true, y: gy };
   };
+
+  // Compute safe street elevation once (never catches roofs/canopies/signs)
+  world.ensureColumn(Math.floor(townCenterX / 8), Math.floor(townCenterZ / 8));
+  const rawCenterGround = world.getStandableTerrainHeightAt(townCenterX, townCenterZ);
+  const centerSafe = findSafeTerrainSpawnY(world, townCenterX, townCenterZ, 0.34, 1.75, rawCenterGround + 2.0);
+  const centerStreetY = centerSafe.ok ? Math.min(rawCenterGround, centerSafe.y) : rawCenterGround;
 
   return specs.map((s, idx) => {
     let x = townCenterX + s.ox;
     let z = townCenterZ + s.oz;
-    let check = isValidStreetSpawn(x, z);
+    let check = isValidStreetSpawn(x, z, centerStreetY);
     if (!check.ok) {
       // Spiral search along Main Street & town plaza (z near townCenterZ ± 3m) for clean ground
       outer: for (let r = 1; r <= 14; r++) {
@@ -488,7 +510,7 @@ export function spawnFrontierTownNpcs(
           const ang = (a / 12) * Math.PI * 2 + idx * 0.5;
           const cx = townCenterX + Math.cos(ang) * r * 1.4;
           const cz = townCenterZ + Math.sin(ang) * Math.min(3.0, r * 0.5);
-          const candidate = isValidStreetSpawn(cx, cz);
+          const candidate = isValidStreetSpawn(cx, cz, centerStreetY);
           if (candidate.ok) {
             x = cx;
             z = cz;
@@ -498,7 +520,8 @@ export function spawnFrontierTownNpcs(
         }
       }
     }
-    const y = check.ok ? check.y : findSafeTerrainSpawnY(world, x, z, 0.32, 1.75, world.getGroundHeightAt(townCenterX, townCenterZ) + 1.5).y;
+    const fallback = findSafeTerrainSpawnY(world, x, z, 0.32, 1.75, centerStreetY + 1.2);
+    const y = check.ok ? check.y : (fallback.ok ? Math.min(fallback.y, centerStreetY + 1.4) : centerStreetY);
     return {
       id: s.id,
       name: s.name,
@@ -669,13 +692,16 @@ export function spawnWanderingSurvivorGroup(
     const roleClasses: RaiderRole[] = ['pistol', 'lever', 'shotgunner', 'rifle', 'smg', 'sniper', 'bat', 'axe'];
     const pickedRole = roleClasses[seq % roleClasses.length];
     const dynWeapon = pickRaiderWeaponForRole(pickedRole);
+    const spawnY = grounded.ok ? grounded.y : world.getStandableTerrainHeightAt(grounded.x, grounded.z);
     out.push({
       id: `wanderer_${seq}`,
       name,
       role: i === 0 && count > 1 ? `${role} (Leader)` : role,
       x: grounded.x,
-      y: grounded.y,
+      y: spawnY,
       z: grounded.z,
+      streetY: spawnY,
+      vy: 0,
       yaw: ang,
       shirtHex: WANDERER_SHIRTS[seq % WANDERER_SHIRTS.length],
       pantsHex: WANDERER_PANTS[seq % WANDERER_PANTS.length],
@@ -752,6 +778,8 @@ export function spawnFactionExplorationSquad(
       x: grounded.x,
       y: grounded.y,
       z: grounded.z,
+      streetY: grounded.y,
+      vy: 0,
       yaw: ang,
       shirtHex: paletteHex,
       pantsHex: darkPants,
@@ -843,6 +871,8 @@ export function spawnTravelingTraderSurvivor(
     x: grounded.x,
     y: grounded.y,
     z: grounded.z,
+    streetY: grounded.y,
+    vy: 0,
     yaw: 0,
     shirtHex: 0x6f5538,
     pantsHex: 0x3c4348,
@@ -979,13 +1009,59 @@ export function applyNpcHit(
   fromPlayer = false,
   attackerX?: number,
   attackerZ?: number,
-  opts?: { stealthAssassination?: boolean },
+  opts?: { stealthAssassination?: boolean; zone?: 'head' | 'torso' | 'limbs'; goreLimb?: 'head' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg' },
 ): { killed: boolean; provoked: FrontierNpc[] } {
   const provoked: FrontierNpc[] = [];
   if (!npc.alive) return { killed: false, provoked };
+  const zone = opts?.zone ?? 'torso';
   npc.hp = Math.max(0, npc.hp - Math.max(1, damage));
   npc.hitFlashTimer = 0.14;
-  npc.hitTwitchTimer = 0.24;
+  // Persistent limb wounds: leg -> limp slower, support arm on 2H -> pistol, shooting arm -> stow & flee
+  const hitLimb = opts?.goreLimb;
+  if (npc.hp > 0 && (zone === 'limbs' || hitLimb)) {
+    if (hitLimb === 'leftLeg' || hitLimb === 'rightLeg') {
+      npc.woundedLeg = hitLimb === 'leftLeg' ? 'left' : 'right';
+    } else if (hitLimb === 'leftArm' || hitLimb === 'rightArm') {
+      npc.woundedArm = hitLimb === 'leftArm' ? 'left' : 'right';
+      const wCode = npc.weaponCode ?? '';
+      const isMeleeWpn = wCode.startsWith('melee_');
+      const isPistol =
+        wCode === 'wpn_9mm_pistol' ||
+        wCode === 'wpn_1911_45_acp' ||
+        wCode === 'wpn_357_revolver' ||
+        wCode === 'wpn_22lr_trail' ||
+        wCode === 'wpn_deagle_50_ae';
+      const isUnarmed = wCode === '' || wCode === 'none';
+      if (!isUnarmed && !isMeleeWpn) {
+        if (hitLimb === 'leftArm' && !isPistol) {
+          npc.stowedWeapon = wCode;
+          npc.weaponCode = 'wpn_9mm_pistol';
+        } else {
+          npc.stowedWeapon = wCode;
+          npc.weaponCode = 'none';
+          npc.disarmedFlee = true;
+        }
+      } else if (hitLimb === 'rightArm') {
+        npc.disarmedFlee = true;
+      }
+    }
+  }
+  const stumbleDur = zone === 'head' ? 0.56 : zone === 'limbs' ? 0.46 : 0.36;
+  npc.hitTwitchTimer = stumbleDur;
+  npc.stumbleTimer = stumbleDur;
+  npc.stumbleMaxTimer = stumbleDur;
+  npc.stumbleZone = zone;
+  npc.stumbleVariant = ((npc.stumbleVariant ?? Math.abs(Math.floor(npc.x * 11 + npc.z * 7))) + 1 + (zone === 'head' ? 2 : zone === 'limbs' ? 1 : 0)) & 3;
+  if (attackerX !== undefined && attackerZ !== undefined) {
+    const dx = npc.x - attackerX;
+    const dz = npc.z - attackerZ;
+    const dLen = Math.hypot(dx, dz) || 1;
+    npc.stumbleDirX = dx / dLen;
+    npc.stumbleDirZ = dz / dLen;
+  } else {
+    npc.stumbleDirX = -Math.sin(npc.yaw);
+    npc.stumbleDirZ = -Math.cos(npc.yaw);
+  }
   const ensureMind = (target: FrontierNpc): AiMindState => {
     if (!target.mind) {
       const hasRanged = !target.weaponCode || !target.weaponCode.startsWith('melee_');
@@ -1016,6 +1092,8 @@ export function applyNpcHit(
   }
   if (npc.hp <= 0) {
     npc.alive = false;
+    npc.deathImpulseX = (npc.stumbleDirX ?? 0) * (zone === 'head' ? 3.0 : 2.3);
+    npc.deathImpulseZ = (npc.stumbleDirZ ?? 0) * (zone === 'head' ? 3.0 : 2.3);
     return { killed: true, provoked };
   }
   return { killed: false, provoked };
@@ -1043,6 +1121,11 @@ export function resetNpcAiCaches(): void {
   _npcInfectedById.clear();
   sharedNpcTrappedRegister.resetAll();
   sharedNpcPathCache.resetAll();
+}
+
+export function invalidateNpcGroundCache(npcId?: string): void {
+  if (npcId !== undefined) npcGroundCache.delete(npcId);
+  else npcGroundCache.clear();
 }
 
 function isPineDoorBlock(id: number): boolean {
@@ -1143,18 +1226,22 @@ function findClosedDoorBetween(
   ang: number,
 ): { vx: number; vy: number; vz: number } | null {
   const feetVy = Math.max(0, Math.floor((y + 0.25) / VOXEL_SIZE));
-  const checkX = x + Math.sin(ang) * 0.72;
-  const checkZ = z + Math.cos(ang) * 0.72;
-  const vx = Math.floor(checkX / VOXEL_SIZE);
-  const vz = Math.floor(checkZ / VOXEL_SIZE);
-  for (let dy = 0; dy <= 2; dy++) {
-    const bid = world.getBlock(vx, feetVy + dy, vz);
-    if (bid === BLOCK_IDS.PINE_DOOR_PANEL) {
-      let botVy = feetVy + dy;
-      while (botVy > 0 && world.getBlock(vx, botVy - 1, vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
-        botVy--;
+  const sinA = Math.sin(ang);
+  const cosA = Math.cos(ang);
+  for (const distM of [0.68, 1.15]) {
+    const checkX = x + sinA * distM;
+    const checkZ = z + cosA * distM;
+    const vx = Math.floor(checkX / VOXEL_SIZE);
+    const vz = Math.floor(checkZ / VOXEL_SIZE);
+    for (let dy = 0; dy <= 2; dy++) {
+      const bid = world.getBlock(vx, feetVy + dy, vz);
+      if (bid === BLOCK_IDS.PINE_DOOR_PANEL) {
+        let botVy = feetVy + dy;
+        while (botVy > 0 && world.getBlock(vx, botVy - 1, vz) === BLOCK_IDS.PINE_DOOR_PANEL) {
+          botVy--;
+        }
+        return { vx, vy: botVy, vz };
       }
-      return { vx, vy: botVy, vz };
     }
   }
   return null;
@@ -1172,6 +1259,7 @@ export function stepTownNpcsCombat(
   playerYaw?: number,
   playerY?: number,
   playerStance: 'stand' | 'crouch' | 'prone' = 'stand',
+  playerVulnerable = true,
 ): TownNpcShotEvent[] {
   npcAiTick = (npcAiTick + 1) | 0;
   if (globalNpcChatCooldown > 0) globalNpcChatCooldown = Math.max(0, globalNpcChatCooldown - dt);
@@ -1186,22 +1274,49 @@ export function stepTownNpcsCombat(
 
   const npcRadius = 0.21;
   const applyNpcGravity = (npc: FrontierNpc) => {
+    const colX = Math.floor(npc.x / 8);
+    const colZ = Math.floor(npc.z / 8);
+    if (world.hasColumnGenerator && !world.isColumnGenerated(colX, colZ)) {
+      // Never hover in sky or fall through void when column is unloaded; keep pinned to streetY & clear stale cache
+      npcGroundCache.delete(npc.id);
+      if (npc.streetY !== undefined && Number.isFinite(npc.streetY)) {
+        npc.y = npc.streetY;
+      }
+      npc.vy = 0;
+      return;
+    }
     const pDx = playerX !== undefined ? npc.x - playerX : 0;
     const pDz = playerZ !== undefined ? npc.z - playerZ : 0;
     const far = pDx * pDx + pDz * pDz > 1600;
     let cached = npcGroundCache.get(npc.id);
-    if (!cached || !far || ((npcAiTick + npc.id.length) & 3) === 0) {
-      const floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58);
+    const justLoaded = !cached;
+    const maybeAirborne = !cached || npc.y - cached.floorY > 0.35;
+    if (!cached || !far || maybeAirborne || ((npcAiTick + npc.id.length) & 3) === 0) {
+      let floorY = world.getSupportFloorY(npc.x, npc.y + 0.06, npc.z, npcRadius * 0.75, 0.58, true);
+      if (!Number.isFinite(floorY) || floorY <= 0) {
+        floorY = world.getStandableTerrainHeightAt(npc.x, npc.z);
+      }
       const wSurf = world.getWaterSurfaceY(npc.x, npc.y + 0.45, npc.z, 2.8, true);
       cached = { floorY, wSurf };
       npcGroundCache.set(npc.id, cached);
     }
     const inWater = cached.wSurf > 0 && cached.wSurf - cached.floorY > 0.62;
     npc.isSwimming = inWater;
+    // If an NPC just entered a newly streamed chunk far above solid ground with zero downward momentum, snap directly to ground instead of sky-dropping
+    if (justLoaded && !inWater && (npc.vy ?? 0) === 0 && cached.floorY > 0 && Math.abs(npc.y - cached.floorY) > 0.6) {
+      npc.y = cached.floorY;
+      npc.streetY = cached.floorY;
+      npc.vy = 0;
+      return;
+    }
     if (!inWater || (npc.vy ?? 0) <= 0.25) {
       resolveEntityVerticalMove(npc, inWater ? Math.max(cached.floorY, cached.wSurf - 0.94) : cached.floorY, 0.58, inWater, dt);
     } else {
       resolveEntityVerticalMove(npc, cached.floorY + 0.5, 0.58, false, dt);
+    }
+    // Keep streetY synced to live grounded surface so unloading a column never pulls the NPC back to a stale unstamped elevation
+    if (!inWater && cached.floorY > 0 && Math.abs(npc.y - cached.floorY) <= 0.08 && (npc.vy ?? 0) === 0) {
+      npc.streetY = cached.floorY;
     }
   };
 
@@ -1243,22 +1358,43 @@ export function stepTownNpcsCombat(
     }
     bucket.push(n);
   }
-  const zombieRescueSnaps = infected
-    .filter((z) => z.alive)
-    .map((z) => ({
-      id: String(z.id),
-      alive: z.alive,
-      x: z.x,
-      z: z.z,
-      bangingDoor: Boolean(z.bangingDoor),
-    }));
-  for (const [tid, bucket] of npcsByTown.entries()) {
+  let anyIndoorNpc = false;
+  for (const bucket of npcsByTown.values()) {
+    for (let bi = 0; bi < bucket.length; bi++) {
+      if (bucket[bi].routineState === 'indoors') {
+        anyIndoorNpc = true;
+        break;
+      }
+    }
+    if (anyIndoorNpc) break;
+  }
+  const zombieRescueSnaps = anyIndoorNpc
+    ? infected
+        .filter((z) => z.alive)
+        .map((z) => ({
+          id: String(z.id),
+          alive: z.alive,
+          x: z.x,
+          z: z.z,
+          bangingDoor: Boolean(z.bangingDoor),
+        }))
+    : [];
+  if (anyIndoorNpc) for (const [tid, bucket] of npcsByTown.entries()) {
     const npcSnaps = bucket.map((n) => {
       const doorX = n.activeDoor ? (n.activeDoor.vx + 0.5) * VOXEL_SIZE : n.x;
       const doorZ = n.activeDoor ? (n.activeDoor.vz + 0.5) * VOXEL_SIZE : n.z;
-      const trappedInside =
-        n.routineState === 'indoors' &&
-        zombieRescueSnaps.some((z) => Math.hypot(z.x - doorX, z.z - doorZ) <= 13.5);
+      let trappedInside = false;
+      if (n.routineState === 'indoors') {
+        for (let zi = 0; zi < zombieRescueSnaps.length; zi++) {
+          const z = zombieRescueSnaps[zi];
+          const dx = z.x - doorX;
+          const dz = z.z - doorZ;
+          if (dx * dx + dz * dz <= 182.25) {
+            trappedInside = true;
+            break;
+          }
+        }
+      }
       return {
         id: n.id,
         alive: n.alive,
@@ -1278,6 +1414,12 @@ export function stepTownNpcsCombat(
   for (let nIdx = 0; nIdx < npcs.length; nIdx++) {
     const npc = npcs[nIdx];
     if (npc.hitFlashTimer > 0) npc.hitFlashTimer = Math.max(0, npc.hitFlashTimer - dt);
+    if (npc.stumbleTimer && npc.stumbleTimer > 0) {
+      npc.stumbleTimer = Math.max(0, npc.stumbleTimer - dt);
+    }
+    if (npc.hitTwitchTimer && npc.hitTwitchTimer > 0) {
+      npc.hitTwitchTimer = Math.max(0, npc.hitTwitchTimer - dt);
+    }
     if (!npc.alive) {
       npc.moveSpeed = 0;
       npc.isAiming = false;
@@ -1352,6 +1494,8 @@ export function stepTownNpcsCombat(
     if (npc.hitTwitchTimer && npc.hitTwitchTimer > 0) {
       npc.hitTwitchTimer = Math.max(0, npc.hitTwitchTimer - dt);
     }
+    if ((npc.meleeSwingTimer ?? 0) > 0) npc.meleeSwingTimer = Math.max(0, (npc.meleeSwingTimer ?? 0) - dt);
+    if ((npc.blockingTimer ?? 0) > 0) npc.blockingTimer = Math.max(0, (npc.blockingTimer ?? 0) - dt);
     const isHostileToPlayer = Boolean(npc.hostileToPlayer || npc.mind.hostileToPlayer);
 
     // Throttled closest threat scan within 22m (or 30m for a provoked player target)
@@ -1364,7 +1508,7 @@ export function stepTownNpcsCombat(
     const shouldRescan = !cached || ((nIdx + npcAiTick) % 3 === 0);
 
     // Provoked NPCs target the player respecting crouch/prone + solid walls & tree concealment!
-    if (isHostileToPlayer && playerX !== undefined && playerZ !== undefined) {
+    if (isHostileToPlayer && playerVulnerable && playerX !== undefined && playerZ !== undefined) {
       const pTargetY = (playerY ?? npc.y) + (playerStance === 'prone' ? 0.38 : playerStance === 'crouch' ? 0.92 : 1.25);
       const pd = Math.hypot(playerX - npc.x, playerZ - npc.z);
       const cover = pd < 30.0 ? getNpcStealthCover(world, npc.x, eyeY, npc.z, playerX, pTargetY, playerZ) : 'solid';
@@ -1375,14 +1519,44 @@ export function stepTownNpcsCombat(
       if (canSeePlayer) {
         threatKind = 'player';
         bestD = pd;
-      } else if (cover === 'foliage' && pd < 24) {
-        // Walk toward the tree/foliage where the player ducked!
+      } else if ((cover === 'foliage' || (cover === 'solid' && npc.mind.threatMemorySec > 0)) && pd < 24) {
+        // Walk toward the tree/foliage or last known cover spot where the player ducked!
         npc.investigateX = playerX;
         npc.investigateZ = playerZ;
         npc.investigateTimer = Math.max(npc.investigateTimer ?? 0, 5.5);
-        npc.investigateReason = 'foliage_spot';
+        npc.investigateReason = cover === 'foliage' ? 'foliage_spot' : 'last_known';
       }
     }
+
+    // Update smart tactical mode across wander / aggro / stealth / defend
+    const npcNearAnchor = Math.hypot(npc.x - npc.homeX, npc.z - npc.homeZ) < 20;
+    let npcAlliesNearby = 0;
+    for (let oi = 0; oi < npcs.length; oi++) {
+      const other = npcs[oi];
+      if (other !== npc && other.alive !== false && Math.hypot(other.x - npc.x, other.z - npc.z) < 22) npcAlliesNearby++;
+    }
+    const npcRoleLower = (npc.role || '').toLowerCase();
+    const isNpcGuard = npcRoleLower.includes('guard') || npcRoleLower.includes('sheriff') || npcRoleLower.includes('marshal') || npcRoleLower.includes('watch') || npcRoleLower.includes('milit');
+    const hpRatioNpc = (npc.maxHp ?? 100) > 0 ? (npc.hp ?? 100) / (npc.maxHp ?? 100) : 1;
+    npc.tacticalMode = selectHumanTacticalMode({
+      hpRatio: hpRatioNpc,
+      hasThreat: threatKind !== 'none' || isHostileToPlayer,
+      canSeeThreat: threatKind !== 'none',
+      alertLevel: npc.mind.alertLevel,
+      threatMemorySec: npc.mind.threatMemorySec,
+      distToThreatM: bestD,
+      preferredRangeM: npc.mind.preferredRangeM,
+      aggression: npc.mind.aggression,
+      hasRangedWeapon: npc.mind.hasRangedWeapon,
+      alliesNearby: npcAlliesNearby,
+      enemiesNearby: threatKind !== 'none' ? 1 : 0,
+      nearDefendAnchor: npcNearAnchor,
+      isGuardRole: isNpcGuard,
+      hasSoundSuspicion: Boolean(npc.investigateTimer && npc.investigateTimer > 0),
+      inCover: Boolean(npc.inCover),
+    });
+    const npcPosture = getHumanTacticalPosture(npc.tacticalMode, Boolean(npc.inCover));
+    npc.inCover = npcPosture.crouch && !npc.isSwimming;
 
     // Non-hostile investigating town NPCs walk toward witnessed kills / trees to discover the shooter!
     if (!isHostileToPlayer && npc.investigateTimer && npc.investigateTimer > 0 && npc.investigateX !== undefined && npc.investigateZ !== undefined) {
@@ -1420,7 +1594,7 @@ export function stepTownNpcsCombat(
             const nx = npc.x + Math.sin(ang) * invSpeed * dt;
             const nz = npc.z + Math.cos(ang) * invSpeed * dt;
             if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
-            const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
+            const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58, true);
             if (
               floorY - npc.y <= 0.58 &&
               npc.y - floorY <= 2.2 &&
@@ -1445,7 +1619,18 @@ export function stepTownNpcsCombat(
           npc.yaw += Math.sin(npcAiTick * 0.08 + nIdx) * dt * 1.4;
           applyNpcGravity(npc);
         }
-        continue;
+        let immediateDanger = false;
+        for (let ii = 0; ii < infected.length; ii++) {
+          const z = infected[ii];
+          if (!z.alive) continue;
+          const dxz = z.x - npc.x;
+          const dzz = z.z - npc.z;
+          if (dxz * dxz + dzz * dzz < 36) {
+            immediateDanger = true;
+            break;
+          }
+        }
+        if (!immediateDanger) continue;
       }
     }
 
@@ -1560,17 +1745,18 @@ export function stepTownNpcsCombat(
       const tz = threatKind === 'player' ? playerZ! : threatKind === 'raider' ? targetRaider!.z : targetInf!.z;
 
       const hpRatio = npc.hp / Math.max(1, npc.maxHp);
-      const isMeleeNpc = Boolean(npc.weaponCode && npc.weaponCode.startsWith('melee_'));
-      const tactic = selectAiTactic(npc.mind, hpRatio, bestD, true, true);
-      // Melee NPCs press in aggressively and block between swings; ranged NPCs only fall back if critically wounded or jammed tight.
+      const isDisarmedNpc = Boolean(npc.disarmedFlee) || npc.weaponCode === 'none';
+      const isMeleeNpc = !isDisarmedNpc && Boolean(npc.weaponCode && npc.weaponCode.startsWith('melee_'));
+      const tactic = isDisarmedNpc ? 'flee' : selectAiTactic(npc.mind, hpRatio, bestD, true, true);
+      npc.adsClose = !isDisarmedNpc && !isMeleeNpc && bestD > 3.5 && bestD < 32 && tactic !== 'flee';
+      // Disarmed or critically hurt NPCs flee intelligently; melee NPCs press in aggressively.
       const shouldRetreat =
-        !isMeleeNpc && (tactic === 'flee' || (tactic === 'retreat' && hpRatio < 0.35));
+        isDisarmedNpc || (!isMeleeNpc && (tactic === 'flee' || (tactic === 'retreat' && hpRatio < 0.35)));
       const shouldAdvance =
-        (isMeleeNpc && bestD > 1.65) ||
-        (!isMeleeNpc && tactic === 'engage_ranged' && bestD > 16.5 && threatKind === 'player');
-      // Tick melee swing & guard/block timers
-      if ((npc.meleeSwingTimer ?? 0) > 0) npc.meleeSwingTimer = Math.max(0, (npc.meleeSwingTimer ?? 0) - dt);
-      if ((npc.blockingTimer ?? 0) > 0) npc.blockingTimer = Math.max(0, (npc.blockingTimer ?? 0) - dt);
+        !isDisarmedNpc &&
+        ((isMeleeNpc && bestD > 1.65) ||
+          (!isMeleeNpc && tactic === 'engage_ranged' && bestD > 16.5 && threatKind === 'player'));
+      // Tick melee swing & guard/block timers moved to top of loop so they don't stall without LOS
       if (isMeleeNpc && bestD <= 2.6 && npc.fireCooldown > 0.25 && (npc.blockingTimer ?? 0) <= 0 && Math.random() < dt * 1.4) {
         npc.blockingTimer = 0.52 + Math.random() * 0.35;
       } else if (!isMeleeNpc && bestD <= 2.4 && (npc.blockingTimer ?? 0) <= 0 && Math.random() < dt * 1.1) {
@@ -1595,14 +1781,42 @@ export function stepTownNpcsCombat(
           maxRadiusM: 10,
         });
         const rBaseYaw = Math.atan2(wp.x - npc.x, wp.z - npc.z);
-        const combatMoveSpeed = tactic === 'flee' ? 3.5 : shouldAdvance ? 2.85 : 2.15;
+        // Open closed pine doors seamlessly during combat advances and retreats too.
+        const combatDoor = findClosedDoorBetween(world, npc.x, npc.y, npc.z, rBaseYaw);
+        if (combatDoor) {
+          const samePending =
+            npc.pendingDoorClose &&
+            npc.pendingDoorClose.vx === combatDoor.vx &&
+            npc.pendingDoorClose.vy === combatDoor.vy &&
+            npc.pendingDoorClose.vz === combatDoor.vz;
+          if (!samePending) {
+            outEvents?.doorEvents.push({ vx: combatDoor.vx, vy: combatDoor.vy, vz: combatDoor.vz, open: true, npcName: npc.name });
+            npc.pendingDoorClose = { vx: combatDoor.vx, vy: combatDoor.vy, vz: combatDoor.vz, timer: 3.2 };
+          }
+        }
+        // Alert nearby friendly town NPCs so the settlement reacts cohesively to threats.
+        if (((npcAiTick + nIdx) & 15) === 0) {
+          for (let oi = 0; oi < npcs.length; oi++) {
+            const ally = npcs[oi];
+            if (!ally.alive || ally.id === npc.id) continue;
+            const adx = ally.x - npc.x;
+            const adz = ally.z - npc.z;
+            if (adx * adx + adz * adz < 256) {
+              ally.investigateX = tx;
+              ally.investigateZ = tz;
+              ally.investigateTimer = Math.max(ally.investigateTimer ?? 0, 6.0);
+            }
+          }
+        }
+        const npcLegMult = npc.woundedLeg === 'left' || npc.woundedLeg === 'right' ? 0.54 : 1.0;
+        const combatMoveSpeed = (tactic === 'flee' ? 3.55 : shouldAdvance ? 2.85 : 2.15) * npcLegMult;
         let moved = false;
         for (const off of NPC_COMBAT_STEER_ANGLES) {
           const ang = rBaseYaw + off;
           const nx = npc.x + Math.sin(ang) * combatMoveSpeed * dt;
           const nz = npc.z + Math.cos(ang) * combatMoveSpeed * dt;
           if (!world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
-          const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58);
+          const floorY = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, 0.58, true);
           if (
             floorY - npc.y <= 0.58 &&
             npc.y - floorY <= 1.8 &&
@@ -1639,18 +1853,26 @@ export function stepTownNpcsCombat(
 
       const maxAttackDist = isMeleeNpc ? 2.25 : 28;
 
-      if (npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.42 && bestD <= maxAttackDist) {
+      if (npc.isSwimming) {
+        npc.muzzleFlashTimer = 0;
+      }
+
+      if (!npc.isSwimming && npc.fireCooldown <= 0 && Math.abs(dyaw) < 0.42 && bestD <= maxAttackDist) {
         // Re-verify LOS right before attacking
         const sdx = tx - npc.x;
         const sdy = ty - eyeY;
         const sdz = tz - npc.z;
         const sLen = Math.hypot(sdx, sdy, sdz) || 1;
-        if (isMeleeNpc || !world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
-          npc.fireCooldown = isMeleeNpc ? 0.78 + Math.random() * 0.24 : 0.68 + Math.random() * 0.45;
-          npc.muzzleFlashTimer = isMeleeNpc ? 0 : 0.08;
+        if (!world.raycast(npc.x, eyeY, npc.z, sdx / sLen, sdy / sLen, sdz / sLen, Math.max(0.2, bestD - 0.35), false)) {
           if (isMeleeNpc) {
+            npc.fireCooldown = 0.78 + Math.random() * 0.24;
+            npc.muzzleFlashTimer = 0;
             npc.meleeSwingTimer = 0.42;
             npc.blockingTimer = 0;
+          } else {
+            const wStats = getWeaponFireRateStats(npc.weaponCode || 'wpn_akm_762');
+            npc.fireCooldown = Math.max(0.18, wStats.shotIntervalSec * (0.95 + Math.random() * 0.35));
+            npc.muzzleFlashTimer = 0.08;
           }
           const hitRoll = isMeleeNpc ? Math.abs(sdy) <= 1.7 : Math.random() < (threatKind === 'player' ? 0.48 : 0.62);
           const shot: TownNpcShotEvent = {
@@ -1800,9 +2022,17 @@ export function stepTownNpcsCombat(
       // Stay safely hidden indoors while zombies are banging on the door or lurking right outside!
       const doorCheckX = npc.activeDoor ? (npc.activeDoor.vx + 0.5) * VOXEL_SIZE : npc.x;
       const doorCheckZ = npc.activeDoor ? (npc.activeDoor.vz + 0.5) * VOXEL_SIZE : npc.z;
-      const zombieRightOutside = infected.some(
-        (z) => z.alive && Math.hypot(z.x - doorCheckX, z.z - doorCheckZ) <= 10.5,
-      );
+      let zombieRightOutside = false;
+      for (let zi = 0; zi < infected.length; zi++) {
+        const z = infected[zi];
+        if (!z.alive) continue;
+        const dx = z.x - doorCheckX;
+        const dz = z.z - doorCheckZ;
+        if (dx * dx + dz * dz <= 110.25) {
+          zombieRightOutside = true;
+          break;
+        }
+      }
       if (zombieRightOutside) {
         npc.indoorTimer = Math.max(npc.indoorTimer ?? 0, 2.5);
       } else if (npc.indoorTimer <= 0) {
@@ -1825,17 +2055,29 @@ export function stepTownNpcsCombat(
       npc.routineState !== 'visit_house' &&
       npc.routineState !== 'exit_house' &&
       (npc.hp / Math.max(1, npc.maxHp) < 0.72 ||
-        infected.filter((z) => z.alive && Math.hypot(z.x - npc.x, z.z - npc.z) <= 14).length >= 2)
+        (() => {
+          let nearZ = 0;
+          for (let zi = 0; zi < infected.length; zi++) {
+            const z = infected[zi];
+            if (!z.alive) continue;
+            const dx = z.x - npc.x;
+            const dz = z.z - npc.z;
+            if (dx * dx + dz * dz <= 196 && ++nearZ >= 2) return true;
+          }
+          return false;
+        })())
     ) {
       // Take shelter inside the nearest unlocked building (police/medical/grocery/essential/house) when outnumbered or hurt!
       const doorways = getTownDoorways(world, centerX, centerZ, streetBaseY);
       if (doorways.length > 0) {
         let bestDoor = doorways[0];
-        let bestDoorDist = Infinity;
+        let bestDoorDistSq = Infinity;
         for (const d of doorways) {
-          const dd = Math.hypot(d.outX - npc.x, d.outZ - npc.z);
-          if (dd < bestDoorDist) {
-            bestDoorDist = dd;
+          const dx = d.outX - npc.x;
+          const dz = d.outZ - npc.z;
+          const ddSq = dx * dx + dz * dz;
+          if (ddSq < bestDoorDistSq) {
+            bestDoorDistSq = ddSq;
             bestDoor = d;
           }
         }
@@ -1868,6 +2110,10 @@ export function stepTownNpcsCombat(
       if (prev === 'stroll' && roll < 0.24) {
         npc.routineState = 'pause';
         npc.patrolTimer = 2.0 + Math.random() * 3.2;
+      } else if (npc.isTrader && npc.tradeRoute && npc.tradeRoute.length > 0) {
+        advanceTraderRouteWaypoint(npc, 5.5);
+        npc.routineState = 'stroll';
+        npc.patrolTimer = 10.0;
       } else if (
         prev !== 'visit_house' &&
         (!npc.houseVisitCooldown || npc.houseVisitCooldown <= 0) &&
@@ -1888,10 +2134,6 @@ export function stepTownNpcsCombat(
           npc.targetX = centerX + (Math.random() * 2 - 1) * 32.0;
           npc.targetZ = centerZ + (Math.random() * 2 - 1) * 20.0;
         }
-      } else if (npc.isTrader && npc.tradeRoute && npc.tradeRoute.length > 0) {
-        advanceTraderRouteWaypoint(npc, 5.5);
-        npc.routineState = 'stroll';
-        npc.patrolTimer = 10.0;
       } else {
         npc.routineState = 'stroll';
         npc.patrolTimer = 6.0 + Math.random() * 7.5;
@@ -1999,8 +2241,15 @@ export function stepTownNpcsCombat(
       // Automatically open any closed pine house door directly in the NPC's walking path!
       const aheadDoor = findClosedDoorBetween(world, npc.x, npc.y, npc.z, baseAng);
       if (aheadDoor) {
-        outEvents?.doorEvents.push({ vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, open: true, npcName: npc.name });
-        npc.pendingDoorClose = { vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, timer: 2.6 };
+        const samePending =
+          npc.pendingDoorClose &&
+          npc.pendingDoorClose.vx === aheadDoor.vx &&
+          npc.pendingDoorClose.vy === aheadDoor.vy &&
+          npc.pendingDoorClose.vz === aheadDoor.vz;
+        if (!samePending) {
+          outEvents?.doorEvents.push({ vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, open: true, npcName: npc.name });
+          npc.pendingDoorClose = { vx: aheadDoor.vx, vy: aheadDoor.vy, vz: aheadDoor.vz, timer: 2.6 };
+        }
       }
 
       const speed = trapState?.trapped ? 0.65 : isShopkeeper ? 0.85 : 1.24;
@@ -2015,7 +2264,7 @@ export function stepTownNpcsCombat(
         const nx = npc.x + sinA * speed * dt;
         const nz = npc.z + cosA * speed * dt;
         if (world.hasColumnGenerator && !world.isColumnGenerated(Math.floor(nx / 8), Math.floor(nz / 8))) continue;
-        const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, (curInWater || isRisingFromWater) ? 1.72 : 0.58);
+        const solidFloor = world.getSupportFloorY(nx, npc.y + 0.06, nz, npcRadius * 0.75, (curInWater || isRisingFromWater) ? 1.72 : 0.58, true);
         const waterY = world.getWaterSurfaceY(nx, npc.y + 0.45, nz, 2.8, true);
         const inWater = waterY > 0 && waterY - solidFloor > 0.62;
         const floorY = inWater ? Math.max(solidFloor, waterY - 0.94) : solidFloor;

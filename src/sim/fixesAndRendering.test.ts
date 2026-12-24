@@ -100,16 +100,22 @@ describe('fixesAndRendering', () => {
       { bloomEnabled: true, bloomIntensity: 0.5, rtgiQuality: 'high', ambientOcclusionMode: 'gtao', graphicsBackend: 'dx11' },
       false,
     );
+    const dx12 = resolvePostProcessConfig(
+      { bloomEnabled: true, bloomIntensity: 0.5, rtgiQuality: 'high', ambientOcclusionMode: 'gtao', graphicsBackend: 'dx12' },
+      false,
+    );
     const vk = resolvePostProcessConfig(
       { bloomEnabled: true, bloomIntensity: 0.5, rtgiQuality: 'high', ambientOcclusionMode: 'gtao', graphicsBackend: 'vulkan' },
       false,
     );
     assert.equal(dx11.backendProfile, 'dx11');
+    assert.equal(dx12.backendProfile, 'dx12');
     assert.equal(vk.backendProfile, 'vulkan');
     assert.equal(dx11.bloomEnabled, true);
+    assert.equal(dx12.aoEnabled, true);
     assert.equal(vk.aoEnabled, true);
-    assert.ok(dx11.rtgiStrength > 0 && vk.rtgiStrength > 0);
-    assert.ok(dx11.aoMaxDistance > vk.aoMaxDistance);
+    assert.ok(dx11.rtgiStrength > 0 && dx12.rtgiStrength > 0 && vk.rtgiStrength > 0);
+    assert.ok(dx11.aoMaxDistance > vk.aoMaxDistance && vk.aoMaxDistance > dx12.aoMaxDistance);
 
     const sw = resolvePostProcessConfig(
       { bloomEnabled: true, bloomIntensity: 0.8, rtgiQuality: 'high', ambientOcclusionMode: 'gtao', graphicsBackend: 'vulkan' },

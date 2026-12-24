@@ -161,6 +161,8 @@ export type ItemIconKey =
   | 'med_herbal_tea'
   | 'med_suture_kit'
   | 'med_stim_injector'
+  | 'throw_dynamite'
+  | 'throw_frag_grenade'
   | 'mat_bone'
   | 'mat_fat'
   | 'mat_copper'
@@ -1583,6 +1585,37 @@ function drawSpritePixels(key: ItemIconKey): PixelGrid {
       g.rect(15, 25, 2, 4, '#cfd6db');
       break;
     }
+    case 'throw_dynamite': {
+      // Three bound red TNT sticks with brass collar, black straps, braided fuse & bright spark
+      g.rect(8, 12, 5, 16, '#9c241b');
+      g.rect(13, 11, 6, 17, '#c63226');
+      g.rect(19, 12, 5, 16, '#a8271e');
+      g.rect(9, 12, 1, 14, '#e0584b');
+      g.rect(14, 11, 2, 15, '#e65e51');
+      g.rect(7, 15, 18, 2, '#1f1d1b');
+      g.rect(7, 23, 18, 2, '#1f1d1b');
+      g.rect(12, 18, 8, 4, '#eadbbf');
+      g.rect(14, 9, 4, 2, '#c29b48');
+      g.line(16, 9, 20, 5, '#b89f72', 1);
+      g.rect(20, 3, 3, 3, '#ffae33');
+      g.rect(21, 4, 1, 1, '#fff6b8');
+      break;
+    }
+    case 'throw_frag_grenade': {
+      // M67 olive-drab segmented body, yellow hazard band, spoon & pull ring
+      g.circle(16, 18, 8, '#3f4c34');
+      g.circle(16, 18, 6, '#506041');
+      g.rect(9, 17, 14, 2, '#e2b93b');
+      g.rect(12, 13, 8, 1, '#2d3725');
+      g.rect(12, 21, 8, 1, '#2d3725');
+      g.rect(15, 12, 1, 12, '#2d3725');
+      g.rect(13, 7, 6, 4, '#9a8c58');
+      g.rect(12, 6, 8, 2, '#4a4e4a');
+      g.line(19, 8, 22, 15, '#353835', 2);
+      g.circle(10, 8, 3, '#c8ccd0');
+      g.circle(10, 8, 1, '#1a1a1a');
+      break;
+    }
     case 'mat_bone': {
       g.line(8, 22, 23, 9, '#dbd2be', 3);
       g.circle(8, 22, 3, '#e8e0cf');
@@ -1804,6 +1837,8 @@ export function resolveItemIconKey(target: ItemIconTarget | string): ItemIconKey
       herbal_tea: 'med_herbal_tea',
       suture_kit: 'med_suture_kit',
       stim_injector: 'med_stim_injector',
+      dynamite: 'throw_dynamite',
+      frag_grenade: 'throw_frag_grenade',
       psilocybin_mushroom: 'food_psilocybin',
       lions_mane_mushroom: 'food_lions_mane',
       reishi_mushroom: 'food_reishi',
@@ -1992,6 +2027,8 @@ export function resolveItemIconKey(target: ItemIconTarget | string): ItemIconKey
   if (hasAny('charcoal')) return 'med_charcoal';
   if (hasAny('suture', 'stitch', 'surgical')) return 'med_suture_kit';
   if (hasAny('stim', 'injector', 'epi', 'syringe', 'epipen')) return 'med_stim_injector';
+  if (hasAny('dynamite', 'tnt')) return 'throw_dynamite';
+  if (hasAny('grenade', 'm67', 'frag')) return 'throw_frag_grenade';
   if (hasAny('painkiller', 'pill', 'pills', 'tablet', 'morphine', 'ibuprofen', 'aspirin')) return 'med_painkillers';
   if (hasAny('iodide', 'ki', 'radaway', 'radx')) return 'med_ki_tablet';
   if (hasAny('electrolyte')) return 'med_electrolytes';

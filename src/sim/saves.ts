@@ -99,7 +99,8 @@ function writeJsonList<T>(key: string, items: T[]): boolean {
 export function loadCharacterProfiles(): SavedCharacterProfile[] {
   const raw = readJsonList<SavedCharacterProfile>(CHARACTER_SAVES_KEY);
   const list = raw.length > 0 ? raw : readJsonList<SavedCharacterProfile>(LEGACY_CHARACTER_SAVES_KEY);
-  for (const p of list) {
+  const validList = list.filter((p): p is SavedCharacterProfile => Boolean(p && typeof p === 'object' && typeof p.id === 'string'));
+  for (const p of validList) {
     if (p.pouch) {
       if (p.pouch.sticks === undefined) p.pouch.sticks = 6;
       if (p.pouch.thatch === undefined) p.pouch.thatch = 4;
@@ -118,13 +119,14 @@ export function loadCharacterProfiles(): SavedCharacterProfile[] {
       if (p.equippedGear.trinket4 === undefined) p.equippedGear.trinket4 = null;
     }
   }
-  return list;
+  return validList;
 }
 
-export function saveCharacterProfile(profile: SavedCharacterProfile): SavedCharacterProfile[] {
+export function saveCharacterProfile(profile: SavedCharacterProfile, onStatus?: (ok: boolean) => void): SavedCharacterProfile[] {
   const list = loadCharacterProfiles().filter((p) => p.id !== profile.id);
   const next = [profile, ...list].slice(0, 12);
-  writeJsonList(CHARACTER_SAVES_KEY, next);
+  const ok = writeJsonList(CHARACTER_SAVES_KEY, next);
+  onStatus?.(ok);
   return next;
 }
 
@@ -139,7 +141,7 @@ export function loadWorldSlots(): SavedWorldSlot[] {
   return raw.length > 0 ? raw : readJsonList<SavedWorldSlot>(LEGACY_WORLD_SAVES_KEY);
 }
 
-export function saveWorldSlot(slot: SavedWorldSlot): SavedWorldSlot[] {
+export function saveWorldSlot(slot: SavedWorldSlot, onStatus?: (ok: boolean) => void): SavedWorldSlot[] {
   const list = loadWorldSlots().filter((w) => w.id !== slot.id);
   const capped: SavedWorldSlot = {
     ...slot,
@@ -147,7 +149,8 @@ export function saveWorldSlot(slot: SavedWorldSlot): SavedWorldSlot[] {
     voxelDeltas: slot.voxelDeltas.slice(-4000),
   };
   const next = [capped, ...list].slice(0, 10);
-  writeJsonList(WORLD_SAVES_KEY, next);
+  const ok = writeJsonList(WORLD_SAVES_KEY, next);
+  onStatus?.(ok);
   return next;
 }
 

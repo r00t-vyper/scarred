@@ -8,14 +8,13 @@ import { PerfOverlay } from './components/PerfOverlay';
 import { PlayingHud } from './components/PlayingHud';
 import { BuildRadialWheel } from './components/BuildRadialWheel';
 import { BuildWandMode } from './sim/worldRules';
-import { QuestNotepadModal } from './components/QuestNotepadModal';
+import { FieldPdaModal } from './components/FieldPdaModal';
 import { ScopeOverlay } from './components/ScopeOverlay';
 import { DeathModal, NpcDialogueModal, PauseModal } from './components/StatusModals';
 import { StartDeploymentConfig, TitleScreen, type MultiplayerConnectRequest } from './components/TitleScreen';
 import { WeaponCustomizerModal } from './components/WeaponCustomizerModal';
 import { CookingModal } from './components/CookingModal';
 import { VirtualKeyboardModal } from './components/VirtualKeyboardModal';
-import { WorldMapModal } from './components/WorldMapModal';
 import { sharedControllerInput } from './engine/controllerInput';
 import { getElectronBridge } from './engine/electronBridge';
 import { HighlineGameEngine } from './engine/gameEngine';
@@ -33,7 +32,7 @@ import {
   DEFAULT_GAME_SETTINGS,
 } from './sim/uiTypes';
 
-type OverlayKind = 'none' | 'map' | 'notepad' | 'drawer' | 'blocks' | 'admin';
+type OverlayKind = 'none' | 'map' | 'notepad' | 'pda' | 'drawer' | 'blocks' | 'admin';
 
 const TITLE_UI_PRELOAD_URLS = [
   './assets/scarred-logo.png',
@@ -155,17 +154,23 @@ export default function App() {
           return;
         }
         const mapKind: Record<
-          'toggle_map' | 'toggle_notepad' | 'toggle_drawer' | 'toggle_blocks',
+          'toggle_map' | 'toggle_notepad' | 'toggle_pda' | 'toggle_drawer' | 'toggle_blocks',
           Exclude<OverlayKind, 'none'>
         > = {
           toggle_map: 'map',
           toggle_notepad: 'notepad',
+          toggle_pda: 'pda',
           toggle_drawer: 'drawer',
           toggle_blocks: 'blocks',
         };
         const target = mapKind[action];
         setActiveOverlay((prev) => {
-          const next = prev === target ? 'none' : target;
+          let next: OverlayKind;
+          if (target === 'pda' && (prev === 'pda' || prev === 'map' || prev === 'notepad')) {
+            next = 'none';
+          } else {
+            next = prev === target ? 'none' : target;
+          }
           engineRef.current?.setExternalModalOpen(next !== 'none');
           return next;
         });
@@ -504,6 +509,14 @@ export default function App() {
     refreshSaveLists();
   }, [refreshSaveLists]);
 
+  const handleBuildUndo = useCallback(() => {
+    engineRef.current?.undoBuildEdit();
+  }, []);
+
+  const handleBuildRedo = useCallback(() => {
+    engineRef.current?.redoBuildEdit();
+  }, []);
+
   const handleSaveWorld = useCallback(() => {
     engineRef.current?.saveCurrentWorld();
     refreshSaveLists();
@@ -579,6 +592,7 @@ export default function App() {
 
   const handleToggleMap = useCallback(() => toggleOverlay('map'), [toggleOverlay]);
   const handleToggleNotepad = useCallback(() => toggleOverlay('notepad'), [toggleOverlay]);
+  const handleTogglePda = useCallback(() => toggleOverlay('pda'), [toggleOverlay]);
   const handleToggleDrawer = useCallback(() => toggleOverlay('drawer'), [toggleOverlay]);
   const handleToggleBlockPicker = useCallback(() => toggleOverlay('blocks'), [toggleOverlay]);
   const handleCycleCameraMode = useCallback(() => {
@@ -629,7 +643,13 @@ export default function App() {
     inspectedNote !== null;
 
   const menuNavActive =
-    !hud || hud.mode === 'title' || hud.mode === 'paused' || Boolean(hud.mpPauseOpen) || hud.mode === 'dead' || anySubModalOpen;
+    !hud ||
+    hud.mode === 'title' ||
+    hud.mode === 'paused' ||
+    Boolean(hud.mpPauseOpen) ||
+    hud.mode === 'dead' ||
+    anySubModalOpen ||
+    chatOpen;
 
   useControllerMenuNav({
     enabled: menuNavActive,
@@ -640,6 +660,8 @@ export default function App() {
       } else if (activeOverlay === 'admin') {
         setActiveOverlay(adminReturnOverlay === 'pause' ? 'none' : 'blocks');
       } else if (anySubModalOpen) {
+        if (hasCustomizerModal) engineRef.current?.toggleWeaponCustomizer(false);
+        if (hasCookingModal) engineRef.current?.closeCookingStation();
         closeOverlayAndResume();
       } else if (hud?.mode === 'paused' || hud?.mpPauseOpen) {
         engineRef.current?.resumeFromModal();
@@ -766,6 +788,7 @@ export default function App() {
           tilePreviews={tilePreviews}
           onToggleMap={handleToggleMap}
           onToggleNotepad={handleToggleNotepad}
+          onTogglePda={handleTogglePda}
           onToggleDrawer={handleToggleDrawer}
           onToggleBlockPicker={handleToggleBlockPicker}
           onToggleLight={handleToggleLight}
@@ -792,8 +815,8 @@ export default function App() {
           wallScale={buildRadial.wallScale}
           undoCount={hud.buildUndoCount ?? 0}
           redoCount={hud.buildRedoCount ?? 0}
-          onUndo={() => engineRef.current?.undoBuildEdit()}
-          onRedo={() => engineRef.current?.redoBuildEdit()}
+          onUndo={handleBuildUndo}
+          onRedo={handleBuildRedo}
         />
       )}
 
@@ -818,18 +841,11 @@ export default function App() {
         />
       )}
 
-      {/* Frontier Quest & Flora Pixel-Paper Notepad [J] */}
-      {hud && hud.mode === 'playing' && activeOverlay === 'notepad' && (
-        <QuestNotepadModal
-          quests={hud.quests}
-          onClose={closeOverlayAndResume}
-        />
-      )}
-
-      {/* Interactive Fog-of-War World Map & Waypoints [M] */}
-      {hud && hud.mode === 'playing' && activeOverlay === 'map' && (
-        <WorldMapModal
-          map={hud.worldMap}
+      {/* FIELD PDA v4.2 — Sector Map [M], Journal [J], & PDA [P] */}
+      {hud && hud.mode === 'playing' && (activeOverlay === 'notepad' || activeOverlay === 'map' || activeOverlay === 'pda') && (
+        <FieldPdaModal
+          hud={hud}
+          initialTab={activeOverlay === 'map' ? 'map' : activeOverlay === 'pda' ? 'status' : 'journal'}
           onSetWaypoint={handleSetWaypoint}
           onClearWaypoint={handleClearWaypoint}
           onFastTravel={handleFastTravel}

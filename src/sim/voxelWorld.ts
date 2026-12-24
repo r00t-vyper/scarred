@@ -15,9 +15,9 @@ export const VOXEL_SIZE = 0.5; // meters per voxel edge
 export const SUBCHUNK_SIZE = 16; // 16×16×16 half-voxels = 8m³ per subchunk
 export const SUBCHUNK_VOL = SUBCHUNK_SIZE * SUBCHUNK_SIZE * SUBCHUNK_SIZE;
 
-// Vertical height limit (128 half-voxels = 64m vertical relief for deep caves & alpine peaks); X and Z are 100% UNLIMITED!
-export const WORLD_VY = 128;
-export const CHUNKS_Y = WORLD_VY / SUBCHUNK_SIZE; // 8 vertical subchunks
+// Vertical height limit (256 half-voxels = 128m vertical relief for deep caves & towering alpine peaks); X and Z are 100% UNLIMITED!
+export const WORLD_VY = 256;
+export const CHUNKS_Y = WORLD_VY / SUBCHUNK_SIZE; // 16 vertical subchunks
 
 export interface SolidColliderBox {
   minX: number;
@@ -41,12 +41,21 @@ export const WORLD_VX = 256;
 export const WORLD_VZ = 256;
 
 export function div16(v: number): number {
-  return Math.floor(v / 16);
+  return v >> 4;
 }
 
 export function mod16(v: number): number {
-  return ((v % 16) + 16) % 16;
+  return v & 15;
 }
+
+const WATER_N_DIRS: ReadonlyArray<readonly [number, number, number]> = [
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+  [0, 0, 1],
+  [0, 0, -1],
+];
 
 const CHUNK_BIAS = 8388608; // 2^23: supports cx, cz in [-8,388,608 .. +8,388,607]
 const VOXEL_BIAS = 2097152; // 2^21: supports vx, vz in [-2,097,152 .. +2,097,151]
@@ -292,6 +301,8 @@ export class HalfVoxelWorld {
 
   // Tracked special emitters & dynamic queues (with O(1) packed-voxel index maps)
   readonly blockFacings = new Map<number, 0 | 1 | 2 | 3>(); // 0=N(-Z), 1=S(+Z), 2=E(+X), 3=W(-X)
+  /** Top/bottom half orientation for placed half-slabs (default absent = 'bottom'). */
+  readonly slabHalves = new Map<number, 'bottom' | 'top'>();
   readonly campfireVoxels: Array<{ vx: number; vy: number; vz: number }> = [];
   private readonly campfireIndexMap = new Map<number, number>();
   readonly radiationSources: Array<{ vx: number; vy: number; vz: number; msvH: number }> = [];
@@ -350,6 +361,21 @@ export class HalfVoxelWorld {
 
   getBlockFacing(vx: number, vy: number, vz: number): 0 | 1 | 2 | 3 | undefined {
     return this.blockFacings.get(packedVoxelKey(vx, vy, vz));
+  }
+
+  setSlabHalf(vx: number, vy: number, vz: number, half: 'bottom' | 'top'): void {
+    const k = packedVoxelKey(vx, vy, vz);
+    if (half === 'top') this.slabHalves.set(k, 'top');
+    else this.slabHalves.delete(k);
+    this.markDirtyIfLoaded(div16(vx), div16(vy), div16(vz));
+  }
+
+  getSlabHalf(vx: number, vy: number, vz: number): 'bottom' | 'top' {
+    return this.slabHalves.get(packedVoxelKey(vx, vy, vz)) === 'top' ? 'top' : 'bottom';
+  }
+
+  clearSlabHalf(vx: number, vy: number, vz: number): void {
+    this.slabHalves.delete(packedVoxelKey(vx, vy, vz));
   }
 
   inBounds(_vx: number, vy: number, _vz: number): boolean {
@@ -511,6 +537,9 @@ export class HalfVoxelWorld {
 
     const vKey = packedVoxelKey(vx, vy, vz);
     this.blockFacings.delete(vKey);
+    if (blockId === BLOCK_IDS.AIR) {
+      this.slabHalves.delete(vKey);
+    }
     if (this.surfaceYCache.size > 0) {
       this.surfaceYCache.delete(voxelColKey(vx, vz));
     }
@@ -600,15 +629,10 @@ export class HalfVoxelWorld {
           const hadWater = sc.waterLevel ? sc.getWaterLevel(lx, ly, lz) > 0 : false;
           if (sc.waterLevel) sc.setWaterLevel(lx, ly, lz, 0);
           if (markNeighbors && (blockId === BLOCK_IDS.AIR || hadWater)) {
-            const nDirs: ReadonlyArray<[number, number, number]> = [
-              [1, 0, 0],
-              [-1, 0, 0],
-              [0, 1, 0],
-              [0, -1, 0],
-              [0, 0, 1],
-              [0, 0, -1],
-            ];
-            for (const [dx, dy, dz] of nDirs) {
+            for (let di = 0; di < 6; di++) {
+              const dx = WATER_N_DIRS[di][0];
+              const dy = WATER_N_DIRS[di][1];
+              const dz = WATER_N_DIRS[di][2];
               if (this.getBlock(vx + dx, vy + dy, vz + dz) === BLOCK_IDS.SNOWMELT_WATER) {
                 this.waterFlowQueue.push({ vx: vx + dx, vy: vy + dy, vz: vz + dz });
               }
@@ -1271,6 +1295,30 @@ export class HalfVoxelWorld {
     const belowId = this.getBlock(vx, vy - 1, vz);
     if (!this.isNaturalTerrainBlock(belowId)) return save(BLOCK_IDS.AIR);
 
+    // Cheap 4-neighbor slope step-up check FIRST before expensive 27/10/16-voxel architectural scans
+    let hasNaturalStepUp = false;
+    const nOffsets: readonly [number, number][] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (let i = 0; i < 4; i++) {
+      const nx = vx + nOffsets[i][0];
+      const nz = vz + nOffsets[i][1];
+      const nb = this.getBlock(nx, vy, nz);
+      if (nb === BLOCK_IDS.AIR) continue;
+      if (nb === BLOCK_IDS.SNOWMELT_WATER || nb === BLOCK_IDS.NUCLEAR_SLUDGE) return save(BLOCK_IDS.AIR);
+      if (this.isNaturalTerrainBlock(nb)) {
+        if (!this.isSolid(nx, vy + 1, nz)) {
+          hasNaturalStepUp = true;
+        }
+      } else if (this.isSolid(nx, vy, nz)) {
+        return save(BLOCK_IDS.AIR);
+      }
+    }
+    if (!hasNaturalStepUp) return save(BLOCK_IDS.AIR);
+
     // Never generate auto-slabs on top of or adjacent to ANY player-placed block!
     if (this.playerPlacedVoxels.size > 0) {
       for (let dy = -1; dy <= 1; dy++) {
@@ -1309,31 +1357,7 @@ export class HalfVoxelWorld {
       }
     }
 
-    let hasNaturalStepUp = false;
-    const nOffsets: readonly [number, number][] = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
-    for (let i = 0; i < 4; i++) {
-      const nx = vx + nOffsets[i][0];
-      const nz = vz + nOffsets[i][1];
-      const nb = this.getBlock(nx, vy, nz);
-      if (nb === BLOCK_IDS.AIR) continue;
-      if (nb === BLOCK_IDS.SNOWMELT_WATER || nb === BLOCK_IDS.NUCLEAR_SLUDGE) return save(BLOCK_IDS.AIR);
-      if (this.isNaturalTerrainBlock(nb)) {
-        // Gentle slope step-up (neighbor at vy is natural terrain with non-solid above)
-        if (!this.isSolid(nx, vy + 1, nz)) {
-          hasNaturalStepUp = true;
-        }
-      } else if (this.isSolid(nx, vy, nz)) {
-        // Adjacent man-made wall/foundation/post — keep architectural edges crisp & slab-free!
-        return save(BLOCK_IDS.AIR);
-      }
-    }
-
-    return save(hasNaturalStepUp ? belowId : BLOCK_IDS.AIR);
+    return save(belowId);
   }
 
   /**
@@ -1347,8 +1371,10 @@ export class HalfVoxelWorld {
     const id = this.getBlock(vx, vy, vz);
     if (id !== BLOCK_IDS.AIR) {
       const tr = getBlockTrait(id);
-      if (tr?.isSlab) return (vy + 0.5) * VOXEL_SIZE;
-      if (this.isSolid(vx, vy, vz)) return (vy + 1) * VOXEL_SIZE;
+      if (tr?.isSlab) {
+        return (vy + (this.getSlabHalf(vx, vy, vz) === 'top' ? 1.0 : 0.5)) * VOXEL_SIZE;
+      }
+      if (tr ? tr.isSolid : true) return (vy + 1) * VOXEL_SIZE;
     }
     if (this.getDynamicTerrainSlabBlock(vx, vy, vz) !== BLOCK_IDS.AIR) {
       return (vy + 0.5) * VOXEL_SIZE;
@@ -1358,14 +1384,19 @@ export class HalfVoxelWorld {
 
   /**
    * Exact top surface elevation (meters) at a specific world XZ point inside voxel (vx, vy, vz),
-   * accurately stepping stairs (0.25m lower tread / 0.5m upper riser) and slabs (0.25m).
+   * accurately stepping stairs (0.25m lower tread / 0.5m upper riser) and top/bottom slabs.
    */
-  getVoxelSurfaceTopAt(vx: number, vy: number, vz: number, worldX: number, worldZ: number): number {
+  getVoxelSurfaceTopAt(vx: number, vy: number, vz: number, worldX: number, worldZ: number, ignoreCanopy = false): number {
     if (vy < 0 || vy >= this.sizeY) return -1;
     const id = this.getBlock(vx, vy, vz);
     if (id !== BLOCK_IDS.AIR) {
       const tr = getBlockTrait(id);
-      if (tr?.isSlab) return (vy + 0.5) * VOXEL_SIZE;
+      if (ignoreCanopy && (tr?.isTreeLeaf || tr?.isFoliage)) {
+        return -1;
+      }
+      if (tr?.isSlab) {
+        return (vy + (this.getSlabHalf(vx, vy, vz) === 'top' ? 1.0 : 0.5)) * VOXEL_SIZE;
+      }
       if (tr?.isStair) {
         const fx = worldX - vx * VOXEL_SIZE;
         const fz = worldZ - vz * VOXEL_SIZE;
@@ -1378,7 +1409,7 @@ export class HalfVoxelWorld {
           (facing === 3 && fx <= half);
         return (vy + (onUpper ? 1.0 : 0.5)) * VOXEL_SIZE;
       }
-      if (this.isSolid(vx, vy, vz)) return (vy + 1) * VOXEL_SIZE;
+      if (tr ? tr.isSolid : true) return (vy + 1) * VOXEL_SIZE;
     }
     if (this.getDynamicTerrainSlabBlock(vx, vy, vz) !== BLOCK_IDS.AIR) {
       return (vy + 0.5) * VOXEL_SIZE;
@@ -1396,7 +1427,11 @@ export class HalfVoxelWorld {
     worldZ: number,
     radius: number,
     maxStepUpM = 0.54,
+    ignoreCanopy = false,
   ): number {
+    if (!Number.isFinite(worldX) || !Number.isFinite(currentY) || !Number.isFinite(worldZ) || !Number.isFinite(radius)) {
+      return 0;
+    }
     const minVx = Math.floor((worldX - radius) / VOXEL_SIZE);
     const maxVx = Math.floor((worldX + radius) / VOXEL_SIZE);
     const minVz = Math.floor((worldZ - radius) / VOXEL_SIZE);
@@ -1411,11 +1446,23 @@ export class HalfVoxelWorld {
         const cx = Math.max(worldX - radius, Math.min(worldX + radius, (vx + 0.5) * VOXEL_SIZE));
         const cz = Math.max(worldZ - radius, Math.min(worldZ + radius, (vz + 0.5) * VOXEL_SIZE));
         for (let vy = startVy; vy >= minScanVy; vy--) {
-          const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, cx, cz);
+          const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, cx, cz, ignoreCanopy);
           if (topY >= 0 && topY <= maxTopY + 0.005) {
             if (topY > bestY) bestY = topY;
             break;
           }
+        }
+      }
+    }
+    // Deep downward fallback when an entity is >3.0m above solid ground (e.g., leveled town pad or high spawn)
+    if (bestY < 0 && minScanVy > 0) {
+      const centerVx = Math.floor(worldX / VOXEL_SIZE);
+      const centerVz = Math.floor(worldZ / VOXEL_SIZE);
+      for (let vy = minScanVy - 1; vy >= 0; vy--) {
+        const topY = this.getVoxelSurfaceTopAt(centerVx, vy, centerVz, worldX, worldZ, ignoreCanopy);
+        if (topY >= 0 && topY <= maxTopY + 0.005) {
+          bestY = topY;
+          break;
         }
       }
     }
@@ -1432,7 +1479,7 @@ export class HalfVoxelWorld {
           if (!col) continue;
           for (let i = 0; i < col.length; i++) {
             const b = col[i];
-            if (b.maxY <= bestY || b.maxY < minFootY || b.maxY > maxTopY + 0.02) continue;
+            if (b.maxY <= bestY || b.maxY < minFootY || b.maxY > maxTopY + 0.06) continue;
             if (pMaxX <= b.minX || pMinX >= b.maxX || pMaxZ <= b.minZ || pMinZ >= b.maxZ) continue;
             bestY = b.maxY;
           }
@@ -1440,14 +1487,24 @@ export class HalfVoxelWorld {
       }
     }
     if (bestY >= 0) return bestY;
-    // Scan deeper down before falling back to avoid teleporting falling entities up to y=0.5
     const cvx = Math.floor(worldX / VOXEL_SIZE);
     const cvz = Math.floor(worldZ / VOXEL_SIZE);
-    for (let vy = minScanVy - 1; vy >= 0; vy--) {
-      const topY = this.getVoxelSurfaceTopAt(cvx, vy, cvz, worldX, worldZ);
-      if (topY >= 0 && topY <= maxTopY + 0.005) return topY;
+    if (this.hasColumnGenerator && !this.isColumnGenerated(Math.floor(cvx / 16), Math.floor(cvz / 16))) {
+      return currentY;
     }
-    return VOXEL_SIZE;
+    // Full-depth scan across footprint so entities spawning above slopes/valleys snap cleanly to ground
+    for (let vz = minVz; vz <= maxVz; vz++) {
+      for (let vx = minVx; vx <= maxVx; vx++) {
+        for (let vy = minScanVy - 1; vy >= 0; vy--) {
+          const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ);
+          if (topY >= 0 && topY <= maxTopY + 0.005) {
+            if (topY > bestY) bestY = topY;
+            break;
+          }
+        }
+      }
+    }
+    return bestY >= 0 ? bestY : VOXEL_SIZE;
   }
 
   setExtraColliders(boxes: SolidColliderBox[]): void {
@@ -1591,9 +1648,10 @@ export class HalfVoxelWorld {
           if (id !== BLOCK_IDS.AIR) {
             const tr = getBlockTrait(id);
             if (tr?.isSlab) {
-              const slabBot = vy * VOXEL_SIZE;
-              const slabTop = (vy + 0.5) * VOXEL_SIZE;
-              if (topY > slabBot && botY < slabTop - 0.02) return true;
+              const isTop = this.getSlabHalf(vx, vy, vz) === 'top';
+              const slabBot = (vy + (isTop ? 0.5 : 0)) * VOXEL_SIZE;
+              const slabTop = (vy + (isTop ? 1.0 : 0.5)) * VOXEL_SIZE;
+              if (topY > slabBot + 0.01 && botY < slabTop - 0.02) return true;
             } else if (tr?.isStair) {
               const wx = vx * VOXEL_SIZE;
               const wy = vy * VOXEL_SIZE;
@@ -1632,11 +1690,10 @@ export class HalfVoxelWorld {
                 getBlockTrait(this.getBlock(vx, vy, vz - 1))?.isFence ||
                 this.isSolid(vx, vy, vz + 1) ||
                 this.isSolid(vx, vy, vz - 1);
-              const fMinX = nX && !nZ ? vx * VOXEL_SIZE : cx - halfThick;
-              const fMaxX = nX && !nZ ? (vx + 1) * VOXEL_SIZE : cx + halfThick;
-              const fMinZ = nZ && !nX ? vz * VOXEL_SIZE : cz - halfThick;
-              const fMaxZ = nZ && !nX ? (vz + 1) * VOXEL_SIZE : cz + halfThick;
-              if (pMaxX > fMinX && pMinX < fMaxX && pMaxZ > fMinZ && pMinZ < fMaxZ) {
+              const hitPost = pMaxX > cx - halfThick && pMinX < cx + halfThick && pMaxZ > cz - halfThick && pMinZ < cz + halfThick;
+              const hitX = nX && pMaxX > vx * VOXEL_SIZE && pMinX < (vx + 1) * VOXEL_SIZE && pMaxZ > cz - halfThick && pMinZ < cz + halfThick;
+              const hitZ = nZ && pMaxX > cx - halfThick && pMinX < cx + halfThick && pMaxZ > vz * VOXEL_SIZE && pMinZ < (vz + 1) * VOXEL_SIZE;
+              if (hitPost || hitX || hitZ) {
                 return true;
               }
             } else if (tr?.isBarricade) {
@@ -1650,7 +1707,7 @@ export class HalfVoxelWorld {
               if (pMaxX > bMinX && pMinX < bMaxX && pMaxZ > bMinZ && pMinZ < bMaxZ) {
                 return true;
               }
-            } else if (this.isSolid(vx, vy, vz)) {
+            } else if (tr ? tr.isSolid : true) {
               return true;
             }
           }
@@ -1671,7 +1728,7 @@ export class HalfVoxelWorld {
           if (!col) continue;
           for (let i = 0; i < col.length; i++) {
             const b = col[i];
-            if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.02) {
+            if (pMaxX > b.minX && pMinX < b.maxX && pMaxZ > b.minZ && pMinZ < b.maxZ && topY > b.minY && botY < b.maxY - 0.12) {
               return true;
             }
           }
@@ -1700,6 +1757,31 @@ export class HalfVoxelWorld {
       }
     }
     return VOXEL_SIZE;
+  }
+
+  /**
+   * Returns world-space Y height (meters) of the highest true walkable terrain/floor surface at (worldX, worldZ),
+   * skipping tree canopies, logs, roofs, fences, water-tower panels, barricades, and thin overhangs.
+   */
+  getStandableTerrainHeightAt(worldX: number, worldZ: number): number {
+    const vx = Math.floor(worldX / VOXEL_SIZE);
+    const vz = Math.floor(worldZ / VOXEL_SIZE);
+    for (let vy = this.sizeY - 2; vy >= 0; vy--) {
+      const id = this.getBlock(vx, vy, vz);
+      if (id !== BLOCK_IDS.AIR) {
+        if (isNonGroundCanopyOrRoofBlock(id)) continue;
+        const tr = getBlockTrait(id);
+        if (tr && !tr.isSolid) continue;
+        // Skip thin floating platforms/overhangs with empty air directly underneath
+        if (vy > 3 && !this.isSolid(vx, vy - 1, vz)) continue;
+        const topY = this.getVoxelSurfaceTopAt(vx, vy, vz, worldX, worldZ, true);
+        if (topY >= 0) return topY;
+      }
+      if (this.getDynamicTerrainSlabBlock(vx, vy, vz) !== BLOCK_IDS.AIR) {
+        return (vy + 0.5) * VOXEL_SIZE;
+      }
+    }
+    return this.getGroundHeightAt(worldX, worldZ);
   }
 
   /**
@@ -1747,7 +1829,17 @@ export class HalfVoxelWorld {
     includeOpenDoors = false,
   ): VoxelRaycastHit | null {
     const lenSq = dx * dx + dy * dy + dz * dz;
-    if (lenSq < 1e-12) return null;
+    if (
+      !Number.isFinite(ox) ||
+      !Number.isFinite(oy) ||
+      !Number.isFinite(oz) ||
+      !Number.isFinite(lenSq) ||
+      lenSq < 1e-12 ||
+      !Number.isFinite(maxDistM) ||
+      maxDistM <= 0
+    ) {
+      return null;
+    }
     const len = Math.sqrt(lenSq);
     const ndx = dx / len;
     const ndy = dy / len;
@@ -1779,10 +1871,23 @@ export class HalfVoxelWorld {
     let ny = 0;
     let nz = 0;
 
+    let lastCx = 0x7fffffff;
+    let lastCy = 0x7fffffff;
+    let lastCz = 0x7fffffff;
+    let lastSc: VoxelSubchunk | undefined;
     for (let i = 0; i < 360; i++) {
       if (t > maxT) return null;
       if (this.inBounds(vx, vy, vz)) {
-        const blockId = this.getBlock(vx, vy, vz);
+        const cx = vx >> 4;
+        const cy = vy >> 4;
+        const cz = vz >> 4;
+        if (cx !== lastCx || cy !== lastCy || cz !== lastCz) {
+          lastCx = cx;
+          lastCy = cy;
+          lastCz = cz;
+          lastSc = this.chunkMap.get(chunkId(cx, cy, cz));
+        }
+        const blockId = lastSc ? lastSc.getBlock(vx & 15, vy & 15, vz & 15) : BLOCK_IDS.AIR;
         if (blockId !== BLOCK_IDS.AIR) {
           const trait = getBlockTrait(blockId);
           const hitMatch =
@@ -2099,6 +2204,38 @@ export function computeDoorPlacementVoxels(
 }
 
 /**
+ * Returns true if a block ID is tree canopy, log, roof, stair, fence, barricade, or water-tower structure
+ * that NPCs/raiders/traders must never spawn on top of.
+ */
+export function isNonGroundCanopyOrRoofBlock(bid: number): boolean {
+  const tr = getBlockTrait(bid);
+  return Boolean(
+    tr?.isTreeLeaf ||
+      tr?.isTreeLog ||
+      tr?.isFoliage ||
+      tr?.isStair ||
+      tr?.isFence ||
+      bid === BLOCK_IDS.CEDAR_SHINGLE_ROOF ||
+      bid === BLOCK_IDS.SLATE_ROOF_TILE ||
+      bid === BLOCK_IDS.CORRUGATED_TIN_SHEET ||
+      bid === BLOCK_IDS.CEDAR_ROOF_STAIRS ||
+      bid === BLOCK_IDS.SLATE_ROOF_STAIRS ||
+      bid === BLOCK_IDS.WATER_TOWER_ROOF_PANEL ||
+      bid === BLOCK_IDS.WATER_TOWER_CATWALK ||
+      bid === BLOCK_IDS.WATER_TOWER_TANK_PANEL ||
+      bid === BLOCK_IDS.WATER_TOWER_RUST_PANEL ||
+      bid === BLOCK_IDS.SPLIT_RAIL_FENCE ||
+      bid === BLOCK_IDS.CHAINLINK_FENCE ||
+      bid === BLOCK_IDS.WHITE_PICKET_FENCE ||
+      bid === BLOCK_IDS.PLANK_BARRICADE ||
+      bid === BLOCK_IDS.SANDBAG_BARRICADE ||
+      bid === 178 || // Standing-Seam Tin Roof
+      bid === 179 || // Dark Pine Shingle Roof
+      bid === 177, // Terracotta Ridge Cap
+  );
+}
+
+/**
  * Single-pass safety check for spawning NPCs, raiders, or infected:
  * verifies the entity sits on open solid terrain/floor with full headroom clear (not inside walls or blocks).
  * Searches nearby offsets if the requested coordinate is obstructed.
@@ -2109,29 +2246,24 @@ export function findSafeTerrainSpawnY(
   z: number,
   radius = 0.3,
   height = 1.72,
-  preferMaxY = 48,
+  preferMaxY = Number.POSITIVE_INFINITY,
 ): { ok: boolean; x: number; y: number; z: number } {
   const probe = (px: number, pz: number): number | null => {
     world.ensureColumn(Math.floor(px / 8), Math.floor(pz / 8));
     const vx = Math.floor(px / VOXEL_SIZE);
     const vz = Math.floor(pz / VOXEL_SIZE);
-    const topVy = Math.min(world.sizeY - 5, Math.floor(preferMaxY / VOXEL_SIZE));
+    const topVy = Number.isFinite(preferMaxY)
+      ? Math.min(world.sizeY - 5, Math.floor(preferMaxY / VOXEL_SIZE))
+      : world.sizeY - 5;
     for (let vy = topVy; vy >= 2; vy--) {
       if (world.isSolid(vx, vy, vz)) {
         const bid = world.getBlock(vx, vy, vz);
-        const tr = getBlockTrait(bid);
-        // Never spawn inside trees or on roof canopies/stairs if possible
-        if (
-          tr?.isTreeLeaf ||
-          tr?.isTreeLog ||
-          tr?.isStair ||
-          bid === BLOCK_IDS.CEDAR_SHINGLE_ROOF ||
-          bid === BLOCK_IDS.SLATE_ROOF_TILE ||
-          bid === BLOCK_IDS.CORRUGATED_TIN_SHEET ||
-          bid === 178 || // Standing-Seam Tin Roof
-          bid === 179 || // Dark Pine Shingle Roof
-          bid === 177 // Terracotta Ridge Cap
-        ) {
+        // Never spawn inside trees or on roof canopies/stairs/fences if possible
+        if (isNonGroundCanopyOrRoofBlock(bid)) {
+          continue;
+        }
+        // Skip thin floating platforms/overhangs with empty air directly underneath
+        if (vy > 3 && !world.isSolid(vx, vy - 1, vz)) {
           continue;
         }
         const candY = (vy + 1) * VOXEL_SIZE;
@@ -2156,5 +2288,5 @@ export function findSafeTerrainSpawnY(
       if (py !== null) return { ok: true, x: ox, y: py, z: oz };
     }
   }
-  return { ok: false, x, y: world.getGroundHeightAt(x, z), z };
+  return { ok: false, x, y: world.getStandableTerrainHeightAt(x, z), z };
 }

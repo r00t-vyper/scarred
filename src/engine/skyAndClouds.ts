@@ -69,6 +69,8 @@ export class WyomingSkyAndClouds {
   private hasInitialized = false;
   private skyElapsed = 0;
   private cloudFlushAccum = 0;
+  private cloudOffsetX = 0;
+  private cloudOffsetZ = 0;
   private lastSunSnapX = NaN;
   private lastSunSnapY = NaN;
   private lastSunSnapZ = NaN;
@@ -151,7 +153,7 @@ export class WyomingSkyAndClouds {
             vec2 cUv = (dir.xz / (h + 0.22)) * 1.45 + vec2(uTime * 0.004, uTime * 0.0018);
             float wisp = sin(cUv.x * 2.1 + sin(cUv.y * 1.7) * 1.4) * sin(cUv.y * 3.4 - cUv.x * 0.9);
             float wispMask = smoothstep(0.28, 0.88, wisp) * smoothstep(0.03, 0.22, h) * (1.0 - smoothstep(0.68, 0.98, h));
-            vec3 cTint = mix(vec3(0.98, 0.91, 0.80), vec3(1.0, 0.72, 0.46), lowSun * 0.75 + pow(sunDot, 3.0) * 0.4);
+            vec3 cTint = mix(vec3(0.98, 0.91, 0.80), vec3(1.0, 0.72, 0.46), lowSun * 0.75 + (sunDot * sunDot * sunDot) * 0.4);
             col = mix(col, cTint, wispMask * 0.24 * (1.0 - uNightFactor));
           }
 
@@ -160,16 +162,18 @@ export class WyomingSkyAndClouds {
           float corona = pow(sunDot, 72.0) * 0.88 * sunAbove;
           float core = smoothstep(0.9978, 0.9991, sunDot) * 2.15 * sunAbove;
           float sunRays = 0.0;
-          if (sunAbove > 0.001 && uNightFactor < 0.99 && sunDot > 0.25) {
+          if (sunAbove > 0.001 && uNightFactor < 0.99 && sunDot > 0.42) {
             vec3 rayUp = abs(sDir.y) > 0.92 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
             vec3 rayRight = normalize(cross(rayUp, sDir));
-            vec3 rayOrtho = normalize(cross(sDir, rayRight));
+            vec3 rayOrtho = cross(sDir, rayRight);
             vec3 rel = dir - sDir * dot(dir, sDir);
             float rayAng = atan(dot(rel, rayOrtho), dot(rel, rayRight));
             float rayWave = 0.5 + 0.5 * sin(rayAng * 9.0 + uTime * 0.08);
             float rayWave2 = 0.5 + 0.5 * sin(rayAng * 15.0 - uTime * 0.05 + 1.7);
-            float rayMask = pow(rayWave * 0.62 + rayWave2 * 0.38, 3.2);
-            sunRays = pow(sunDot, 4.2) * rayMask * 0.42 * sunAbove * (1.0 - uNightFactor) * smoothstep(-0.08, 0.32, h + 0.12);
+            float rm = rayWave * 0.62 + rayWave2 * 0.38;
+            float rayMask = rm * rm * rm;
+            float sd2 = sunDot * sunDot;
+            sunRays = sd2 * sd2 * rayMask * 0.42 * sunAbove * (1.0 - uNightFactor) * smoothstep(-0.08, 0.32, h + 0.12);
           }
           col += uSunColor * (halo + corona + core + sunRays);
 
@@ -231,6 +235,7 @@ export class WyomingSkyAndClouds {
 
     this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(210, 24, 16), skyMat);
     this.skyMesh.frustumCulled = false;
+    this.skyMesh.renderOrder = 100;
     scene.add(this.skyMesh);
 
     this.cloudTopMat = new THREE.MeshBasicMaterial({
@@ -385,6 +390,9 @@ export class WyomingSkyAndClouds {
     this.cloudTopInst.count = ti;
     this.cloudBaseInst.instanceMatrix.needsUpdate = true;
     this.cloudTopInst.instanceMatrix.needsUpdate = true;
+    this.cloudOffsetX = 0;
+    this.cloudOffsetZ = 0;
+    this.cloudGroup.position.set(0, 0, 0);
   }
 
   getSunDirection(): THREE.Vector3 {
@@ -455,11 +463,8 @@ export class WyomingSkyAndClouds {
     const mz = Math.sin(moonAngle) * Math.sin(latTilt * 0.85) - 0.14;
     this.skyUniforms.uMoonDir.value.set(mx, my, mz).normalize();
 
-    // Quantize shadow-caster light direction gently (every ~2.5 min game time) and keep elevation >= 0.28 rad
-    // so distant shadow frustums never slowly rotate/crawl across voxel edges every single frame!
-    const qHr = Math.round(hr * 24) / 24;
-    const qOrbit = ((qHr - 6.0) / 24.0) * Math.PI * 2;
-    const activeOrbit = isNightHour ? qOrbit + Math.PI + (moonIdx - 4) * 0.08 : qOrbit;
+    // Smooth continuous sun/moon shadow-caster rotation (eliminates discrete 2.5-min shadow snapping!)
+    const activeOrbit = isNightHour ? orbitAngle + Math.PI + (moonIdx - 4) * 0.08 : orbitAngle;
     const activeX = Math.cos(activeOrbit);
     const activeY = Math.max(0.28, Math.sin(activeOrbit) * Math.cos(latTilt));
     const activeZ = Math.sin(activeOrbit) * Math.sin(latTilt) + (isNightHour ? -0.14 : 0.18);
@@ -469,7 +474,7 @@ export class WyomingSkyAndClouds {
     const lz = activeZ;
 
     // True light-view-space texel snapping: project camera focus onto directional light's (right, up, forward) basis
-    // and snap right/up to exact shadow-map world texel increments -> zero shadow edge crawl/flicker!
+    // and snap right/up/forward to exact shadow-map world texel increments -> zero shadow edge crawl/flicker or Y pop!
     const invL = 1 / (Math.sqrt(lx * lx + ly * ly + lz * lz) || 1);
     const fx = lx * invL;
     const fy = ly * invL;
@@ -485,7 +490,7 @@ export class WyomingSkyAndClouds {
 
     const sFocus = shadowFocusPos ?? cameraPos;
     const focusX = sFocus.x;
-    const focusY = Math.max(4, Math.round((sFocus.y - 2) / 2) * 2);
+    const focusY = sFocus.y;
     const focusZ = sFocus.z;
 
     const frustumSpan = sunLight.shadow.camera.right - sunLight.shadow.camera.left || 96;
@@ -500,22 +505,30 @@ export class WyomingSkyAndClouds {
     const snapY = uy * projU + fy * projF;
     const snapZ = rz * projR + uz * projU + fz * projF;
 
+    const dirChanged =
+      Math.abs(fx - this.lastSunFx) > 0.00035 ||
+      Math.abs(fy - this.lastSunFy) > 0.00035 ||
+      Math.abs(fz - this.lastSunFz) > 0.00035;
     if (
       snapX !== this.lastSunSnapX ||
       snapY !== this.lastSunSnapY ||
       snapZ !== this.lastSunSnapZ ||
-      fx !== this.lastSunFx ||
-      fy !== this.lastSunFy ||
-      fz !== this.lastSunFz
+      dirChanged
     ) {
       this.lastSunSnapX = snapX;
       this.lastSunSnapY = snapY;
       this.lastSunSnapZ = snapZ;
-      this.lastSunFx = fx;
-      this.lastSunFy = fy;
-      this.lastSunFz = fz;
+      if (dirChanged) {
+        this.lastSunFx = fx;
+        this.lastSunFy = fy;
+        this.lastSunFz = fz;
+      }
       sunLight.target.position.set(snapX, snapY, snapZ);
-      sunLight.position.set(snapX + fx * 92, snapY + fy * 92, snapZ + fz * 92);
+      sunLight.position.set(
+        snapX + this.lastSunFx * 96,
+        snapY + this.lastSunFy * 96,
+        snapZ + this.lastSunFz * 96,
+      );
       sunLight.target.updateMatrixWorld();
       sunLight.updateMatrixWorld();
     }
@@ -712,20 +725,36 @@ export class WyomingSkyAndClouds {
       const windZ = climate.windZ * 0.24 + 0.2;
       const wrapHalf = 145;
       const wrapSpan = wrapHalf * 2;
+      const stepX = windX * dt;
+      const stepZ = windZ * dt;
+      this.cloudOffsetX += stepX;
+      this.cloudOffsetZ += stepZ;
+      this.cloudGroup.position.x = this.cloudOffsetX;
+      this.cloudGroup.position.z = this.cloudOffsetZ;
+
+      let wrapped = false;
       for (const c of this.clouds) {
-        c.x += windX * c.speedMult * dt;
-        c.z += windZ * c.speedMult * dt;
-        const dx = c.x - cameraPos.x;
-        if (dx > wrapHalf || dx < -wrapHalf) {
-          c.x = cameraPos.x + ((((dx + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
-        }
-        const dz = c.z - cameraPos.z;
-        if (dz > wrapHalf || dz < -wrapHalf) {
-          c.z = cameraPos.z + ((((dz + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+        const dx = c.x + this.cloudOffsetX - cameraPos.x;
+        const dz = c.z + this.cloudOffsetZ - cameraPos.z;
+        if (dx > wrapHalf || dx < -wrapHalf || dz > wrapHalf || dz < -wrapHalf) {
+          wrapped = true;
+          break;
         }
       }
       this.cloudFlushAccum += dt;
-      if (this.cloudFlushAccum >= 0.05) {
+      if (wrapped || this.cloudFlushAccum >= 2.0) {
+        for (const c of this.clouds) {
+          c.x += this.cloudOffsetX;
+          c.z += this.cloudOffsetZ;
+          const dx = c.x - cameraPos.x;
+          if (dx > wrapHalf || dx < -wrapHalf) {
+            c.x = cameraPos.x + ((((dx + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+          }
+          const dz = c.z - cameraPos.z;
+          if (dz > wrapHalf || dz < -wrapHalf) {
+            c.z = cameraPos.z + ((((dz + wrapHalf) % wrapSpan) + wrapSpan) % wrapSpan) - wrapHalf;
+          }
+        }
         this.cloudFlushAccum = 0;
         this.flushCloudInstances();
       }

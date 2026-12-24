@@ -146,6 +146,15 @@ export interface NetPlayerState {
   onLadder?: boolean;
   aiming?: boolean;
   shooting?: boolean;
+  parachute?: boolean;
+  creativeFlying?: boolean;
+  paddlePhase?: number;
+  steerInput?: number;
+  isBlocking?: boolean;
+  deathImpulseX?: number;
+  deathImpulseZ?: number;
+  deathZone?: string;
+  severedLimbs?: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean };
 }
 
 export interface NetAiSnapshot {
@@ -171,6 +180,17 @@ export interface NetAiSnapshot {
   deathImpulseX?: number;
   deathImpulseZ?: number;
   deathZone?: string;
+  isAiming?: boolean;
+  gunLowered?: boolean;
+  reloadTimer?: number;
+  muzzleFlashTimer?: number;
+  moveSpeed?: number;
+  name?: string;
+  shirtHex?: number;
+  pantsHex?: number;
+  isShopkeeper?: boolean;
+  isTrader?: boolean;
+  isWanderer?: boolean;
 }
 
 export interface NetProjectileEvent {
@@ -301,6 +321,11 @@ export type ClientNetMessage =
       onLadder?: boolean;
       aiming?: boolean;
       shooting?: boolean;
+      parachute?: boolean;
+      creativeFlying?: boolean;
+      paddlePhase?: number;
+      steerInput?: number;
+      isBlocking?: boolean;
     }
   | { type: 'ping'; clientTimeMs: number }
   | { type: 'voxel_edit'; vx: number; vy: number; vz: number; blockId: number }
@@ -324,6 +349,7 @@ export type ClientNetMessage =
   | { type: 'cooking_sync'; station: CookingStationState }
   | { type: 'loot_pickup'; lootId: string }
   | { type: 'world_drop'; drop: NetWorldDrop }
+  | { type: 'death_pack_spawn'; pack: NetWorldDrop }
   | { type: 'projectile_fire'; proj: NetProjectileEvent }
   | { type: 'player_hit'; targetId: string; damage: number; zone: string }
   | { type: 'ai_damage'; kind: 'infected' | 'raider' | 'wildlife'; id: number; damage: number }
@@ -340,7 +366,7 @@ export type ClientNetMessage =
   | {
       type: 'bike_sync';
       id: number;
-      kind: 'bicycle' | 'moped';
+      kind: 'bicycle' | 'moped' | 'kayak';
       x: number;
       y: number;
       z: number;
@@ -351,6 +377,7 @@ export type ClientNetMessage =
       mounted: boolean;
       passengerMounted: boolean;
       hasCrate: boolean;
+      lightOn?: boolean;
     }
   | { type: 'sleep_set'; sleeping: boolean }
   | { type: 'set_respawn_bed'; bedId: string; label: string; x: number; y: number; z: number; yaw: number }
@@ -380,7 +407,15 @@ export type ClientNetMessage =
       primaryHex: number;
       emblemPixels?: string[];
     }
-  | { type: 'player_died'; cause: PlayerDeathCause | string; detail?: string };
+  | {
+      type: 'player_died';
+      cause: PlayerDeathCause | string;
+      detail?: string;
+      deathImpulseX?: number;
+      deathImpulseZ?: number;
+      deathZone?: string;
+      severedLimbs?: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean };
+    };
 
 // ============================================================================
 // Server -> Client Messages
@@ -409,6 +444,26 @@ export type ServerNetMessage =
       lockedContainers: Array<{ containerId: string; byPlayerId: string }>;
       sleepStatus: NetSleepStatus;
       customTeams?: CustomTeamDef[];
+      deathPacks?: NetWorldDrop[];
+      claimedFlags?: Array<{ q: number; r: number; x: number; y: number; z: number; teamId: string; teamName: string; primaryHex: number; emblemPixels?: string[]; byPlayerId: string }>;
+      bikes?: Array<{
+        id: number;
+        kind: 'bicycle' | 'moped' | 'kayak';
+        x: number;
+        y: number;
+        z: number;
+        yaw: number;
+        speed: number;
+        leanRoll: number;
+        steerInput: number;
+        mounted: boolean;
+        passengerMounted: boolean;
+        hasCrate: boolean;
+        lightOn?: boolean;
+        riderId: string | null;
+        passengerId?: string | null;
+      }>;
+      parachute?: boolean;
     }
   | {
       type: 'snapshot';
@@ -461,7 +516,7 @@ export type ServerNetMessage =
   | {
       type: 'bike_sync';
       id: number;
-      kind: 'bicycle' | 'moped';
+      kind: 'bicycle' | 'moped' | 'kayak';
       x: number;
       y: number;
       z: number;
@@ -472,10 +527,22 @@ export type ServerNetMessage =
       mounted: boolean;
       passengerMounted: boolean;
       hasCrate: boolean;
+      lightOn?: boolean;
       byPlayerId: string;
     }
-  | { type: 'player_damage'; targetId: string; attackerId: string; damage: number; hp: number; zone: string }
-  | { type: 'sleep_state'; status: NetSleepStatus; wakeupHours?: number }
+  | {
+      type: 'player_damage';
+      targetId: string;
+      attackerId: string;
+      damage: number;
+      hp: number;
+      zone: string;
+      deathImpulseX?: number;
+      deathImpulseZ?: number;
+      deathZone?: string;
+      severedLimbs?: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean };
+    }
+  | { type: 'sleep_state'; status: NetSleepStatus; wakeupHours?: number; dayCount?: number }
   | { type: 'player_respawn'; playerId: string; x: number; y: number; z: number; yaw: number; hp: number; parachute?: boolean; usedBed?: boolean }
   | { type: 'chat'; speaker: string; text: string; colorHex: number }
   | {
@@ -504,6 +571,8 @@ export type ServerNetMessage =
       emblemPixels?: string[];
       byPlayerId: string;
     }
+  | { type: 'owner_update'; isOwner: boolean }
+  | { type: 'death_pack_spawn'; pack: NetWorldDrop; byPlayerId: string }
   | { type: 'auth_challenge'; salt: string; requiresPassword: boolean }
   | { type: 'error'; code: string; message: string };
 
@@ -529,7 +598,7 @@ const VALID_ANIMS: ReadonlySet<PlayerAnimState> = new Set([
 ]);
 
 const VALID_ADMIN_CMDS: ReadonlySet<string> = new Set([
-  'set_time', 'set_weather', 'set_godmode', 'set_invisible', 'tp_to_player', 'tp_player_to_me',
+  'set_time', 'set_weather', 'set_godmode', 'set_invisible', 'set_playmode', 'heal_player', 'clear_inv', 'tp_to_player', 'tp_player_to_me',
 ]);
 
 const VALID_ADMIN_WEATHERS: ReadonlySet<WeatherPreset> = new Set([
@@ -893,7 +962,7 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         vehicleSeat: obj.vehicleSeat === 1 ? 1 : 0,
         vehicleLean:
           typeof obj.vehicleLean === 'number' && Number.isFinite(obj.vehicleLean)
-            ? Math.max(-0.5, Math.min(0.5, obj.vehicleLean))
+            ? Math.max(-0.85, Math.min(0.85, obj.vehicleLean))
             : 0,
         pedalPhase:
           typeof obj.pedalPhase === 'number' && Number.isFinite(obj.pedalPhase)
@@ -934,6 +1003,17 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         onLadder: Boolean(obj.onLadder),
         aiming: Boolean(obj.aiming),
         shooting: Boolean(obj.shooting),
+        parachute: Boolean(obj.parachute),
+        creativeFlying: Boolean(obj.creativeFlying),
+        paddlePhase:
+          typeof obj.paddlePhase === 'number' && Number.isFinite(obj.paddlePhase)
+            ? obj.paddlePhase % (Math.PI * 200)
+            : 0,
+        steerInput:
+          typeof obj.steerInput === 'number' && Number.isFinite(obj.steerInput)
+            ? clampFinite(obj.steerInput, -1, 1, 0)
+            : 0,
+        isBlocking: Boolean(obj.isBlocking),
       };
     }
     case 'voxel_edit': {
@@ -1060,6 +1140,23 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         },
       };
     }
+    case 'death_pack_spawn': {
+      const d = obj.pack as Record<string, unknown> | undefined;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+      if (typeof d.lootId !== 'string' || !SAFE_ID_REGEX.test(d.lootId)) return null;
+      return {
+        type: 'death_pack_spawn',
+        pack: {
+          lootId: d.lootId,
+          kind: typeof d.kind === 'string' ? d.kind.replace(/[^a-z_]/g, '').slice(0, 20) || 'death_pack' : 'death_pack',
+          x: clampFinite(d.x, -50000, 50000, 0),
+          y: clampFinite(d.y, -20, 128, 24),
+          z: clampFinite(d.z, -50000, 50000, 0),
+          yaw: clampFinite(d.yaw, -Math.PI * 4, Math.PI * 4, 0),
+          label: typeof d.label === 'string' ? d.label.replace(/[^\x20-\x7E]/g, '').slice(0, 64) : 'Death Pack',
+        },
+      };
+    }
     case 'projectile_fire': {
       const p = obj.proj as Record<string, unknown> | undefined;
       if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
@@ -1147,7 +1244,8 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
     case 'bike_sync': {
       if (typeof obj.id !== 'number' || !Number.isFinite(obj.id) || obj.id < 1 || obj.id > 99999) return null;
       const id = Math.floor(obj.id);
-      const kind = obj.kind === 'moped' ? 'moped' : obj.kind === 'bicycle' ? 'bicycle' : null;
+      const kind =
+        obj.kind === 'moped' ? 'moped' : obj.kind === 'bicycle' ? 'bicycle' : obj.kind === 'kayak' ? 'kayak' : null;
       if (!kind) return null;
       return {
         type: 'bike_sync',
@@ -1163,6 +1261,7 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
         mounted: Boolean(obj.mounted),
         passengerMounted: Boolean(obj.passengerMounted),
         hasCrate: Boolean(obj.hasCrate),
+        lightOn: typeof obj.lightOn === 'boolean' ? obj.lightOn : undefined,
       };
     }
     case 'sleep_set':
@@ -1195,11 +1294,12 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
       const targetId = typeof obj.targetId === 'string' && SAFE_ID_REGEX.test(obj.targetId) ? obj.targetId : undefined;
       return {
         type: 'admin_cmd',
-        cmd: obj.cmd as 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'tp_to_player' | 'tp_player_to_me',
+        cmd: obj.cmd as 'set_time' | 'set_weather' | 'set_godmode' | 'set_invisible' | 'set_playmode' | 'heal_player' | 'clear_inv' | 'tp_to_player' | 'tp_player_to_me',
         hours: typeof obj.hours === 'number' && Number.isFinite(obj.hours) ? ((obj.hours % 24) + 24) % 24 : undefined,
         weather: typeof obj.weather === 'string' && VALID_ADMIN_WEATHERS.has(obj.weather as WeatherPreset) ? (obj.weather as WeatherPreset) : undefined,
         targetId,
         enabled: typeof obj.enabled === 'boolean' ? obj.enabled : undefined,
+        playMode: obj.playMode === 'creative' || obj.playMode === 'survival' ? obj.playMode : undefined,
       };
     }
     case 'team_create': {
@@ -1239,7 +1339,35 @@ export function validateClientMessage(raw: string): ClientNetMessage | null {
     case 'player_died': {
       const cause = typeof obj.cause === 'string' ? obj.cause.replace(/[^a-zA-Z0-9_ -]/g, '').slice(0, 32) : 'unknown';
       const detail = typeof obj.detail === 'string' ? sanitizeChatText(obj.detail).slice(0, 48) : undefined;
-      return { type: 'player_died', cause: cause || 'unknown', detail };
+      const deathImpulseX = typeof obj.deathImpulseX === 'number' && Number.isFinite(obj.deathImpulseX)
+        ? Math.max(-14, Math.min(14, round2(obj.deathImpulseX)))
+        : undefined;
+      const deathImpulseZ = typeof obj.deathImpulseZ === 'number' && Number.isFinite(obj.deathImpulseZ)
+        ? Math.max(-14, Math.min(14, round2(obj.deathImpulseZ)))
+        : undefined;
+      const deathZone = typeof obj.deathZone === 'string'
+        ? obj.deathZone.replace(/[^a-zA-Z]/g, '').slice(0, 16)
+        : undefined;
+      let severedLimbs: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean } | undefined;
+      if (obj.severedLimbs && typeof obj.severedLimbs === 'object') {
+        const sl = obj.severedLimbs as Record<string, unknown>;
+        const out: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean } = {};
+        if (sl.head) out.head = true;
+        if (sl.leftArm) out.leftArm = true;
+        if (sl.rightArm) out.rightArm = true;
+        if (sl.leftLeg) out.leftLeg = true;
+        if (sl.rightLeg) out.rightLeg = true;
+        if (hasOwnEntries(out as Record<string, unknown>)) severedLimbs = out;
+      }
+      return {
+        type: 'player_died',
+        cause: cause || 'unknown',
+        detail,
+        ...(deathImpulseX !== undefined ? { deathImpulseX } : {}),
+        ...(deathImpulseZ !== undefined ? { deathImpulseZ } : {}),
+        ...(deathZone ? { deathZone } : {}),
+        ...(severedLimbs ? { severedLimbs } : {}),
+      };
     }
     default:
       return null;
@@ -1296,5 +1424,14 @@ export function quantizePlayerState(p: NetPlayerState): NetPlayerState {
     ...(p.onLadder ? { onLadder: true } : {}),
     ...(p.aiming ? { aiming: true } : {}),
     ...(p.shooting ? { shooting: true } : {}),
+    ...(p.parachute ? { parachute: true } : {}),
+    ...(p.creativeFlying ? { creativeFlying: true } : {}),
+    ...(p.paddlePhase ? { paddlePhase: round2(p.paddlePhase) } : {}),
+    ...(p.steerInput ? { steerInput: round2(p.steerInput) } : {}),
+    ...(p.isBlocking ? { isBlocking: true } : {}),
+    ...(p.deathImpulseX !== undefined ? { deathImpulseX: round2(p.deathImpulseX) } : {}),
+    ...(p.deathImpulseZ !== undefined ? { deathImpulseZ: round2(p.deathImpulseZ) } : {}),
+    ...(p.deathZone ? { deathZone: p.deathZone } : {}),
+    ...(p.severedLimbs && hasOwnEntries(p.severedLimbs as Record<string, unknown>) ? { severedLimbs: p.severedLimbs } : {}),
   };
 }

@@ -674,7 +674,7 @@ export function computeTwoWheelLeanRoll(
   const speedFactor = isMoped
     ? Math.min(1, absSpeed / 7.5)
     : Math.min(1, absSpeed / 5.4);
-  const turnLean = -clampedSteer * maxLean * speedFactor;
+  const turnLean = clampedSteer * maxLean * speedFactor;
   // Bikes add subtle side-to-side pedaling sway; mopeds stay smoothly planted on power.
   const pedalSway = isMoped ? 0 : Math.sin(pedalPhase) * 0.048 * Math.min(1, absSpeed / 3.0);
   return turnLean + pedalSway;

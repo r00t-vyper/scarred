@@ -104,7 +104,9 @@ export interface InventorySlotItem {
     | 'apple_red'
     | 'apple_green'
     | 'apple_gold'
-    | 'apple_spoiled';
+    | 'apple_spoiled'
+    | 'dynamite'
+    | 'frag_grenade';
   foodItemKey?: string;
   foodDoneness?: FoodDoneness;
   foodFreshness?: FoodFreshness;
@@ -662,6 +664,22 @@ export function makeMedicalInventoryItem(
       color: '#5a4636',
       glyph: 'ROT',
       summary: 'Soft brown and bruised — cannot be eaten. Useful as compost or bait.',
+    },
+    dynamite: {
+      name: 'Dynamite Stick Bundle',
+      category: 'medical',
+      maxStack: 8,
+      color: '#c9382e',
+      glyph: 'DYN',
+      summary: 'Heavy mining explosive. Carves real blast craters through rock, ore, terrain & walls. [LMB] to light & throw.',
+    },
+    frag_grenade: {
+      name: 'M67 Frag Grenade',
+      category: 'medical',
+      maxStack: 6,
+      color: '#526640',
+      glyph: 'FRG',
+      summary: 'Military fragmentation grenade. Wide lethal shrapnel blast with minimal terrain cratering. [LMB] to pull pin & throw.',
     },
   };
   const d = table[effectKind];

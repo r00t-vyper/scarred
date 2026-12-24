@@ -28,6 +28,7 @@ export type KeybindActionId =
   | 'inventory'
   | 'map'
   | 'notepad'
+  | 'pda'
   | 'blockPicker'
   | 'pause'
   | 'minimalHud'
@@ -91,6 +92,7 @@ export const KEYBIND_META: KeybindMeta[] = [
   { id: 'inventory', label: 'Survival Kit', category: 'menus', description: 'Open Loadout, Skills, Workbench & Biometrics.' },
   { id: 'map', label: 'Sector Map', category: 'menus', description: 'Open topographic map & fast travel.' },
   { id: 'notepad', label: 'Field Notepad', category: 'menus', description: 'View quests and native plant guide.' },
+  { id: 'pda', label: 'Field PDA', category: 'menus', description: 'Open or close the green phosphor Field PDA.' },
   { id: 'blockPicker', label: 'Item Browser', category: 'menus', description: 'Open Builder / Creative item catalog.' },
   { id: 'pause', label: 'Pause / Back', category: 'menus', description: 'Pause game or close active panel.' },
   { id: 'minimalHud', label: 'Toggle Minimal HUD', category: 'menus', description: 'Hide or show interface overlays.' },
@@ -134,6 +136,7 @@ export const DEFAULT_KEYBINDINGS: KeybindMap = {
   inventory: 'Tab',
   map: 'KeyM',
   notepad: 'KeyJ',
+  pda: 'KeyP',
   blockPicker: 'KeyB',
   pause: 'Escape',
   minimalHud: 'F1',

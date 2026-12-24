@@ -187,16 +187,17 @@ export class VoxelPropagationSystem {
   sampleRadiationMsvH(world: HalfVoxelWorld, worldX: number, worldY: number, worldZ: number): number {
     let totalDose = 0;
     for (const src of world.radiationSources) {
-      // Ensure source still exists in world (wasn't mined out)
-      if (world.getBlock(src.vx, src.vy, src.vz) !== BLOCK_IDS.ROLL_FRONT_URANIUM_ORE) continue;
       const sx = (src.vx + 0.5) * VOXEL_SIZE;
       const sy = (src.vy + 0.5) * VOXEL_SIZE;
       const sz = (src.vz + 0.5) * VOXEL_SIZE;
       const dx = worldX - sx;
       const dy = worldY - sy;
       const dz = worldZ - sz;
-      const dist = Math.hypot(dx, dy, dz);
-      if (dist > 14) continue;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      if (distSq > 196) continue;
+      // Ensure source still exists in world (wasn't mined out)
+      if (world.getBlock(src.vx, src.vy, src.vz) !== BLOCK_IDS.ROLL_FRONT_URANIUM_ORE) continue;
+      const dist = Math.sqrt(distSq);
 
       // March ray from uranium voxel to receiver accumulating linear attenuation mu
       const steps = Math.max(1, Math.ceil(dist / (VOXEL_SIZE * 0.85)));
@@ -218,7 +219,7 @@ export class VoxelPropagationSystem {
         }
       }
 
-      const geomFactor = 1 / (1 + dist * dist * 0.45);
+      const geomFactor = 1 / (1 + distSq * 0.45);
       const dose = src.msvH * geomFactor * Math.exp(-opticalDepth);
       totalDose += dose;
     }
@@ -231,24 +232,21 @@ export class VoxelPropagationSystem {
   sampleRadiantWarmthC(world: HalfVoxelWorld, worldX: number, worldY: number, worldZ: number): number {
     let warmth = 0;
     for (const cf of world.campfireVoxels) {
+      const dx = worldX - (cf.vx + 0.5) * VOXEL_SIZE;
+      const dy = worldY - (cf.vy + 0.5) * VOXEL_SIZE;
+      const dz = worldZ - (cf.vz + 0.5) * VOXEL_SIZE;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= 64) continue;
       if (world.getBlock(cf.vx, cf.vy, cf.vz) !== BLOCK_IDS.CAMPFIRE_HEARTH) continue;
-      const d = Math.hypot(
-        worldX - (cf.vx + 0.5) * VOXEL_SIZE,
-        worldY - (cf.vy + 0.5) * VOXEL_SIZE,
-        worldZ - (cf.vz + 0.5) * VOXEL_SIZE,
-      );
-      if (d < 8) {
-        warmth += 22 / (1 + d * d * 0.42);
-      }
+      warmth += 22 / (1 + d2 * 0.42);
     }
     for (const f of this.activeFires) {
-      const d = Math.hypot(
-        worldX - (f.vx + 0.5) * VOXEL_SIZE,
-        worldY - (f.vy + 0.5) * VOXEL_SIZE,
-        worldZ - (f.vz + 0.5) * VOXEL_SIZE,
-      );
-      if (d < 7) {
-        warmth += 16 / (1 + d * d * 0.5);
+      const dx = worldX - (f.vx + 0.5) * VOXEL_SIZE;
+      const dy = worldY - (f.vy + 0.5) * VOXEL_SIZE;
+      const dz = worldZ - (f.vz + 0.5) * VOXEL_SIZE;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < 49) {
+        warmth += 16 / (1 + d2 * 0.5);
       }
     }
     return Math.min(35, warmth);

@@ -61,6 +61,7 @@ export const NVIDIA_REFLEX_OPTIONS: LabeledOption<NvidiaReflexMode>[] = [
 export const GRAPHICS_BACKEND_OPTIONS: LabeledOption<GraphicsBackendApi>[] = [
   { id: 'auto', label: 'Auto (Default)', hint: 'OS default ANGLE backend' },
   { id: 'dx11', label: 'DirectX 11', hint: 'ANGLE D3D11 (Windows)' },
+  { id: 'dx12', label: 'DirectX 12', hint: 'ANGLE D3D11on12 / Reflex 2 (Restart)' },
   { id: 'vulkan', label: 'Vulkan', hint: 'ANGLE Vulkan (Restart)' },
   { id: 'opengl', label: 'OpenGL', hint: 'ANGLE GL (Restart)' },
 ];
@@ -284,6 +285,80 @@ export function detectDlssCapability(
   return detectDlss4Capability(rendererName, hasNativeNgxBridge, hasFrameGenDll);
 }
 
+export interface Reflex2Capability {
+  compatible: boolean;
+  dx12Active: boolean;
+  isNvidiaGpu: boolean;
+  reason: string;
+}
+
+/**
+ * Evaluates NVIDIA Reflex 2 (Streamline `sl.reflex.dll` + `sl.interposer.dll`) compatibility.
+ * Full native Reflex 2 low-latency / Frame Warp interposer requires Windows Electron,
+ * an NVIDIA GPU, and DirectX 12 (`d3d11on12` / `dx12`).
+ */
+export function detectReflex2Capability(opts: {
+  rendererName: string;
+  isElectron: boolean;
+  selectedBackend: GraphicsBackendApi;
+  detectedBackend: GraphicsBackendApi;
+  reflexDllPresent: boolean;
+  interposerPresent: boolean;
+  reflexMode: NvidiaReflexMode;
+}): Reflex2Capability {
+  const lower = String(opts.rendererName || '').toLowerCase();
+  const isNvidiaGpu = /\b(nvidia|geforce|quadro|rtx\s*\d|gtx\s*\d)\b/.test(lower);
+  const usingDx12 = opts.detectedBackend === 'dx12' || opts.selectedBackend === 'dx12';
+  const dllsReady = opts.reflexDllPresent && opts.interposerPresent;
+
+  if (!isNvidiaGpu) {
+    return {
+      compatible: false,
+      dx12Active: false,
+      isNvidiaGpu: false,
+      reason: 'Requires an NVIDIA GeForce GPU for Reflex 2 hardware latency control.',
+    };
+  }
+  if (!opts.isElectron) {
+    return {
+      compatible: false,
+      dx12Active: false,
+      isNvidiaGpu: true,
+      reason: usingDx12
+        ? 'NVIDIA GPU + DX12 profile selected — web browser pacing active (launch Windows Electron for native Reflex 2 DLLs).'
+        : 'NVIDIA GPU detected — select DX12 & launch Windows Electron for native Reflex 2 DLLs.',
+    };
+  }
+  if (opts.detectedBackend !== 'dx12') {
+    return {
+      compatible: true,
+      dx12Active: false,
+      isNvidiaGpu: true,
+      reason:
+        opts.selectedBackend === 'dx12'
+          ? 'Restart required to activate DirectX 12 queue for Reflex 2.'
+          : 'Switch Renderer API to DX12 and restart to enable native Reflex 2.',
+    };
+  }
+  if (!dllsReady) {
+    return {
+      compatible: true,
+      dx12Active: false,
+      isNvidiaGpu: true,
+      reason: 'DX12 + NVIDIA GPU ready — download Reflex 2 Streamline binaries to activate.',
+    };
+  }
+  return {
+    compatible: true,
+    dx12Active: opts.reflexMode !== 'off',
+    isNvidiaGpu: true,
+    reason:
+      opts.reflexMode !== 'off'
+        ? `Reflex 2 ${opts.reflexMode === 'boost' ? 'On + Boost' : 'On'} active on DirectX 12.`
+        : 'Reflex 2 ready on DirectX 12 (currently Off).',
+  };
+}
+
 export interface GraphicsPresetBundle {
   pixelRatioCap: number;
   renderDistanceChunks: number;
@@ -420,7 +495,7 @@ export interface PostProcessConfig {
   aoKernelRadius: number;
   aoMinDistance: number;
   aoMaxDistance: number;
-  backendProfile: 'dx11' | 'vulkan' | 'standard';
+  backendProfile: 'dx12' | 'dx11' | 'vulkan' | 'standard';
 }
 
 export function resolvePostProcessConfig(
@@ -436,12 +511,14 @@ export function resolvePostProcessConfig(
   >,
   isSoftwareGl: boolean,
 ): PostProcessConfig {
-  const backendProfile: 'dx11' | 'vulkan' | 'standard' =
-    settings.graphicsBackend === 'vulkan'
-      ? 'vulkan'
-      : settings.graphicsBackend === 'dx11'
-        ? 'dx11'
-        : 'standard';
+  const backendProfile: 'dx12' | 'dx11' | 'vulkan' | 'standard' =
+    settings.graphicsBackend === 'dx12'
+      ? 'dx12'
+      : settings.graphicsBackend === 'vulkan'
+        ? 'vulkan'
+        : settings.graphicsBackend === 'dx11'
+          ? 'dx11'
+          : 'standard';
   if (isSoftwareGl) {
     return {
       bloomEnabled: false,
@@ -470,12 +547,15 @@ export function resolvePostProcessConfig(
   const ssrEnabled = settings.ssrEnabled !== false;
   const aoMode = settings.ambientOcclusionMode ?? 'ssao';
   const aoEnabled = aoMode === 'ssao' || aoMode === 'gtao';
-  // Fine-tune depth bias subtly between DX11 and Vulkan depth precision profiles
-  const biasScale = backendProfile === 'vulkan' ? 0.92 : backendProfile === 'dx11' ? 1.0 : 1.05;
+  // Fine-tune depth precision & bloom spread per backend API (DX12 D3D11on12, DX11, Vulkan)
+  const biasScale =
+    backendProfile === 'dx12' ? 0.88 : backendProfile === 'vulkan' ? 0.92 : backendProfile === 'dx11' ? 1.0 : 1.05;
+  const bloomRadius =
+    backendProfile === 'dx12' ? 0.28 : backendProfile === 'vulkan' ? 0.34 : 0.30;
   return {
     bloomEnabled,
     bloomStrength: bInt * 0.24,
-    bloomRadius: backendProfile === 'vulkan' ? 0.34 : 0.30,
+    bloomRadius,
     bloomThreshold: 1.08,
     rtgiStrength,
     rtgiRadiusPx,
@@ -518,7 +598,7 @@ export function resolveShadowConfig(quality: ShadowQuality, shadowDistanceOverri
       break;
     case 'high':
     default:
-      base = { enabled: true, mapSize: 2048, span: 120, type: 'pcf', solidDistSq: 72 * 72, cutoutDistSq: 64 * 64 };
+      base = { enabled: true, mapSize: 2048, span: 120, type: 'pcf_soft', solidDistSq: 72 * 72, cutoutDistSq: 64 * 64 };
       break;
   }
   if (customDist !== null) {
@@ -738,6 +818,8 @@ export function getElectronChromiumFlags(
       '--enable-features=Vulkan',
       '--disable-features=VulkanFromANGLE,DefaultANGLEVulkan',
     );
+  } else if (settings.graphicsBackend === 'dx12') {
+    flags.push('--use-gl=angle', '--use-angle=d3d11on12');
   } else if (settings.graphicsBackend === 'dx11' || settings.graphicsBackend === 'auto') {
     flags.push('--use-gl=angle', '--use-angle=d3d11');
   } else if (settings.graphicsBackend === 'opengl') {
@@ -905,6 +987,7 @@ export function migrateLegacySettings(raw: Partial<GameSettings> & Record<string
     'showTopInfoBar',
     'showChatBox',
     'showLeanIndicator',
+    'showGameplayHints',
   ];
   for (const key of hudToggleKeys) {
     (merged as unknown as Record<string, unknown>)[key] =

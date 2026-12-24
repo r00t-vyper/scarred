@@ -38,6 +38,9 @@ import { TextureFilteringMode } from '../sim/uiTypes';
 import { resolveTextureFilterSpec } from '../sim/settingsConfig';
 import { blockIdToWorkbenchKind } from './workbenchRenderer';
 import { registerTilePreviewCanvas } from '../sim/isoIcons';
+import { BUSH_ATLAS_COLS, BUSH_ATLAS_ROWS, createBushCutoutTexture, getBushSpeciesSpec } from './bushAtlas';
+import { TALL_FLORA_COLS, TALL_FLORA_TILES, createTallFloraTexture, getTallFloraSpec } from './tallFloraAtlas';
+import { CAVE_ATLAS_COLS, CAVE_ATLAS_ROWS, CAVE_ATLAS_TILES, createCaveAtlasTexture } from './caveTextureAtlas';
 
 export const ATLAS_COLS = 8;
 export const ATLAS_ROWS = 16; // 8 * 16 = 128 tile slots (exact 128x256 power-of-2 WebGL mipmap atlas)
@@ -55,9 +58,18 @@ export interface WytexGpuResources {
   lodMaterial: THREE.MeshStandardMaterial;
   lodNoShadowMaterial: THREE.MeshStandardMaterial;
   cutoutMaterial: THREE.MeshStandardMaterial;
+  bushTexture: THREE.DataTexture;
+  bushCutoutMaterial: THREE.MeshStandardMaterial;
+  tallFloraTexture: THREE.DataTexture;
+  tallFloraCutoutMaterial: THREE.MeshStandardMaterial;
+  caveTexture: THREE.DataTexture;
+  caveSolidMaterial: THREE.MeshStandardMaterial;
+  caveGlowMaterial: THREE.MeshStandardMaterial;
   glassMaterial: THREE.MeshStandardMaterial;
   waterMaterial: THREE.MeshStandardMaterial;
-  updateWater: (dt: number, windX: number, windZ: number) => void;
+  updateWater: (dt: number, windX: number, windZ: number, gustEnv?: number, waterChop?: number, foliageSwayAmp?: number) => void;
+  triggerFoliageGust: (x: number, y: number, z: number, dirX: number, dirZ: number, strength?: number) => void;
+  getFoliageWindIntensity: () => number;
   applyTextureFiltering: (mode: TextureFilteringMode, maxAnisotropy: number) => void;
   dispose: () => void;
 }
@@ -590,14 +602,164 @@ float wyValueNoise(vec2 p) {
     polygonOffsetUnits: 1,
   });
 
-  // Fast cutout material for see-through tree leaves, crisp grass blades & berry bushes (Lambert cuts PBR/IBL overdraw dramatically)
-  const cutoutMaterial = new THREE.MeshLambertMaterial({
+  // Slow, subtle wind uniforms shared by cutout foliage & bushes (base pinned at 0, tops bend quadratically)
+  // Plus 4-slot bullet-gust ring buffer so rounds zipping through grass/bushes/leaves whip them visibly!
+  const foliageWindUniforms = {
+    uWindTime: { value: 0 },
+    uWindDir: { value: new THREE.Vector2(0.8, 0.45) },
+    uWindStrength: { value: 0.032 },
+    uGustPos0: { value: new THREE.Vector4(0, -999, 0, 0) },
+    uGustPos1: { value: new THREE.Vector4(0, -999, 0, 0) },
+    uGustPos2: { value: new THREE.Vector4(0, -999, 0, 0) },
+    uGustPos3: { value: new THREE.Vector4(0, -999, 0, 0) },
+    uGustDir0: { value: new THREE.Vector2(1, 0) },
+    uGustDir1: { value: new THREE.Vector2(1, 0) },
+    uGustDir2: { value: new THREE.Vector2(1, 0) },
+    uGustDir3: { value: new THREE.Vector2(1, 0) },
+  };
+  let foliageGustCursor = 0;
+  const gustPosSlots = [
+    foliageWindUniforms.uGustPos0,
+    foliageWindUniforms.uGustPos1,
+    foliageWindUniforms.uGustPos2,
+    foliageWindUniforms.uGustPos3,
+  ];
+  const gustDirSlots = [
+    foliageWindUniforms.uGustDir0,
+    foliageWindUniforms.uGustDir1,
+    foliageWindUniforms.uGustDir2,
+    foliageWindUniforms.uGustDir3,
+  ];
+  const triggerFoliageGust = (x: number, y: number, z: number, dirX: number, dirZ: number, strength = 0.28) => {
+    const idx = foliageGustCursor;
+    foliageGustCursor = (foliageGustCursor + 1) & 3;
+    const dLen = Math.hypot(dirX, dirZ) || 1;
+    gustPosSlots[idx].value.set(x, y, z, Math.max(0.05, Math.min(0.45, strength)));
+    gustDirSlots[idx].value.set(dirX / dLen, dirZ / dLen);
+  };
+
+  const attachFoliageWindShader = (mat: THREE.MeshLambertMaterial, cacheKey: string) => {
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = foliageWindUniforms.uWindTime;
+      shader.uniforms.uWindDir = foliageWindUniforms.uWindDir;
+      shader.uniforms.uWindStrength = foliageWindUniforms.uWindStrength;
+      shader.uniforms.uGustPos0 = foliageWindUniforms.uGustPos0;
+      shader.uniforms.uGustPos1 = foliageWindUniforms.uGustPos1;
+      shader.uniforms.uGustPos2 = foliageWindUniforms.uGustPos2;
+      shader.uniforms.uGustPos3 = foliageWindUniforms.uGustPos3;
+      shader.uniforms.uGustDir0 = foliageWindUniforms.uGustDir0;
+      shader.uniforms.uGustDir1 = foliageWindUniforms.uGustDir1;
+      shader.uniforms.uGustDir2 = foliageWindUniforms.uGustDir2;
+      shader.uniforms.uGustDir3 = foliageWindUniforms.uGustDir3;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute float aSway;
+          uniform float uWindTime;
+          uniform vec2 uWindDir;
+          uniform float uWindStrength;
+          uniform vec4 uGustPos0;
+          uniform vec4 uGustPos1;
+          uniform vec4 uGustPos2;
+          uniform vec4 uGustPos3;
+          uniform vec2 uGustDir0;
+          uniform vec2 uGustDir1;
+          uniform vec2 uGustDir2;
+          uniform vec2 uGustDir3;
+          vec2 applyBulletGust(vec3 wP, vec4 gPos, vec2 gDir, float bend) {
+            if (gPos.w <= 0.004) return vec2(0.0);
+            float dXZ = length(wP.xz - gPos.xz);
+            float dY = abs(wP.y - gPos.y);
+            float mask = max(0.0, 1.0 - dXZ * 0.45) * max(0.0, 1.0 - dY * 0.55);
+            if (mask <= 0.001) return vec2(0.0);
+            float whip = sin(uWindTime * 19.0 - dXZ * 2.8) * 0.55 + 0.45;
+            return gDir * (mask * mask * gPos.w * bend * whip);
+          }`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          if (aSway > 0.001) {
+            vec4 wPosSway = modelMatrix * vec4(transformed, 1.0);
+            float bend = aSway * (0.45 + 0.55 * aSway);
+            float spatialPhase = dot(wPosSway.xz, vec2(0.42, 0.31)) + wPosSway.y * 0.16;
+            // Rolling gust front travelling along wind direction
+            float gustBand = 0.65 + 0.35 * sin(uWindTime * 0.55 - dot(wPosSway.xz, uWindDir) * 0.16);
+            float primary = sin(uWindTime * 1.45 + spatialPhase);
+            float secondary = sin(uWindTime * 2.55 + spatialPhase * 1.63 + 1.8) * 0.42;
+            // High-frequency subtle leaf/blade flutter scaled by wind strength
+            float flutterPhase = dot(wPosSway.xyz, vec3(3.1, 2.7, 2.9));
+            float flutter = sin(uWindTime * 5.8 + flutterPhase) * 0.24 * clamp(uWindStrength * 4.5, 0.0, 1.0);
+            float disp = ((primary * 0.66 + secondary * 0.34) * gustBand + flutter) * uWindStrength * bend;
+            // Slight cross-wind swirl so leaves shake organically rather than sliding on a rail
+            float crossDisp = sin(uWindTime * 1.95 + spatialPhase * 1.29 + 0.9) * uWindStrength * 0.32 * bend * gustBand;
+            vec2 gOff = applyBulletGust(wPosSway.xyz, uGustPos0, uGustDir0, bend)
+              + applyBulletGust(wPosSway.xyz, uGustPos1, uGustDir1, bend)
+              + applyBulletGust(wPosSway.xyz, uGustPos2, uGustDir2, bend)
+              + applyBulletGust(wPosSway.xyz, uGustPos3, uGustDir3, bend);
+            transformed.x += uWindDir.x * disp - uWindDir.y * crossDisp + gOff.x;
+            transformed.z += uWindDir.y * disp + uWindDir.x * crossDisp + gOff.y;
+            transformed.y -= (abs(disp) * 0.12 + length(gOff) * 0.24) * bend;
+          }`,
+        );
+    };
+    mat.customProgramCacheKey = () => cacheKey;
+  };
+
+  // Fast cutout material for see-through tree leaves & crisp grass blades (Lambert cuts PBR/IBL overdraw dramatically)
+  const cutoutRaw = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     map: albedoTexture,
     vertexColors: true,
     alphaTest: 0.5,
     side: THREE.DoubleSide,
-  }) as unknown as THREE.MeshStandardMaterial;
+  });
+  attachFoliageWindShader(cutoutRaw, 'scarred-cutout-top-sway-v3');
+  const cutoutMaterial = cutoutRaw as unknown as THREE.MeshStandardMaterial;
+
+  // Companion 64x32 cutout atlas material for 8 distinct multi-scale Wyoming bush species
+  const bushTexture = createBushCutoutTexture(maxAnisotropy);
+  const bushRaw = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    map: bushTexture,
+    vertexColors: true,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+  });
+  attachFoliageWindShader(bushRaw, 'scarred-bush-sway-v1');
+  const bushCutoutMaterial = bushRaw as unknown as THREE.MeshStandardMaterial;
+
+  // Companion 128x32 cutout atlas material for continuous 1x2 tall vegetation (zero stacked 1x1 tiles)
+  const tallFloraTexture = createTallFloraTexture(maxAnisotropy);
+  const tallFloraRaw = new THREE.MeshLambertMaterial({
+    color: 0xffffff,
+    map: tallFloraTexture,
+    vertexColors: true,
+    alphaTest: 0.45,
+    side: THREE.DoubleSide,
+  });
+  attachFoliageWindShader(tallFloraRaw, 'scarred-tall-flora-sway-v1');
+  const tallFloraCutoutMaterial = tallFloraRaw as unknown as THREE.MeshStandardMaterial;
+
+  // Dedicated 128x32 cave overhaul pixel-art atlas: matte rock solid + self-lit bioluminescent crystals/lichen/magma
+  const caveTexture = createCaveAtlasTexture(maxAnisotropy);
+  const caveSolidMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: caveTexture,
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+  const caveGlowMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: caveTexture,
+    vertexColors: true,
+    roughness: 0.90,
+    metalness: 0.04,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+  });
 
   // Translucent stained & clear glass material (all 6 faces outward-wound FrontSide to cut overdraw)
   const glassMaterial = new THREE.MeshStandardMaterial({
@@ -614,17 +776,20 @@ float wyValueNoise(vec2 p) {
     envMapIntensity: 0.9,
   });
 
-  // Textured, deep moving Highline river & lake water with pixel-locked world-space reflection/glints
-  // matching surrounding half-voxel block texel density (no smooth high-res specular ribbons!).
+  // Textured, deep moving Highline river & lake water with non-linear gust/lull waves
+  // and pixel-locked world-space reflection/glints matching surrounding half-voxel block texel density.
   const waterUniforms = {
     uWaterTime: { value: 0 },
+    uWaterPhase: { value: 0 },
     uWaterFlowX: { value: 0.042 },
     uWaterFlowZ: { value: 0.068 },
+    uWaterGust: { value: 0.45 },
+    uWaterChop: { value: 0.65 },
   };
   const waterMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     normalMap: waterNormalTexture,
-    normalScale: new THREE.Vector2(0.88, 0.88),
+    normalScale: new THREE.Vector2(0.82, 0.82),
     roughnessMap: waterRoughnessTexture,
     roughness: 0.44,
     metalness: 0.16,
@@ -639,8 +804,11 @@ float wyValueNoise(vec2 p) {
   });
   waterMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
+    shader.uniforms.uWaterPhase = waterUniforms.uWaterPhase;
     shader.uniforms.uWaterFlowX = waterUniforms.uWaterFlowX;
     shader.uniforms.uWaterFlowZ = waterUniforms.uWaterFlowZ;
+    shader.uniforms.uWaterGust = waterUniforms.uWaterGust;
+    shader.uniforms.uWaterChop = waterUniforms.uWaterChop;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -657,51 +825,102 @@ float wyValueNoise(vec2 p) {
         '#include <common>',
         `#include <common>
         uniform float uWaterTime;
+        uniform float uWaterPhase;
         uniform float uWaterFlowX;
         uniform float uWaterFlowZ;
+        uniform float uWaterGust;
+        uniform float uWaterChop;
         varying vec3 vWaterWorldPos;
         float wHash2(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
         }`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        // Snap surface position to crisp voxel-block pixel grid (16 px/m = exact half-voxel block feel)
-        vec2 wPx = floor((vWaterWorldPos.xz + vec2(uWaterTime * 0.45, uWaterTime * 0.65)) * 16.0) / 16.0;
-        vec2 wPxSlow = floor((vWaterWorldPos.xz - vec2(uWaterTime * 0.22, -uWaterTime * 0.35)) * 8.0) / 8.0;
+        // Non-linear wind-gust modulated multi-directional wave bands snapped to 16 px/m voxel grid
+        vec2 wDir = normalize(vec2(uWaterFlowX, uWaterFlowZ) + vec2(0.0001));
+        vec2 wPerp = vec2(-wDir.y, wDir.x);
+        vec2 wDriftA = wDir * (uWaterPhase * 0.42) + wPerp * sin(uWaterTime * 0.37) * 0.18;
+        vec2 wDriftB = -wDir * (uWaterPhase * 0.19) + wPerp * (uWaterPhase * 0.27);
+        vec2 wPx = floor((vWaterWorldPos.xz + wDriftA) * 16.0) / 16.0;
+        vec2 wPxSlow = floor((vWaterWorldPos.xz + wDriftB) * 8.0) / 8.0;
         float wCellA = wHash2(wPx * 2.0);
-        float wCellB = sin(wPxSlow.x * 3.1 + wPxSlow.y * 2.2 + uWaterTime * 1.4) * 0.5 + 0.5;
-        float wRipple = floor((wCellA * 0.45 + wCellB * 0.55) * 4.0) / 4.0;
-        diffuseColor.rgb *= (0.90 + wRipple * 0.20);`,
+        float wWave1 = sin(dot(wPxSlow, wDir) * 2.8 + uWaterPhase * 1.15) * 0.5 + 0.5;
+        float wWave2 = sin(dot(wPxSlow, wPerp) * 2.1 - uWaterTime * 0.62 + wWave1 * 1.35) * 0.5 + 0.5;
+        float chopAmp = (0.35 + 0.65 * uWaterGust) * uWaterChop;
+        float wRipple = floor((wCellA * 0.30 + wWave1 * 0.42 + wWave2 * 0.28) * 4.0) / 4.0;
+        diffuseColor.rgb *= mix(0.96, 0.88 + wRipple * 0.24, clamp(chopAmp, 0.15, 1.0));`,
       )
       .replace(
         '#include <opaque_fragment>',
         `// Quantize total outgoing lighting / sky reflection into crisp pixel-stepped water shimmer bands
-        vec2 qCell = floor((vWaterWorldPos.xz + vec2(uWaterTime * 0.25, uWaterTime * 0.35)) * 16.0);
+        vec2 qCell = floor((vWaterWorldPos.xz + vec2(uWaterPhase * 0.22, -uWaterPhase * 0.16)) * 16.0);
         float qNoise = wHash2(qCell);
         float luma = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
         // Posterize bright specular/sky reflections so glints lock cleanly to pixel blocks instead of smooth streaks
-        float glintStep = smoothstep(0.46, 0.50, luma + (qNoise - 0.5) * 0.18);
+        float glintStep = smoothstep(0.47 - uWaterGust * 0.04, 0.51, luma + (qNoise - 0.5) * (0.14 + uWaterGust * 0.08));
         float qBand = floor(luma * 7.0 + qNoise * 0.35) / 7.0;
-        float scaleBand = luma > 0.001 ? clamp(qBand / luma, 0.78, 1.18) : 1.0;
-        outgoingLight = mix(outgoingLight * scaleBand, vec3(0.92, 0.96, 1.0) * max(luma, 0.55), glintStep * 0.24);
+        float scaleBand = luma > 0.001 ? clamp(qBand / luma, 0.80, 1.16) : 1.0;
+        outgoingLight = mix(outgoingLight * scaleBand, vec3(0.92, 0.96, 1.0) * max(luma, 0.55), glintStep * (0.12 + uWaterGust * 0.18));
         #include <opaque_fragment>`,
       );
   };
-  waterMaterial.customProgramCacheKey = () => 'scarred-pixel-water-v1';
+  waterMaterial.customProgramCacheKey = () => 'scarred-pixel-water-v2';
 
-  const updateWater = (dt: number, windX: number, windZ: number) => {
-    const flowU = (0.042 + windX * 0.008) * dt;
-    const flowV = (0.068 + windZ * 0.008) * dt;
-    waterUniforms.uWaterTime.value += dt;
-    waterUniforms.uWaterFlowX.value = 0.042 + windX * 0.008;
-    waterUniforms.uWaterFlowZ.value = 0.068 + windZ * 0.008;
-    // Step normal/roughness texture offsets slightly to maintain crisp pixel scroll
-    waterNormalTexture.offset.x = (waterNormalTexture.offset.x + flowU) % 1;
-    waterNormalTexture.offset.y = (waterNormalTexture.offset.y + flowV) % 1;
-    waterRoughnessTexture.offset.x = (waterRoughnessTexture.offset.x - flowU * 0.63 + 0.013 * dt) % 1;
-    waterRoughnessTexture.offset.y = (waterRoughnessTexture.offset.y + flowV * 0.41 - 0.019 * dt) % 1;
+  let waterScrollPhase = 0;
+  let lastFoliageShakeNorm = 0.25;
+  const updateWater = (dt: number, windX: number, windZ: number, gustEnv = 0.5, waterChop = 0.65, foliageSwayAmp = 0.16) => {
+    const safeDt = Math.max(0, Math.min(0.1, dt));
+    const safeGust = Math.max(0.08, Math.min(1.45, gustEnv));
+    const windLen = Math.hypot(windX, windZ);
+    const dirX = windLen > 0.05 ? windX / windLen : 0.84;
+    const dirZ = windLen > 0.05 ? windZ / windLen : 0.54;
+
+    // Update expressive foliage wind uniforms (calm breeze -> rolling gust -> strong shake)
+    const windFactor = Math.min(2.1, 0.52 + windLen * 0.13);
+    foliageWindUniforms.uWindTime.value += safeDt * (0.9 + safeGust * 0.95 + Math.min(0.9, windLen * 0.08));
+    foliageWindUniforms.uWindDir.value.set(dirX, dirZ);
+    const targetStrength = Math.min(0.32, Math.max(0.045, foliageSwayAmp * safeGust * windFactor));
+    foliageWindUniforms.uWindStrength.value = targetStrength;
+    // Normalized 0..~1.6 shake metric driving dynamic falling-leaf spawn & drift rates
+    lastFoliageShakeNorm = targetStrength / 0.18;
+
+    // Decay active gunshot foliage ripple impulses smoothly
+    const gDecay = Math.exp(-safeDt * 4.2);
+    for (let gi = 0; gi < 4; gi++) {
+      const gp = gustPosSlots[gi].value;
+      if (gp.w > 0.004) {
+        gp.w *= gDecay;
+        if (gp.w <= 0.004) gp.w = 0;
+      }
+    }
+
+    // Non-linear wind-modulated water wave phase: relaxes smoothly during lulls, builds during gusts
+    const phaseRate = 0.24 + safeGust * (0.58 + Math.min(0.9, windLen * 0.09)) * waterChop;
+    waterScrollPhase += safeDt * phaseRate;
+    waterUniforms.uWaterTime.value += safeDt;
+    waterUniforms.uWaterPhase.value = waterScrollPhase;
+    waterUniforms.uWaterGust.value = safeGust;
+    waterUniforms.uWaterChop.value = waterChop;
+
+    const baseFlowX = dirX * (0.018 + Math.min(0.055, windLen * 0.0045)) * (0.35 + safeGust * 0.75);
+    const baseFlowZ = dirZ * (0.018 + Math.min(0.055, windLen * 0.0045)) * (0.35 + safeGust * 0.75);
+    waterUniforms.uWaterFlowX.value = baseFlowX;
+    waterUniforms.uWaterFlowZ.value = baseFlowZ;
+
+    // Modulate normal map strength smoothly with wind gusts for visible calm-to-ripple shifts
+    const nScale = 0.36 + safeGust * 0.58 * waterChop;
+    waterMaterial.normalScale.set(nScale, nScale);
+
+    // Advance normal/roughness texture offsets non-linearly so water never scrolls in a mechanical straight line
+    const wobble = Math.sin(waterUniforms.uWaterTime.value * 0.41) * 0.006 * safeGust;
+    waterNormalTexture.offset.x = (waterNormalTexture.offset.x + (baseFlowX + wobble) * safeDt) % 1;
+    waterNormalTexture.offset.y = (waterNormalTexture.offset.y + (baseFlowZ - wobble * 0.7) * safeDt) % 1;
+    waterRoughnessTexture.offset.x = (waterRoughnessTexture.offset.x - baseFlowX * 0.48 * safeDt + wobble * 0.5 * safeDt) % 1;
+    waterRoughnessTexture.offset.y = (waterRoughnessTexture.offset.y + baseFlowZ * 0.36 * safeDt) % 1;
   };
 
   const toMinFilter = (
@@ -755,9 +974,18 @@ float wyValueNoise(vec2 p) {
     lodMaterial,
     lodNoShadowMaterial,
     cutoutMaterial,
+    bushTexture,
+    bushCutoutMaterial,
+    tallFloraTexture,
+    tallFloraCutoutMaterial,
+    caveTexture,
+    caveSolidMaterial,
+    caveGlowMaterial,
     glassMaterial,
     waterMaterial,
     updateWater,
+    triggerFoliageGust,
+    getFoliageWindIntensity: () => lastFoliageShakeNorm,
     applyTextureFiltering,
     dispose: () => {
       albedoTexture.dispose();
@@ -765,11 +993,18 @@ float wyValueNoise(vec2 p) {
       roughnessTexture.dispose();
       waterNormalTexture.dispose();
       waterRoughnessTexture.dispose();
+      bushTexture.dispose();
+      tallFloraTexture.dispose();
+      caveTexture.dispose();
       solidMaterial.dispose();
       debrisMaterial.dispose();
       lodMaterial.dispose();
       lodNoShadowMaterial.dispose();
       cutoutMaterial.dispose();
+      bushCutoutMaterial.dispose();
+      tallFloraCutoutMaterial.dispose();
+      caveSolidMaterial.dispose();
+      caveGlowMaterial.dispose();
       glassMaterial.dispose();
       waterMaterial.dispose();
     },
@@ -943,12 +1178,13 @@ interface GeoAccum {
   colors: number[];
   blendUvs: number[];
   blendWeights: number[];
+  swayWeights: number[];
   indices: number[];
   vCount: number;
 }
 
 function makeAccum(): GeoAccum {
-  return { positions: [], normals: [], uvs: [], colors: [], blendUvs: [], blendWeights: [], indices: [], vCount: 0 };
+  return { positions: [], normals: [], uvs: [], colors: [], blendUvs: [], blendWeights: [], swayWeights: [], indices: [], vCount: 0 };
 }
 
 function resetAccum(acc: GeoAccum): GeoAccum {
@@ -958,6 +1194,7 @@ function resetAccum(acc: GeoAccum): GeoAccum {
   acc.colors.length = 0;
   acc.blendUvs.length = 0;
   acc.blendWeights.length = 0;
+  acc.swayWeights.length = 0;
   acc.indices.length = 0;
   acc.vCount = 0;
   return acc;
@@ -966,6 +1203,10 @@ function resetAccum(acc: GeoAccum): GeoAccum {
 // Reusable module-level accumulators eliminate 28 JS array allocations per subchunk rebuild
 const _scSolid = makeAccum();
 const _scCutout = makeAccum();
+const _scBush = makeAccum();
+const _scTallFlora = makeAccum();
+const _scCaveSolid = makeAccum();
+const _scCaveGlow = makeAccum();
 const _scGlass = makeAccum();
 const _scWater = makeAccum();
 const _lodSampleCache = new Map<number, { vy: number; tileId: number; tintR: number; tintG: number; tintB: number }>();
@@ -1248,21 +1489,52 @@ function emitFenceBoxGeo(
   }
 }
 
-function finishAccum(acc: GeoAccum, includeBlend = false): THREE.BufferGeometry | null {
+function finishAccum(
+  acc: GeoAccum,
+  includeBlend = false,
+  bounds?: { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number },
+  includeSway = false,
+): THREE.BufferGeometry | null {
   if (acc.vCount === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(acc.positions), 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(acc.normals), 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(acc.uvs), 2));
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(acc.colors), 3));
+  if (includeSway) {
+    const swArr = new Float32Array(acc.vCount);
+    const len = Math.min(acc.vCount, acc.swayWeights.length);
+    for (let i = 0; i < len; i++) swArr[i] = acc.swayWeights[i];
+    geo.setAttribute('aSway', new THREE.BufferAttribute(swArr, 1));
+  }
   if (includeBlend) {
-    padBlendDefaults(acc);
-    geo.setAttribute('aBlendUv', new THREE.BufferAttribute(new Float32Array(acc.blendUvs), 2));
-    geo.setAttribute('aBlendWeight', new THREE.BufferAttribute(new Float32Array(acc.blendWeights), 1));
+    let hasBlend = false;
+    const bw = acc.blendWeights;
+    for (let i = 0; i < bw.length; i++) {
+      if (bw[i] > 0.001) {
+        hasBlend = true;
+        break;
+      }
+    }
+    if (hasBlend) {
+      padBlendDefaults(acc);
+      geo.setAttribute('aBlendUv', new THREE.BufferAttribute(new Float32Array(acc.blendUvs), 2));
+      geo.setAttribute('aBlendWeight', new THREE.BufferAttribute(new Float32Array(acc.blendWeights), 1));
+    }
   }
   const idxArr = acc.vCount <= 65535 ? new Uint16Array(acc.indices) : new Uint32Array(acc.indices);
   geo.setIndex(new THREE.BufferAttribute(idxArr, 1));
-  geo.computeBoundingSphere();
+  if (bounds) {
+    const cx = (bounds.minX + bounds.maxX) * 0.5;
+    const cy = (bounds.minY + bounds.maxY) * 0.5;
+    const cz = (bounds.minZ + bounds.maxZ) * 0.5;
+    const hx = bounds.maxX - cx;
+    const hy = bounds.maxY - cy;
+    const hz = bounds.maxZ - cz;
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(hx * hx + hy * hy + hz * hz));
+  } else {
+    geo.computeBoundingSphere();
+  }
   return geo;
 }
 
@@ -1298,11 +1570,31 @@ export function getTerrainBlendPriority(blockId: number): number {
     case BLOCK_IDS.CAVE_STONE:
     case BLOCK_IDS.WET_LIMESTONE:
     case BLOCK_IDS.MOSSY_CAVE_STONE:
+    case BLOCK_IDS.CAVE_SLATE:
+    case BLOCK_IDS.DEEP_BASALT:
+    case BLOCK_IDS.CALCITE_BLOCK:
+    case BLOCK_IDS.CAVE_MOSS_BLOCK:
       return 16;
     default:
       return 10;
   }
 }
+
+const CAVE_ATLAS_SOLID_TILE: Record<number, number> = {
+  [BLOCK_IDS.CAVE_SLATE]: CAVE_ATLAS_TILES.CAVE_SLATE,
+  [BLOCK_IDS.DEEP_BASALT]: CAVE_ATLAS_TILES.DEEP_BASALT,
+  [BLOCK_IDS.CALCITE_BLOCK]: CAVE_ATLAS_TILES.CALCITE_BLOCK,
+  [BLOCK_IDS.CAVE_MOSS_BLOCK]: CAVE_ATLAS_TILES.CAVE_MOSS_BLOCK,
+  [BLOCK_IDS.MINE_TIMBER_BRACE]: CAVE_ATLAS_TILES.MINE_TIMBER_BRACE,
+};
+
+const CAVE_ATLAS_GLOW_TILE: Record<number, number> = {
+  [BLOCK_IDS.MAGMA_CRUST]: CAVE_ATLAS_TILES.MAGMA_CRUST,
+  [BLOCK_IDS.CAVE_MUSHROOM_CAP]: CAVE_ATLAS_TILES.CAVE_MUSHROOM_CAP,
+  [BLOCK_IDS.AMETHYST_CRYSTAL]: CAVE_ATLAS_TILES.AMETHYST_CRYSTAL,
+  [BLOCK_IDS.SULFUR_CRYSTAL]: CAVE_ATLAS_TILES.SULFUR_CRYSTAL,
+  [BLOCK_IDS.GLOW_LICHEN]: CAVE_ATLAS_TILES.GLOW_LICHEN,
+};
 
 /**
  * Computes a consistent, priority-ordered dominant natural terrain neighbor tile + per-corner blend weights [0..0.72]
@@ -1379,9 +1671,15 @@ function computeTerrainBlendForFacePadded(
 export interface SubchunkGeometries {
   solidGeo: THREE.BufferGeometry | null;
   cutoutGeo: THREE.BufferGeometry | null;
+  bushGeo: THREE.BufferGeometry | null;
+  tallFloraGeo: THREE.BufferGeometry | null;
+  caveSolidGeo: THREE.BufferGeometry | null;
+  caveGlowGeo: THREE.BufferGeometry | null;
   glassGeo: THREE.BufferGeometry | null;
   waterGeo: THREE.BufferGeometry | null;
 }
+
+const DEFAULT_TILE_META = { basePorosity: 0.5 };
 
 export function buildSubchunkGeometry(
   world: HalfVoxelWorld,
@@ -1392,11 +1690,24 @@ export function buildSubchunkGeometry(
   leafQuality: 'low' | 'medium' | 'high' | 'ultra' = 'high',
 ): SubchunkGeometries {
   if (sc.isHomogeneous() && sc.uniformBlockId === BLOCK_IDS.AIR) {
-    return { solidGeo: null, cutoutGeo: null, glassGeo: null, waterGeo: null };
+    return {
+      solidGeo: null,
+      cutoutGeo: null,
+      bushGeo: null,
+      tallFloraGeo: null,
+      caveSolidGeo: null,
+      caveGlowGeo: null,
+      glassGeo: null,
+      waterGeo: null,
+    };
   }
 
   const solid = resetAccum(_scSolid);
   const cutout = resetAccum(_scCutout);
+  const bush = resetAccum(_scBush);
+  const tallFlora = resetAccum(_scTallFlora);
+  const caveSolid = resetAccum(_scCaveSolid);
+  const caveGlow = resetAccum(_scCaveGlow);
   const glass = resetAccum(_scGlass);
   const water = resetAccum(_scWater);
 
@@ -1456,15 +1767,27 @@ export function buildSubchunkGeometry(
         if (ox === 0 && oy === -1 && oz === 0) belowHasNonAir = true;
         const lxStart = ox === -1 ? -1 : ox === 0 ? 0 : 16;
         const lxEnd = ox === -1 ? -1 : ox === 0 ? 15 : 16;
-        for (let ly = lyStart; ly <= lyEnd; ly++) {
-          const nly = ((ly % 16) + 16) % 16;
-          const pyOff = (ly + 1) * PAD_PLANE;
-          for (let lz = lzStart; lz <= lzEnd; lz++) {
-            const nlz = ((lz % 16) + 16) % 16;
-            const pOff = pyOff + (lz + 1) * PAD_DIM;
-            for (let lx = lxStart; lx <= lxEnd; lx++) {
-              const nlx = ((lx % 16) + 16) % 16;
-              _paddedBlocks[pOff + (lx + 1)] = nbSc.getBlock(nlx, nly, nlz);
+        if (nbSc.isHomogeneous()) {
+          const u = nbSc.uniformBlockId;
+          for (let ly = lyStart; ly <= lyEnd; ly++) {
+            const pyOff = (ly + 1) * PAD_PLANE;
+            for (let lz = lzStart; lz <= lzEnd; lz++) {
+              const pOff = pyOff + (lz + 1) * PAD_DIM;
+              for (let lx = lxStart; lx <= lxEnd; lx++) {
+                _paddedBlocks[pOff + (lx + 1)] = u;
+              }
+            }
+          }
+        } else {
+          for (let ly = lyStart; ly <= lyEnd; ly++) {
+            const nly = ly & 15;
+            const pyOff = (ly + 1) * PAD_PLANE;
+            for (let lz = lzStart; lz <= lzEnd; lz++) {
+              const nlz = lz & 15;
+              const pOff = pyOff + (lz + 1) * PAD_DIM;
+              for (let lx = lxStart; lx <= lxEnd; lx++) {
+                _paddedBlocks[pOff + (lx + 1)] = nbSc.getBlock(lx & 15, nly, nlz);
+              }
             }
           }
         }
@@ -1517,7 +1840,7 @@ export function buildSubchunkGeometry(
 
           const envPacked = world.getEnvPacked(vx, vy - 1, vz);
           const env = unpackEnvField(envPacked);
-          const meta = archive.tileMeta[stId] ?? { basePorosity: 0.5 };
+          const meta = archive.tileMeta[stId] ?? DEFAULT_TILE_META;
           const effWet = Math.max(env.moisture, globalWetness * 0.85);
           const wetDark = 1 - effWet * meta.basePorosity * 0.34;
           const charDark = 1 - env.char * 0.72;
@@ -1659,17 +1982,19 @@ export function buildSubchunkGeometry(
             water.vCount += 4;
           }
 
-          const sideDefs: ReadonlyArray<[number, number, number, number, number, number, number, number, number, number]> = [
-            [1, 0, wx + VOXEL_SIZE, wz + VOXEL_SIZE, wx + VOXEL_SIZE, wz, y11, y10, 1, 0],
-            [-1, 0, wx, wz, wx, wz + VOXEL_SIZE, y00, y01, -1, 0],
-            [0, 1, wx, wz + VOXEL_SIZE, wx + VOXEL_SIZE, wz + VOXEL_SIZE, y01, y11, 0, 1],
-            [0, -1, wx + VOXEL_SIZE, wz, wx, wz, y10, y00, 0, -1],
-          ];
-          for (const [dx, dz, x0, z0, x1, z1, topY0, topY1, nx, nz] of sideDefs) {
+          for (let s = 0; s < 4; s++) {
+            const dx = s === 0 ? 1 : s === 1 ? -1 : 0;
+            const dz = s === 2 ? 1 : s === 3 ? -1 : 0;
             if (
               !isLiquidAtPadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz) &&
               !isOpaquePadded(world, baseVx, baseVy, baseVz, vx + dx, vy, vz + dz)
             ) {
+              const x0 = s === 0 || s === 3 ? wx + VOXEL_SIZE : wx;
+              const z0 = s === 0 || s === 2 ? wz + VOXEL_SIZE : wz;
+              const x1 = s === 0 || s === 2 ? wx + VOXEL_SIZE : wx;
+              const z1 = s === 1 || s === 2 ? wz + VOXEL_SIZE : wz;
+              const topY0 = s === 0 ? y11 : s === 1 ? y00 : s === 2 ? y01 : y10;
+              const topY1 = s === 0 ? y10 : s === 1 ? y01 : s === 2 ? y11 : y00;
               water.positions.push(x0, wyBot, z0, x1, wyBot, z1, x1, topY1, z1, x0, topY0, z0);
               water.uvs.push(
                 0, wyBot * uvScale,
@@ -1677,9 +2002,12 @@ export function buildSubchunkGeometry(
                 VOXEL_SIZE * uvScale, topY1 * uvScale,
                 0, topY0 * uvScale,
               );
+              const wcr = isSludge ? 0.42 : 0.56;
+              const wcg = isSludge ? 1.15 : 0.74;
+              const wcb = isSludge ? 0.30 : 0.84;
               for (let k = 0; k < 4; k++) {
-                water.normals.push(nx, 0, nz);
-                water.colors.push(isSludge ? 0.42 : 0.56, isSludge ? 1.15 : 0.74, isSludge ? 0.30 : 0.84);
+                water.normals.push(dx, 0, dz);
+                water.colors.push(wcr, wcg, wcb);
               }
               water.indices.push(
                 water.vCount, water.vCount + 1, water.vCount + 2,
@@ -1758,6 +2086,7 @@ export function buildSubchunkGeometry(
           for (let k = 0; k < 4; k++) {
             cutout.normals.push(nx, 0, nz);
             cutout.colors.push(0.92, 0.92, 0.92);
+            cutout.swayWeights.push(0.0);
           }
           cutout.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
           cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
@@ -1833,6 +2162,7 @@ export function buildSubchunkGeometry(
               );
               cutout.normals.push(face.dir[0], face.dir[1], face.dir[2]);
               cutout.colors.push(face.shade * 0.94, face.shade * 0.92, face.shade * 0.89);
+              cutout.swayWeights.push(0.0);
             }
             cutout.uvs.push(fu0, fv0, fu1, fv0, fu1, fv1, fu0, fv1);
             cutout.indices.push(
@@ -1865,6 +2195,7 @@ export function buildSubchunkGeometry(
               );
               cutout.normals.push(face.dir[0], face.dir[1], face.dir[2]);
               cutout.colors.push(face.shade * 0.88, face.shade * 0.9, face.shade * 0.92);
+              cutout.swayWeights.push(0.0);
             }
             cutout.uvs.push(u0, v0, fu1, v0, fu1, fv1, u0, fv1);
             cutout.indices.push(
@@ -1951,36 +2282,42 @@ export function buildSubchunkGeometry(
           continue;
         }
 
-        // 2c-0. Half-height Root Flare & Timber Log Slabs (VOXEL_SIZE * 0.5 tall, tinted via trait.tintHex)
+        // 2c-0. Half-height Root Flare, Rock, Cave & Roof Slabs (supports BOTH bottom-half and top-half orientation!)
         if (trait.isSlab) {
           const wx = vx * VOXEL_SIZE;
           const wy = vy * VOXEL_SIZE;
           const wz = vz * VOXEL_SIZE;
           const slabH = VOXEL_SIZE * 0.5;
+          const slabHalf = world.getSlabHalf(vx, vy, vz);
+          const isTopSlab = slabHalf === 'top';
+          const yBase = isTopSlab ? slabH : 0;
           const svMid = v0 + (v1 - v0) * 0.5;
           const tR = trait.tintHex !== undefined ? ((trait.tintHex >> 16) & 255) / 255 : 1;
           const tG = trait.tintHex !== undefined ? ((trait.tintHex >> 8) & 255) / 255 : 1;
           const tB = trait.tintHex !== undefined ? (trait.tintHex & 255) / 255 : 1;
           const env = unpackEnvField(sc.getEnvPacked(lx, ly, lz));
           const integrity = sc.getIntegrity(lx, ly, lz);
-          const meta = archive.tileMeta[tileId] ?? { basePorosity: 0.5 };
+          const meta = archive.tileMeta[tileId] ?? DEFAULT_TILE_META;
           const effWet = Math.max(env.moisture, globalWetness * 0.85);
           const wetDark = 1 - effWet * meta.basePorosity * 0.34;
           const charDark = 1 - env.char * 0.72;
           const dmgDark = 0.65 + integrity * 0.35;
 
-          const stretchToAbove = Boolean(trait.isTreeLog && isOpaquePadded(world, baseVx, baseVy, baseVz, vx, vy + 1, vz));
+          const stretchToAbove = !isTopSlab && Boolean(trait.isTreeLog && isOpaquePadded(world, baseVx, baseVy, baseVz, vx, vy + 1, vz));
 
           for (let fIdx = 0; fIdx < 6; fIdx++) {
             const face = FACES[fIdx];
             const nx = vx + face.dir[0];
             const ny = vy + face.dir[1];
             const nz = vz + face.dir[2];
-            if (fIdx !== 0 && isOpaquePadded(world, baseVx, baseVy, baseVz, nx, ny, nz)) continue;
-            if (fIdx !== 0 && fIdx !== 1) {
+            // Cull top face of top-slab against opaque block above; cull bottom face of bottom-slab against opaque block below
+            if (fIdx === 0 && isTopSlab && isOpaquePadded(world, baseVx, baseVy, baseVz, nx, ny, nz)) continue;
+            if (fIdx === 1 && !isTopSlab && isOpaquePadded(world, baseVx, baseVy, baseVz, nx, ny, nz)) continue;
+            if (fIdx >= 2) {
+              if (isOpaquePadded(world, baseVx, baseVy, baseVz, nx, ny, nz)) continue;
               const nbId = getPaddedBlock(world, baseVx, baseVy, baseVz, nx, ny, nz);
               const nbTr = getBlockTrait(nbId);
-              if (nbTr?.isSlab) continue;
+              if (nbTr?.isSlab && world.getSlabHalf(nx, ny, nz) === slabHalf) continue;
             }
             const snowBlend = fIdx === 0 ? Math.min(0.72, globalSnowDust * 0.7) : 0;
             const baseBright = face.shade * wetDark * charDark * dmgDark;
@@ -1992,10 +2329,12 @@ export function buildSubchunkGeometry(
             let ao0 = 1, ao1 = 1, ao2 = 1, ao3 = 1;
             for (let c = 0; c < 4; c++) {
               const corner = face.corners[c];
-              const topH = fIdx >= 2 && stretchToAbove && corner[1] === 1 ? VOXEL_SIZE : corner[1] * slabH;
+              const localY = fIdx >= 2 && stretchToAbove && corner[1] === 1
+                ? VOXEL_SIZE
+                : yBase + corner[1] * slabH;
               solid.positions.push(
                 wx + corner[0] * VOXEL_SIZE,
-                wy + topH,
+                wy + localY,
                 wz + corner[2] * VOXEL_SIZE,
               );
               solid.normals.push(face.dir[0], face.dir[1], face.dir[2]);
@@ -2104,6 +2443,99 @@ export function buildSubchunkGeometry(
           continue;
         }
 
+        // 2c-i-b. Dedicated AAA Cave Atlas Crystals (Amethyst & Sulfur 3D Prisms) & Glow Lichen Wall/Ceiling Patches
+        if (
+          blockId === BLOCK_IDS.AMETHYST_CRYSTAL ||
+          blockId === BLOCK_IDS.SULFUR_CRYSTAL ||
+          blockId === BLOCK_IDS.GLOW_LICHEN
+        ) {
+          const cTile = CAVE_ATLAS_GLOW_TILE[blockId];
+          const cuStep = 1 / CAVE_ATLAS_COLS;
+          const cvStep = 1 / CAVE_ATLAS_ROWS;
+          const cCol = cTile % CAVE_ATLAS_COLS;
+          const cRow = Math.floor(cTile / CAVE_ATLAS_COLS);
+          const cPad = 0.004;
+          const cu0 = cCol * cuStep + cPad;
+          const cu1 = (cCol + 1) * cuStep - cPad;
+          const cv0 = (CAVE_ATLAS_ROWS - 1 - cRow) * cvStep + cPad;
+          const cv1 = (CAVE_ATLAS_ROWS - cRow) * cvStep - cPad;
+          const cdu = cu1 - cu0;
+          const cdv = cv1 - cv0;
+          const wx = vx * VOXEL_SIZE;
+          const wy = vy * VOXEL_SIZE;
+          const wz = vz * VOXEL_SIZE;
+
+          if (blockId === BLOCK_IDS.GLOW_LICHEN) {
+            const inset = 0.025;
+            const emitPatch = (
+              p0: [number, number, number],
+              p1: [number, number, number],
+              p2: [number, number, number],
+              p3: [number, number, number],
+              nx: number,
+              ny: number,
+              nz: number,
+              br: number,
+            ) => {
+              caveGlow.positions.push(...p0, ...p1, ...p2, ...p3);
+              for (let k = 0; k < 4; k++) {
+                caveGlow.normals.push(nx, ny, nz);
+                caveGlow.colors.push(br * 0.78, br * 1.0, br * 0.94);
+              }
+              caveGlow.uvs.push(cu0, cv0, cu1, cv0, cu1, cv1, cu0, cv1);
+              caveGlow.indices.push(caveGlow.vCount, caveGlow.vCount + 1, caveGlow.vCount + 2, caveGlow.vCount, caveGlow.vCount + 2, caveGlow.vCount + 3);
+              caveGlow.vCount += 4;
+            };
+            // Attach thin lichen mats cleanly to any adjacent solid rock face
+            if (isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy - 1, vz)) {
+              emitPatch([wx, wy + inset, wz], [wx + VOXEL_SIZE, wy + inset, wz], [wx + VOXEL_SIZE, wy + inset, wz + VOXEL_SIZE], [wx, wy + inset, wz + VOXEL_SIZE], 0, 1, 0, 0.95);
+            } else if (isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy + 1, vz)) {
+              emitPatch([wx, wy + VOXEL_SIZE - inset, wz + VOXEL_SIZE], [wx + VOXEL_SIZE, wy + VOXEL_SIZE - inset, wz + VOXEL_SIZE], [wx + VOXEL_SIZE, wy + VOXEL_SIZE - inset, wz], [wx, wy + VOXEL_SIZE - inset, wz], 0, -1, 0, 0.92);
+            }
+            if (isSolidPadded(world, baseVx, baseVy, baseVz, vx - 1, vy, vz)) {
+              emitPatch([wx + inset, wy, wz], [wx + inset, wy, wz + VOXEL_SIZE], [wx + inset, wy + VOXEL_SIZE, wz + VOXEL_SIZE], [wx + inset, wy + VOXEL_SIZE, wz], 1, 0, 0, 0.88);
+            }
+            if (isSolidPadded(world, baseVx, baseVy, baseVz, vx + 1, vy, vz)) {
+              emitPatch([wx + VOXEL_SIZE - inset, wy, wz + VOXEL_SIZE], [wx + VOXEL_SIZE - inset, wy, wz], [wx + VOXEL_SIZE - inset, wy + VOXEL_SIZE, wz], [wx + VOXEL_SIZE - inset, wy + VOXEL_SIZE, wz + VOXEL_SIZE], -1, 0, 0, 0.88);
+            }
+            if (isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy, vz - 1)) {
+              emitPatch([wx + VOXEL_SIZE, wy, wz + inset], [wx, wy, wz + inset], [wx, wy + VOXEL_SIZE, wz + inset], [wx + VOXEL_SIZE, wy + VOXEL_SIZE, wz + inset], 0, 0, 1, 0.88);
+            }
+            if (isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy, vz + 1)) {
+              emitPatch([wx, wy, wz + VOXEL_SIZE - inset], [wx + VOXEL_SIZE, wy, wz + VOXEL_SIZE - inset], [wx + VOXEL_SIZE, wy + VOXEL_SIZE, wz + VOXEL_SIZE - inset], [wx, wy + VOXEL_SIZE, wz + VOXEL_SIZE - inset], 0, 0, -1, 0.88);
+            }
+          } else {
+            const hashC = (((vx * 374761393 + vy * 668265263 + vz * 1442695041) >>> 0) % 1000) / 1000;
+            const emitPrism = (cx: number, y0: number, cz: number, sx: number, sy: number, sz: number, tint: number) => {
+              const x0 = cx - sx * 0.5;
+              const z0 = cz - sz * 0.5;
+              for (let fIdx = 0; fIdx < 6; fIdx++) {
+                const face = FACES[fIdx];
+                const fu1 = cu0 + cdu * 0.85;
+                const fv1 = cv0 + cdv * 0.85;
+                const br = face.shade * tint * 1.1;
+                for (let c = 0; c < 4; c++) {
+                  const corner = face.corners[c];
+                  caveGlow.positions.push(x0 + corner[0] * sx, y0 + corner[1] * sy, z0 + corner[2] * sz);
+                  caveGlow.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+                  caveGlow.colors.push(br, br, br);
+                }
+                caveGlow.uvs.push(cu0, cv0, fu1, cv0, fu1, fv1, cu0, fv1);
+                caveGlow.indices.push(caveGlow.vCount, caveGlow.vCount + 1, caveGlow.vCount + 2, caveGlow.vCount, caveGlow.vCount + 2, caveGlow.vCount + 3);
+                caveGlow.vCount += 4;
+              }
+            };
+            const mx = wx + VOXEL_SIZE * 0.5 + (hashC - 0.5) * 0.08;
+            const mz = wz + VOXEL_SIZE * 0.5 + (((hashC * 5.7) % 1) - 0.5) * 0.08;
+            emitPrism(mx, wy, mz, 0.28, 0.09, 0.28, 0.72);
+            emitPrism(mx, wy + 0.06, mz, 0.14, 0.36, 0.14, 1.05);
+            emitPrism(mx, wy + 0.42, mz, 0.07, 0.09, 0.07, 1.18);
+            emitPrism(mx + 0.11, wy + 0.04, mz + 0.08, 0.10, 0.26, 0.10, 0.96);
+            emitPrism(mx - 0.10, wy + 0.04, mz - 0.07, 0.09, 0.22, 0.09, 0.92);
+          }
+          continue;
+        }
+
         // 2c-ii. Real 3D Blocky Ground Rock Cluster (NO flat 2-sided X-quad plant texture!)
         if (blockId === BLOCK_IDS.GROUND_ROCK_NODE) {
           if (vy <= 0 || !isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy - 1, vz)) continue;
@@ -2157,13 +2589,147 @@ export function buildSubchunkGeometry(
           continue;
         }
 
-        // 2d. Cross-quad foliage, crops, traps & torches (grounded strictly over solid terrain!)
+        // 2d-tall. Continuous seamless 1x2 tall vegetation (zero stacked 1x1 tiles!)
+        const tallSpec = getTallFloraSpec(blockId);
+        if (tallSpec) {
+          if (vy <= 0 || !isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy - 1, vz)) {
+            continue;
+          }
+          const belowId = getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy - 1, vz);
+          const belowTrait = getBlockTrait(belowId);
+          if (belowTrait && (belowTrait.isFoliage || belowTrait.isTallPlant || belowTrait.isBerryBush)) {
+            continue;
+          }
+          let tHash = (Math.imul(vx | 0, 374761393) + Math.imul(vz | 0, 668265263) + Math.imul(vy | 0, 1442695041)) | 0;
+          tHash = Math.imul(tHash ^ (tHash >>> 13), 1274126177) >>> 0;
+          tHash = (tHash ^ (tHash >>> 16)) >>> 0;
+          const sizeVar = 0.88 + ((tHash & 31) / 31) * 0.26;
+          const hVar = 0.88 + (((tHash >>> 5) & 31) / 31) * 0.28;
+          const jx = ((((tHash >>> 10) & 15) / 15) - 0.5) * 0.08;
+          const jz = ((((tHash >>> 14) & 15) / 15) - 0.5) * 0.08;
+          const baseYaw = (((tHash >>> 18) & 63) / 63) * Math.PI;
+          const cx = vx * VOXEL_SIZE + VOXEL_SIZE * 0.5 + jx;
+          const wy = vy * VOXEL_SIZE;
+          const cz = vz * VOXEL_SIZE + VOXEL_SIZE * 0.5 + jz;
+          const shadeVar = 0.90 + (((tHash >>> 24) & 15) / 15) * tallSpec.tintVar;
+          const tuStep = 1 / TALL_FLORA_COLS;
+          const tPad = 0.002;
+          const tu0 = tallSpec.tile * tuStep + tPad;
+          const tu1 = (tallSpec.tile + 1) * tuStep - tPad;
+          const tv0 = 0.01;
+          const tv1 = 0.99;
+          const halfW = tallSpec.widthM * 0.5 * sizeVar;
+          const totalH = tallSpec.heightM * hVar;
+          for (let q = 0; q < tallSpec.planes; q++) {
+            const ang = baseYaw + (q * Math.PI) / tallSpec.planes;
+            const ca = Math.cos(ang) * halfW;
+            const sa = Math.sin(ang) * halfW;
+            tallFlora.positions.push(
+              cx - ca, wy, cz - sa,
+              cx + ca, wy, cz + sa,
+              cx + ca, wy + totalH, cz + sa,
+              cx - ca, wy + totalH, cz - sa,
+            );
+            const nx = -Math.sin(ang) * 0.6;
+            const nz = Math.cos(ang) * 0.6;
+            for (let k = 0; k < 4; k++) {
+              const tb = k >= 2 ? 1.08 : 0.78;
+              tallFlora.normals.push(nx, 0.5, nz);
+              tallFlora.colors.push(shadeVar * tb, shadeVar * tb, shadeVar * tb);
+              tallFlora.swayWeights.push(k >= 2 ? tallSpec.swayTop : 0.0);
+            }
+            tallFlora.uvs.push(tu0, tv0, tu1, tv0, tu1, tv1, tu0, tv1);
+            tallFlora.indices.push(
+              tallFlora.vCount, tallFlora.vCount + 1, tallFlora.vCount + 2,
+              tallFlora.vCount, tallFlora.vCount + 2, tallFlora.vCount + 3,
+            );
+            tallFlora.vCount += 4;
+          }
+          continue;
+        }
+
+        // 2d-bush. Custom multi-scale 3-plane star shrubs with dedicated 8-species cutout pixel atlas & wind sway
+        const bushSpec = getBushSpeciesSpec(blockId);
+        if (bushSpec) {
+          if (vy <= 0 || !isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy - 1, vz)) {
+            continue;
+          }
+          const belowId = getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy - 1, vz);
+          const belowTrait = getBlockTrait(belowId);
+          if (belowTrait && (belowTrait.isFoliage || belowTrait.isTallPlant || belowTrait.isBerryBush)) {
+            continue;
+          }
+          let bHash = (Math.imul(vx | 0, 374761393) + Math.imul(vz | 0, 668265263) + Math.imul(vy | 0, 1442695041)) | 0;
+          bHash = Math.imul(bHash ^ (bHash >>> 13), 1274126177) >>> 0;
+          bHash = (bHash ^ (bHash >>> 16)) >>> 0;
+          const sizeVar = 0.84 + ((bHash & 31) / 31) * 0.42;
+          const hVar = 0.82 + (((bHash >>> 5) & 31) / 31) * 0.46;
+          const jx = ((((bHash >>> 10) & 15) / 15) - 0.5) * 0.11;
+          const jz = ((((bHash >>> 14) & 15) / 15) - 0.5) * 0.11;
+          const baseYaw = (((bHash >>> 18) & 63) / 63) * Math.PI;
+          const cx = vx * VOXEL_SIZE + VOXEL_SIZE * 0.5 + jx;
+          const wy = vy * VOXEL_SIZE;
+          const cz = vz * VOXEL_SIZE + VOXEL_SIZE * 0.5 + jz;
+          const shadeVar = 0.90 + (((bHash >>> 24) & 15) / 15) * bushSpec.tintVar;
+          const buStep = 1 / BUSH_ATLAS_COLS;
+          const bvStep = 1 / BUSH_ATLAS_ROWS;
+          const bCol = bushSpec.tile % BUSH_ATLAS_COLS;
+          const bRow = Math.floor(bushSpec.tile / BUSH_ATLAS_COLS);
+          const bPad = 0.004;
+          const bu0 = bCol * buStep + bPad;
+          const bu1 = (bCol + 1) * buStep - bPad;
+          const bv0 = (BUSH_ATLAS_ROWS - 1 - bRow) * bvStep + bPad;
+          const bv1 = (BUSH_ATLAS_ROWS - bRow) * bvStep - bPad;
+          const halfW = bushSpec.widthM * 0.5 * sizeVar;
+          const bushH = bushSpec.heightM * hVar;
+          const tiers = bushSpec.twoTier ? 2 : 1;
+          for (let tier = 0; tier < tiers; tier++) {
+            const tierY = wy + (tier === 0 ? 0 : bushH * 0.44);
+            const tierH = tiers === 2 ? bushH * 0.58 : bushH;
+            const tierW = tier === 0 ? halfW : halfW * 0.78;
+            const sBase = tiers === 2 && tier === 1 ? bushSpec.swayTop * 0.46 : 0.0;
+            const sTop = tiers === 2 && tier === 0 ? bushSpec.swayTop * 0.46 : bushSpec.swayTop;
+            for (let q = 0; q < bushSpec.planes; q++) {
+              const ang = baseYaw + (q * Math.PI) / bushSpec.planes;
+              const ca = Math.cos(ang) * tierW;
+              const sa = Math.sin(ang) * tierW;
+              bush.positions.push(
+                cx - ca, tierY, cz - sa,
+                cx + ca, tierY, cz + sa,
+                cx + ca, tierY + tierH, cz + sa,
+                cx - ca, tierY + tierH, cz - sa,
+              );
+              const nx = -Math.sin(ang) * 0.65;
+              const nz = Math.cos(ang) * 0.65;
+              for (let k = 0; k < 4; k++) {
+                const tb = k >= 2 ? 1.06 : 0.78;
+                bush.normals.push(nx, 0.55, nz);
+                bush.colors.push(shadeVar * tb, shadeVar * tb, shadeVar * tb);
+                bush.swayWeights.push(k >= 2 ? sTop : sBase);
+              }
+              bush.uvs.push(bu0, bv0, bu1, bv0, bu1, bv1, bu0, bv1);
+              bush.indices.push(bush.vCount, bush.vCount + 1, bush.vCount + 2, bush.vCount, bush.vCount + 2, bush.vCount + 3);
+              bush.vCount += 4;
+            }
+          }
+          continue;
+        }
+
+        // 2d. Cross-quad foliage, 2-block-tall vegetation, crops, traps & torches (grounded strictly over solid terrain!)
         if (trait.isCutout && !trait.isTreeLeaf) {
           const requiresGround = Boolean(
-            trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isBerryBush,
+            trait.isFoliage || trait.isPickupNode || trait.isCrop || trait.isBurntCrop || trait.isBerryBush || trait.isTallPlant,
           );
           if (requiresGround && (vy <= 0 || !isSolidPadded(world, baseVx, baseVy, baseVz, vx, vy - 1, vz))) {
             continue;
+          }
+          if (requiresGround) {
+            const belowId = getPaddedBlock(world, baseVx, baseVy, baseVz, vx, vy - 1, vz);
+            const belowTrait = getBlockTrait(belowId);
+            // Prevent ANY 1x ground vegetation from ever rendering stacked on top of another plant/bush!
+            if (belowTrait && (belowTrait.isFoliage || belowTrait.isTallPlant || belowTrait.isBerryBush)) {
+              continue;
+            }
           }
           const wx = vx * VOXEL_SIZE;
           const wy = vy * VOXEL_SIZE;
@@ -2171,24 +2737,69 @@ export function buildSubchunkGeometry(
           const isBush = Boolean(trait.isBerryBush);
           const isCrop = Boolean(trait.isCrop || trait.isBurntCrop);
           const isPickup = Boolean(trait.isPickupNode);
-          const h = VOXEL_SIZE * (isCrop ? 1.32 : isPickup ? 0.62 : isBush ? 1.06 : 1.02);
-          const inset = isPickup ? 0.08 : isBush ? 0.03 : 0.04;
-
+          const isTall = Boolean(trait.isTallPlant);
           const jitterX = (((vx * 37 + vz * 17) & 7) - 3.5) * 0.012;
           const jitterZ = (((vx * 13 + vz * 53) & 7) - 3.5) * 0.012;
-
-          const quads: Array<[number, number, number, number, number, number]> = [
-            [wx + inset + jitterX, wz + inset + jitterZ, wx + VOXEL_SIZE - inset + jitterX, wz + VOXEL_SIZE - inset + jitterZ, 0.7, 0.7],
-            [wx + VOXEL_SIZE - inset + jitterX, wz + inset + jitterZ, wx + inset + jitterX, wz + VOXEL_SIZE - inset + jitterZ, -0.7, 0.7],
-          ];
           const shadeVar = 0.88 + (((vx * 19 + vz * 29) & 7) / 7) * 0.16;
           const emissiveBoost = trait.emitsLight ? 1.4 : 1.0;
-          for (const [x0, z0, x1, z1, nx, nz] of quads) {
+          const tintR = trait.tintHex !== undefined ? ((trait.tintHex >> 16) & 255) / 255 : 1.0;
+          const tintG = trait.tintHex !== undefined ? ((trait.tintHex >> 8) & 255) / 255 : 1.0;
+          const tintB = trait.tintHex !== undefined ? (trait.tintHex & 255) / 255 : 1.0;
+
+          // Fallback any remaining isTallPlant onto continuous 1x2 Tall Grass tile (never stacked 1x1!)
+          if (isTall) {
+            const cx = wx + VOXEL_SIZE * 0.5 + jitterX;
+            const cz = wz + VOXEL_SIZE * 0.5 + jitterZ;
+            const halfW = 0.25;
+            const totalH = VOXEL_SIZE * 2.02;
+            const tuStep = 1 / TALL_FLORA_COLS;
+            const tu0 = TALL_FLORA_TILES.TALL_GRASS * tuStep + 0.002;
+            const tu1 = (TALL_FLORA_TILES.TALL_GRASS + 1) * tuStep - 0.002;
+            for (let q = 0; q < 2; q++) {
+              const ang = (q * Math.PI) / 2 + (((vx * 7 + vz * 13) & 7) / 7) * 0.6;
+              const ca = Math.cos(ang) * halfW;
+              const sa = Math.sin(ang) * halfW;
+              tallFlora.positions.push(
+                cx - ca, wy, cz - sa,
+                cx + ca, wy, cz + sa,
+                cx + ca, wy + totalH, cz + sa,
+                cx - ca, wy + totalH, cz - sa,
+              );
+              for (let k = 0; k < 4; k++) {
+                const tb = k >= 2 ? 1.08 : 0.78;
+                tallFlora.normals.push(-Math.sin(ang) * 0.6, 0.5, Math.cos(ang) * 0.6);
+                tallFlora.colors.push(shadeVar * tb * tintR, shadeVar * tb * tintG, shadeVar * tb * tintB);
+                tallFlora.swayWeights.push(k >= 2 ? 1.44 : 0.0);
+              }
+              tallFlora.uvs.push(tu0, 0.01, tu1, 0.01, tu1, 0.99, tu0, 0.99);
+              tallFlora.indices.push(
+                tallFlora.vCount, tallFlora.vCount + 1, tallFlora.vCount + 2,
+                tallFlora.vCount, tallFlora.vCount + 2, tallFlora.vCount + 3,
+              );
+              tallFlora.vCount += 4;
+            }
+            continue;
+          }
+
+          const h = VOXEL_SIZE * (isCrop ? 1.32 : isPickup ? 0.62 : isBush ? 1.06 : 1.02);
+          const inset = isPickup ? 0.08 : isBush ? 0.03 : 0.04;
+          const xMin = wx + inset + jitterX;
+          const xMax = wx + VOXEL_SIZE - inset + jitterX;
+          const zMin = wz + inset + jitterZ;
+          const zMax = wz + VOXEL_SIZE - inset + jitterZ;
+          const topSway = trait.emitsLight ? 0.0 : isBush ? 0.42 : isPickup ? 0.25 : 0.92;
+          for (let q = 0; q < 2; q++) {
+            const x0 = q === 0 ? xMin : xMax;
+            const z0 = zMin;
+            const x1 = q === 0 ? xMax : xMin;
+            const z1 = zMax;
+            const nx = q === 0 ? 0.7 : -0.7;
             cutout.positions.push(x0, wy, z0, x1, wy, z1, x1, wy + h, z1, x0, wy + h, z0);
             for (let k = 0; k < 4; k++) {
-              const tipBright = (k >= 2 ? 1.05 : 0.72) * emissiveBoost;
-              cutout.normals.push(nx, 0.35, nz);
-              cutout.colors.push(shadeVar * tipBright, shadeVar * tipBright, shadeVar * tipBright * 0.96);
+              const tipBright = (k >= 2 ? 1.04 : 0.72) * emissiveBoost;
+              cutout.normals.push(nx, 0.35, 0.7);
+              cutout.colors.push(shadeVar * tipBright * tintR, shadeVar * tipBright * tintG, shadeVar * tipBright * 0.96 * tintB);
+              cutout.swayWeights.push(k >= 2 ? topSway : 0.0);
             }
             cutout.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
             cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
@@ -2472,14 +3083,34 @@ export function buildSubchunkGeometry(
           continue;
         }
 
-        // 4. Fancy See-Through Tree Leaves (solid opaque on Low, cutout holes on Medium/High/Ultra), Translucent Glass, or Standard Solid Block
+        // 4. Fancy See-Through Tree Leaves, Translucent Glass, Cave Atlas Solid/Glow Blocks, or Standard Solid Block
         const isLeaf = Boolean(trait.isTreeLeaf);
         const isGlass = Boolean(trait.isGlass);
-        const target = isLeaf ? (leafQuality === 'low' ? solid : cutout) : isGlass ? glass : solid;
+        const caveSolidTile = CAVE_ATLAS_SOLID_TILE[blockId];
+        const caveGlowTile = CAVE_ATLAS_GLOW_TILE[blockId];
+        const isCaveSolid = caveSolidTile !== undefined;
+        const isCaveGlow = caveGlowTile !== undefined;
+        // Route ALL leaf types through cutoutMaterial so every tree canopy waves uniformly in wind & gunshot gusts!
+        const target = isLeaf ? cutout : isGlass ? glass : isCaveSolid ? caveSolid : isCaveGlow ? caveGlow : solid;
+        let faceU0 = u0;
+        let faceU1 = u1;
+        let faceV0 = v0;
+        let faceV1 = v1;
+        if (isCaveSolid || isCaveGlow) {
+          const ct = isCaveSolid ? caveSolidTile : caveGlowTile!;
+          const cuStep = 1 / CAVE_ATLAS_COLS;
+          const cvStep = 1 / CAVE_ATLAS_ROWS;
+          const cc = ct % CAVE_ATLAS_COLS;
+          const cr = Math.floor(ct / CAVE_ATLAS_COLS);
+          faceU0 = cc * cuStep + 0.004;
+          faceU1 = (cc + 1) * cuStep - 0.004;
+          faceV0 = (CAVE_ATLAS_ROWS - 1 - cr) * cvStep + 0.004;
+          faceV1 = (CAVE_ATLAS_ROWS - cr) * cvStep - 0.004;
+        }
 
         const env = unpackEnvField(sc.getEnvPacked(lx, ly, lz));
         const integrity = sc.getIntegrity(lx, ly, lz);
-        const meta = archive.tileMeta[tileId] ?? { basePorosity: 0.5 };
+        const meta = archive.tileMeta[tileId] ?? DEFAULT_TILE_META;
         const effWet = Math.max(env.moisture, globalWetness * 0.85);
         const wetDark = isGlass ? 1.0 : 1 - effWet * meta.basePorosity * 0.34;
         const charDark = 1 - env.char * 0.72;
@@ -2559,13 +3190,17 @@ export function buildSubchunkGeometry(
             else if (c === 2) ao2 = ao;
             else ao3 = ao;
             target.colors.push(cr * ao, cg * ao, cb * ao);
+            if (target === cutout) {
+              // Outer canopy wave weight (higher on upper leaf corners for organic ripple across every leaf species)
+              cutout.swayWeights.push(isLeaf ? 0.34 + corner[1] * 0.24 : 0.0);
+            }
           }
 
           if (isSideHalf) {
-            const vMid = v0 + (v1 - v0) * 0.5;
-            target.uvs.push(u0, vMid, u1, vMid, u1, v1, u0, v1);
+            const vMid = faceV0 + (faceV1 - faceV0) * 0.5;
+            target.uvs.push(faceU0, vMid, faceU1, vMid, faceU1, faceV1, faceU0, faceV1);
           } else {
-            target.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+            target.uvs.push(faceU0, faceV0, faceU1, faceV0, faceU1, faceV1, faceU0, faceV1);
           }
 
           if (target === solid && solidBlendTile >= 0) {
@@ -2614,20 +3249,23 @@ export function buildSubchunkGeometry(
             const tR = trait.tintHex !== undefined ? ((trait.tintHex >> 16) & 255) / 255 : 1;
             const tG = trait.tintHex !== undefined ? ((trait.tintHex >> 8) & 255) / 255 : 1;
             const tB = trait.tintHex !== undefined ? (trait.tintHex & 255) / 255 : 1;
-            const leafQuads: Array<[number, number, number, number]> = [
-              [wx - overhang, wz - overhang, wx + VOXEL_SIZE + overhang, wz + VOXEL_SIZE + overhang],
-              [wx + VOXEL_SIZE + overhang, wz - overhang, wx - overhang, wz + VOXEL_SIZE + overhang],
-            ];
-            for (const [x0, z0, x1, z1] of leafQuads) {
+            const lMinX = wx - overhang;
+            const lMaxX = wx + VOXEL_SIZE + overhang;
+            const lMinZ = wz - overhang;
+            const lMaxZ = wz + VOXEL_SIZE + overhang;
+            for (let q = 0; q < 2; q++) {
+              const x0 = q === 0 ? lMinX : lMaxX;
+              const x1 = q === 0 ? lMaxX : lMinX;
               cutout.positions.push(
-                x0, wy - overhang * 0.4, z0,
-                x1, wy - overhang * 0.4, z1,
-                x1, wy + VOXEL_SIZE + overhang * 0.55, z1,
-                x0, wy + VOXEL_SIZE + overhang * 0.55, z0,
+                x0, wy - overhang * 0.4, lMinZ,
+                x1, wy - overhang * 0.4, lMaxZ,
+                x1, wy + VOXEL_SIZE + overhang * 0.55, lMaxZ,
+                x0, wy + VOXEL_SIZE + overhang * 0.55, lMinZ,
               );
               for (let k = 0; k < 4; k++) {
                 cutout.normals.push(0, 1, 0);
                 cutout.colors.push(shadeF * tR, shadeF * tG, shadeF * tB);
+                cutout.swayWeights.push(k >= 2 ? 0.36 : 0.16);
               }
               cutout.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
               cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
@@ -2676,13 +3314,12 @@ export function buildSubchunkGeometry(
           const tr = variant === 0 ? 0.80 : variant === 1 ? 0.68 : variant === 2 ? 0.96 : 0.74;
           const tg = variant === 0 ? 0.90 : variant === 1 ? 0.84 : variant === 2 ? 0.88 : 0.86;
           const tb = variant === 0 ? 0.74 : variant === 1 ? 0.62 : variant === 2 ? 0.60 : 0.70;
-          const gQuads: ReadonlyArray<[number, number, number, number]> = variant === 3
-            ? [[wx - ca, wz - sa, wx + ca, wz + sa]]
-            : [
-                [wx - ca, wz - sa, wx + ca, wz + sa],
-                [wx + sa, wz - ca, wx - sa, wz + ca],
-              ];
-          for (const [x0, z0, x1, z1] of gQuads) {
+          const gCount = variant === 3 ? 1 : 2;
+          for (let q = 0; q < gCount; q++) {
+            const x0 = q === 0 ? wx - ca : wx + sa;
+            const z0 = q === 0 ? wz - sa : wz - ca;
+            const x1 = q === 0 ? wx + ca : wx - sa;
+            const z1 = q === 0 ? wz + sa : wz + ca;
             cutout.positions.push(
               x0, wy, z0,
               x1, wy, z1,
@@ -2692,6 +3329,8 @@ export function buildSubchunkGeometry(
             for (let k = 0; k < 4; k++) {
               cutout.normals.push(0.45, 0.82, 0.35);
               cutout.colors.push(tr, tg, tb);
+              // Grass tuft base strictly pinned (0.0); only top tips bend in the wind!
+              cutout.swayWeights.push(k >= 2 ? (variant === 1 ? 1.05 : 0.82) : 0.0);
             }
             cutout.uvs.push(gu0, gv0, gu1, gv0, gu1, gv1, gu0, gv1);
             cutout.indices.push(cutout.vCount, cutout.vCount + 1, cutout.vCount + 2, cutout.vCount, cutout.vCount + 2, cutout.vCount + 3);
@@ -2702,11 +3341,23 @@ export function buildSubchunkGeometry(
     }
   }
 
+  const scBounds = {
+    minX: baseVx * VOXEL_SIZE - 0.5,
+    minY: baseVy * VOXEL_SIZE - 0.5,
+    minZ: baseVz * VOXEL_SIZE - 0.5,
+    maxX: (baseVx + SUBCHUNK_SIZE) * VOXEL_SIZE + 0.5,
+    maxY: (baseVy + SUBCHUNK_SIZE) * VOXEL_SIZE + 0.5,
+    maxZ: (baseVz + SUBCHUNK_SIZE) * VOXEL_SIZE + 0.5,
+  };
   return {
-    solidGeo: finishAccum(solid, true),
-    cutoutGeo: finishAccum(cutout, false),
-    glassGeo: finishAccum(glass, false),
-    waterGeo: finishAccum(water, false),
+    solidGeo: finishAccum(solid, true, scBounds),
+    cutoutGeo: finishAccum(cutout, false, scBounds, true),
+    bushGeo: finishAccum(bush, false, scBounds, true),
+    tallFloraGeo: finishAccum(tallFlora, false, scBounds, true),
+    caveSolidGeo: finishAccum(caveSolid, false, scBounds),
+    caveGlowGeo: finishAccum(caveGlow, false, scBounds),
+    glassGeo: finishAccum(glass, false, scBounds),
+    waterGeo: finishAccum(water, false, scBounds),
   };
 }
 
@@ -2756,7 +3407,12 @@ export function buildLodTerrainRing(
 
   const sampleCache = _lodSampleCache;
   if (sampleCache.size > 32000) {
-    sampleCache.clear();
+    // FIFO evict oldest 8000 entries to preserve hot nearby terrain samples
+    let evicted = 0;
+    for (const k of sampleCache.keys()) {
+      sampleCache.delete(k);
+      if (++evicted >= 8000) break;
+    }
   }
   const sampleCached = (sx: number, sz: number) => {
     if (Math.abs(sx) >= 2097152 || Math.abs(sz) >= 2097152) {
@@ -2771,16 +3427,21 @@ export function buildLodTerrainRing(
     return hit;
   };
 
+  const innerSq = innerRadiusVox * innerRadiusVox;
+  const outerSq = outerRadiusVox * outerRadiusVox;
+  const halfStep = step * 0.5;
   const isCellActive = (dx: number, dz: number): boolean => {
-    const dist = Math.hypot(dx + step * 0.5, dz + step * 0.5);
-    if (dist < innerRadiusVox || dist >= outerRadiusVox) return false;
+    const px = dx + halfStep;
+    const pz = dz + halfStep;
+    const distSq = px * px + pz * pz;
+    if (distSq < innerSq || distSq >= outerSq) return false;
     if (!isColumnLoaded) return true;
     const vx = alignedCenterX + dx;
     const vz = alignedCenterZ + dz;
-    const cx0 = Math.floor(vx / SUBCHUNK_SIZE);
-    const cz0 = Math.floor(vz / SUBCHUNK_SIZE);
-    const cx1 = Math.floor((vx + step - 1) / SUBCHUNK_SIZE);
-    const cz1 = Math.floor((vz + step - 1) / SUBCHUNK_SIZE);
+    const cx0 = vx >> 4;
+    const cz0 = vz >> 4;
+    const cx1 = (vx + step - 1) >> 4;
+    const cz1 = (vz + step - 1) >> 4;
     return !(
       isColumnLoaded(cx0, cz0) ||
       isColumnLoaded(cx1, cz0) ||
@@ -2828,6 +3489,27 @@ export function buildLodTerrainRing(
       const hS = sampleCached(sx, vzLocal + step + (step >> 1)).vy;
       const hN = sampleCached(sx, vzLocal - step + (step >> 1)).vy;
 
+      // Smooth bilinear corner elevations on mid/far land rings so distant ridges sweep continuously without stair-step blocks
+      let yNW = topY;
+      let yNE = topY;
+      let ySE = topY;
+      let ySW = topY;
+      const useSmoothCorners = !isWaterCell && step >= 4;
+      if (useSmoothCorners) {
+        const hNE = sampleCached(vx + step, vzLocal).vy;
+        const hNW = sampleCached(vx, vzLocal).vy;
+        const hSE = sampleCached(vx + step, vzLocal + step).vy;
+        const hSW = sampleCached(vx, vzLocal + step).vy;
+        const cornerToY = (raw: number) => {
+          const clamped = raw < waterLevelVy ? waterLevelVy - 0.12 : raw;
+          return (clamped + 1.0) * VOXEL_SIZE - ySinkM;
+        };
+        yNW = cornerToY(hNW);
+        yNE = cornerToY(hNE);
+        ySE = cornerToY(hSE);
+        ySW = cornerToY(hSW);
+      }
+
       // Skip sub-pixel road sampling on coarsest horizon tier (step >= 16) to save SDF lookups
       const roadLod = sampleRoadLod && (isWaterCell || step < 16) ? sampleRoadLod(sx, sz) : null;
       const showRoadOnLand = !isWaterCell && roadLod && Math.abs(hE - hW) <= step * 2 && Math.abs(hS - hN) <= step * 2;
@@ -2847,7 +3529,7 @@ export function buildLodTerrainRing(
       let topShade = 0.94;
 
       // Subtle depth darkening on lower-LOD terrain rings so foreground reads crisp against distant ridges
-      const lodShade = step >= 16 ? 0.83 : step >= 8 ? 0.87 : step >= 4 ? 0.91 : 0.95;
+      const lodShade = step >= 20 ? 0.81 : step >= 12 ? 0.84 : step >= 8 ? 0.87 : step >= 4 ? 0.91 : 0.95;
 
       if (isWaterCell) {
         const depth = Math.max(0, waterLevelVy - sample.vy);
@@ -2881,12 +3563,12 @@ export function buildLodTerrainRing(
         }
       }
 
-      // Top face
+      // Top face (smoothly interpolated on mid/far land rings, crisp voxel-flat on near rings & water)
       acc.positions.push(
-        wx, topY, wz + spanM,
-        wx + spanM, topY, wz + spanM,
-        wx + spanM, topY, wz,
-        wx, topY, wz,
+        wx, ySW, wz + spanM,
+        wx + spanM, ySE, wz + spanM,
+        wx + spanM, yNE, wz,
+        wx, yNW, wz,
       );
       for (let k = 0; k < 4; k++) {
         acc.normals.push(tnx, tny, tnz);
@@ -2945,11 +3627,13 @@ export function buildLodTerrainRing(
         const nb = sampleCached(vx + ox + (step >> 1), vzLocal + oz + (step >> 1));
         const nbEffVy = nb.vy < waterLevelVy ? waterLevelVy : nb.vy;
         const nbTopY = (nbEffVy + (nb.vy < waterLevelVy ? 0.88 : 1.0)) * VOXEL_SIZE - ySinkM;
-        if (!nbActive || nbTopY < topY - 0.08) {
+        if (!nbActive || (!useSmoothCorners && nbTopY < topY - 0.08)) {
           const dropY = !nbActive
-            ? Math.max(0, topY - Math.max(6.0, step * VOXEL_SIZE * 1.6))
+            ? Math.max(0, Math.min(yNW, yNE, ySE, ySW) - Math.max(6.0, step * VOXEL_SIZE * 1.6))
             : Math.max(botY, nbTopY - VOXEL_SIZE * 1.8);
-          const dropM = topY - dropY;
+          const edgeY0 = sideIdx === 0 ? ySW : sideIdx === 1 ? yNE : sideIdx === 2 ? ySE : yNW;
+          const edgeY1 = sideIdx === 0 ? ySE : sideIdx === 1 ? yNW : sideIdx === 2 ? yNE : ySW;
+          const dropM = Math.max(edgeY0, edgeY1) - dropY;
           const isTallCliff = !isWaterCell && dropM >= 2.4 && nbActive;
           const sideTileId = isWaterCell
             ? WYTEX_TILES.WATER
@@ -2970,7 +3654,7 @@ export function buildLodTerrainRing(
           const sr = isTallCliff ? Math.min(1, tr * 0.88 + 0.06) : tr * 0.92;
           const sg = isTallCliff ? Math.min(1, tg * 0.86 + 0.04) : tg * 0.92;
           const sb = isTallCliff ? Math.min(1, tb * 0.84 + 0.04) : tb * 0.90;
-          acc.positions.push(x0, dropY, z0, x1, dropY, z1, x1, topY, z1, x0, topY, z0);
+          acc.positions.push(x0, dropY, z0, x1, dropY, z1, x1, edgeY1, z1, x0, edgeY0, z0);
           for (let k = 0; k < 4; k++) {
             acc.normals.push(nx, ny, nz);
             acc.colors.push(sr * sShade, sg * sShade, sb * sShade);
@@ -3083,7 +3767,7 @@ export function buildDetachedBodyGeometry(
  */
 export interface LodTierSpec {
   id: number;
-  label: '3/4' | '1/2' | '1/3' | '1/4' | '1/8';
+  label: '3/4' | '1/2' | '1/3' | '1/4' | '1/6' | '1/8' | '1/12';
   detailFraction: number;
   strideVox: number;
   ringSpanVox: number;
@@ -3094,12 +3778,19 @@ export interface LodTierSpec {
   treeStepVox: number;
 }
 
+/**
+ * 7-Tier Progressive Smooth Horizon LOD:
+ * Crisp near transition (stride 2 -> 4) seamlessly blending into sweeping interpolated mountain
+ * ridges extending > 1,100 voxels (550m+) beyond loaded chunks!
+ */
 export const LOD_TIER_SPECS: readonly LodTierSpec[] = [
-  { id: 0, label: '3/4', detailFraction: 0.75, strideVox: 4, ringSpanVox: 48, ySinkM: 0.08, castShadow: false, receiveShadow: true, shadowQuality: 0.5, treeStepVox: 12 },
-  { id: 1, label: '1/2', detailFraction: 0.5, strideVox: 6, ringSpanVox: 72, ySinkM: 0.14, castShadow: false, receiveShadow: true, shadowQuality: 0.25, treeStepVox: 16 },
-  { id: 2, label: '1/3', detailFraction: 1 / 3, strideVox: 8, ringSpanVox: 96, ySinkM: 0.22, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 22 },
-  { id: 3, label: '1/4', detailFraction: 0.25, strideVox: 12, ringSpanVox: 120, ySinkM: 0.32, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 28 },
-  { id: 4, label: '1/8', detailFraction: 0.125, strideVox: 20, ringSpanVox: 180, ySinkM: 0.48, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 44 },
+  { id: 0, label: '3/4', detailFraction: 0.75, strideVox: 2, ringSpanVox: 48, ySinkM: 0.06, castShadow: false, receiveShadow: true, shadowQuality: 0.5, treeStepVox: 10 },
+  { id: 1, label: '1/2', detailFraction: 0.5, strideVox: 4, ringSpanVox: 72, ySinkM: 0.10, castShadow: false, receiveShadow: true, shadowQuality: 0.25, treeStepVox: 12 },
+  { id: 2, label: '1/3', detailFraction: 1 / 3, strideVox: 6, ringSpanVox: 96, ySinkM: 0.16, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 16 },
+  { id: 3, label: '1/4', detailFraction: 0.25, strideVox: 8, ringSpanVox: 128, ySinkM: 0.22, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 20 },
+  { id: 4, label: '1/6', detailFraction: 0.18, strideVox: 12, ringSpanVox: 168, ySinkM: 0.30, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 26 },
+  { id: 5, label: '1/8', detailFraction: 0.125, strideVox: 20, ringSpanVox: 240, ySinkM: 0.42, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 36 },
+  { id: 6, label: '1/12', detailFraction: 0.083, strideVox: 32, ringSpanVox: 360, ySinkM: 0.56, castShadow: false, receiveShadow: false, shadowQuality: 0, treeStepVox: 52 },
 ];
 
 export type LodTreeKind =

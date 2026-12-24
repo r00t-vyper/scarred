@@ -13,6 +13,12 @@
  */
 
 import { BLOCK_IDS, getBlockTrait } from './catalog';
+import { CAVE_BIOME_PALETTES, evaluateCaveColumn, resolveCaveRockSlab } from './caveOverhaul';
+import {
+  BALANCED_REALISTIC_CONFIG,
+  createTerrainPipeline,
+  type TerrainPipeline,
+} from './terrainGen';
 import { sealDoorTopGaps } from './doorMetrics';
 import {
   WorldContainer,
@@ -298,7 +304,7 @@ export interface GeneratedWyomingWorld {
   };
 }
 
-export const WATER_LEVEL_VY = 38; // 19.0m sea/river plane (gives 19m deep underground caves + 45m peaks/sky!)
+export const WATER_LEVEL_VY = 96; // 48.0m sea/river plane (48m deep diggable underground + 80m alpine peaks & sky!)
 const MACRO_CELL_VX = 256; // 128m × 128m vast frontier landmark grid cells
 
 // Fast deterministic integer hash (works cleanly for negative & positive coords!)
@@ -538,10 +544,27 @@ export function applyWeatherPreset(
   }
   climate.weatherHoldTimer =
     preset === 'rain' || preset === 'thunder' || preset === 'squall'
-      ? 320 + Math.random() * 240
-      : 180 + Math.random() * 140;
+      ? 240 + Math.random() * 190
+      : 220 + Math.random() * 200;
   climate.windX = Math.cos(climate.windDirRad) * climate.windSpeedMs;
   climate.windZ = Math.sin(climate.windDirRad) * climate.windSpeedMs;
+}
+
+/**
+ * Realistic frontier weather odds: mostly sunny/clear/cloudy (~76%),
+ * with occasional windy chinook, fog, rain, squall, thunder, and blizzard.
+ */
+export function pickNextWeatherPreset(roll: number): PureWeatherPreset {
+  const r = Math.max(0, Math.min(0.999999, roll));
+  if (r < 0.28) return 'sunny';
+  if (r < 0.56) return 'clear';
+  if (r < 0.76) return 'cloudy';
+  if (r < 0.84) return 'chinook';
+  if (r < 0.89) return 'fog';
+  if (r < 0.945) return 'rain';
+  if (r < 0.97) return 'squall';
+  if (r < 0.988) return 'thunder';
+  return 'blizzard';
 }
 
 export function stepClimate(climate: ClimateState, dt: number): void {
@@ -554,32 +577,16 @@ export function stepClimate(climate: ClimateState, dt: number): void {
 
   // Dynamic weather evolution: periodically roll a new weather state without touching time of day
   if (climate.weatherHoldTimer === undefined) {
-    climate.weatherHoldTimer = 180 + Math.random() * 140;
+    climate.weatherHoldTimer = 220 + Math.random() * 180;
   }
   climate.weatherHoldTimer -= dt;
   if (climate.weatherHoldTimer <= 0) {
-    const roll = Math.random();
-    const nextWeather: PureWeatherPreset =
-      roll < 0.38
-        ? 'clear'
-        : roll < 0.52
-          ? 'cloudy'
-          : roll < 0.64
-            ? 'fog'
-            : roll < 0.74
-              ? 'chinook'
-              : roll < 0.87
-                ? 'rain'
-                : roll < 0.93
-                  ? 'squall'
-                  : roll < 0.975
-                    ? 'thunder'
-                    : 'blizzard';
+    const nextWeather = pickNextWeatherPreset(Math.random());
     applyWeatherPreset(climate, nextWeather, false, true);
     climate.weatherHoldTimer =
       nextWeather === 'rain' || nextWeather === 'thunder' || nextWeather === 'squall'
-        ? 340 + Math.random() * 240
-        : 180 + Math.random() * 180;
+        ? 240 + Math.random() * 190
+        : 220 + Math.random() * 200;
   }
 
   // Smoothly fade active weather parameters in & out (gradual rain build-up and calm fade-out)
@@ -591,12 +598,15 @@ export function stepClimate(climate: ClimateState, dt: number): void {
   if (climate.targetVisibilityM !== undefined) climate.visibilityM += (climate.targetVisibilityM - climate.visibilityM) * lerpK;
   if (climate.targetTempC !== undefined) climate.ambientTempC += (climate.targetTempC - climate.ambientTempC) * lerpK;
 
-  const gust = Math.sin(climate.timeOfDayHours * 18) * 1.4;
-  const effWind = Math.max(1.2, climate.windSpeedMs + gust);
-  climate.windX = Math.cos(climate.windDirRad) * effWind;
-  climate.windZ = Math.sin(climate.windDirRad) * effWind;
+  // Organic slow wind gust with natural calm lulls (replaces linear oscillation)
+  const windTimeSec = (climate.dayCount * 86400 + climate.timeOfDayHours * 3600) * 0.01;
+  const gustEnv = sampleWindGustEnvelope(windTimeSec, DEFAULT_BIOME_WIND_PROFILE);
+  const dirDrift = Math.sin(windTimeSec * 0.14) * 0.22 + Math.sin(windTimeSec * 0.061 + 1.4) * 0.14;
+  const effWind = Math.max(0.45, climate.windSpeedMs * (0.48 + 0.68 * gustEnv));
+  climate.windX = Math.cos(climate.windDirRad + dirDrift) * effWind;
+  climate.windZ = Math.sin(climate.windDirRad + dirDrift) * effWind;
 
-  const targetWet = climate.rainIntensity > 0.08 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0.0;
+  const targetWet = climate.rainIntensity > 0.08 ? 0.92 : climate.snowIntensity > 0.1 ? 0.25 : 0;
   const wetRate = targetWet > climate.surfaceWetness ? 0.045 : 0.014;
   climate.surfaceWetness += (targetWet - climate.surfaceWetness) * Math.min(1, dt * wetRate);
 
@@ -604,24 +614,149 @@ export function stepClimate(climate: ClimateState, dt: number): void {
   climate.surfaceSnowDust += (targetSnow - climate.surfaceSnowDust) * Math.min(1, dt * 0.06);
 }
 
+export interface BiomeWindProfile {
+  /** Baseline wind speed multiplier for foliage/water modulation. */
+  speedScale: number;
+  /** Gust envelope cycle rate (lower = slower rolling gusts). */
+  gustRate: number;
+  /** Calm lull factor (0..1): higher means longer calm pauses between gusts. */
+  lullStrength: number;
+  /** Subtle wave/foliage amplitude scalar. */
+  swayAmp: number;
+  /** Ambient wave chop scalar on water surfaces. */
+  waterChop: number;
+  /** Dominant direction bias in radians. */
+  dirBiasRad: number;
+  /** Soft fog density hint for smooth biome blending. */
+  fogDensityScale: number;
+}
+
+export const DEFAULT_BIOME_WIND_PROFILE: BiomeWindProfile = {
+  speedScale: 0.72,
+  gustRate: 0.36,
+  lullStrength: 0.52,
+  swayAmp: 0.045,
+  waterChop: 0.65,
+  dirBiasRad: 0.35,
+  fogDensityScale: 1.0,
+};
+
+export const BIOME_WIND_PROFILES: Record<BiomeId, BiomeWindProfile> = {
+  conifer_forest: { speedScale: 0.52, gustRate: 0.26, lullStrength: 0.66, swayAmp: 0.036, waterChop: 0.48, dirBiasRad: 0.55, fogDensityScale: 1.08 },
+  sage_plains: { speedScale: 0.92, gustRate: 0.38, lullStrength: 0.46, swayAmp: 0.055, waterChop: 0.78, dirBiasRad: 0.25, fogDensityScale: 0.92 },
+  river_meadow: { speedScale: 0.68, gustRate: 0.30, lullStrength: 0.58, swayAmp: 0.044, waterChop: 0.66, dirBiasRad: 0.15, fogDensityScale: 1.08 },
+  red_badlands: { speedScale: 0.96, gustRate: 0.42, lullStrength: 0.48, swayAmp: 0.048, waterChop: 0.74, dirBiasRad: 1.15, fogDensityScale: 0.90 },
+  alpine_ridge: { speedScale: 1.25, gustRate: 0.50, lullStrength: 0.32, swayAmp: 0.066, waterChop: 0.94, dirBiasRad: -0.50, fogDensityScale: 1.14 },
+  frontier_town: { speedScale: 0.64, gustRate: 0.32, lullStrength: 0.56, swayAmp: 0.040, waterChop: 0.54, dirBiasRad: 0.30, fogDensityScale: 0.96 },
+  scorched_timber_burn: { speedScale: 0.78, gustRate: 0.32, lullStrength: 0.58, swayAmp: 0.040, waterChop: 0.52, dirBiasRad: -0.95, fogDensityScale: 1.28 },
+  alkali_salt_flats: { speedScale: 1.12, gustRate: 0.44, lullStrength: 0.40, swayAmp: 0.050, waterChop: 0.86, dirBiasRad: 1.32, fogDensityScale: 0.92 },
+  peat_bog_mire: { speedScale: 0.46, gustRate: 0.22, lullStrength: 0.72, swayAmp: 0.034, waterChop: 0.36, dirBiasRad: 0.80, fogDensityScale: 1.35 },
+  alpine_talus_ridge: { speedScale: 1.30, gustRate: 0.52, lullStrength: 0.30, swayAmp: 0.070, waterChop: 0.88, dirBiasRad: -0.65, fogDensityScale: 1.20 },
+  ashfall_exclusion_zone: { speedScale: 0.84, gustRate: 0.34, lullStrength: 0.54, swayAmp: 0.042, waterChop: 0.58, dirBiasRad: -1.10, fogDensityScale: 1.48 },
+  flooded_quarry_flats: { speedScale: 0.74, gustRate: 0.31, lullStrength: 0.52, swayAmp: 0.042, waterChop: 0.72, dirBiasRad: 0.05, fogDensityScale: 1.12 },
+};
+
+export function getBiomeWindProfile(biomeId: BiomeId): BiomeWindProfile {
+  return BIOME_WIND_PROFILES[biomeId] ?? DEFAULT_BIOME_WIND_PROFILE;
+}
+
+/**
+ * Produces a realistic organic wind gust envelope in [0.06, 1.0]:
+ * drops smoothly into a calm pause ("wind off for a sec") then swells back on.
+ */
+export function sampleWindGustEnvelope(timeSec: number, profile: BiomeWindProfile = DEFAULT_BIOME_WIND_PROFILE): number {
+  const t = timeSec * profile.gustRate;
+  // Multi-harmonic non-linear wave so gusts never look periodic or mechanical
+  const raw =
+    Math.sin(t * 0.73) * 0.48 +
+    Math.sin(t * 1.41 + 1.7) * 0.34 +
+    Math.sin(t * 2.57 + 4.1) * 0.18;
+  // Shift and power-shape so wind lingers calmly during troughs and swells briefly at peaks
+  const norm = Math.max(0, Math.min(1, raw * 0.5 + 0.5));
+  const lullThresh = 0.22 + profile.lullStrength * 0.28;
+  const shaped = Math.max(0, (norm - lullThresh) / Math.max(0.15, 1 - lullThresh));
+  const smooth = shaped * shaped * (3 - 2 * shaped);
+  return 0.06 + smooth * 0.94;
+}
+
+export function blendBiomeWindProfiles(a: BiomeWindProfile, b: BiomeWindProfile, tRaw: number): BiomeWindProfile {
+  const t = Math.max(0, Math.min(1, tRaw));
+  const lerp = (x: number, y: number) => x + (y - x) * t;
+  // Shortest-angle interpolation for wind direction bias
+  let dAng = b.dirBiasRad - a.dirBiasRad;
+  while (dAng > Math.PI) dAng -= Math.PI * 2;
+  while (dAng < -Math.PI) dAng += Math.PI * 2;
+  return {
+    speedScale: lerp(a.speedScale, b.speedScale),
+    gustRate: lerp(a.gustRate, b.gustRate),
+    lullStrength: lerp(a.lullStrength, b.lullStrength),
+    swayAmp: lerp(a.swayAmp, b.swayAmp),
+    waterChop: lerp(a.waterChop, b.waterChop),
+    dirBiasRad: a.dirBiasRad + dAng * t,
+    fogDensityScale: lerp(a.fogDensityScale, b.fogDensityScale),
+  };
+}
+
+const HYDRO_CACHE_SIZE = 16384;
+const HYDRO_CACHE_MASK = HYDRO_CACHE_SIZE - 1;
+let hydroCacheSeed = Number.NaN;
+const riverCacheX = new Int32Array(HYDRO_CACHE_SIZE);
+const riverCacheZ = new Int32Array(HYDRO_CACHE_SIZE);
+const riverCacheV = new Float32Array(HYDRO_CACHE_SIZE);
+const creekCacheX = new Int32Array(HYDRO_CACHE_SIZE);
+const creekCacheZ = new Int32Array(HYDRO_CACHE_SIZE);
+const creekCacheV = new Float32Array(HYDRO_CACHE_SIZE);
+
+function ensureHydroCacheSeed(seed: number): void {
+  if (hydroCacheSeed !== seed) {
+    hydroCacheSeed = seed;
+    riverCacheV.fill(-1);
+    creekCacheV.fill(-1);
+  }
+}
+
 /**
  * Computes continuous infinite meandering river factor (0 = river center, 1 = far from river).
  */
 export function sampleRiverFactor(vx: number, vz: number, seed = activeWorldSeed): number {
-  const warpX = (fbm2D(vx * 0.0042, vz * 0.0042, seed + 51, 3) - 0.5) * 58;
-  const warpZ = (fbm2D(vx * 0.0042 + 19.2, vz * 0.0042 - 7.4, seed + 89, 3) - 0.5) * 58;
-  const r = fbm2D((vx + warpX) * 0.0034, (vz + warpZ) * 0.0034, seed + 211, 3);
-  return Math.abs(r - 0.5) * 2; // 0 along meandering broad riverbeds
+  ensureHydroCacheSeed(seed);
+  const qx = Math.floor(vx);
+  const qz = Math.floor(vz);
+  const slot = (Math.imul(qx, 73856093) ^ Math.imul(qz, 19349663)) & HYDRO_CACHE_MASK;
+  const cached = riverCacheV[slot];
+  if (cached >= 0 && riverCacheX[slot] === qx && riverCacheZ[slot] === qz) {
+    return cached;
+  }
+  const warpX = (fbm2D(qx * 0.0042, qz * 0.0042, seed + 51, 3) - 0.5) * 58;
+  const warpZ = (fbm2D(qx * 0.0042 + 19.2, qz * 0.0042 - 7.4, seed + 89, 3) - 0.5) * 58;
+  const r = fbm2D((qx + warpX) * 0.0034, (qz + warpZ) * 0.0034, seed + 211, 3);
+  const out = Math.abs(r - 0.5) * 2; // 0 along meandering broad riverbeds
+  riverCacheX[slot] = qx;
+  riverCacheZ[slot] = qz;
+  riverCacheV[slot] = out;
+  return out;
 }
 
 /**
  * Computes secondary woodland & meadow creek factor (0 = creek center, 1 = far from creek).
  */
 export function sampleCreekFactor(vx: number, vz: number, seed = activeWorldSeed): number {
-  const warpX = (fbm2D(vx * 0.0078, vz * 0.0078, seed + 163, 2) - 0.5) * 32;
-  const warpZ = (fbm2D(vx * 0.0078 - 11.4, vz * 0.0078 + 23.1, seed + 199, 2) - 0.5) * 32;
-  const c = fbm2D((vx + warpX) * 0.0068, (vz + warpZ) * 0.0068, seed + 349, 3);
-  return Math.abs(c - 0.5) * 2;
+  ensureHydroCacheSeed(seed);
+  const qx = Math.floor(vx);
+  const qz = Math.floor(vz);
+  const slot = (Math.imul(qx, 73856093) ^ Math.imul(qz, 19349663)) & HYDRO_CACHE_MASK;
+  const cached = creekCacheV[slot];
+  if (cached >= 0 && creekCacheX[slot] === qx && creekCacheZ[slot] === qz) {
+    return cached;
+  }
+  const warpX = (fbm2D(qx * 0.0078, qz * 0.0078, seed + 163, 2) - 0.5) * 32;
+  const warpZ = (fbm2D(qx * 0.0078 - 11.4, qz * 0.0078 + 23.1, seed + 199, 2) - 0.5) * 32;
+  const c = fbm2D((qx + warpX) * 0.0068, (qz + warpZ) * 0.0068, seed + 349, 3);
+  const out = Math.abs(c - 0.5) * 2;
+  creekCacheX[slot] = qx;
+  creekCacheZ[slot] = qz;
+  creekCacheV[slot] = out;
+  return out;
 }
 
 /**
@@ -686,14 +821,10 @@ function ensureTerrainCacheSeed(seed: number): void {
 export function getBiomeAt(vx: number, vz: number, seed = activeWorldSeed): BiomeId {
   const ivx = Math.floor(vx);
   const ivz = Math.floor(vz);
-  const isInt = vx === ivx && vz === ivz;
-  let slot = 0;
-  if (isInt) {
-    ensureTerrainCacheSeed(seed);
-    slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
-    if (biomeCacheV[slot] !== 255 && biomeCacheX[slot] === ivx && biomeCacheZ[slot] === ivz) {
-      return BIOME_LIST[biomeCacheV[slot]];
-    }
+  ensureTerrainCacheSeed(seed);
+  const slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
+  if (biomeCacheV[slot] !== 255 && biomeCacheX[slot] === ivx && biomeCacheZ[slot] === ivz) {
+    return BIOME_LIST[biomeCacheV[slot]];
   }
 
   let res: BiomeId = 'sage_plains';
@@ -760,11 +891,9 @@ export function getBiomeAt(vx: number, vz: number, seed = activeWorldSeed): Biom
     }
   }
 
-  if (isInt) {
-    biomeCacheX[slot] = ivx;
-    biomeCacheZ[slot] = ivz;
-    biomeCacheV[slot] = BIOME_TO_IDX[res];
-  }
+  biomeCacheX[slot] = ivx;
+  biomeCacheZ[slot] = ivz;
+  biomeCacheV[slot] = BIOME_TO_IDX[res];
   return res;
 }
 
@@ -773,72 +902,45 @@ export function getBiomeAt(vx: number, vz: number, seed = activeWorldSeed): Biom
  * Creates realistic gently rolling Frontier basins, terraced red-desert mesas, carved riverbeds,
  * forested hillsides, and dramatic snowline alpine peaks up to 24m!
  */
+let activeTerrainPipelineSeed = Number.NaN;
+let activeTerrainPipeline: TerrainPipeline | null = null;
+
+export function getActiveTerrainPipeline(seed = activeWorldSeed): TerrainPipeline {
+  if (!activeTerrainPipeline || activeTerrainPipelineSeed !== seed) {
+    activeTerrainPipelineSeed = seed;
+    activeTerrainPipeline = createTerrainPipeline(seed, {
+      ...BALANCED_REALISTIC_CONFIG,
+      seaLevel: WATER_LEVEL_VY,
+      maxHeight: WORLD_VY,
+    });
+  }
+  return activeTerrainPipeline;
+}
+
 export function sampleInfiniteTerrainHeightVy(vx: number, vz: number, seed = activeWorldSeed): number {
   const ivx = Math.floor(vx);
   const ivz = Math.floor(vz);
-  const isInt = vx === ivx && vz === ivz;
-  let slot = 0;
-  if (isInt) {
-    ensureTerrainCacheSeed(seed);
-    slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
-    if (heightCacheV[slot] >= 0 && heightCacheX[slot] === ivx && heightCacheZ[slot] === ivz) {
-      return heightCacheV[slot];
-    }
-  }
-  const warpX = (fbm2D(vx * 0.0058, vz * 0.0058, seed + 13, 3) - 0.5) * 34;
-  const warpZ = (fbm2D(vx * 0.0058 + 8.3, vz * 0.0058 - 14.1, seed + 29, 3) - 0.5) * 34;
-  const wx = vx + warpX;
-  const wz = vz + warpZ;
-
-  const macro = fbm2D(wx * 0.004, wz * 0.004, seed + 101, 4);
-  const hills = fbm2D(wx * 0.012, wz * 0.012, seed + 157, 3);
-  const detail = fbm2D(vx * 0.034, vz * 0.034, seed + 193, 2);
-  const ridge = ridgedNoise2D(wx * 0.0052, wz * 0.0052, seed + 229);
-  const crag = ridgedNoise2D(vx * 0.014, vz * 0.014, seed + 271);
-
-  // Versatile volatile topography: sweeping valleys, sculpted hillcrests, and crisp ridgelines
-  let h = WATER_LEVEL_VY + 0.6 + macro * 14.8 + (hills - 0.5) * 7.8 + (detail - 0.5) * 2.2 + ridge * 4.2;
-
-  // Dramatic alpine mountain ranges & rocky escarpments where elevation field peaks
-  const elevField = fbm2D(wx * 0.0034, wz * 0.0034, seed + 401, 3);
-  if (elevField > 0.54) {
-    const alpineT = Math.min(1, (elevField - 0.54) / 0.28);
-    h += alpineT * alpineT * (26.0 + ridge * 18.0 + crag * 4.5);
+  ensureTerrainCacheSeed(seed);
+  const slot = (Math.imul(ivx, 73856093) ^ Math.imul(ivz, 19349663)) & TERRAIN_CACHE_MASK;
+  if (heightCacheV[slot] >= 0 && heightCacheX[slot] === ivx && heightCacheZ[slot] === ivz) {
+    return heightCacheV[slot];
   }
 
-  // Smoothly blended biome elevation features (zero sudden step-jumps across biome boundaries!)
-  const tempField = fbm2D(wx * 0.0029 + 31.4, wz * 0.0029 - 19.7, seed + 419, 3);
-  const moistField = fbm2D(wx * 0.0031 - 44.2, wz * 0.0031 + 27.1, seed + 433, 3);
-  const smoothstep01 = (e0: number, e1: number, x: number): number => {
-    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-    return t * t * (3 - 2 * t);
-  };
-  const badlandsWeight = smoothstep01(0.50, 0.66, tempField) * (1 - smoothstep01(0.36, 0.54, moistField));
-  if (badlandsWeight > 0.001) {
-    const mesa = fbm2D(wx * 0.0088, wz * 0.0088, seed + 613, 3);
-    let mesaDelta = 0;
-    if (mesa > 0.56) {
-      const scaled = (mesa - 0.56) * 28;
-      const stepBase = Math.floor(scaled);
-      const stepFrac = scaled - stepBase;
-      const softFrac = stepFrac * stepFrac * (3 - 2 * stepFrac);
-      mesaDelta = (stepBase + softFrac) * 1.45;
-    } else if (mesa < 0.34) {
-      const canyonT = Math.min(1, (0.34 - mesa) / 0.22);
-      mesaDelta = -canyonT * canyonT * 4.4;
-    }
-    h += mesaDelta * badlandsWeight;
-  }
-  const coniferWeight = smoothstep01(0.41, 0.58, moistField);
-  if (coniferWeight > 0.001) {
-    h += (crag - 0.5) * 2.4 * coniferWeight;
+  // Unified 7-Stage Modular Geological Realism Pipeline (Tectonic Splines + Radial Kernel Biome Blending)
+  const pipeline = getActiveTerrainPipeline(seed);
+  const { sample, surfaceY } = pipeline.sampleBlendedColumn(vx, vz);
+  // Keep continental land elevated around the frontier starter zone while allowing towering ranges & valleys
+  let h = surfaceY;
+  if (sample.continentalness < -0.05) {
+    h = Math.max(WATER_LEVEL_VY - 18, Math.min(WATER_LEVEL_VY + 4, h));
   }
 
   // Gentle valley clearing around starting crash & ranch plaza (vx ~95..140, vz ~95..145)
   const startDist = Math.hypot(vx - 118, vz - 122);
-  if (startDist < 36) {
-    const flatT = 1 - Math.max(0, (startDist - 16) / 20);
-    h = h * (1 - flatT * 0.8) + (WATER_LEVEL_VY + 3.5) * (flatT * 0.8);
+  if (startDist < 42) {
+    const flatT = 1 - Math.max(0, (startDist - 18) / 24);
+    const smoothFlat = flatT * flatT * (3 - 2 * flatT);
+    h = h * (1 - smoothFlat * 0.88) + (WATER_LEVEL_VY + 4.0) * (smoothFlat * 0.88);
   }
 
   // Carve broad meandering snowmelt river channel & deeper water beds
@@ -850,26 +952,23 @@ export function sampleInfiniteTerrainHeightVy(vx: number, vz: number, seed = act
     h = h * (1 - smoothT) + bedY * smoothT;
   }
 
-  // Carve connected tributary creeks flowing organically into the main river network!
+  // Carve connected tributary creeks flowing organically into the main river network
   const creekFactor = sampleCreekFactor(vx, vz, seed);
   const nearRiverConfluence = riverFactor < 0.44;
   const creekWidth = nearRiverConfluence ? 0.068 : 0.052;
-  const maxCreekElev = nearRiverConfluence ? WATER_LEVEL_VY + 14 : WATER_LEVEL_VY + 10.5;
+  const maxCreekElev = nearRiverConfluence ? WATER_LEVEL_VY + 18 : WATER_LEVEL_VY + 12.5;
   if (creekFactor < creekWidth && startDist > 26 && h < maxCreekElev) {
     const ct = Math.max(0, 1 - creekFactor / creekWidth);
     const smoothCt = ct * ct * (3 - 2 * ct);
-    // Deepen smoothly as the creek nears the main river so channels connect seamlessly for kayaking!
     const confluenceBoost = nearRiverConfluence ? Math.max(0, 1 - (riverFactor - 0.125) / 0.315) : 0;
     const creekBedY = WATER_LEVEL_VY - (2.6 + confluenceBoost * 2.2);
     h = h * (1 - smoothCt * 0.94) + creekBedY * (smoothCt * 0.94);
   }
 
-  const outVy = Math.max(8, Math.min(WORLD_VY - 22, Math.round(h)));
-  if (isInt) {
-    heightCacheX[slot] = ivx;
-    heightCacheZ[slot] = ivz;
-    heightCacheV[slot] = outVy;
-  }
+  const outVy = Math.max(12, Math.min(WORLD_VY - 24, Math.round(h)));
+  heightCacheX[slot] = ivx;
+  heightCacheZ[slot] = ivz;
+  heightCacheV[slot] = outVy;
   return outVy;
 }
 
@@ -1071,8 +1170,8 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
     case 'watchtower':
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case 'ranch_farm':
-      // Red barn pad [vx-38..vx-21], ranch cabin + shed [vx+2..vx+26], apron +4
-      return { minX: -42, maxX: 30, minZ: -18, maxZ: 16 };
+      // Red barn pad, ranch house, center yard corral/silo, and wide slope apron
+      return { minX: -48, maxX: 36, minZ: -24, maxZ: 24 };
     case 'frontier_town':
       return {
         minX: -(TOWN_HALF_SPAN_X + 6),
@@ -1083,8 +1182,8 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
     case 'ranger_cabin':
       return { minX: -11, maxX: 11, minZ: -11, maxZ: 14 };
     case 'uranium_mine':
-      // Adit pad [-4..4, -5..2] + subterranean Continuity Vault Reactor Hall extending to mZ-22, apron +4
-      return { minX: -10, maxX: 10, minZ: -26, maxZ: 6 };
+      // Adit pad + armored descending stairwell + subterranean Continuity Vault Reactor Hall + apron
+      return { minX: -14, maxX: 14, minZ: -30, maxZ: 10 };
     case 'weed_farm':
       return { minX: -16, maxX: 16, minZ: -14, maxZ: 14 };
     case 'campsite':
@@ -1094,12 +1193,12 @@ export function getStructureFootprintBounds(kind: StructureSiteKind): {
     case 'trailer_park':
       return { minX: -46, maxX: 46, minZ: -38, maxZ: 38 };
     case 'suburb':
-      return { minX: -36, maxX: 36, minZ: -30, maxZ: 30 };
+      return { minX: -40, maxX: 40, minZ: -34, maxZ: 34 };
     case 'raider_camp':
       return { minX: -14, maxX: 14, minZ: -14, maxZ: 14 };
     case 'vault_bunker':
-      // Deep multi-room procedural underground vault + descending staircase
-      return { minX: -28, maxX: 28, minZ: -10, maxZ: 48 };
+      // Deep multi-room procedural underground vault + descending staircase + south & lateral wings + outer shell
+      return { minX: -34, maxX: 34, minZ: -14, maxZ: 60 };
     case 'ambulance':
       return { minX: -9, maxX: 9, minZ: -9, maxZ: 9 };
     case 'weather_station':
@@ -1140,8 +1239,23 @@ export function isStructureFootprintDry(
   const maxX = vx + b.maxX + shoreBufferVx;
   const minZ = vz + b.minZ - shoreBufferVx;
   const maxZ = vz + b.maxZ + shoreBufferVx;
-  const step = 2;
+  const step = 4;
   if (!isDryTerrainPoint(vx, vz, seed)) return false;
+  // Fast corner + edge midpoint reject before scanning the dense footprint grid
+  const midX = (minX + maxX) >> 1;
+  const midZ = (minZ + maxZ) >> 1;
+  if (
+    !isDryTerrainPoint(minX, minZ, seed) ||
+    !isDryTerrainPoint(maxX, minZ, seed) ||
+    !isDryTerrainPoint(minX, maxZ, seed) ||
+    !isDryTerrainPoint(maxX, maxZ, seed) ||
+    !isDryTerrainPoint(midX, minZ, seed) ||
+    !isDryTerrainPoint(midX, maxZ, seed) ||
+    !isDryTerrainPoint(minX, midZ, seed) ||
+    !isDryTerrainPoint(maxX, midZ, seed)
+  ) {
+    return false;
+  }
   for (let z = minZ; z <= maxZ; z += step) {
     for (let x = minX; x <= maxX; x += step) {
       if (!isDryTerrainPoint(x, z, seed)) return false;
@@ -1348,6 +1462,42 @@ function computeCellLandmarks(cellX: number, cellZ: number, seed: number): Landm
               chosenVz = tz;
               found = true;
               break;
+            }
+          }
+        }
+        // If extreme ocean/river density blocks the full 12-voxel shore buffer, retry with a tighter 2-voxel dry margin
+        if (!found) {
+          for (let d = 260; d <= 1420 && !found; d += 28) {
+            for (let a = 0; a < 36; a++) {
+              const ang = townAngle + (a / 36) * Math.PI * 2;
+              const tx = Math.round(CRASH_BASE_VX + Math.cos(ang) * d);
+              const tz = Math.round(CRASH_BASE_VZ + Math.sin(ang) * d);
+              const dCrash = Math.hypot(tx - CRASH_BASE_VX, tz - CRASH_BASE_VZ);
+              if (dCrash < MIN_CRASH_SEPARATION_VX || dCrash > 1450) continue;
+              if (isStructureFootprintDry(tx, tz, c.kind, seed, 2)) {
+                chosenVx = tx;
+                chosenVz = tz;
+                found = true;
+                break;
+              }
+            }
+          }
+        }
+        // Final deterministic fallback: pick the highest dry spot within 1420 half-voxels so no seed loses its starter town
+        if (!found) {
+          let bestH = -Infinity;
+          for (let d = 280; d <= 1420; d += 48) {
+            for (let a = 0; a < 24; a++) {
+              const ang = townAngle + (a / 24) * Math.PI * 2;
+              const tx = Math.round(CRASH_BASE_VX + Math.cos(ang) * d);
+              const tz = Math.round(CRASH_BASE_VZ + Math.sin(ang) * d);
+              const h = sampleInfiniteTerrainHeightVy(tx, tz, seed);
+              if (h > bestH && sampleRiverFactor(tx, tz, seed) >= DRY_RIVER_FACTOR_MIN) {
+                bestH = h;
+                chosenVx = tx;
+                chosenVz = tz;
+                found = true;
+              }
             }
           }
         }
@@ -1940,7 +2090,7 @@ export function generateWyomingWorld(
       const lm = list[i];
       if (lm.kind === 'ranch_farm') {
         const pad = 7 + extraPad;
-        if (vx >= lm.vx - 42 - pad && vx <= lm.vx + 30 + pad && vz >= lm.vz - 18 - pad && vz <= lm.vz + 16 + pad) {
+        if (vx >= lm.vx - 48 - pad && vx <= lm.vx + 36 + pad && vz >= lm.vz - 24 - pad && vz <= lm.vz + 24 + pad) {
           return true;
         }
       } else if (lm.kind === 'frontier_town') {
@@ -1952,7 +2102,7 @@ export function generateWyomingWorld(
           return true;
         }
       } else if (lm.kind === 'uranium_mine') {
-        if (vx >= lm.vx - 12 - extraPad && vx <= lm.vx + 12 + extraPad && vz >= lm.vz - 28 - extraPad && vz <= lm.vz + 10 + extraPad) {
+        if (vx >= lm.vx - 14 - extraPad && vx <= lm.vx + 14 + extraPad && vz >= lm.vz - 30 - extraPad && vz <= lm.vz + 10 + extraPad) {
           return true;
         }
       } else if (lm.kind === 'watchtower') {
@@ -2071,14 +2221,28 @@ export function generateWyomingWorld(
         const apronClearTop = Math.min(WORLD_VY - 2, Math.max(floorY + clearHeight, gy + 26));
         if (targetY > gy) {
           for (let y = Math.max(2, gy - 1); y <= targetY; y++) {
+            const existing = world.getBlock(x, y, z);
+            if (existing !== BLOCK_IDS.AIR && !world.isNaturalTerrainBlock(existing) && existing !== BLOCK_IDS.SNOWMELT_WATER) continue;
             world.setBlock(x, y, z, y === targetY ? topBlock : subFillBlock, false);
           }
           for (let y = targetY + 1; y <= apronClearTop; y++) {
+            const existing = world.getBlock(x, y, z);
+            if (existing === BLOCK_IDS.AIR) continue;
+            const tr = getBlockTrait(existing);
+            // NEVER slice off walls, roofs, fences, doors, or roads of neighboring buildings inside the slope apron!
+            if (!world.isNaturalTerrainBlock(existing) && existing !== BLOCK_IDS.SNOWMELT_WATER && !tr?.isFoliage) continue;
             world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
           }
         } else if (targetY < gy) {
-          world.setBlock(x, targetY, z, topBlock, false);
+          const existingTop = world.getBlock(x, targetY, z);
+          if (existingTop === BLOCK_IDS.AIR || world.isNaturalTerrainBlock(existingTop) || existingTop === BLOCK_IDS.SNOWMELT_WATER) {
+            world.setBlock(x, targetY, z, topBlock, false);
+          }
           for (let y = targetY + 1; y <= apronClearTop; y++) {
+            const existing = world.getBlock(x, y, z);
+            if (existing === BLOCK_IDS.AIR) continue;
+            const tr = getBlockTrait(existing);
+            if (!world.isNaturalTerrainBlock(existing) && existing !== BLOCK_IDS.SNOWMELT_WATER && !tr?.isFoliage) continue;
             world.setBlock(x, y, z, BLOCK_IDS.AIR, false);
           }
         }
@@ -2086,7 +2250,7 @@ export function generateWyomingWorld(
     }
   };
 
-  // Pours structural concrete/stone footing strictly UNDER a building's walls & interior (ZERO exterior concrete!)
+  // Pours structural concrete/stone footing strictly UNDER a building's walls & interior down to solid ground (ZERO floating hillside corners!)
   const pourBuildingFooting = (
     x0: number,
     z0: number,
@@ -2095,9 +2259,18 @@ export function generateWyomingWorld(
     floorY: number,
     footingBlock: number = BLOCK_IDS.POURED_CONCRETE,
   ): void => {
+    const minY = Math.max(2, floorY - 18);
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        for (let y = Math.max(2, floorY - 4); y < floorY; y++) {
+        const isEdge = x === x0 || x === x1 || z === z0 || z === z1;
+        for (let y = floorY - 1; y >= minY; y--) {
+          const cur = world.getBlock(x, y, z);
+          if (!isEdge && y < floorY - 4 && cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.SNOWMELT_WATER) {
+            break;
+          }
+          if (y < floorY - 4 && cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.SNOWMELT_WATER && !getBlockTrait(cur)?.isFoliage) {
+            break;
+          }
           world.setBlock(x, y, z, footingBlock, false);
         }
       }
@@ -2208,21 +2381,18 @@ export function generateWyomingWorld(
         }
       }
     }
-    // Pitched directional slate roof: SLATE_ROOF_STAIRS strictly on outer slants, solid SLATE_ROOF_TILE in middle!
+    // Pitched slate roof with top-half & bottom-half SLATE_ROOF_SLAB eaves for realistic thin overhangs
     for (let ry = 0; ry < 3; ry++) {
       const r = 4 - ry;
       for (let x = cx - r; x <= cx + r; x++) {
         for (let z = cz - r; z <= cz + r; z++) {
           const onRim = Math.abs(x - cx) === r || Math.abs(z - cz) === r;
+          const roofY = deckY + 5 + ry;
           if (onRim && ry < 2) {
-            world.setBlock(x, deckY + 5 + ry, z, BLOCK_IDS.SLATE_ROOF_STAIRS, false);
-            if (Math.abs(z - cz) >= Math.abs(x - cx)) {
-              world.setBlockFacing(x, deckY + 5 + ry, z, z < cz ? 1 : 0);
-            } else {
-              world.setBlockFacing(x, deckY + 5 + ry, z, x < cx ? 2 : 3);
-            }
+            world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_SLAB, false);
+            world.setSlabHalf(x, roofY, z, ry === 0 ? 'top' : 'bottom');
           } else {
-            world.setBlock(x, deckY + 5 + ry, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
+            world.setBlock(x, roofY, z, BLOCK_IDS.SLATE_ROOF_TILE, false);
           }
         }
       }
@@ -2360,19 +2530,18 @@ export function generateWyomingWorld(
     world.setBlockFacing(lm.vx + 1, y0 - 1, z1 + 1, 0);
     clearDoorApproach(world, lm.vx, y0, z1, 0, 1, 2, 5, getApronTopBlock(lm.vx, z1 + 3, y0 - 1));
 
+    const eaveSlabId = rTheme.roofStair === BLOCK_IDS.SLATE_ROOF_STAIRS ? BLOCK_IDS.SLATE_ROOF_SLAB : BLOCK_IDS.CEDAR_SHINGLE_SLAB;
     for (let ry = 0; ry < 3; ry++) {
       const xMin = x0 - 1 + ry;
       const xMax = x1 + 1 - ry;
       for (let x = xMin; x <= xMax; x++) {
         for (let z = z0 - 1; z <= z1 + 1; z++) {
-          if (x === xMin && x < lm.vx && ry < 2) {
-            world.setBlock(x, y0 + 5 + ry, z, rTheme.roofStair, false);
-            world.setBlockFacing(x, y0 + 5 + ry, z, 2);
-          } else if (x === xMax && x > lm.vx && ry < 2) {
-            world.setBlock(x, y0 + 5 + ry, z, rTheme.roofStair, false);
-            world.setBlockFacing(x, y0 + 5 + ry, z, 3);
+          const roofY = y0 + 5 + ry;
+          if ((x === xMin && x < lm.vx && ry < 2) || (x === xMax && x > lm.vx && ry < 2)) {
+            world.setBlock(x, roofY, z, eaveSlabId, false);
+            world.setSlabHalf(x, roofY, z, ry === 0 ? 'top' : 'bottom');
           } else {
-            world.setBlock(x, y0 + 5 + ry, z, rTheme.roofPitched, false);
+            world.setBlock(x, roofY, z, rTheme.roofPitched, false);
           }
         }
       }
@@ -2645,10 +2814,16 @@ export function generateWyomingWorld(
         if (!isStructureFootprintDry(lm.vx, lm.vz, lm.kind, effSeed, STRUCTURE_SHORE_BUFFER_VX)) continue;
         reservedFootprints.push({ x0: fpX0, z0: fpZ0, x1: fpX1, z1: fpZ1, key: lm.key });
 
-        const minCx = Math.floor((lm.vx + b.minX - 4) / SUBCHUNK_SIZE);
-        const maxCx = Math.floor((lm.vx + b.maxX + 4) / SUBCHUNK_SIZE);
-        const minCz = Math.floor((lm.vz + b.minZ - 4) / SUBCHUNK_SIZE);
-        const maxCz = Math.floor((lm.vz + b.maxZ + 4) / SUBCHUNK_SIZE);
+        const apronMargin =
+          lm.kind === 'frontier_town'
+            ? 20
+            : lm.kind === 'ranch_farm' || lm.kind === 'suburb' || lm.kind === 'trailer_park'
+              ? 14
+              : 12;
+        const minCx = Math.floor((lm.vx + b.minX - apronMargin) / SUBCHUNK_SIZE);
+        const maxCx = Math.floor((lm.vx + b.maxX + apronMargin) / SUBCHUNK_SIZE);
+        const minCz = Math.floor((lm.vz + b.minZ - apronMargin) / SUBCHUNK_SIZE);
+        const maxCz = Math.floor((lm.vz + b.maxZ + apronMargin) / SUBCHUNK_SIZE);
         if (allowAsyncLandmarkQueue) {
           pendingLandmarkJobs.push({ lm, minCx, maxCx, minCz, maxCz, curCx: minCx, curCz: minCz });
           continue;
@@ -3053,7 +3228,7 @@ export function generateWyomingWorld(
             } else if (biome === 'alpine_ridge' || biome === 'alpine_talus_ridge') {
               bId = (y > WATER_LEVEL_VY + 4 && y % 5 === 0) ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.WIND_RIVER_GRANITE;
             } else {
-              bId = (y < 14 && (y % 4 === 0)) ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.WIND_RIVER_GRANITE;
+              bId = (y < WATER_LEVEL_VY - 32 && (y % 4 === 0)) ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.WIND_RIVER_GRANITE;
             }
             // Realistic depth-layered mineral veins (coal near surface, iron/copper/tin mid, lead/sulfur/silver/gold/uranium deep)
             if (y >= 2 && y <= gy - 3) {
@@ -3065,9 +3240,9 @@ export function generateWyomingWorld(
                 bId = BLOCK_IDS.TRONA_SODA_ASH_ORE;
               } else if (biome === 'scorched_timber_burn' && depth >= 2 && depth <= 9 && oreRoll > 0.945) {
                 bId = BLOCK_IDS.BITUMINOUS_COAL_SEAM;
-              } else if (oreRoll > 0.994 && y <= 14) {
+              } else if (oreRoll > 0.994 && y <= WATER_LEVEL_VY - 38) {
                 bId = BLOCK_IDS.NATIVE_GOLD_QUARTZ;
-              } else if (oreRoll > 0.989 && y <= 20) {
+              } else if (oreRoll > 0.989 && y <= WATER_LEVEL_VY - 24) {
                 bId = BLOCK_IDS.NATIVE_SILVER_VEIN;
               } else if (oreRoll > 0.984 && depth >= 6) {
                 bId = oreRoll > 0.9865 ? BLOCK_IDS.NATIVE_SULFUR_VENT : BLOCK_IDS.GALENA_LEAD_ORE;
@@ -3077,7 +3252,7 @@ export function generateWyomingWorld(
                 bId = BLOCK_IDS.GALENA_LEAD_ORE;
               } else if (oreRoll > 0.965 && depth >= 3) {
                 bId = (vx + vz + y) % 3 === 0 ? BLOCK_IDS.MAGNETITE_IRON_ORE : BLOCK_IDS.HEMATITE_IRON_ORE;
-              } else if (oreRoll > 0.955 && depth >= 2 && depth <= 14) {
+              } else if (oreRoll > 0.955 && depth >= 2 && depth <= 18) {
                 bId = BLOCK_IDS.BITUMINOUS_COAL_SEAM;
               }
             }
@@ -3143,100 +3318,66 @@ export function generateWyomingWorld(
           }
         }
 
-        // Dynamic Procedural 3D Karst Cave Network: mostly dry, varied tunnel widths & vaulted caverns!
-        if (!isInsideAnyLandmarkClearZone(vx, vz, 8)) {
+        // Natural terrain rock slabs on stepped rocky slopes (alpine scree, sandstone, granite, limestone)
+        if (
+          gy > WATER_LEVEL_VY + 1 &&
+          (biome === 'alpine_ridge' || biome === 'alpine_talus_ridge' || biome === 'red_badlands' || biome === 'flooded_quarry_flats') &&
+          !isInsideAnyLandmarkClearZone(vx, vz, 6)
+        ) {
+          const hN = lz > 0 ? colGy[((lz - 1) << 4) | lx] : sampleInfiniteTerrainHeightVy(vx, vz - 1, effSeed);
+          const hS = sampleInfiniteTerrainHeightVy(vx, vz + 1, effSeed);
+          const hW = lx > 0 ? colGy[(lz << 4) | (lx - 1)] : sampleInfiniteTerrainHeightVy(vx - 1, vz, effSeed);
+          const hE = sampleInfiniteTerrainHeightVy(vx + 1, vz, effSeed);
+          const maxHigher = Math.max(hN, hS, hW, hE);
+          const minLower = Math.min(hN, hS, hW, hE);
+          if (maxHigher - gy === 1 && gy - minLower <= 1 && gy + 1 < WORLD_VY && world.getBlock(vx, gy + 1, vz) === BLOCK_IDS.AIR) {
+            const topMat = world.getBlock(vx, gy, vz);
+            if (
+              topMat === BLOCK_IDS.ALPINE_SCREE ||
+              topMat === BLOCK_IDS.WIND_RIVER_GRANITE ||
+              topMat === BLOCK_IDS.RED_DESERT_SANDSTONE ||
+              topMat === BLOCK_IDS.MADISON_LIMESTONE ||
+              topMat === BLOCK_IDS.COLUMBIA_BASALT
+            ) {
+              const rockSlab = resolveCaveRockSlab(topMat);
+              world.setBlock(vx, gy + 1, vz, rockSlab, false);
+              world.setSlabHalf(vx, gy + 1, vz, 'bottom');
+            }
+          }
+        }
+
+        // Spacious Realistic Geological Caves (zero neon crystals/mushrooms/clutter!)
+        if (gy >= 12 && !isInsideAnyLandmarkClearZone(vx, vz, 10)) {
           const dripSeed = hashInt(vx, vz, effSeed + 5113);
-          const wx = vx + Math.sin(vz * 0.024 + effSeed * 0.11) * 14.0;
-          const wz = vz + Math.cos(vx * 0.024 - effSeed * 0.17) * 14.0;
-
-          // Dynamic corridor width modulator (narrow crawlways opening into sweeping chambers)
-          const sizeMod =
-            0.78 +
-            0.62 * (0.5 + 0.5 * Math.sin(vx * 0.031 - vz * 0.027 + effSeed * 0.21)) +
-            0.35 * Math.sin(vx * 0.072 + vz * 0.064 + effSeed * 0.37);
-
-          // Tunnel network A: winding upper/mid arterial cave tunnels connecting to hillside cave mouths
-          const wormA = Math.abs(Math.sin(wx * 0.036 + Math.cos(wz * 0.029 + effSeed * 0.19) * 1.55));
-          // Tunnel network B: deep cross-cutting subterranean galleries
-          const wormB = Math.abs(Math.cos(wz * 0.039 + Math.sin(wx * 0.031 - effSeed * 0.23) * 1.6));
-          // Surface entrance modulator: carves natural walk-in cave mouths on hills & cliff faces
-          const mouthWave =
-            Math.sin(vx * 0.017 + effSeed * 0.07) * Math.cos(vz * 0.017 - effSeed * 0.09) +
-            Math.sin((vx - vz) * 0.011 + effSeed * 0.13) * 0.45;
           const nearRoadMouth =
-            sampleRoadAt(vx, vz, effSeed) !== null ||
-            sampleRoadAt(vx + 2, vz, effSeed) !== null ||
-            sampleRoadAt(vx - 2, vz, effSeed) !== null ||
-            sampleRoadAt(vx, vz + 2, effSeed) !== null ||
-            sampleRoadAt(vx, vz - 2, effSeed) !== null;
+            gy >= WATER_LEVEL_VY + 8 &&
+            (sampleRoadAt(vx, vz, effSeed) !== null ||
+              sampleRoadAt(vx + 2, vz, effSeed) !== null ||
+              sampleRoadAt(vx - 2, vz, effSeed) !== null ||
+              sampleRoadAt(vx, vz + 2, effSeed) !== null ||
+              sampleRoadAt(vx, vz - 2, effSeed) !== null);
           const ox = vx - 120;
           const oz = vz - 120;
-          const isSurfaceMouth =
-            !nearRoadMouth &&
-            gy >= WATER_LEVEL_VY + 4 &&
-            ox * ox + oz * oz > 484 &&
-            wormA < 0.21 &&
-            mouthWave > 0.70;
-
-          const mouthLift = mouthWave > 0.42 ? Math.min(1, (mouthWave - 0.42) / 0.46) : 0;
-          const tunnelAY = Math.round(
-            (20 + Math.sin(wx * 0.022 - wz * 0.019 + effSeed * 0.05) * 7.0) * (1 - mouthLift) +
-              (gy - 1.5) * mouthLift,
-          );
-          const tunnelBY = Math.round(12 + Math.cos(wx * 0.025 + wz * 0.023 + effSeed * 0.15) * 5.8);
-
-          // Vaulted multi-tiered cavern pockets
-          const chamberNoise =
-            Math.sin(vx * 0.044 + effSeed * 0.13) * Math.cos(vz * 0.044 - effSeed * 0.17) +
-            Math.sin((vx + vz) * 0.088 + effSeed * 0.31) * 0.36;
-
-          const maxCarveTop = isSurfaceMouth ? gy + 1 : Math.min(gy - 4, WATER_LEVEL_VY - 2);
-          const carveColumnRanges: Array<{ floorY: number; ceilY: number; isWetPool: boolean; isEntrance: boolean }> = [];
-
-          // Keep underground water genuinely RARE (small secluded grotto pools instead of flooded tunnels)
-          const rarePoolNoise = Math.sin(vx * 0.095 + effSeed * 0.43) * Math.cos(vz * 0.095 - effSeed * 0.59);
-
-          if (wormA < 0.185 && maxCarveTop >= 5) {
-            const rad = Math.max(2, Math.round((1 - wormA / 0.185) * 4.2 * sizeMod));
-            const fY = Math.max(4, tunnelAY - Math.max(2, Math.round(rad * 0.75)));
-            const cY = Math.min(maxCarveTop, tunnelAY + rad + 1);
-            if (cY - fY >= 3) {
-              carveColumnRanges.push({
-                floorY: fY,
-                ceilY: cY,
-                isWetPool: fY <= 7 && rarePoolNoise > 0.90 && wormA < 0.04,
-                isEntrance: isSurfaceMouth,
-              });
-            }
-          }
-          if (wormB < 0.175 && gy >= WATER_LEVEL_VY - 1) {
-            const rad = Math.max(2, Math.round((1 - wormB / 0.175) * 4.5 * sizeMod));
-            const fY = Math.max(3, tunnelBY - Math.max(2, Math.round(rad * 0.72)));
-            const cY = Math.min(Math.min(gy - 5, WATER_LEVEL_VY - 3), tunnelBY + rad + 1);
-            if (cY - fY >= 3) {
-              carveColumnRanges.push({
-                floorY: fY,
-                ceilY: cY,
-                isWetPool: fY <= 6 && rarePoolNoise > 0.92 && wormB < 0.045,
-                isEntrance: false,
-              });
-            }
-          }
-          if (chamberNoise > 0.68 && gy >= WATER_LEVEL_VY) {
-            const chamberHeight = Math.round((chamberNoise - 0.68) * 24 * Math.min(1.35, sizeMod));
-            const fY = Math.max(4, 6 + Math.round(Math.sin(vx * 0.07 - vz * 0.06) * 2));
-            const cY = Math.min(gy - 6, 15 + chamberHeight);
-            if (cY - fY >= 4) {
-              carveColumnRanges.push({
-                floorY: fY,
-                ceilY: cY,
-                isWetPool: chamberNoise > 0.96 && rarePoolNoise > 0.72,
-                isEntrance: false,
-              });
-            }
-          }
+          const carveColumnRanges = evaluateCaveColumn({
+            vx,
+            vz,
+            gy,
+            waterLevelVy: WATER_LEVEL_VY,
+            seed: effSeed,
+            nearRoad: nearRoadMouth,
+            distSqFromCrash: ox * ox + oz * oz,
+          });
 
           for (const seg of carveColumnRanges) {
+            const palette = CAVE_BIOME_PALETTES[seg.caveBiome];
+            const wallIdx = Math.min(palette.wallBlocks.length - 1, Math.floor(dripSeed * palette.wallBlocks.length));
+            const floorIdx = Math.min(
+              palette.floorBlocks.length - 1,
+              Math.floor(hashInt(vx, vz, effSeed + 6173) * palette.floorBlocks.length),
+            );
+            const wallMat = palette.wallBlocks[wallIdx];
+            const floorMat = palette.floorBlocks[floorIdx];
+
             for (let y = seg.floorY; y <= seg.ceilY; y++) {
               const cur = world.getBlock(vx, y, vz);
               if (cur === BLOCK_IDS.AIR) continue;
@@ -3246,71 +3387,75 @@ export function generateWyomingWorld(
                 world.setBlock(vx, y, vz, BLOCK_IDS.AIR, false);
               }
             }
-            // Varied cavern rock walls: cave stone, mossy limestone & occasional dry basalt ribs
+
+            // Cohesive natural rock ceilings, walls & floors
             if (seg.ceilY + 1 <= gy - 1) {
-              world.setBlock(
-                vx,
-                seg.ceilY + 1,
-                vz,
-                dripSeed > 0.72 ? BLOCK_IDS.WET_LIMESTONE : dripSeed < 0.16 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.CAVE_STONE,
-                false,
-              );
+              const ceilBlock =
+                seg.drippingCeiling && dripSeed > 0.78 ? BLOCK_IDS.WET_LIMESTONE : wallMat;
+              world.setBlock(vx, seg.ceilY + 1, vz, ceilBlock, false);
             }
             if (seg.floorY - 1 >= 2) {
-              world.setBlock(
-                vx,
-                seg.floorY - 1,
-                vz,
-                dripSeed < 0.28 ? BLOCK_IDS.MOSSY_CAVE_STONE : dripSeed > 0.88 ? BLOCK_IDS.COLUMBIA_BASALT : BLOCK_IDS.CAVE_STONE,
-                false,
-              );
+              world.setBlock(vx, seg.floorY - 1, vz, floorMat, false);
             }
-            // Hanging stalactites, stalagmites, dripstone pillars & glowing mineral crystal clusters
-            if (dripSeed > 0.82 && seg.ceilY < gy && world.getBlock(vx, seg.ceilY, vz) === BLOCK_IDS.AIR) {
-              world.setBlock(vx, seg.ceilY, vz, BLOCK_IDS.STALACTITE, false);
-              if (dripSeed > 0.955 && seg.ceilY - seg.floorY >= 5 && !seg.isEntrance) {
-                for (let py = seg.floorY; py <= seg.ceilY; py++) {
-                  if (world.getBlock(vx, py, vz) === BLOCK_IDS.AIR) {
-                    world.setBlock(vx, py, vz, BLOCK_IDS.DRIPSTONE_PILLAR, false);
+
+            // Natural stepped rock slabs on cave floor (bottom half) and ceiling (top half)!
+            const floorCur = world.getBlock(vx, seg.floorY, vz);
+            if (
+              !seg.isWetPool &&
+              seg.ceilY - seg.floorY >= 4 &&
+              floorCur === BLOCK_IDS.AIR &&
+              dripSeed > 0.16 &&
+              dripSeed < 0.34
+            ) {
+              world.setBlock(vx, seg.floorY, vz, resolveCaveRockSlab(floorMat), false);
+              world.setSlabHalf(vx, seg.floorY, vz, 'bottom');
+            }
+            if (
+              seg.ceilY < gy &&
+              seg.ceilY - seg.floorY >= 4 &&
+              world.getBlock(vx, seg.ceilY, vz) === BLOCK_IDS.AIR
+            ) {
+              if (dripSeed > 0.62 && dripSeed < 0.78) {
+                // Top-half hanging rock ceiling slab for organic vaulted cave roofs
+                world.setBlock(vx, seg.ceilY, vz, resolveCaveRockSlab(wallMat), false);
+                world.setSlabHalf(vx, seg.ceilY, vz, 'top');
+              } else if (dripSeed > 0.89 && (seg.caveBiome === 'karst_limestone' || seg.caveBiome === 'deep_slate_rift')) {
+                // Sparse realistic limestone stalactites
+                world.setBlock(vx, seg.ceilY, vz, BLOCK_IDS.STALACTITE, false);
+                if (dripSeed > 0.978 && seg.ceilY - seg.floorY >= 6 && !seg.isEntrance) {
+                  for (let py = seg.floorY; py <= seg.ceilY; py++) {
+                    if (world.getBlock(vx, py, vz) === BLOCK_IDS.AIR) {
+                      world.setBlock(vx, py, vz, BLOCK_IDS.DRIPSTONE_PILLAR, false);
+                    }
                   }
                 }
               }
             }
-            const floorCur = world.getBlock(vx, seg.floorY, vz);
-            if (seg.isEntrance && floorCur === BLOCK_IDS.AIR && dripSeed > 0.24 && dripSeed < 0.44) {
-              world.setBlock(vx, seg.floorY, vz, dripSeed < 0.27 ? BLOCK_IDS.PSILOCYBIN_MUSHROOM : BLOCK_IDS.BRACKEN_FERN, false);
-            } else if (!seg.isEntrance && (floorCur === BLOCK_IDS.AIR || floorCur === BLOCK_IDS.SNOWMELT_WATER)) {
-              const isFlooded = floorCur === BLOCK_IDS.SNOWMELT_WATER;
-              if (dripSeed < 0.11) {
-                world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.STALAGMITE, false);
-                if (isFlooded) world.setFlowingWater(vx, seg.floorY, vz, 7);
-              } else if (dripSeed > 0.44 && dripSeed < 0.515) {
-                world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.CAVE_CRYSTAL, false);
-                if (isFlooded) world.setFlowingWater(vx, seg.floorY, vz, 7);
-              } else if (!isFlooded && dripSeed > 0.74 && dripSeed < 0.775) {
-                world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
-              }
-            }
-            // Dry underground explorer camps & supply stashes in vaulted caverns
+
+            // Sparse realistic stalagmites (zero neon crystals, zero glowing mushrooms!)
             if (
-              chamberNoise > 0.74 &&
-              !seg.isWetPool &&
               !seg.isEntrance &&
-              seg.ceilY - seg.floorY >= 5 &&
-              Math.abs(vx % 28) === 14 &&
-              Math.abs(vz % 28) === 14 &&
-              hashInt(vx, vz, effSeed + 9041) > 0.48
+              !seg.isWetPool &&
+              floorCur === BLOCK_IDS.AIR &&
+              world.getBlock(vx, seg.floorY, vz) === BLOCK_IDS.AIR &&
+              dripSeed < 0.055
             ) {
-              world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.TORCH_POST, false);
-              if (world.getBlock(vx + 1, seg.floorY, vz) === BLOCK_IDS.AIR) {
-                world.setBlock(vx + 1, seg.floorY, vz, BLOCK_IDS.MILITARY_SUPPLY_CRATE, false);
-              }
-              if (world.getBlock(vx - 1, seg.floorY, vz) === BLOCK_IDS.AIR) {
-                world.setBlock(vx - 1, seg.floorY, vz, BLOCK_IDS.PINE_TIMBER_POST, false);
-              }
-              for (let py = seg.floorY; py <= seg.ceilY; py++) {
-                if (world.getBlock(vx, py, vz - 2) === BLOCK_IDS.AIR) {
-                  world.setBlock(vx, py, vz - 2, BLOCK_IDS.PINE_TIMBER_POST, false);
+              world.setBlock(vx, seg.floorY, vz, BLOCK_IDS.STALAGMITE, false);
+            }
+
+            // Occasional weathered timber support frame only in rare abandoned mine drifts
+            if (seg.hasMineSupport && !seg.isEntrance && seg.ceilY - seg.floorY >= 4) {
+              const spanZ = Math.abs(vz % 8);
+              if (spanZ === 1 || spanZ === 5) {
+                for (let py = seg.floorY; py <= Math.min(seg.ceilY, seg.floorY + 4); py++) {
+                  if (world.getBlock(vx, py, vz) === BLOCK_IDS.AIR) {
+                    world.setBlock(vx, py, vz, BLOCK_IDS.MINE_TIMBER_BRACE, false);
+                  }
+                }
+              } else if (spanZ >= 2 && spanZ <= 4) {
+                const beamY = Math.min(seg.ceilY, seg.floorY + 4);
+                if (world.getBlock(vx, beamY, vz) === BLOCK_IDS.AIR) {
+                  world.setBlock(vx, beamY, vz, BLOCK_IDS.MINE_TIMBER_BRACE, false);
                 }
               }
             }
@@ -3726,8 +3871,6 @@ export function generateWyomingWorld(
         const patchMacro = smoothNoise(vx * 0.068, vz * 0.068, effSeed + 7103);
         const patchMicro = smoothNoise(vx * 0.21, vz * 0.21, effSeed + 7121);
         const lushness = patchMacro * 0.65 + patchMicro * 0.35;
-        const nearWater =
-          sampleCreekFactor(vx, vz, effSeed) < 0.13 || sampleRiverFactor(vx, vz, effSeed) < 0.24;
         const r = hashInt(vx, vz, effSeed + 1337);
         const pRoll = hashInt(vx, vz, effSeed + 4127);
 
@@ -3739,30 +3882,44 @@ export function generateWyomingWorld(
           continue;
         }
 
-        // Skip sparse open dirt/rocky glades naturally so grass forms living clumps instead of a uniform carpet!
+        // Skip sparse open dirt/rocky glades before expensive creek/river checks!
+        if (lushness < 0.22) continue;
+        const nearWater =
+          sampleCreekFactor(vx, vz, effSeed) < 0.13 || sampleRiverFactor(vx, vz, effSeed) < 0.24;
         if (lushness < (nearWater ? 0.22 : 0.36)) continue;
 
         if (biome === 'river_meadow') {
           if (r > 0.982 && lushness > 0.56) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.HUCKLEBERRY_BUSH_RIPE, false);
           else if (r > 0.964 && lushness > 0.5) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+          else if (r > 0.957 && patchMicro > 0.55) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.SILVER_SAGEBRUSH, false);
           else if (r > 0.954) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.COW_PATTY, false);
           else if (r > 0.950 && nearWater && hashInt(vx, vz, effSeed + 4129) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
           else if (r > 0.946 && nearWater && hashInt(vx, vz, effSeed + 4133) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
-          else if (r > 0.86 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.YARROW, false);
-          else if (r > 0.91 && nearWater && hashInt(vx, vz, effSeed + 4181) > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+          else if (r > 0.935 && patchMacro > 0.62) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4169) > 0.55 ? BLOCK_IDS.TALL_RABBITBRUSH : BLOCK_IDS.RUBBER_RABBITBRUSH, false);
+          else if (r > 0.86 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4171) > 0.58 ? BLOCK_IDS.TALL_YARROW : BLOCK_IDS.YARROW, false);
+          else if (r > 0.91 && nearWater && hashInt(vx, vz, effSeed + 4181) > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_PRAIRIE_REED, false);
+          else if (r > 0.82 && patchMacro > 0.58 && hashInt(vx, vz, effSeed + 4199) > 0.62) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_WILD_WHEAT, false);
           else if (r > 0.62 - lushness * 0.36) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'conifer_forest') {
           if (r > 0.98 && lushness > 0.55) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.HUCKLEBERRY_BUSH_RIPE, false);
-          else if (r > 0.965) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+          else if (r > 0.968) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+          else if (r > 0.961 && patchMicro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.WESTERN_JUNIPER_SHRUB, false);
+          else if (r > 0.955 && patchMacro > 0.54) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.MOUNTAIN_MAHOGANY, false);
           else if (r > 0.958 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4139) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
           else if (r > 0.952 && patchMacro > 0.60 && hashInt(vx, vz, effSeed + 4153) > 0.76) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.LIONS_MANE_MUSHROOM, false);
           else if (r > 0.948 && patchMicro > 0.64 && hashInt(vx, vz, effSeed + 4157) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
-          else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4183) > 0.48) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+          else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4183) > 0.56) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_WOODLAND_FERN, false);
+          else if (r > 0.91 - lushness * 0.08 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4183) > 0.42) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
           else if (r > 0.74 - lushness * 0.30) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'sage_plains') {
-          if (r > 0.984) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
-          else if (r > 0.86 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BIG_SAGEBRUSH, false);
-          else if (r > 0.84 && patchMicro > 0.65) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.YARROW, false);
+          if (r > 0.986) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BERRY_BUSH_RIPE, false);
+          else if (r > 0.962 && patchMicro > 0.58) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.MOUNTAIN_MAHOGANY, false);
+          else if (r > 0.935 && patchMacro > 0.55) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4205) > 0.52 ? BLOCK_IDS.TALL_RABBITBRUSH : BLOCK_IDS.RUBBER_RABBITBRUSH, false);
+          else if (r > 0.908 && patchMicro > 0.48) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4207) > 0.55 ? BLOCK_IDS.TALL_SAGEBRUSH : BLOCK_IDS.SILVER_SAGEBRUSH, false);
+          else if (r > 0.888 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.WESTERN_JUNIPER_SHRUB, false);
+          else if (r > 0.85 && patchMacro > 0.50) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4209) > 0.66 ? BLOCK_IDS.TALL_SAGEBRUSH : BLOCK_IDS.BIG_SAGEBRUSH, false);
+          else if (r > 0.84 && patchMicro > 0.65) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4213) > 0.55 ? BLOCK_IDS.TALL_YARROW : BLOCK_IDS.YARROW, false);
+          else if (r > 0.80 && patchMacro > 0.62 && hashInt(vx, vz, effSeed + 4211) > 0.64) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.TALL_WILD_WHEAT, false);
           else if (r > 0.74 - lushness * 0.3) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'red_badlands') {
           if (r > 0.988 && lx >= 3 && lx <= 12 && lz >= 3 && lz <= 12 && gy + 8 < WORLD_VY) {
@@ -3792,7 +3949,7 @@ export function generateWyomingWorld(
           if (r > 0.962 && hashInt(vx, vz, effSeed + 4159) > 0.72) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.REISHI_MUSHROOM, false);
           else if (r > 0.950 && hashInt(vx, vz, effSeed + 4177) > 0.75) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.PSILOCYBIN_MUSHROOM, false);
           else if (r > 0.942 && hashInt(vx, vz, effSeed + 4201) > 0.78) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.AMANITA_MUSHROOM, false);
-          else if (r > 0.90 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BRACKEN_FERN, false);
+          else if (r > 0.90 && patchMacro > 0.52) world.setBlock(vx, gy + 1, vz, hashInt(vx, vz, effSeed + 4219) > 0.55 ? BLOCK_IDS.TALL_PRAIRIE_REED : BLOCK_IDS.BRACKEN_FERN, false);
           else if (r > 0.66) world.setBlock(vx, gy + 1, vz, BLOCK_IDS.BUFFALO_GRASS, false);
         } else if (biome === 'scorched_timber_burn') {
           if (r > 0.968) {
@@ -4020,6 +4177,9 @@ export function generateWyomingWorld(
 
   allowAsyncLandmarkQueue = true;
 
+  let _streamTopCx = new Int32Array(16);
+  let _streamTopCz = new Int32Array(16);
+  let _streamTopScore = new Float32Array(16);
   const streamAround = (
     worldX: number,
     worldZ: number,
@@ -4063,34 +4223,49 @@ export function generateWyomingWorld(
       }
     }
 
-    // Collect missing chunk candidates within radius and prioritize chunks directly in front of the player's view!
-    const candidates: Array<{ cx: number; cz: number; score: number }> = [];
+    // Select top-K missing chunk columns directly ahead of the camera using zero-allocation insertion scan
+    const kMax = Math.max(0, maxColsPerTick);
+    const topCx = _streamTopCx.length >= kMax ? _streamTopCx : (_streamTopCx = new Int32Array(Math.max(16, kMax)));
+    const topCz = _streamTopCz.length >= kMax ? _streamTopCz : (_streamTopCz = new Int32Array(Math.max(16, kMax)));
+    const topScore = _streamTopScore.length >= kMax ? _streamTopScore : (_streamTopScore = new Float32Array(Math.max(16, kMax)));
+    let topCount = 0;
     const rSqMax = loadRadiusChunks * loadRadiusChunks + 2;
-    for (let dz = -loadRadiusChunks; dz <= loadRadiusChunks; dz++) {
-      for (let dx = -loadRadiusChunks; dx <= loadRadiusChunks; dx++) {
-        const dSq = dx * dx + dz * dz;
-        if (dSq > rSqMax) continue;
-        const cx = centerCx + dx;
-        const cz = centerCz + dz;
-        if (world.isColumnGenerated(cx, cz)) continue;
-        const dist = Math.sqrt(dSq);
-        let score = dist;
-        if (hasLook && dist > 0.5) {
-          const dot = (dx * lx + dz * lz) / dist;
-          // Strongly prioritize chunks ahead of camera view frustum!
-          score -= dot * 2.6;
+    if (kMax > 0) {
+      for (let dz = -loadRadiusChunks; dz <= loadRadiusChunks; dz++) {
+        for (let dx = -loadRadiusChunks; dx <= loadRadiusChunks; dx++) {
+          const dSq = dx * dx + dz * dz;
+          if (dSq > rSqMax) continue;
+          const cx = centerCx + dx;
+          const cz = centerCz + dz;
+          if (world.isColumnGenerated(cx, cz)) continue;
+          const dist = Math.sqrt(dSq);
+          let score = dist;
+          if (hasLook && dist > 0.5) {
+            const dot = (dx * lx + dz * lz) / dist;
+            // Strongly prioritize chunks ahead of camera view frustum!
+            score -= dot * 2.6;
+          }
+          if (topCount < kMax || score < topScore[topCount - 1]) {
+            let pos = topCount < kMax ? topCount++ : kMax - 1;
+            while (pos > 0 && score < topScore[pos - 1]) {
+              topCx[pos] = topCx[pos - 1];
+              topCz[pos] = topCz[pos - 1];
+              topScore[pos] = topScore[pos - 1];
+              pos--;
+            }
+            topCx[pos] = cx;
+            topCz[pos] = cz;
+            topScore[pos] = score;
+          }
         }
-        candidates.push({ cx, cz, score });
       }
-    }
-    candidates.sort((a, b) => a.score - b.score);
-
-    const limit = Math.min(maxColsPerTick, candidates.length);
-    for (let i = 0; i < limit; i++) {
-      const c = candidates[i];
-      if (!world.isColumnGenerated(c.cx, c.cz)) {
-        world.ensureColumn(c.cx, c.cz);
-        generatedCols++;
+      for (let i = 0; i < topCount; i++) {
+        const tcx = topCx[i];
+        const tcz = topCz[i];
+        if (!world.isColumnGenerated(tcx, tcz)) {
+          world.ensureColumn(tcx, tcz);
+          generatedCols++;
+        }
       }
     }
 

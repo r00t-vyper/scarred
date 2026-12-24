@@ -288,16 +288,24 @@ export interface WaterTowerLadderZone {
  * the voxel water tower 3D model (+Z side), extending slightly above the catwalk deck
  * so players step smoothly over the rim through the open hatch.
  */
-export function getWaterTowerLadderZone(wx: number, wy: number, wz: number): WaterTowerLadderZone {
+export function getWaterTowerLadderZone(wx: number, wy: number, wz: number, yaw = 0): WaterTowerLadderZone {
   const { catwalkHeightM, ladderOffsetZM } = WATER_TOWER_DIMS;
-  const lz = wz + ladderOffsetZM;
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
+  // Rotate local ladder center (0, ladderOffsetZM) by yaw around (wx, wz)
+  const lcx = wx + sinY * ladderOffsetZM;
+  const lcz = wz + cosY * ladderOffsetZM;
+  const halfW = 0.56;
+  const halfD = 0.58;
+  const extX = Math.abs(cosY) * halfW + Math.abs(sinY) * halfD;
+  const extZ = Math.abs(sinY) * halfW + Math.abs(cosY) * halfD;
   return {
-    minX: wx - 0.44,
-    maxX: wx + 0.44,
+    minX: lcx - extX,
+    maxX: lcx + extX,
     minY: wy,
-    maxY: wy + catwalkHeightM + 0.95,
-    minZ: lz - 0.36,
-    maxZ: lz + 0.56,
+    maxY: wy + catwalkHeightM + 1.15,
+    minZ: lcz - extZ,
+    maxZ: lcz + extZ,
   };
 }
 
@@ -324,7 +332,7 @@ export function isOnWaterTowerLadder(zone: WaterTowerLadderZone, x: number, y: n
  * - Waist-high outer safety handrail rim leaving the hatch gap open
  * - Stepped voxel roof tiers
  */
-export function getWaterTowerColliderBoxes(wx: number, wy: number, wz: number): SolidColliderBox[] {
+export function getWaterTowerColliderBoxes(wx: number, wy: number, wz: number, yaw = 0): SolidColliderBox[] {
   const {
     catwalkHeightM,
     tankHeightM,
@@ -337,6 +345,23 @@ export function getWaterTowerColliderBoxes(wx: number, wy: number, wz: number): 
     ladderOffsetZM,
   } = WATER_TOWER_DIMS;
   const boxes: SolidColliderBox[] = [];
+  const sinY = Math.sin(yaw);
+  const cosY = Math.cos(yaw);
+  const pushLocalBox = (minX: number, maxX: number, minY: number, maxY: number, minZ: number, maxZ: number) => {
+    if (Math.abs(yaw) < 1e-4) {
+      boxes.push({ minX: wx + minX, maxX: wx + maxX, minY, maxY, minZ: wz + minZ, maxZ: wz + maxZ });
+      return;
+    }
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const hx = (maxX - minX) * 0.5;
+    const hz = (maxZ - minZ) * 0.5;
+    const rcx = wx + cx * cosY + cz * sinY;
+    const rcz = wz - cx * sinY + cz * cosY;
+    const rhx = Math.abs(cosY) * hx + Math.abs(sinY) * hz;
+    const rhz = Math.abs(sinY) * hx + Math.abs(cosY) * hz;
+    boxes.push({ minX: rcx - rhx, maxX: rcx + rhx, minY, maxY, minZ: rcz - rhz, maxZ: rcz + rhz });
+  };
 
   // 1. Central riser pipe (tight shaft from ground pad to bottom of bowl)
   const riserTop = wy + catwalkHeightM - bowlDepthM * 0.4;
@@ -579,6 +604,13 @@ export function getWaterTowerColliderBoxes(wx: number, wy: number, wz: number): 
       { minX: wx + sp - gh, maxX: wx + sp + gh, minY: gy - gh, maxY: gy + gh, minZ: wz - sp, maxZ: wz + sp },
     );
   }
+
+  // 9. Solid ladder backing & side rail collision boxes (stops players walking/falling straight through the ladder!)
+  // Leaves the top hatch above deckBot completely open so pressing W steps smoothly onto the catwalk deck.
+  const ladderSolidTopY = wy + catwalkHeightM - 0.30;
+  pushLocalBox(-0.34, 0.34, wy, ladderSolidTopY, ladderOffsetZM - 0.16, ladderOffsetZM - 0.04);
+  pushLocalBox(-0.38, -0.26, wy, wy + catwalkHeightM + 0.95, ladderOffsetZM - 0.10, ladderOffsetZM + 0.10);
+  pushLocalBox(0.26, 0.38, wy, wy + catwalkHeightM + 0.95, ladderOffsetZM - 0.10, ladderOffsetZM + 0.10);
 
   return boxes;
 }

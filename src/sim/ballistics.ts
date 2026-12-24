@@ -725,7 +725,7 @@ export function stepBallistics(
       } else {
         // Armor mitigation on raiders unless defeated by rifle/high penClass
         const armorMit = closestRaider.zone === 'torso' && p.armorPenClass < 3 ? 0.62 : 1.0;
-        const res = applyRaiderHit(closestRaider.ent, closestRaider.zone, keJ * armorMit, ndx, ndz, world);
+        const res = applyRaiderHit(closestRaider.ent, closestRaider.zone, keJ * armorMit, ndx, ndz, world, { goreLimb: locLimb });
         let severedNow: GoreLimbKind | undefined;
         if (goreCapable && (res.killed || closestRaider.zone === 'limbs' || closestRaider.zone === 'head')) {
           const sev = (closestRaider.ent.severedLimbs ??= {});
@@ -817,7 +817,7 @@ export function stepBallistics(
         });
       } else {
         const zoneMult = closestAnimal.zone === 'head' ? 1.85 : 1.0;
-        const res = applyAnimalHit(closestAnimal.ent, keJ * zoneMult, p.x, p.z);
+        const res = applyAnimalHit(closestAnimal.ent, keJ, p.x, p.z, closestAnimal.zone, world);
         let severedNow: GoreLimbKind | undefined;
         if (goreCapable && (res.killed || closestAnimal.zone === 'head' || closestAnimal.zone === 'limbs')) {
           const sev = (closestAnimal.ent.severedLimbs ??= {});

@@ -7,7 +7,7 @@
  * using verified, stable Chromium ANGLE switches with no unsafe WebGPU or SwiftShader forcing.
  */
 
-const VALID_BACKENDS = new Set(['auto', 'dx11', 'vulkan', 'opengl']);
+const VALID_BACKENDS = new Set(['auto', 'dx11', 'dx12', 'vulkan', 'opengl']);
 const VALID_LATENCY = new Set(['off', 'on', 'boost']);
 
 const DEFAULT_GPU_PREFS = Object.freeze({
@@ -20,6 +20,7 @@ const DEFAULT_GPU_PREFS = Object.freeze({
   resolutionPreset: 'native',
   fullscreen: true,
   vulkanFailedOnce: false,
+  dx12FailedOnce: false,
 });
 
 function sanitizeGpuPrefs(raw) {
@@ -46,6 +47,7 @@ function sanitizeGpuPrefs(raw) {
     resolutionPreset: typeof input.resolutionPreset === 'string' ? input.resolutionPreset : 'native',
     fullscreen: input.fullscreen !== false,
     vulkanFailedOnce: Boolean(input.vulkanFailedOnce),
+    dx12FailedOnce: Boolean(input.dx12FailedOnce),
   };
 }
 
@@ -60,6 +62,7 @@ function applyCliOverrides(prefs, argv) {
     if (arg.startsWith('--backend=')) {
       const val = arg.slice('--backend='.length).trim().toLowerCase();
       if (val === 'd3d11') next.graphicsBackend = 'dx11';
+      else if (val === 'd3d12' || val === 'd3d11on12' || val === 'dx12') next.graphicsBackend = 'dx12';
       else if (val === 'gl') next.graphicsBackend = 'opengl';
       else if (VALID_BACKENDS.has(val)) next.graphicsBackend = val;
     } else if (arg === '--unlock-fps' || arg === '--disable-vsync') {
@@ -80,14 +83,17 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
   const prefs = sanitizeGpuPrefs(rawPrefs);
   let effectiveBackend = prefs.graphicsBackend;
 
-  // Automatic safety fallback if Vulkan crashed the GPU process on the previous boot
+  // Automatic safety fallback if Vulkan or DX12 crashed the GPU process on the previous boot
   if (effectiveBackend === 'vulkan' && prefs.vulkanFailedOnce) {
+    effectiveBackend = platform === 'win32' ? 'dx11' : 'opengl';
+  } else if (effectiveBackend === 'dx12' && (prefs.dx12FailedOnce || platform !== 'win32')) {
     effectiveBackend = platform === 'win32' ? 'dx11' : 'opengl';
   }
 
   const switches = [
     ['enable-gpu-rasterization', null],
     ['ignore-gpu-blocklist', null],
+    ['enable-accelerated-2d-canvas', null],
   ];
 
   // Keep renderer responsive during MP hosting / uncapped mode without forcing unnecessary background burn
@@ -114,6 +120,9 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
     // Skia 2D compositor and DWM swapchain onto ANGLE-Vulkan and cause severe Windows stalls/flickers.
     switches.push(['enable-features', 'Vulkan']);
     switches.push(['disable-features', 'VulkanFromANGLE,DefaultANGLEVulkan']);
+  } else if (effectiveBackend === 'dx12') {
+    switches.push(['use-gl', 'angle']);
+    switches.push(['use-angle', 'd3d11on12']);
   } else if (effectiveBackend === 'dx11') {
     switches.push(['use-gl', 'angle']);
     switches.push(['use-angle', 'd3d11']);
@@ -126,12 +135,10 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
     switches.push(['use-angle', 'd3d11']);
   }
 
-  // Unlock full Windows hardware refresh / FPS when VSync is explicitly off or frame limit exceeds 60 FPS
-  if (!prefs.vsyncEnabled || prefs.frameLimitFps > 60) {
+  // Unlock full Windows hardware refresh / FPS only when VSync is explicitly off
+  if (!prefs.vsyncEnabled) {
     switches.push(['disable-frame-rate-limit', null]);
-    if (!prefs.vsyncEnabled) {
-      switches.push(['disable-gpu-vsync', null]);
-    }
+    switches.push(['disable-gpu-vsync', null]);
   }
 
   // Hardware overlay promotion lowers DX11/GL latency, but stalls ANGLE-Vulkan on Windows 11
@@ -143,7 +150,9 @@ function buildChromiumGpuSwitches(rawPrefs, platform = process.platform) {
 
   return {
     effectiveBackend,
-    fallbackTriggered: prefs.graphicsBackend === 'vulkan' && effectiveBackend !== 'vulkan',
+    fallbackTriggered:
+      (prefs.graphicsBackend === 'vulkan' || prefs.graphicsBackend === 'dx12') &&
+      effectiveBackend !== prefs.graphicsBackend,
     switches,
     cliFlags,
     prefs,

@@ -60,6 +60,14 @@ import {
   type ServerNetMessage,
 } from '../src/sim/netProtocol';
 import { resetRaiderAiCaches, spawnRaidersAtCamps, stepRaidersAI, type RaiderEntity } from '../src/sim/raiders';
+import {
+  resetNpcAiCaches,
+  spawnFrontierTownNpcs,
+  spawnTravelingTraderSurvivor,
+  spawnWanderingSurvivorGroup,
+  stepTownNpcsCombat,
+  type FrontierNpc,
+} from '../src/sim/npcs';
 import { solveStructuralCollapse } from '../src/sim/structuralPhysics';
 import {
   formatTerrariaDeathMessage,
@@ -292,6 +300,7 @@ export function attachMultiplayerServer(
   let infected: InfectedEntity[] = [];
   let raiders: RaiderEntity[] = [];
   let wildlife: WildlifeEntity[] = [];
+  let npcs: FrontierNpc[] = [];
   let birds: SkyBirdEntity[] = [];
   const infectedById = new Map<number | string, InfectedEntity>();
   const raidersById = new Map<number | string, RaiderEntity>();
@@ -311,12 +320,14 @@ export function attachMultiplayerServer(
   const worldDrops = new Map<string, NetWorldDrop>();
   const cookingStations = new Map<string, CookingStationState>();
   const customTeams = new Map<string, CustomTeamDef>();
+  const deathPacks = new Map<string, NetWorldDrop>();
+  const claimedFlags = new Map<string, { q: number; r: number; x: number; y: number; z: number; teamId: string; teamName: string; primaryHex: number; emblemPixels?: string[]; byPlayerId: string }>();
   const cookingStationPositions = new Map<string, { x: number; y: number; z: number }>();
   const containerStates = new Map<string, Array<InventorySlotItem | null>>();
   const containerPositions = new Map<string, { x: number; y: number; z: number }>();
   const bikeStates = new Map<number, {
     id: number;
-    kind: 'bicycle' | 'moped';
+    kind: 'bicycle' | 'moped' | 'kayak';
     x: number;
     y: number;
     z: number;
@@ -327,7 +338,9 @@ export function attachMultiplayerServer(
     mounted: boolean;
     passengerMounted: boolean;
     hasCrate: boolean;
+    lightOn?: boolean;
     riderId: string | null;
+    passengerId: string | null;
   }>();
   const lockManager = new ContainerLockManager();
   const clients = new Map<string, ServerClient>();
@@ -378,10 +391,39 @@ export function attachMultiplayerServer(
       .map((c) => ({ x: c.x, z: c.z, count: 3 }));
     resetInfectedAiCaches();
     resetRaiderAiCaches();
+    resetNpcAiCaches();
     raiders = spawnRaidersAtCamps(genWorld.world, safeCamps, diffHpMult, false);
     const wSpawn = spawnWyomingWildlife(genWorld.world, config.seed, genWorld.spawn.x, genWorld.spawn.z);
     wildlife = wSpawn.animals;
     birds = wSpawn.birds;
+    // Mirror SP frontier town NPCs, wandering survivor pair, and traveling traders in MP
+    const livedInTownPoi =
+      genWorld.pois.find((p) => {
+        if (p.kind !== 'town') return false;
+        const matched = genWorld.towns.find(
+          (t) => Math.hypot(t.cxVx * VOXEL_SIZE - p.x, t.czVx * VOXEL_SIZE - p.z) <= 28,
+        );
+        return !matched?.isAbandoned;
+      }) ?? genWorld.pois.find((p) => p.kind === 'town');
+    npcs = livedInTownPoi ? spawnFrontierTownNpcs(genWorld.world, livedInTownPoi.x, livedInTownPoi.z) : [];
+    const survAng = (config.seed * 0.618) % (Math.PI * 2);
+    const survX = genWorld.spawn.x + Math.cos(survAng) * 44;
+    const survZ = genWorld.spawn.z + Math.sin(survAng) * 44;
+    npcs.push(...spawnWanderingSurvivorGroup(genWorld.world, survX, survZ, 2));
+    const townPois = genWorld.pois.filter((p) => p.kind === 'town');
+    const tradeRoute: Array<{ x: number; z: number }> = townPois.map((p) => ({ x: p.x + 8, z: p.z + 6 }));
+    if (tradeRoute.length === 1) {
+      const tp = townPois[0];
+      const otherPoi = genWorld.pois.find((p) => p.kind === 'ranch' || p.kind === 'suburb' || p.kind === 'checkpoint' || p.kind === 'trailer_park');
+      if (otherPoi) tradeRoute.push({ x: otherPoi.x + 6, z: otherPoi.z + 6 });
+      else tradeRoute.push({ x: tp.x + 90, z: tp.z + 65 });
+    }
+    if (tradeRoute.length >= 2) {
+      npcs.push(spawnTravelingTraderSurvivor(genWorld.world, tradeRoute, 0));
+      if (tradeRoute.length >= 3 || townPois.length >= 2) {
+        npcs.push(spawnTravelingTraderSurvivor(genWorld.world, tradeRoute, 1));
+      }
+    }
     rebuildAiIndexMaps();
     sleepFastForwarding = false;
   };
@@ -433,12 +475,16 @@ export function attachMultiplayerServer(
     const wasOwner = client.isOwner;
     clients.delete(client.id);
     if (client.joined) rebuildJoinedClients();
-    // Release any bike rider ownership held by the departing player
+    // Release any bike rider/passenger ownership held by the departing player
     for (const b of bikeStates.values()) {
       if (b.riderId === client.id) {
         b.riderId = null;
         b.mounted = false;
         b.speed = 0;
+      }
+      if (b.passengerId === client.id) {
+        b.passengerId = null;
+        b.passengerMounted = false;
       }
     }
     const released = lockManager.releaseAllForPlayer(client.id);
@@ -460,6 +506,7 @@ export function attachMultiplayerServer(
           if (joinedClients[i].joinedAtMs < nextOwner.joinedAtMs) nextOwner = joinedClients[i];
         }
         nextOwner.isOwner = true;
+        sendJson(nextOwner.ws, { type: 'owner_update', isOwner: true });
         broadcast({
           type: 'chat',
           speaker: 'SERVER',
@@ -470,12 +517,6 @@ export function attachMultiplayerServer(
       const status = getSleepStatus();
       sleepFastForwarding = status.fastForwarding;
       broadcast({ type: 'sleep_state', status });
-      broadcast({
-        type: 'chat',
-        speaker: 'SERVER',
-        text: `${client.state.name} ${reason}.`,
-        colorHex: 0x9aa6b0,
-      });
     }
     try { client.ws.terminate(); } catch { /* ignore */ }
   };
@@ -686,8 +727,11 @@ export function attachMultiplayerServer(
           const ox = sp.x + Math.cos(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const oz = sp.z + Math.sin(offsetAng) * (joinedCount >= 1 ? 1.8 : 0);
           const rawGroundY = genWorld.world.getGroundHeightAt(ox, oz);
-          const oy = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : sp.y;
+          const groundY = Number.isFinite(rawGroundY) && rawGroundY >= 0 ? rawGroundY : sp.y;
+          const shouldParachute = config.playMode === 'survival';
+          const oy = shouldParachute ? groundY + MP_PARACHUTE_DROP_HEIGHT : groundY;
           client.state.x = ox; client.state.y = oy; client.state.z = oz;
+          client.state.parachute = shouldParachute;
           client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
 
           sendJson(ws, {
@@ -701,12 +745,16 @@ export function attachMultiplayerServer(
             dayCount: climate.dayCount,
             weatherPreset: climate.preset,
             spawn: { x: ox, y: oy, z: oz, yaw: sp.yaw },
+            parachute: shouldParachute,
             players: joinedClients.map((c) => quantizePlayerState(c.state)),
             voxelDeltas: Array.from(voxelDeltas.values()),
             blockFacings: Array.from(blockFacings.values()),
             doors: Array.from(doors.values()),
             pickedLootIds: Array.from(pickedLootIds).slice(-2000),
             worldDrops: Array.from(worldDrops.values()),
+            deathPacks: Array.from(deathPacks.values()),
+            claimedFlags: Array.from(claimedFlags.values()),
+            bikes: Array.from(bikeStates.values()),
             cookingStations: Array.from(cookingStations.values()),
             containerStates: Array.from(containerStates.entries()).map(([containerId, slots]) => ({ containerId, slots })),
             lockedContainers: lockManager.entries(),
@@ -728,6 +776,7 @@ export function attachMultiplayerServer(
         switch (msg.type) {
           case 'input': {
             if (!client.state.alive) return; // Ignore movement updates while dead
+            if (typeof msg.seq === 'number' && msg.seq <= client.state.lastSeq) return;
             const dtSec = Math.max(0.01, Math.min(0.25, (now - client.lastInputTimeMs) / 1000));
             client.lastInputTimeMs = now;
             const vehicleKind = msg.vehicle ?? 'none';
@@ -744,11 +793,22 @@ export function attachMultiplayerServer(
                         ? 10.5
                         : 7.5;
             const maxHorizStep = maxHorizSpeed * dtSec + 2.5;
-            const maxVertStep = (client.state.playMode === 'creative' ? 32 : 24) * dtSec + 3.0;
+            const isAirborneTransition = Boolean(
+              (msg.parachute && !client.state.parachute) ||
+                (msg.creativeFlying && !client.state.creativeFlying),
+            );
+            const isAirborneDrop = Boolean(msg.parachute || client.state.parachute || msg.creativeFlying);
+            const maxVertStep = (client.state.playMode === 'creative' ? 60 : isAirborneDrop ? 72 : 24) * dtSec + (isAirborneDrop ? 16.0 : 3.0);
             const dStepX = msg.x - client.state.x;
             const dStepZ = msg.z - client.state.z;
             const dY = Math.abs(msg.y - client.state.y);
-            if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep && dY <= maxVertStep) {
+            if (isAirborneTransition || (isAirborneDrop && msg.y >= -10 && msg.y <= 180)) {
+              if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep * 4) {
+                client.state.x = msg.x;
+                client.state.z = msg.z;
+              }
+              client.state.y = Math.max(-10, Math.min(180, msg.y));
+            } else if (dStepX * dStepX + dStepZ * dStepZ <= maxHorizStep * maxHorizStep && dY <= maxVertStep) {
               client.state.x = msg.x;
               client.state.y = Math.max(-10, Math.min(180, msg.y));
               client.state.z = msg.z;
@@ -783,6 +843,11 @@ export function attachMultiplayerServer(
             client.state.onLadder = Boolean(msg.onLadder);
             client.state.aiming = Boolean(msg.aiming);
             client.state.shooting = Boolean(msg.shooting);
+            client.state.parachute = Boolean(msg.parachute);
+            client.state.creativeFlying = Boolean(msg.creativeFlying);
+            client.state.paddlePhase = msg.paddlePhase ?? 0;
+            client.state.steerInput = msg.steerInput ?? 0;
+            client.state.isBlocking = Boolean(msg.isBlocking);
             // Server owns HP/alive/team — never accept client-authored HP, suicide, or mid-combat team swap
             if (client.state.godMode) {
               client.state.hp = 100;
@@ -944,6 +1009,8 @@ export function attachMultiplayerServer(
             const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
             if (d > 16) return;
             const facing: NetBlockFacing = { vx: msg.vx, vy: msg.vy, vz: msg.vz, yaw: msg.yaw };
+            genWorld.world.ensureColumn(Math.floor(msg.vx / 16), Math.floor(msg.vz / 16));
+            genWorld.world.setBlockFacing(msg.vx, msg.vy, msg.vz, (((Math.round(msg.yaw) % 4) + 4) % 4) as 0 | 1 | 2 | 3);
             setMapCapped(blockFacings, `${msg.vx},${msg.vy},${msg.vz}`, facing, MAX_BLOCK_FACINGS);
             broadcast({ type: 'block_facing', facing, byPlayerId: id }, id);
             break;
@@ -953,6 +1020,62 @@ export function attachMultiplayerServer(
             if (!client.state.alive || !canDoAction(client, 'door_toggle', 120)) return;
             const d = Math.hypot(msg.vx * VOXEL_SIZE - client.state.x, msg.vz * VOXEL_SIZE - client.state.z);
             if (d > 10) return;
+            genWorld.world.ensureColumn(Math.floor(msg.vx / 16), Math.floor(msg.vz / 16));
+            const existingBid = genWorld.world.getBlock(msg.vx, msg.vy, msg.vz);
+            const openMap: Record<number, number> = {
+              [BLOCK_IDS.PINE_DOOR_PANEL]: BLOCK_IDS.PINE_DOOR_OPEN,
+              [BLOCK_IDS.IRON_DOOR_CLOSED]: BLOCK_IDS.IRON_DOOR_OPEN,
+              [BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED]: BLOCK_IDS.VAULT_BLAST_DOOR_OPEN,
+              [BLOCK_IDS.WOOD_TRAPDOOR_CLOSED]: BLOCK_IDS.WOOD_TRAPDOOR_OPEN,
+              [BLOCK_IDS.VAULT_TRAPDOOR_CLOSED]: BLOCK_IDS.VAULT_TRAPDOOR_OPEN,
+            };
+            const closeMap: Record<number, number> = {
+              [BLOCK_IDS.PINE_DOOR_OPEN]: BLOCK_IDS.PINE_DOOR_PANEL,
+              [BLOCK_IDS.IRON_DOOR_OPEN]: BLOCK_IDS.IRON_DOOR_CLOSED,
+              [BLOCK_IDS.VAULT_BLAST_DOOR_OPEN]: BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED,
+              [BLOCK_IDS.WOOD_TRAPDOOR_OPEN]: BLOCK_IDS.WOOD_TRAPDOOR_CLOSED,
+              [BLOCK_IDS.VAULT_TRAPDOOR_OPEN]: BLOCK_IDS.VAULT_TRAPDOOR_CLOSED,
+            };
+            const nextBid = msg.open ? openMap[existingBid] : closeMap[existingBid];
+            const isDoorBlock =
+              nextBid !== undefined ||
+              existingBid === BLOCK_IDS.PINE_DOOR_PANEL ||
+              existingBid === BLOCK_IDS.PINE_DOOR_OPEN ||
+              existingBid === BLOCK_IDS.IRON_DOOR_CLOSED ||
+              existingBid === BLOCK_IDS.IRON_DOOR_OPEN ||
+              existingBid === BLOCK_IDS.VAULT_BLAST_DOOR_CLOSED ||
+              existingBid === BLOCK_IDS.VAULT_BLAST_DOOR_OPEN ||
+              existingBid === BLOCK_IDS.WOOD_TRAPDOOR_CLOSED ||
+              existingBid === BLOCK_IDS.WOOD_TRAPDOOR_OPEN ||
+              existingBid === BLOCK_IDS.VAULT_TRAPDOOR_CLOSED ||
+              existingBid === BLOCK_IDS.VAULT_TRAPDOOR_OPEN;
+            if (!isDoorBlock && !doors.has(`${msg.vx},${msg.vy},${msg.vz}`)) return;
+            if (nextBid !== undefined) {
+              // Mirror multi-voxel flood-fill on server world so AI pathing & late joiners stay synchronized
+              const q: Array<[number, number, number]> = [[msg.vx, msg.vy, msg.vz]];
+              const seen = new Set<string>([`${msg.vx},${msg.vy},${msg.vz}`]);
+              while (q.length > 0 && seen.size <= 18) {
+                const [cx, cy, cz] = q.shift()!;
+                genWorld.world.setBlock(cx, cy, cz, nextBid, false);
+                const dk = `${cx},${cy},${cz}`;
+                if (voxelDeltas.size < MAX_VOXEL_DELTAS || voxelDeltas.has(dk)) {
+                  voxelDeltas.set(dk, { vx: cx, vy: cy, vz: cz, blockId: nextBid });
+                }
+                const nbrs: Array<[number, number, number]> = [
+                  [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],
+                ];
+                for (let ni = 0; ni < 6; ni++) {
+                  const nx = cx + nbrs[ni][0];
+                  const ny = cy + nbrs[ni][1];
+                  const nz = cz + nbrs[ni][2];
+                  const nk = `${nx},${ny},${nz}`;
+                  if (!seen.has(nk) && genWorld.world.getBlock(nx, ny, nz) === existingBid) {
+                    seen.add(nk);
+                    q.push([nx, ny, nz]);
+                  }
+                }
+              }
+            }
             const key = `${msg.vx},${msg.vy},${msg.vz}`;
             const door: NetDoorState = { vx: msg.vx, vy: msg.vy, vz: msg.vz, open: msg.open };
             setMapCapped(doors, key, door, MAX_DOORS);
@@ -962,7 +1085,11 @@ export function attachMultiplayerServer(
 
           case 'container_open': {
             if (!client.state.alive) return;
-            const pos = containerPositions.get(msg.containerId);
+            let pos = containerPositions.get(msg.containerId);
+            if (!pos && (msg.containerId.startsWith('moped_crate_') || msg.containerId.startsWith('body_') || msg.containerId.startsWith('death_pack_'))) {
+              pos = { x: client.state.x, y: client.state.y, z: client.state.z };
+              containerPositions.set(msg.containerId, pos);
+            }
             if (!pos || Math.hypot(pos.x - client.state.x, pos.z - client.state.z) > 10) {
               sendJson(ws, { type: 'container_lock', containerId: msg.containerId, byPlayerId: null, denied: true });
               return;
@@ -1072,7 +1199,7 @@ export function attachMultiplayerServer(
           }
 
           case 'projectile_fire': {
-            if (!client.state.alive || !canDoAction(client, 'fire', 55)) return;
+            if (!client.state.alive || !canDoAction(client, 'fire', 30)) return;
             const pd = Math.hypot(msg.proj.x - client.state.x, msg.proj.z - client.state.z);
             if (pd > 6) return;
             // Record verified recent shot for hit validation
@@ -1087,8 +1214,9 @@ export function attachMultiplayerServer(
             if (!client.state.alive || !canDoAction(client, 'pvp_hit', 70)) return;
             const target = clients.get(msg.targetId);
             if (!target || !target.joined || !target.state.alive || target.id === id || target.state.godMode) return;
-            // Reject friendly fire ONLY between players sharing a real joined team (pre-team PvP allowed!)
+            // Reject friendly fire ONLY between players sharing a real joined team or custom team
             if (areSameJoinedTeam(client.state.team, target.state.team)) return;
+            if (client.state.customTeamId && client.state.customTeamId === target.state.customTeamId) return;
             const tdx = target.state.x - client.state.x;
             const tdz = target.state.z - client.state.z;
             const distSq = tdx * tdx + tdz * tdz;
@@ -1109,14 +1237,39 @@ export function attachMultiplayerServer(
               target.state.alive = false;
               target.state.anim = 'dead';
               target.state.sleeping = false;
+              const dLen = Math.hypot(tdx, tdz) || 1;
+              const impScale = msg.zone === 'head' ? 6.2 : dmg >= 30 ? 5.2 : 4.2;
+              target.state.deathImpulseX = (tdx / dLen) * impScale;
+              target.state.deathImpulseZ = (tdz / dLen) * impScale;
+              target.state.deathZone = msg.zone;
+              const sev: { head?: boolean; leftArm?: boolean; rightArm?: boolean; leftLeg?: boolean; rightLeg?: boolean } = {};
+              if (msg.zone === 'head' && dmg >= 36) sev.head = true;
+              else if (msg.zone === 'leftArm' && dmg >= 20) sev.leftArm = true;
+              else if (msg.zone === 'rightArm' && dmg >= 20) sev.rightArm = true;
+              else if (msg.zone === 'leftLeg' && dmg >= 20) sev.leftLeg = true;
+              else if (msg.zone === 'rightLeg' && dmg >= 20) sev.rightLeg = true;
+              target.state.severedLimbs = Object.keys(sev).length > 0 ? sev : undefined;
+              broadcast({
+                type: 'player_damage',
+                targetId: target.id,
+                attackerId: id,
+                damage: dmg,
+                hp: nextHp,
+                zone: msg.zone,
+                deathImpulseX: target.state.deathImpulseX,
+                deathImpulseZ: target.state.deathImpulseZ,
+                deathZone: target.state.deathZone,
+                severedLimbs: target.state.severedLimbs,
+              });
+            } else {
+              broadcast({ type: 'player_damage', targetId: target.id, attackerId: id, damage: dmg, hp: nextHp, zone: msg.zone });
             }
-            broadcast({ type: 'player_damage', targetId: target.id, attackerId: id, damage: dmg, hp: nextHp, zone: msg.zone });
             break;
           }
 
           case 'ai_damage': {
-            if (!client.state.alive || !canDoAction(client, 'ai_hit', 45)) return;
-            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 1600);
+            if (!client.state.alive || !canDoAction(client, 'ai_hit', 8)) return;
+            const hasRecentShot = client.recentShots.some((s) => now - s.atMs <= 2200);
             const target =
               msg.kind === 'infected'
                 ? infectedById.get(msg.id)
@@ -1130,11 +1283,16 @@ export function attachMultiplayerServer(
             const tdz = target.z - client.state.z;
             const distSq = tdx * tdx + tdz * tdz;
             if (distSq > 14400) return;
-            if (distSq > 20.25 && !hasRecentShot) return;
-            if (!hasWorldLos(genWorld.world, client.state.x, client.state.y + 1.5, client.state.z, target.x, target.y + 1.0, target.z)) {
-              return;
+            if (distSq > 36 && !hasRecentShot) return;
+            if (distSq > 16) {
+              const eyeY = client.state.y + 1.5;
+              const losOk =
+                hasWorldLos(genWorld.world, client.state.x, eyeY, client.state.z, target.x, target.y + 1.0, target.z) ||
+                hasWorldLos(genWorld.world, client.state.x, eyeY, client.state.z, target.x, target.y + 0.35, target.z) ||
+                hasWorldLos(genWorld.world, client.state.x, eyeY, client.state.z, target.x, target.y + 1.45, target.z);
+              if (!losOk) return;
             }
-            const maxAiDmg = distSq <= 20.25 && !hasRecentShot ? 65 : 160;
+            const maxAiDmg = distSq <= 36 && !hasRecentShot ? 180 : 260;
             const dmg = Math.max(1, Math.min(maxAiDmg, msg.damage));
             target.hp = Math.max(0, target.hp - dmg);
             if (target.hp <= 0) target.alive = false;
@@ -1146,6 +1304,51 @@ export function attachMultiplayerServer(
             const edx = msg.x - client.state.x;
             const edz = msg.z - client.state.z;
             if (edx * edx + edz * edz > 10000) return;
+            const expR = Math.max(2, Math.min(18, msg.radiusM || 6));
+            const expR2 = expR * expR;
+            for (const inf of infectedById.values()) {
+              if (!inf.alive) continue;
+              const dx = inf.x - msg.x;
+              const dz = inf.z - msg.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= expR2) {
+                const falloff = 1 - Math.sqrt(d2) / expR;
+                inf.hp = Math.max(0, inf.hp - Math.round(145 * falloff));
+                if (inf.hp <= 0) inf.alive = false;
+              }
+            }
+            for (const r of raidersById.values()) {
+              if (!r.alive) continue;
+              const dx = r.x - msg.x;
+              const dz = r.z - msg.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= expR2) {
+                const falloff = 1 - Math.sqrt(d2) / expR;
+                r.hp = Math.max(0, r.hp - Math.round(135 * falloff));
+                if (r.hp <= 0) r.alive = false;
+              }
+            }
+            for (let ci = 0; ci < joinedClients.length; ci++) {
+              const target = joinedClients[ci];
+              if (!target.state.alive || target.state.playMode === 'creative') continue;
+              const dx = target.state.x - msg.x;
+              const dz = target.state.z - msg.z;
+              const d2 = dx * dx + dz * dz;
+              if (d2 <= expR2) {
+                const falloff = 1 - Math.sqrt(d2) / expR;
+                const dmg = Math.max(1, Math.round(78 * falloff));
+                target.state.hp = Math.max(0, target.state.hp - dmg);
+                if (target.state.hp <= 0) target.state.alive = false;
+                broadcast({
+                  type: 'player_damage',
+                  targetId: target.id,
+                  attackerId: id,
+                  damage: dmg,
+                  hp: target.state.hp,
+                  zone: 'torso',
+                });
+              }
+            }
             broadcast({ type: 'explosion', x: msg.x, y: msg.y, z: msg.z, radiusM: msg.radiusM, byPlayerId: id }, id);
             break;
           }
@@ -1169,16 +1372,17 @@ export function attachMultiplayerServer(
           }
 
           case 'town_event': {
-            // Strip client-authored economy deltas — rewards must be server-authoritative
             if (!canDoAction(client, 'town_event', 1500)) return;
+            const repDelta = msg.status === 'victory' ? 35 : msg.status === 'failed' ? -20 : 0;
+            const scripDelta = msg.status === 'victory' ? 15 : 0;
             broadcast(
               {
                 type: 'town_event',
                 townName: msg.townName,
                 status: msg.status,
                 threatKind: msg.threatKind,
-                repDelta: 0,
-                scripDelta: 0,
+                repDelta,
+                scripDelta,
                 byPlayerId: id,
               },
               id,
@@ -1189,44 +1393,73 @@ export function attachMultiplayerServer(
           case 'bike_sync': {
             if (!client.state.alive || !canDoAction(client, 'bike_sync', 45)) return;
             const prevBike = bikeStates.get(msg.id);
-            if (prevBike && prevBike.riderId && prevBike.riderId !== id) return;
             const bikeDist = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            if (prevBike && prevBike.riderId && prevBike.riderId !== id) {
+              // Allow non-driver passenger to update passenger seat state only
+              if (bikeDist > 12) return;
+              if (prevBike.passengerId && prevBike.passengerId !== id) return;
+              prevBike.passengerMounted = msg.passengerMounted;
+              prevBike.passengerId = msg.passengerMounted ? id : null;
+              broadcast(
+                {
+                  type: 'bike_sync',
+                  id: prevBike.id,
+                  kind: prevBike.kind,
+                  x: prevBike.x,
+                  y: prevBike.y,
+                  z: prevBike.z,
+                  yaw: prevBike.yaw,
+                  speed: prevBike.speed,
+                  leanRoll: prevBike.leanRoll,
+                  steerInput: prevBike.steerInput,
+                  mounted: prevBike.mounted,
+                  passengerMounted: prevBike.passengerMounted,
+                  hasCrate: prevBike.hasCrate,
+                  lightOn: prevBike.lightOn,
+                  byPlayerId: id,
+                },
+                id,
+              );
+              break;
+            }
             if (bikeDist > (msg.mounted ? 12 : 18)) return;
-            setMapCapped(
-              bikeStates,
-              msg.id,
-              {
-                id: msg.id,
-                kind: msg.kind,
-                x: msg.x,
-                y: msg.y,
-                z: msg.z,
-                yaw: msg.yaw,
-                speed: msg.speed,
-                leanRoll: msg.leanRoll,
-                steerInput: msg.steerInput,
-                mounted: msg.mounted,
-                passengerMounted: msg.passengerMounted,
-                hasCrate: msg.hasCrate,
-                riderId: msg.mounted ? id : null,
-              },
-              MAX_BIKE_STATES,
-            );
+            const nextPassengerId = msg.passengerMounted
+              ? (prevBike?.passengerId ?? (msg.mounted ? null : id))
+              : (prevBike?.passengerId === id ? null : prevBike?.passengerId ?? null);
+            const nextBike = {
+              id: msg.id,
+              kind: msg.kind,
+              x: msg.x,
+              y: msg.y,
+              z: msg.z,
+              yaw: msg.yaw,
+              speed: msg.speed,
+              leanRoll: msg.leanRoll,
+              steerInput: msg.steerInput,
+              mounted: msg.mounted,
+              passengerMounted: msg.passengerMounted,
+              hasCrate: msg.hasCrate,
+              lightOn: msg.lightOn ?? prevBike?.lightOn,
+              riderId: msg.mounted ? id : null,
+              passengerId: nextPassengerId,
+            };
+            setMapCapped(bikeStates, msg.id, nextBike, MAX_BIKE_STATES);
             broadcast(
               {
                 type: 'bike_sync',
-                id: msg.id,
-                kind: msg.kind,
-                x: msg.x,
-                y: msg.y,
-                z: msg.z,
-                yaw: msg.yaw,
-                speed: msg.speed,
-                leanRoll: msg.leanRoll,
-                steerInput: msg.steerInput,
-                mounted: msg.mounted,
-                passengerMounted: msg.passengerMounted,
-                hasCrate: msg.hasCrate,
+                id: nextBike.id,
+                kind: nextBike.kind,
+                x: nextBike.x,
+                y: nextBike.y,
+                z: nextBike.z,
+                yaw: nextBike.yaw,
+                speed: nextBike.speed,
+                leanRoll: nextBike.leanRoll,
+                steerInput: nextBike.steerInput,
+                mounted: nextBike.mounted,
+                passengerMounted: nextBike.passengerMounted,
+                hasCrate: nextBike.hasCrate,
+                lightOn: nextBike.lightOn,
                 byPlayerId: id,
               },
               id,
@@ -1251,9 +1484,9 @@ export function attachMultiplayerServer(
                   if (c.state.alive) c.state.anim = 'idle';
                 }
               }
-              broadcast({ type: 'sleep_state', status: getSleepStatus(), wakeupHours: 6.5 });
+              broadcast({ type: 'sleep_state', status: getSleepStatus(), wakeupHours: 6.5, dayCount: climate.dayCount });
             } else {
-              broadcast({ type: 'sleep_state', status });
+              broadcast({ type: 'sleep_state', status, dayCount: climate.dayCount });
             }
             break;
           }
@@ -1288,6 +1521,10 @@ export function attachMultiplayerServer(
               client.state.vx = 0; client.state.vy = 0; client.state.vz = 0;
               client.state.hp = 100; client.state.alive = true;
               client.state.sleeping = false; client.state.anim = 'idle';
+              client.state.deathImpulseX = undefined;
+              client.state.deathImpulseZ = undefined;
+              client.state.deathZone = undefined;
+              client.state.severedLimbs = undefined;
               client.simChar.x = bx; client.simChar.y = by; client.simChar.z = bz;
               client.simChar.bio.alive = true;
               broadcast({
@@ -1312,6 +1549,10 @@ export function attachMultiplayerServer(
             client.state.vx = 0; client.state.vy = -2.2; client.state.vz = 0;
             client.state.hp = 100; client.state.alive = true;
             client.state.sleeping = false; client.state.anim = 'idle';
+            client.state.deathImpulseX = undefined;
+            client.state.deathImpulseZ = undefined;
+            client.state.deathZone = undefined;
+            client.state.severedLimbs = undefined;
             client.simChar.x = ox; client.simChar.y = oy; client.simChar.z = oz;
             client.simChar.bio.alive = true;
             broadcast({
@@ -1371,9 +1612,23 @@ export function attachMultiplayerServer(
             break;
           }
 
+          case 'death_pack_spawn': {
+            if (!canDoAction(client, 'death_pack_spawn', 800)) break;
+            if (deathPacks.size >= 120) {
+              const firstKey = deathPacks.keys().next().value;
+              if (firstKey !== undefined) deathPacks.delete(firstKey);
+            }
+            deathPacks.set(msg.pack.lootId, msg.pack);
+            broadcast({ type: 'death_pack_spawn', pack: msg.pack, byPlayerId: client.id });
+            break;
+          }
+
           case 'flag_claim': {
-            broadcast({
-              type: 'flag_claimed',
+            if (!client.state.alive || !canDoAction(client, 'flag_claim', 1500)) return;
+            const fd = Math.hypot(msg.x - client.state.x, msg.z - client.state.z);
+            if (fd > 12) return;
+            if (client.state.customTeamId && msg.teamId !== client.state.customTeamId) return;
+            const claim = {
               q: msg.q,
               r: msg.r,
               x: msg.x,
@@ -1384,7 +1639,9 @@ export function attachMultiplayerServer(
               primaryHex: msg.primaryHex,
               emblemPixels: msg.emblemPixels,
               byPlayerId: client.id,
-            });
+            };
+            setMapCapped(claimedFlags, `${msg.q},${msg.r}`, claim, 256);
+            broadcast({ type: 'flag_claimed', ...claim });
             broadcast({
               type: 'chat',
               speaker: 'TERRITORY',
@@ -1395,10 +1652,26 @@ export function attachMultiplayerServer(
           }
 
           case 'player_died': {
-            if (!canDoAction(client, 'player_died', 1500)) break;
+            if (!client.state.alive || !canDoAction(client, 'player_died', 1500)) break;
             client.state.alive = false;
             client.state.anim = 'dead';
             client.state.hp = 0;
+            client.state.deathImpulseX = msg.deathImpulseX ?? -Math.sin(client.state.yaw) * 3.2;
+            client.state.deathImpulseZ = msg.deathImpulseZ ?? -Math.cos(client.state.yaw) * 3.2;
+            client.state.deathZone = msg.deathZone ?? 'torso';
+            client.state.severedLimbs = msg.severedLimbs;
+            broadcast({
+              type: 'player_damage',
+              targetId: id,
+              attackerId: '',
+              damage: 0,
+              hp: 0,
+              zone: client.state.deathZone,
+              deathImpulseX: client.state.deathImpulseX,
+              deathImpulseZ: client.state.deathImpulseZ,
+              deathZone: client.state.deathZone,
+              severedLimbs: client.state.severedLimbs,
+            });
             const deathMsg = formatTerrariaDeathMessage(client.state.name, msg.cause, msg.detail);
             broadcast({
               type: 'chat',
@@ -1574,7 +1847,8 @@ export function attachMultiplayerServer(
 
       if (tick % 60 === 0) {
         const diffHpMult = config.difficulty === 'scavenger' ? 0.8 : config.difficulty === 'hardcore' ? 1.25 : 1.0;
-        maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, config.seed + tick, diffHpMult);
+        const targetAlive = Math.min(96, 38 + activeClients.length * 10);
+        maintainInfiniteInfected(infected, genWorld.world, primary.x, primary.z, targetAlive, diffHpMult);
         rebuildAiIndexMaps();
       }
 
@@ -1655,61 +1929,100 @@ export function attachMultiplayerServer(
         });
       }
 
-      const sleepStatus = getSleepStatus();
-      // Pre-quantize each active player once per tick instead of once per recipient
-      quantizedPlayers.length = activeClients.length;
-      for (let i = 0; i < activeClients.length; i++) {
-        quantizedPlayers[i] = quantizePlayerState(activeClients[i].state);
+      if (npcs.length > 0) {
+        stepTownNpcsCombat(
+          npcs,
+          infected,
+          raiders,
+          genWorld.world,
+          dt,
+          primary.x,
+          primary.z,
+          undefined,
+          primary.yaw,
+          primary.y,
+          primary.stance,
+          anyVulnerable,
+        );
       }
-      // Pre-quantize AI once per 10Hz AI snapshot tick outside the recipient loop
+
+      const sleepStatus = getSleepStatus();
+      // Pre-quantize & pre-serialize each active player once per tick outside the recipient loop
+      quantizedPlayers.length = activeClients.length;
+      const serializedPlayers: string[] = new Array(activeClients.length);
+      for (let i = 0; i < activeClients.length; i++) {
+        const qp = quantizePlayerState(activeClients[i].state);
+        quantizedPlayers[i] = qp;
+        serializedPlayers[i] = JSON.stringify(qp);
+      }
+      // Pre-quantize & pre-serialize AI once per 10Hz AI snapshot tick outside the recipient loop
       const sendAiThisTick = (tick & 1) === 0;
-      const quantizedAi: Array<{ x: number; z: number; snap: NetAiSnapshot }> | null = sendAiThisTick ? [] : null;
+      const quantizedAi: Array<{ x: number; z: number; json: string }> | null = sendAiThisTick ? [] : null;
       if (quantizedAi) {
         for (let i = 0; i < infected.length; i++) {
           const inf = infected[i];
-          quantizedAi.push({
-            x: inf.x,
-            z: inf.z,
-            snap: {
-              id: inf.id, kind: 'infected',
-              x: round2(inf.x), y: round2(inf.y), z: round2(inf.z), yaw: round3(inf.yaw),
-              hp: Math.round(inf.hp), alive: inf.alive, state: inf.state,
-              archetype: inf.archetype, outfitId: inf.outfitId,
-              isSwimming: Boolean((inf as { isSwimming?: boolean }).isSwimming),
-              deathImpulseX: (inf as { deathImpulseX?: number }).deathImpulseX,
-              deathImpulseZ: (inf as { deathImpulseZ?: number }).deathImpulseZ,
-              deathZone: (inf as { deathZone?: string }).deathZone,
-            },
-          });
+          const snap: NetAiSnapshot = {
+            id: inf.id, kind: 'infected',
+            x: round2(inf.x), y: round2(inf.y), z: round2(inf.z), yaw: round3(inf.yaw),
+            hp: Math.round(inf.hp), alive: inf.alive, state: inf.state,
+            archetype: inf.archetype, outfitId: inf.outfitId,
+            hordeId: (inf as { hordeId?: number }).hordeId,
+            headYaw: (inf as { headYaw?: number }).headYaw,
+            isSwimming: Boolean((inf as { isSwimming?: boolean }).isSwimming),
+            deathImpulseX: (inf as { deathImpulseX?: number }).deathImpulseX,
+            deathImpulseZ: (inf as { deathImpulseZ?: number }).deathImpulseZ,
+            deathZone: (inf as { deathZone?: string }).deathZone,
+          };
+          quantizedAi.push({ x: inf.x, z: inf.z, json: JSON.stringify(snap) });
         }
         for (let i = 0; i < raiders.length; i++) {
           const r = raiders[i];
-          quantizedAi.push({
-            x: r.x,
-            z: r.z,
-            snap: {
-              id: r.id, kind: 'raider',
-              x: round2(r.x), y: round2(r.y), z: round2(r.z), yaw: round3(r.yaw),
-              hp: Math.round(r.hp), alive: r.alive, state: r.state,
-              weaponCode: r.weaponCode, inCover: r.inCover,
-              role: r.role,
-              isSwimming: Boolean((r as { isSwimming?: boolean }).isSwimming),
-              meleeSwingTimer: (r as { meleeSwingTimer?: number }).meleeSwingTimer,
-            },
-          });
+          const snap: NetAiSnapshot = {
+            id: r.id, kind: 'raider',
+            x: round2(r.x), y: round2(r.y), z: round2(r.z), yaw: round3(r.yaw),
+            hp: Math.round(r.hp), alive: r.alive, state: r.state,
+            weaponCode: r.weaponCode, inCover: r.inCover,
+            role: r.role,
+            headYaw: (r as { headYaw?: number }).headYaw,
+            isSwimming: Boolean((r as { isSwimming?: boolean }).isSwimming),
+            meleeSwingTimer: (r as { meleeSwingTimer?: number }).meleeSwingTimer,
+            reloadTimer: (r.reloadTimer ?? 0) > 0 ? round2(r.reloadTimer!) : undefined,
+            muzzleFlashTimer: (r.muzzleFlashTimer ?? 0) > 0 ? round2(r.muzzleFlashTimer!) : undefined,
+            isAiming: r.alive && r.state === 'combat' && !r.inCover && (r.reloadTimer ?? 0) <= 0,
+          };
+          quantizedAi.push({ x: r.x, z: r.z, json: JSON.stringify(snap) });
         }
         for (let i = 0; i < wildlife.length; i++) {
           const w = wildlife[i];
-          quantizedAi.push({
-            x: w.x,
-            z: w.z,
-            snap: {
-              id: w.id, kind: 'wildlife',
-              x: round2(w.x), y: round2(w.y), z: round2(w.z), yaw: round3(w.yaw),
-              hp: Math.round(w.hp), alive: w.alive, state: w.state, species: w.species,
-              isSwimming: Boolean((w as { isSwimming?: boolean }).isSwimming),
-            },
-          });
+          const snap: NetAiSnapshot = {
+            id: w.id, kind: 'wildlife',
+            x: round2(w.x), y: round2(w.y), z: round2(w.z), yaw: round3(w.yaw),
+            hp: Math.round(w.hp), alive: w.alive, state: w.state, species: w.species,
+            isSwimming: Boolean((w as { isSwimming?: boolean }).isSwimming),
+          };
+          quantizedAi.push({ x: w.x, z: w.z, json: JSON.stringify(snap) });
+        }
+        for (let i = 0; i < npcs.length; i++) {
+          const n = npcs[i];
+          const snap: NetAiSnapshot = {
+            id: n.id, kind: 'npc',
+            x: round2(n.x), y: round2(n.y), z: round2(n.z), yaw: round3(n.yaw),
+            hp: Math.round(n.hp), alive: n.alive, state: n.routineState ?? 'pause',
+            role: n.role,
+            name: n.name,
+            weaponCode: n.weaponCode,
+            isAiming: Boolean(n.isAiming),
+            gunLowered: Boolean(n.gunLowered),
+            muzzleFlashTimer: n.muzzleFlashTimer > 0 ? round2(n.muzzleFlashTimer) : undefined,
+            moveSpeed: n.moveSpeed > 0.05 ? round2(n.moveSpeed) : undefined,
+            isSwimming: Boolean(n.isSwimming),
+            shirtHex: n.shirtHex,
+            pantsHex: n.pantsHex,
+            isShopkeeper: Boolean(n.isShopkeeper),
+            isTrader: Boolean(n.isTrader),
+            isWanderer: Boolean(n.isWanderer),
+          };
+          quantizedAi.push({ x: n.x, z: n.z, json: JSON.stringify(snap) });
         }
       }
 
@@ -1723,9 +2036,9 @@ export function attachMultiplayerServer(
         `{"type":"snapshot","tick":${tick},"serverTimeMs":${now},"timeOfDayHours":${sharedTimeOfDayHours},"dayCount":${climate.dayCount},"weatherPreset":${JSON.stringify(climate.preset)},"rainIntensity":${sharedRainIntensity},"snowIntensity":${sharedSnowIntensity},"windSpeedMs":${sharedWindSpeedMs},"visibilityM":${sharedVisibilityM},"ambientTempC":${sharedAmbientTempC},"sleepStatus":${JSON.stringify(sleepStatus)}`;
       const rSq = MP_INTEREST_RADIUS_PLAYERS * MP_INTEREST_RADIUS_PLAYERS;
       const aiRSq = MP_INTEREST_RADIUS_AI * MP_INTEREST_RADIUS_AI;
-      const playersOutScratch: NetPlayerState[] = [];
+      const playersJsonOut: string[] = [];
       const removedIdsScratch: string[] = [];
-      const aiOutScratch: NetAiSnapshot[] = [];
+      const aiJsonOut: string[] = [];
 
       for (let ri = 0; ri < activeClients.length; ri++) {
         const recipient = activeClients[ri];
@@ -1733,7 +2046,7 @@ export function attachMultiplayerServer(
         const rx = recipient.state.x;
         const rz = recipient.state.z;
 
-        playersOutScratch.length = 0;
+        playersJsonOut.length = 0;
         const nextVisible = recipient._scratchVisibleIds ?? (recipient._scratchVisibleIds = new Set<string>());
         nextVisible.clear();
         for (let pi = 0; pi < activeClients.length; pi++) {
@@ -1743,7 +2056,7 @@ export function attachMultiplayerServer(
           const dz = p.state.z - rz;
           if (dx * dx + dz * dz <= rSq) {
             nextVisible.add(p.id);
-            playersOutScratch.push(quantizedPlayers[pi]);
+            playersJsonOut.push(serializedPlayers[pi]);
           }
         }
         removedIdsScratch.length = 0;
@@ -1753,19 +2066,19 @@ export function attachMultiplayerServer(
         recipient._scratchVisibleIds = recipient.visiblePlayerIds;
         recipient.visiblePlayerIds = nextVisible;
 
-        aiOutScratch.length = 0;
+        aiJsonOut.length = 0;
         if (quantizedAi) {
           for (let i = 0; i < quantizedAi.length; i++) {
             const q = quantizedAi[i];
             const dx = q.x - rx;
             const dz = q.z - rz;
             if (dx * dx + dz * dz <= aiRSq) {
-              aiOutScratch.push(q.snap);
+              aiJsonOut.push(q.json);
             }
           }
         }
 
-        const encoded = `${sharedHeaderPrefix},"players":${JSON.stringify(playersOutScratch)},"removedPlayerIds":${JSON.stringify(removedIdsScratch)},"ai":${JSON.stringify(aiOutScratch)},"localAckSeq":${recipient.state.lastSeq}}`;
+        const encoded = `${sharedHeaderPrefix},"players":[${playersJsonOut.join(',')}],"removedPlayerIds":${JSON.stringify(removedIdsScratch)},"ai":[${aiJsonOut.join(',')}],"localAckSeq":${recipient.state.lastSeq}}`;
         try {
           recipient.ws.send(encoded);
         } catch { /* ignore closed socket race */ }

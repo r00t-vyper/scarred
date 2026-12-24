@@ -1,0 +1,80 @@
+### Page
+- Page URL: http://localhost:3000/
+- Page Title: SCARRED
+### Snapshot
+```yaml
+- main [ref=e3]:
+  - generic:
+    - generic:
+      - generic:
+        - generic:
+          - generic: Red Mesa Badlands
+          - generic: "|"
+          - generic "Find a Field Wristwatch to unlock Time & Moon Phase": NO WATCH
+        - generic:
+          - generic: 16°C
+          - generic: 5 m/s · CLEAR
+          - generic: SC-482 Plane Crash Site (4m)
+          - generic: frontier
+      - generic:
+        - generic:
+          - generic:
+            - generic: "210"
+            - generic: "240"
+            - generic: "255"
+            - generic: "285"
+            - generic: "300"
+            - generic: "330"
+            - generic: "345"
+            - generic: SW
+            - generic: W
+            - generic: NW
+          - generic: W 273°
+        - generic: Peat Bog & Mire Marsh · Survive the Valley
+      - generic [ref=e281]:
+        - button "Sector Map" [ref=e282] [cursor=pointer]:
+          - generic [ref=e285]: M
+        - button "Quest and Plant Notepad" [ref=e286] [cursor=pointer]:
+          - generic [ref=e289]: J
+        - button "Equipment and Backpack" [ref=e290] [cursor=pointer]:
+          - generic [ref=e295]: TAB
+        - button "Toggle Handheld Light" [ref=e296] [cursor=pointer]:
+          - generic [ref=e299]: L
+        - button "Cycle Camera Mode" [ref=e300] [cursor=pointer]:
+          - generic [ref=e304]: F5
+        - button "Toggle Fullscreen" [ref=e305] [cursor=pointer]
+        - button "Mute Audio" [ref=e311] [cursor=pointer]
+        - button "Pause Expedition" [ref=e316] [cursor=pointer]
+      - generic:
+        - generic:
+          - generic:
+            - generic:
+              - generic: VITAL 100%
+              - generic: END Lv.0 · EXPOSED
+            - generic: STM
+            - generic:
+              - generic: KCAL 2150
+              - generic: H2O 92%
+              - generic: 36.9°C
+              - generic: 0mSv
+      - generic [ref=e320]:
+        - generic [ref=e322]:
+          - generic [ref=e323]: Empty Hands
+          - generic [ref=e325]: BARE HANDS · FAST SPRINT · [F] INTERACT
+        - generic [ref=e326]:
+          - button "1 Empty Hands" [ref=e327] [cursor=pointer]:
+            - generic [ref=e328]: "1"
+            - img "Empty Hands"
+          - button "2 Rail-Spike Ash Bat" [ref=e329] [cursor=pointer]:
+            - generic [ref=e330]: "2"
+            - img "Rail-Spike Ash Bat"
+      - button "[T] Chat" [ref=e331] [cursor=pointer]
+  - generic:
+    - generic:
+      - generic:
+        - img "SCARRED"
+      - generic:
+        - generic: Ready
+        - generic: 100%
+      - generic: Entering SCARRED
+```

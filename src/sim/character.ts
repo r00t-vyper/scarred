@@ -64,6 +64,7 @@ export interface CharacterBiometrics {
   staminaBoostTimer?: number; // seconds remaining from hot cooked meals
   radBufferMsv?: number; // KI prophylactic radiation buffer
   crashPenaltyTimer?: number; // post-stimulant energy crash
+  pendingCrashTimer?: number; // countdown until post-stimulant crash begins
 }
 
 export interface CharacterState {
@@ -304,12 +305,10 @@ export function stepCharacterPhysics(
   char.onLadder = onLadderHere && !char.isSwimming;
 
   // Detect walk-through foliage (tall grass, berry bushes, tree leaves) for drag & stealth cover!
-  const footBlockTr = getBlockTrait(world.getBlock(pVx, footVy, pVz));
-  const chestBlockTr = getBlockTrait(world.getBlock(pVx, chestVy, pVz));
-  const headBlockTr = getBlockTrait(world.getBlock(pVx, headVy, pVz));
   let maxCover = 0;
   let foliageMode: 'none' | 'grass' | 'leaves' = 'none';
-  for (const tr of [footBlockTr, chestBlockTr, headBlockTr]) {
+  for (let i = 0; i < 3; i++) {
+    const tr = getBlockTrait(i === 0 ? footBlockId : i === 1 ? chestBlockId : headBlockId);
     if (!tr) continue;
     if (tr.isTreeLeaf) {
       foliageMode = 'leaves';
@@ -600,21 +599,30 @@ export function stepCharacterPhysics(
 
   if (char.mantleTimer > 0) char.mantleTimer = Math.max(0, char.mantleTimer - dt);
 
-  // Anti-stuck depenetration safety: if player overlaps solid geometry (from mantle, door close, dismount, etc.),
-  // nudge gently toward the nearest open clearance so horizontal movement never locks permanently!
+  // Anti-stuck depenetration safety: if player overlaps solid geometry (from landing slightly inside a container top,
+  // mantle, door close, dismount, etc.), try upward lift onto container/ledge top FIRST so jumping onto crates never
+  // pushes the player sideways off the top!
   if (collidesAt(world, char.x, char.y, char.z, dims.colliderH)) {
     let freed = false;
-    for (const r of [0.16, 0.32, 0.48]) {
-      if (freed) break;
-      for (let a = 0; a < 8; a++) {
-        const ang = (a / 8) * Math.PI * 2;
-        const tx = char.x + Math.cos(ang) * r;
-        const tz = char.z + Math.sin(ang) * r;
-        if (!collidesAt(world, tx, char.y, tz, dims.colliderH)) {
-          char.x = tx;
-          char.z = tz;
-          freed = true;
-          break;
+    const snapTop = world.getSupportFloorY(char.x, char.y, char.z, PLAYER_RADIUS, 0.95);
+    if (snapTop > char.y + 0.005 && snapTop <= char.y + 0.97 && !collidesAt(world, char.x, snapTop, char.z, dims.colliderH)) {
+      char.y = snapTop;
+      char.vy = Math.max(0, char.vy);
+      freed = true;
+    }
+    if (!freed) {
+      for (const r of [0.16, 0.32, 0.48]) {
+        if (freed) break;
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 8) * Math.PI * 2;
+          const tx = char.x + Math.cos(ang) * r;
+          const tz = char.z + Math.sin(ang) * r;
+          if (!collidesAt(world, tx, char.y, tz, dims.colliderH)) {
+            char.x = tx;
+            char.z = tz;
+            freed = true;
+            break;
+          }
         }
       }
     }
@@ -701,7 +709,7 @@ export function stepCharacterPhysics(
   } else {
     // Airborne ascent or descent
     const nextY = char.y + char.vy * dt;
-    if (char.vy <= 0 && nextY <= supportFloor + 0.02 && char.y >= supportFloor - 0.15) {
+    if (char.vy <= 0 && nextY <= supportFloor + 0.06 && char.y >= supportFloor - 0.42) {
       char.y = supportFloor;
       if (!char.inWater && prevVy < -5.8) {
         landedImpact = Math.abs(prevVy);
@@ -1066,7 +1074,11 @@ export function stepCharacterBiometrics(
     bio.staminaBoostTimer = Math.max(0, (bio.staminaBoostTimer ?? 0) - dt);
     bio.stamina = Math.min(100, bio.stamina + 4.5 * dt);
   }
-  if ((bio.crashPenaltyTimer ?? 0) > 0) {
+  if ((bio.pendingCrashTimer ?? 0) > 0 && char.painkillerTimer <= 0) {
+    bio.pendingCrashTimer = 0;
+    bio.crashPenaltyTimer = Math.max(bio.crashPenaltyTimer ?? 0, 60);
+  }
+  if ((bio.crashPenaltyTimer ?? 0) > 0 && char.painkillerTimer <= 0) {
     bio.crashPenaltyTimer = Math.max(0, (bio.crashPenaltyTimer ?? 0) - dt);
   }
   if ((bio.radBufferMsv ?? 0) > 0 && ambientRadMsvH > 0.1) {
@@ -1287,7 +1299,7 @@ export function applyMedicalTreatment(
     bio.stamina = 100;
     bio.adrenaline = Math.min(1, bio.adrenaline + 0.7);
     char.painkillerTimer = Math.max(char.painkillerTimer, 90);
-    bio.crashPenaltyTimer = 60;
+    bio.pendingCrashTimer = 90;
     bio.bloodMl = Math.min(5000, bio.bloodMl + 250);
     return 'Epinephrine autoinjector surging — expect crash in 90s.';
   }

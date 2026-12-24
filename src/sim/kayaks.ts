@@ -185,7 +185,7 @@ export interface KayakStepResult {
 const BASE_MAX_KAYAK_SPEED = 3.65;
 const KAYAK_WATER_ACCEL = 1.88;
 const KAYAK_WATER_DRAG = 0.64; // Smooth exponential glide/coasting inertia on water
-const kayakLastChunkMap = new Map<number, { cx: number; cz: number }>();
+const kayakLastChunkMap = new Map<number, number>();
 const KAYAK_LAND_DRAG = 5.4;
 
 export function stepKayak(
@@ -203,14 +203,16 @@ export function stepKayak(
 
   const curCx = Math.floor(kayak.x / 8);
   const curCz = Math.floor(kayak.z / 8);
-  const prevKayakChunk = kayakLastChunkMap.get(kayak.id);
-  if (!prevKayakChunk || prevKayakChunk.cx !== curCx || prevKayakChunk.cz !== curCz) {
-    world.ensureColumn(curCx, curCz);
-    kayakLastChunkMap.set(kayak.id, { cx: curCx, cz: curCz });
+  if (kayak.mounted) {
+    const packed = curCx * 65536 + (curCz & 65535);
+    if (kayakLastChunkMap.get(kayak.id) !== packed) {
+      world.ensureColumn(curCx, curCz);
+      kayakLastChunkMap.set(kayak.id, packed);
+    }
   }
   const wsY = world.getWaterSurfaceY(kayak.x, Math.max(kayak.y, WATER_LEVEL_VY * VOXEL_SIZE), kayak.z, 2.6);
   const bedY = world.getGroundHeightAt(kayak.x, kayak.z);
-  const inWater = wsY >= bedY - 0.12;
+  const inWater = wsY > 0 && wsY >= bedY - 0.12;
   const targetY = inWater ? wsY - 0.05 : bedY + 0.04;
 
   // Buoyancy & gentle wave bobbing

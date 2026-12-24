@@ -36,7 +36,9 @@ export type ConsumableVisualKey =
   | 'antibiotics'
   | 'antiseptic'
   | 'suture_kit'
-  | 'stim_injector';
+  | 'stim_injector'
+  | 'dynamite'
+  | 'frag_grenade';
 
 export type ConsumableAnimKind =
   | 'none'
@@ -47,7 +49,8 @@ export type ConsumableAnimKind =
   | 'pill'
   | 'inject'
   | 'puff'
-  | 'pour';
+  | 'pour'
+  | 'throw';
 
 export interface ConsumableItemLike {
   effectKind?: string | null;
@@ -89,6 +92,8 @@ export const ALL_CONSUMABLE_KEYS: readonly ConsumableVisualKey[] = [
   'antiseptic',
   'suture_kit',
   'stim_injector',
+  'dynamite',
+  'frag_grenade',
 ] as const;
 
 const KNOWN_KEY_SET = new Set<string>(ALL_CONSUMABLE_KEYS);
@@ -136,6 +141,8 @@ export function resolveConsumableVisualKey(item: ConsumableItemLike | null | und
   if (combined.includes('charcoal')) return 'charcoal';
   if (combined.includes('antibiotic')) return 'antibiotics';
   if (combined.includes('ki_') || combined.includes('anti-rad') || combined.includes('iodide')) return 'ki_tablet';
+  if (combined.includes('dynamite') || combined.includes('tnt')) return 'dynamite';
+  if (combined.includes('frag_grenade') || combined.includes('grenade') || combined.includes('m67')) return 'frag_grenade';
   if (combined.includes('painkiller') || combined.includes('pill') || combined.includes('tablet') || combined.includes('analgesic')) return 'painkillers';
   if (item.category === 'food') return 'ration';
   if (item.category === 'medical') return 'bandage';
@@ -170,6 +177,9 @@ export function getConsumableAnimKind(key: ConsumableVisualKey): ConsumableAnimK
       return 'puff';
     case 'antiseptic':
       return 'pour';
+    case 'dynamite':
+    case 'frag_grenade':
+      return 'throw';
     default:
       return 'bite';
   }
@@ -184,6 +194,7 @@ export function getConsumableActionVerb(key: ConsumableVisualKey): string {
     case 'inject': return 'INJECTING';
     case 'puff': return 'SMOKING';
     case 'pour': return 'APPLYING';
+    case 'throw': return key === 'dynamite' ? 'LIGHTING' : 'ARMING';
     case 'spoon': return 'EATING';
     case 'bite': return 'EATING';
     default: return 'USING';
@@ -207,7 +218,9 @@ export function isEquippableMedicalItem(item: ConsumableItemLike | null | undefi
     ek === 'antiseptic' ||
     ek === 'electrolytes' ||
     ek === 'suture_kit' ||
-    ek === 'stim_injector'
+    ek === 'stim_injector' ||
+    ek === 'dynamite' ||
+    ek === 'frag_grenade'
   );
 }
 
@@ -215,6 +228,7 @@ export function getConsumableDurationSec(item: ConsumableItemLike | null | undef
   const key = resolveConsumableVisualKey(item);
   const anim = getConsumableAnimKind(key);
   switch (anim) {
+    case 'throw': return key === 'dynamite' ? 0.42 : 0.36;
     case 'inject': return 0.9;
     case 'pill': return 1.15;
     case 'drink': return 1.35;

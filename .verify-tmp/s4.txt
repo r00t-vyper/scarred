@@ -1,0 +1,26 @@
+### Page
+- Page URL: http://localhost:3000/
+- Page Title: SCARRED
+### Snapshot
+```yaml
+- main [ref=e3]:
+  - generic [ref=e250]:
+    - generic [ref=e251]:
+      - img "SCARRED" [ref=e252]
+      - navigation "Main Menu" [ref=e254]:
+        - button "Deploy Survival" [ref=e255] [cursor=pointer]
+        - button "Custom Expedition" [ref=e259] [cursor=pointer]
+        - button "Multiplayer" [ref=e264] [cursor=pointer]
+        - generic [ref=e271]:
+          - button "Settings" [ref=e272] [cursor=pointer]
+          - button "Quit" [ref=e276] [cursor=pointer]
+    - generic [ref=e279]: 0 Profiles · 0 Worlds
+  - generic:
+    - generic:
+      - generic:
+        - img "SCARRED"
+      - generic:
+        - generic: Ready
+        - generic: 100%
+      - generic: Entering SCARRED
+```

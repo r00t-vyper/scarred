@@ -12,10 +12,12 @@ import * as THREE from 'three';
 import { KayakEntity } from '../sim/kayaks';
 import { disposePbrMaterial, makePbrMaterial } from './pbrMaterials';
 import { disposeBatchedGroup, mergeStaticGroupByMaterial } from './meshBatcher';
+import { createContactShadowMaterial, getSharedContactShadowGeo } from './contactShadow';
 
 interface KayakMeshNode {
   group: THREE.Group;
   stowedPaddle: THREE.Group;
+  contactShadow: THREE.Mesh;
 }
 
 const COCKPIT_ZS = [0.58, -0.58] as const;
@@ -244,7 +246,7 @@ export class KayakSceneRenderer {
       const coaming = new THREE.Mesh(this.coamingGeo, this.darkTrimMat);
       coaming.position.set(0, rimY, cz);
       coaming.receiveShadow = true;
-      coaming.castShadow = true;
+      coaming.castShadow = false;
       group.add(coaming);
 
       // Dark non-clipping floor pan strictly recessed inside the cutout opening
@@ -264,7 +266,7 @@ export class KayakSceneRenderer {
       const back = new THREE.Mesh(this.backGeo, this.seatMat);
       back.position.set(0, floorY + 0.135, cz - 0.27);
       back.rotation.x = -0.18;
-      back.castShadow = true;
+      back.castShadow = false;
       group.add(back);
     }
 
@@ -287,21 +289,29 @@ export class KayakSceneRenderer {
     // Aluminum-shaft feathered double paddle stowed cleanly along starboard gunwale
     const stowedPaddle = new THREE.Group();
     const shaft = new THREE.Mesh(this.shaftGeo, this.paddleShaftMat);
+    shaft.castShadow = true;
     const b1 = new THREE.Mesh(this.bladeGeo, this.paddleBladeMat);
     b1.position.set(0, 0, 1.02);
     b1.rotation.z = 0.22;
+    b1.castShadow = true;
     const b2 = new THREE.Mesh(this.bladeGeo, this.paddleBladeMat);
     b2.position.set(0, 0, -1.02);
     b2.rotation.z = -0.26;
+    b2.castShadow = true;
     stowedPaddle.add(shaft, b1, b2);
     stowedPaddle.position.set(0.395, 0.365, 0.04);
     stowedPaddle.rotation.y = 0.03;
     group.add(stowedPaddle);
 
-    mergeStaticGroupByMaterial(group, { exclude: new Set([stowedPaddle]), minShadowExtent: 0.35 });
-    return { group, stowedPaddle };
+    mergeStaticGroupByMaterial(group, { exclude: new Set([stowedPaddle]), minShadowExtent: 0.16 });
+    const contactShadow = new THREE.Mesh(getSharedContactShadowGeo(), this.contactShadowMat);
+    contactShadow.scale.set(0.96, 1, 4.55);
+    contactShadow.renderOrder = -1;
+    contactShadow.userData.ignoreRaycast = true;
+    return { group, stowedPaddle, contactShadow };
   }
 
+  private readonly contactShadowMat = createContactShadowMaterial(0.34);
   private readonly aliveIdsScratch = new Set<number>();
 
   sync(kayaks: KayakEntity[], shakeKayakId: number | null = null, shakeTimer = 0): void {
@@ -316,6 +326,7 @@ export class KayakSceneRenderer {
         node = this.buildKayakNode(k.colorHex);
         this.nodes.set(k.id, node);
         this.scene.add(node.group);
+        this.scene.add(node.contactShadow);
       }
       const isShaking = shakeKayakId !== null && k.id === shakeKayakId && shakeAmt > 0;
       const shakeRoll = isShaking ? Math.sin(shakeTimer * 44) * 0.16 * shakeAmt : 0;
@@ -324,11 +335,15 @@ export class KayakSceneRenderer {
       node.group.position.set(k.x, k.y + shakeDrop, k.z);
       node.group.rotation.set(k.pitchBob + shakePitch, k.yaw, k.rollBob + shakeRoll);
       node.stowedPaddle.visible = !k.mounted;
+      // Keep contact shadow flush on water/ground plane beneath kayak hull
+      node.contactShadow.position.set(k.x, k.y + 0.015, k.z);
+      node.contactShadow.rotation.set(0, k.yaw, 0);
     }
     for (const [id, node] of this.nodes.entries()) {
       if (!alive.has(id)) {
         disposeBatchedGroup(node.group);
         this.scene.remove(node.group);
+        this.scene.remove(node.contactShadow);
         this.nodes.delete(id);
       }
     }
@@ -338,8 +353,10 @@ export class KayakSceneRenderer {
     for (const node of this.nodes.values()) {
       disposeBatchedGroup(node.group);
       this.scene.remove(node.group);
+      this.scene.remove(node.contactShadow);
     }
     this.nodes.clear();
+    this.contactShadowMat.dispose();
     for (const mat of this.hullMats.values()) {
       disposePbrMaterial(mat);
     }

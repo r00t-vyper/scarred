@@ -7,6 +7,8 @@
 
 import * as THREE from 'three';
 import { BicycleEntity } from '../sim/bicycles';
+import { disposeBatchedGroup, mergeStaticGroupByMaterial } from './meshBatcher';
+import { createContactShadowMaterial, getSharedContactShadowGeo } from './contactShadow';
 
 const _up = new THREE.Vector3(0, 1, 0);
 const _tmpDir = new THREE.Vector3();
@@ -15,6 +17,7 @@ export class BicycleSceneRenderer {
   readonly group = new THREE.Group();
   private readonly bikeMeshes = new Map<number, {
     root: THREE.Group;
+    contactShadow: THREE.Mesh;
     frontWheel: THREE.Group;
     rearWheel: THREE.Group;
     pedalAssembly: THREE.Group;
@@ -23,6 +26,8 @@ export class BicycleSceneRenderer {
     crateMesh?: THREE.Group;
     ownedGeos: THREE.BufferGeometry[];
   }>();
+  private readonly bikeShadowMat = createContactShadowMaterial(0.42);
+  private readonly mopedShadowMat = createContactShadowMaterial(0.48);
   private readonly activeIds = new Set<number>();
   private readonly boxGeoCache = new Map<string, THREE.BoxGeometry>();
 
@@ -201,7 +206,7 @@ export class BicycleSceneRenderer {
     h: number,
     d: number,
     mat: THREE.Material,
-    castShadow = false,
+    castShadow = true,
     _geoOut?: THREE.BufferGeometry[],
   ): THREE.Mesh {
     const key = `${w.toFixed(4)}_${h.toFixed(4)}_${d.toFixed(4)}`;
@@ -238,10 +243,11 @@ export class BicycleSceneRenderer {
     geoOut.push(tireGeo);
     const tire = new THREE.Mesh(tireGeo, this.tireMat);
     tire.rotation.z = Math.PI / 2;
-    tire.castShadow = false;
+    tire.castShadow = true;
+    tire.receiveShadow = true;
     wheel.add(tire);
 
-    const hub = this.makeBox(0.085, 0.065, 0.065, this.metalMat, false, geoOut);
+    const hub = this.makeBox(0.085, 0.065, 0.065, this.metalMat, true, geoOut);
     wheel.add(hub);
 
     // Blocky spokes (crossbars)
@@ -259,7 +265,7 @@ export class BicycleSceneRenderer {
     b: THREE.Vector3,
     thick: number,
     mat: THREE.Material,
-    castShadow = false,
+    castShadow = true,
     geoOut?: THREE.BufferGeometry[],
   ): THREE.Mesh {
     _tmpDir.subVectors(b, a);
@@ -372,6 +378,10 @@ export class BicycleSceneRenderer {
     pedalAssembly.add(chainRing, leftCrank, rightCrank, leftPedal, rightPedal);
     root.add(pedalAssembly);
 
+    mergeStaticGroupByMaterial(root, {
+      exclude: new Set<THREE.Object3D>([frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat]),
+      minShadowExtent: 0.25,
+    });
     return { root, frontWheel, rearWheel, pedalAssembly, handlebarAssembly, seat, ownedGeos };
   }
 
@@ -662,13 +672,39 @@ export class BicycleSceneRenderer {
       const isMoped = b.kind === 'moped';
       let meshData = this.bikeMeshes.get(b.id);
       if (!meshData) {
-        meshData = isMoped ? this.createMopedMesh() : this.createBikeMesh();
-        this.group.add(meshData.root);
+        const built = isMoped ? this.createMopedMesh() : this.createBikeMesh();
+        // Ensure all structural bike/moped meshes (except tiny spokes/lenses) cast crisp real-time shadows
+        built.root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const m = obj as THREE.Mesh;
+            if (m.material !== this.spokeMat && m.material !== this.headlightLensMat && m.material !== this.tailLensMat && m.material !== this.blinkerLensMat && m.material !== this.gaugeFaceMat) {
+              m.castShadow = true;
+            }
+          }
+        });
+        const contactShadow = new THREE.Mesh(
+          getSharedContactShadowGeo(),
+          isMoped ? this.mopedShadowMat : this.bikeShadowMat,
+        );
+        contactShadow.scale.set(isMoped ? 0.78 : 0.56, 1, isMoped ? 2.12 : 1.88);
+        contactShadow.renderOrder = -1;
+        contactShadow.userData.ignoreRaycast = true;
+        this.group.add(built.root);
+        this.group.add(contactShadow);
+        meshData = { ...built, contactShadow };
         this.bikeMeshes.set(b.id, meshData);
       }
 
       meshData.root.position.set(b.x, b.y, b.z);
       meshData.root.rotation.set(0, b.yaw, b.leanRoll, 'YXZ');
+      // Keep contact shadow flush with ground plane independent of lean roll
+      meshData.contactShadow.position.set(b.x, b.y + 0.025, b.z);
+      meshData.contactShadow.rotation.set(0, b.yaw, 0);
+      meshData.contactShadow.scale.set(
+        (isMoped ? 0.78 : 0.56) + Math.abs(Math.sin(b.leanRoll)) * 0.28,
+        1,
+        isMoped ? 2.12 : 1.88,
+      );
 
       // Hide world handlebars only for the local 1st-person driver so dedicated FP handlebars never double up!
       meshData.handlebarAssembly.visible = hideHandlebarBikeId !== b.id && (isMoped || !b.mounted);
@@ -689,6 +725,8 @@ export class BicycleSceneRenderer {
     for (const [id, m] of this.bikeMeshes.entries()) {
       if (!this.activeIds.has(id)) {
         this.group.remove(m.root);
+        this.group.remove(m.contactShadow);
+        disposeBatchedGroup(m.root);
         for (const g of m.ownedGeos) g.dispose();
         m.ownedGeos.length = 0;
         this.bikeMeshes.delete(id);
@@ -699,6 +737,8 @@ export class BicycleSceneRenderer {
   dispose(): void {
     for (const m of this.bikeMeshes.values()) {
       this.group.remove(m.root);
+      this.group.remove(m.contactShadow);
+      disposeBatchedGroup(m.root);
       for (const g of m.ownedGeos) g.dispose();
       m.ownedGeos.length = 0;
     }
@@ -721,6 +761,8 @@ export class BicycleSceneRenderer {
       this.blinkerLensMat,
       this.mirrorGlassMat,
       this.gaugeFaceMat,
+      this.bikeShadowMat,
+      this.mopedShadowMat,
     ];
     for (const mat of sharedMats) {
       if ('map' in mat && mat.map) mat.map.dispose();

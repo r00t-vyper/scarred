@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
-  Map,
-  BookOpen,
+  Smartphone,
   Backpack,
   Grid2x2,
   Flashlight,
@@ -30,7 +29,8 @@ import {
   subscribeIsoIconReady,
 } from '../sim/isoIcons';
 import { HANDHELD_LIGHTS } from '../sim/progression';
-import { createPixelBloodOverlayDataUrl } from '../engine/decals';
+import { createPixelBloodOverlayDataUrl, createPixelGoreSplashDataUrl } from '../engine/decals';
+import { subscribeHudPulse, type HudPulseState } from '../engine/hudPulseBus';
 import {
   COMPASS_VISIBLE_HALF_ARC_DEG,
   SUPPLY_DROP_MARKER_CSS,
@@ -40,6 +40,7 @@ import {
   getVisibleCompassOffsetDeg,
 } from '../sim/teams';
 import { ControllerLegendBar, XboxGlyph } from './XboxGlyph';
+import { formatKeyCode, resolveKeybindings } from '../sim/keybindings';
 
 interface PlayingHudProps {
   hud: HudSnapshot;
@@ -48,6 +49,7 @@ interface PlayingHudProps {
   tilePreviews: string[];
   onToggleMap: () => void;
   onToggleNotepad: () => void;
+  onTogglePda?: () => void;
   onToggleDrawer: () => void;
   onToggleBlockPicker: () => void;
   onToggleLight: () => void;
@@ -99,6 +101,109 @@ function renderPromptWithGlyphs(prompt: string, isController: boolean): React.Re
   );
 }
 
+const PIXELATED_STYLE: React.CSSProperties = { imageRendering: 'pixelated' };
+const TEXT_SHADOW_SOFT: React.CSSProperties = { textShadow: '0 1px 4px rgba(0,0,0,0.98)' };
+const TEXT_SHADOW_STRONG: React.CSSProperties = {
+  textShadow: '0 2px 10px rgba(0,0,0,0.98), 0 0 18px rgba(240,200,120,0.3)',
+};
+const HITMARKER_POS_STYLE: React.CSSProperties = { left: -14, top: -14 };
+
+const HudPulseLayers = React.memo<{ goreSplashUrls: string[] }>(({ goreSplashUrls }) => {
+  const shotRef = React.useRef<HTMLDivElement | null>(null);
+  const adsRef = React.useRef<HTMLDivElement | null>(null);
+  const chromWrapRef = React.useRef<HTMLDivElement | null>(null);
+  const chromRedRef = React.useRef<HTMLDivElement | null>(null);
+  const chromCyanRef = React.useRef<HTMLDivElement | null>(null);
+  const chromVigRef = React.useRef<HTMLDivElement | null>(null);
+  const bloodRef = React.useRef<HTMLDivElement | null>(null);
+  const lastVariantRef = React.useRef<number>(-1);
+
+  React.useEffect(() => {
+    const apply = (s: HudPulseState) => {
+      const shotEl = shotRef.current;
+      if (shotEl) {
+        if (s.shotVignetteTimer > 0.005) {
+          const a = Math.min(0.42, (s.shotVignetteTimer / 0.22) * s.shotVignetteIntensity);
+          shotEl.style.display = 'block';
+          shotEl.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) 56%, rgba(10,12,15,${a.toFixed(3)}) 100%)`;
+        } else {
+          shotEl.style.display = 'none';
+        }
+      }
+      const adsEl = adsRef.current;
+      if (adsEl) {
+        if (s.adsFireVignette > 0.008) {
+          const av = Math.min(0.62, Math.max(0, s.adsFireVignette));
+          const innerPct = (58 - av * 26).toFixed(1);
+          const edgeAlpha = (av * 0.92).toFixed(3);
+          const midAlpha = (av * 0.26).toFixed(3);
+          adsEl.style.display = 'block';
+          adsEl.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) ${innerPct}%, rgba(6,8,11,${midAlpha}) 78%, rgba(4,5,8,${edgeAlpha}) 100%)`;
+        } else {
+          adsEl.style.display = 'none';
+        }
+      }
+      const cw = chromWrapRef.current;
+      if (cw) {
+        if (s.chromaticAberration > 0.015) {
+          const ca = Math.min(1, s.chromaticAberration);
+          const shiftPx = (ca * 5.0).toFixed(1);
+          const shiftY = (ca * 1.1).toFixed(1);
+          const alpha = (ca * 0.17).toFixed(3);
+          const alphaInner = (ca * 0.055).toFixed(3);
+          cw.style.display = 'block';
+          if (chromRedRef.current) {
+            chromRedRef.current.style.transform = `translate3d(-${shiftPx}px, ${shiftY}px, 0)`;
+            chromRedRef.current.style.boxShadow = `inset 18px 0 64px rgba(255, 48, 68, ${alpha}), inset -8px 0 42px rgba(255, 48, 68, ${alphaInner})`;
+          }
+          if (chromCyanRef.current) {
+            chromCyanRef.current.style.transform = `translate3d(${shiftPx}px, -${shiftY}px, 0)`;
+            chromCyanRef.current.style.boxShadow = `inset -18px 0 64px rgba(56, 218, 255, ${alpha}), inset 8px 0 42px rgba(56, 218, 255, ${alphaInner})`;
+          }
+          if (chromVigRef.current) {
+            chromVigRef.current.style.background = `radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(12,8,18,${(ca * 0.16).toFixed(3)}) 100%)`;
+          }
+        } else {
+          cw.style.display = 'none';
+        }
+      }
+      const bloodEl = bloodRef.current;
+      if (bloodEl) {
+        if (s.bloodSplashAlpha > 0.01) {
+          const variant = (s.bloodSplashVariant ?? 0) % 3;
+          if (variant !== lastVariantRef.current) {
+            lastVariantRef.current = variant;
+            bloodEl.style.backgroundImage = `url(${goreSplashUrls[variant]})`;
+          }
+          bloodEl.style.display = 'block';
+          bloodEl.style.opacity = String(Math.max(0, Math.min(0.92, s.bloodSplashAlpha)));
+          bloodEl.style.transform = `translate3d(0, ${s.bloodSplashSlidePx.toFixed(1)}px, 0)`;
+        } else {
+          bloodEl.style.display = 'none';
+        }
+      }
+    };
+    return subscribeHudPulse(apply);
+  }, [goreSplashUrls]);
+
+  return (
+    <>
+      <div ref={shotRef} className="pointer-events-none fixed inset-0" style={{ display: 'none' }} />
+      <div ref={adsRef} className="pointer-events-none fixed inset-0" style={{ display: 'none' }} />
+      <div ref={chromWrapRef} className="pointer-events-none fixed inset-0 overflow-hidden" style={{ display: 'none' }}>
+        <div ref={chromRedRef} className="absolute inset-0" style={{ mixBlendMode: 'screen' }} />
+        <div ref={chromCyanRef} className="absolute inset-0" style={{ mixBlendMode: 'screen' }} />
+        <div ref={chromVigRef} className="absolute inset-0" />
+      </div>
+      <div
+        ref={bloodRef}
+        className="pointer-events-none fixed -inset-y-12 inset-x-0 bg-cover bg-center"
+        style={{ display: 'none', imageRendering: 'pixelated' }}
+      />
+    </>
+  );
+});
+
 export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
   hud,
   settings,
@@ -106,6 +211,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
   tilePreviews,
   onToggleMap,
   onToggleNotepad,
+  onTogglePda,
   onToggleDrawer,
   onToggleBlockPicker,
   onToggleLight,
@@ -123,7 +229,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 }) => {
   const { bio, equipables, moonPhase, hotbar, activeHotbarIndex } = hud;
   const activeSlot = hotbar[activeHotbarIndex];
-  const [, setIsoTick] = React.useState(0);
+  const [isoTick, setIsoTick] = React.useState(0);
   React.useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const unsub = subscribeIsoIconReady(() => {
@@ -143,13 +249,58 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
   const staminaPct = Math.round(bio.stamina);
   const showOxygen = hud.isUnderwater || hud.oxygenPct < 99;
   const lightDef = HANDHELD_LIGHTS[equipables.activeLight];
+  const showHints = settings.showGameplayHints !== false;
+  const kb = useMemo(() => resolveKeybindings(settings.keybindings), [settings.keybindings]);
+  const kPda = formatKeyCode(kb.pda).toUpperCase();
+  const kInv = formatKeyCode(kb.inventory).toUpperCase();
+  const kBlock = formatKeyCode(kb.blockPicker).toUpperCase();
+  const kLight = formatKeyCode(kb.toggleLight).toUpperCase();
+  const kThird = formatKeyCode(kb.toggleThirdPerson).toUpperCase();
+  const kFull = formatKeyCode(kb.fullscreen).toUpperCase();
+  const kCustom = formatKeyCode(kb.toggleCustom).toUpperCase();
+  const kReload = formatKeyCode(kb.reload).toUpperCase();
+  const kFireMode = formatKeyCode(kb.switchFireMode).toUpperCase();
+  const kNvg = formatKeyCode(kb.toggleNvg).toUpperCase();
+  const kInteract = formatKeyCode(kb.interact).toUpperCase();
+  const kFwd = formatKeyCode(kb.moveForward).toUpperCase();
+  const kBack = formatKeyCode(kb.moveBack).toUpperCase();
   const bloodOverlayUrl = React.useMemo(() => createPixelBloodOverlayDataUrl(), []);
+  const goreSplashUrls = React.useMemo(
+    () => [createPixelGoreSplashDataUrl(0), createPixelGoreSplashDataUrl(1), createPixelGoreSplashDataUrl(2)],
+    [],
+  );
 
   // Compact sliding window of hotbar slots centered on activeHotbarIndex
   const visibleCount = Math.min(hotbar.length, 7);
   const half = Math.floor(visibleCount / 2);
   const startIdx = Math.max(0, Math.min(hotbar.length - visibleCount, activeHotbarIndex - half));
-  const visibleHotbar = hotbar.slice(startIdx, startIdx + visibleCount);
+  const visibleHotbar = useMemo(
+    () => hotbar.slice(startIdx, startIdx + visibleCount),
+    [hotbar, startIdx, visibleCount],
+  );
+  const visibleHotbarIcons = useMemo(() => {
+    return visibleHotbar.map((slot) => {
+      const blockTile =
+        slot.kind === 'block' && typeof slot.wytexTileId === 'number'
+          ? tilePreviews[slot.wytexTileId]
+          : undefined;
+      const vehIso = slot.kind === 'vehicle' && slot.vehicleKind ? resolveIsoShapeForModelKind(slot.vehicleKind) : null;
+      return vehIso
+        ? getIsometricModelIconUrl(`hud_veh_${slot.vehicleKind}`, vehIso)
+        : slot.kind === 'block'
+          ? getIsometricModelIconUrl(`hud_blk_${slot.blockId ?? slot.id}`, resolveIsoShapeForBlockName(slot.label), { tileDataUrl: blockTile })
+          : getIsometricItemIconUrl(
+              getItemIconUrl(slot),
+              resolveIsoStyleForItem({
+                category: slot.kind === 'weapon' ? 'weapon' : slot.kind === 'food' ? 'food_water' : undefined,
+                weaponCode: slot.weaponCode,
+                code: slot.id,
+                name: slot.label,
+              }),
+            );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleHotbar, tilePreviews, isoTick]);
 
   // Compass bearing math — cardinal labels cull outside arc; directional markers clamp radially to nearest side edge
   const compassOffset = (targetDeg: number) =>
@@ -284,68 +435,8 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
         />
       )}
 
-      {/* Subtle Per-Shot Recoil Vignette Pulse */}
-      {(hud.shotVignetteTimer ?? 0) > 0.005 && (
-        <div
-          className="pointer-events-none fixed inset-0"
-          style={{
-            background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 56%, rgba(10,12,15,${Math.min(
-              0.42,
-              ((hud.shotVignetteTimer ?? 0) / 0.22) * (hud.shotVignetteIntensity ?? 0.16),
-            )}) 100%)`,
-          }}
-        />
-      )}
-
-      {/* Building ADS Sustained-Fire Vignette (pure visual stamina-like tunnel, zero bars/text) */}
-      {(hud.adsFireVignette ?? 0) > 0.008 && (() => {
-        const av = Math.min(0.62, Math.max(0, hud.adsFireVignette ?? 0));
-        const innerPct = (58 - av * 26).toFixed(1);
-        const edgeAlpha = (av * 0.92).toFixed(3);
-        const midAlpha = (av * 0.26).toFixed(3);
-        return (
-          <div
-            className="pointer-events-none fixed inset-0"
-            style={{
-              background: `radial-gradient(ellipse at center, rgba(0,0,0,0) ${innerPct}%, rgba(6,8,11,${midAlpha}) 78%, rgba(4,5,8,${edgeAlpha}) 100%)`,
-            }}
-          />
-        );
-      })()}
-
-      {/* Subtle Chromatic Aberration RGB Edge Shift (impacts & nearby gunfire, zero backdrop-filter!) */}
-      {(hud.chromaticAberration ?? 0) > 0.015 && (() => {
-        const ca = Math.min(1, hud.chromaticAberration ?? 0);
-        const shiftPx = (ca * 5.0).toFixed(1);
-        const alpha = (ca * 0.17).toFixed(3);
-        const alphaInner = (ca * 0.055).toFixed(3);
-        return (
-          <div className="pointer-events-none fixed inset-0 overflow-hidden">
-            <div
-              className="absolute inset-0"
-              style={{
-                transform: `translate3d(-${shiftPx}px, ${(ca * 1.1).toFixed(1)}px, 0)`,
-                boxShadow: `inset 18px 0 64px rgba(255, 48, 68, ${alpha}), inset -8px 0 42px rgba(255, 48, 68, ${alphaInner})`,
-                mixBlendMode: 'screen',
-              }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                transform: `translate3d(${shiftPx}px, -${(ca * 1.1).toFixed(1)}px, 0)`,
-                boxShadow: `inset -18px 0 64px rgba(56, 218, 255, ${alpha}), inset 8px 0 42px rgba(56, 218, 255, ${alphaInner})`,
-                mixBlendMode: 'screen',
-              }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background: `radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(12,8,18,${(ca * 0.16).toFixed(3)}) 100%)`,
-              }}
-            />
-          </div>
-        );
-      })()}
+      {/* High-frequency recoil vignette, ADS fire tunnel, chromatic edge shift & gore splash driven via DOM refs */}
+      <HudPulseLayers goreSplashUrls={goreSplashUrls} />
 
       {/* Low-HP / Active Bleeding Pixel Blood Overlay & Sickness Tint */}
       {(vitalPct < 45 ||
@@ -621,7 +712,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                     style={posStyle}
                   >
                     {info.side === -1 && <span className="text-[#e05252]">‹</span>}
-                    <svg width="9" height="9" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
+                    <svg width="9" height="9" viewBox="0 0 8 8" style={PIXELATED_STYLE} aria-hidden="true">
                       <rect x="1" y="1" width="6" height="5" fill="#ede6d6" />
                       <rect x="2" y="6" width="4" height="1" fill="#d8cfc0" />
                       <rect x="2" y="3" width="1" height="2" fill="#181210" />
@@ -726,20 +817,20 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             >
               <div
                 className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#f0c878]"
-                style={{ textShadow: '0 1px 4px rgba(0,0,0,0.98)' }}
+                style={TEXT_SHADOW_SOFT}
               >
                 Discovered
               </div>
               <div
                 className="mt-0.5 font-serif text-xl sm:text-2xl font-bold tracking-[0.05em] text-[#fff6e2]"
-                style={{ textShadow: '0 2px 10px rgba(0,0,0,0.98), 0 0 18px rgba(240,200,120,0.3)' }}
+                style={TEXT_SHADOW_STRONG}
               >
                 {hud.discoveryBanner.title}
               </div>
               <div className="mt-1 h-[1px] w-44 bg-gradient-to-r from-transparent via-[#f0c878]/90 to-transparent" />
               <div
                 className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.18em] text-[#e6dac6]"
-                style={{ textShadow: '0 1px 4px rgba(0,0,0,0.98)' }}
+                style={TEXT_SHADOW_SOFT}
               >
                 {hud.discoveryBanner.role}
               </div>
@@ -833,7 +924,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                   </span>
                 ) : m.kind === 'death' ? (
                   <span className="flex h-6 w-6 items-center justify-center border border-[#d65a52] bg-[#1a0f0f]/92 shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
-                    <svg width="14" height="14" viewBox="0 0 8 8" style={{ imageRendering: 'pixelated' }} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 8 8" style={PIXELATED_STYLE} aria-hidden="true">
                       <rect x="1" y="1" width="6" height="5" fill="#ede6d6" />
                       <rect x="2" y="6" width="4" height="1" fill="#d8cfc0" />
                       <rect x="2" y="3" width="1" height="2" fill="#181210" />
@@ -883,29 +974,19 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           type="button"
           onClick={(e) => {
             e.currentTarget.blur();
-            onToggleMap();
+            if (onTogglePda) onTogglePda();
+            else onToggleMap();
+            void onToggleNotepad;
           }}
-          title="Sector Map [M]"
-          aria-label="Sector Map"
-          className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
+          title={showHints ? `Field PDA [${kPda}] — Map, Journal & Status` : 'Field PDA'}
+          aria-label="Field PDA"
+          data-testid="hud-pda-btn"
+          className="flex items-center gap-1.5 border border-[#1d6b3e] bg-[#040c07]/95 px-2.5 py-1.5 font-mono text-[10px] font-bold tracking-[0.12em] text-[#4ade80] shadow-[inset_0_0_0_1px_rgba(52,211,153,0.18),0_0_10px_rgba(16,185,129,0.22)] transition-colors hover:border-[#34d399] hover:bg-[#071a0e] hover:text-[#86efac] cursor-pointer"
         >
-          <Map className="h-3.5 w-3.5 text-[#ee8d4e]" />
-          <span className="hidden sm:inline">M</span>
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onToggleNotepad();
-          }}
-          title="Quest & Plant Notepad [J]"
-          aria-label="Quest and Plant Notepad"
-          className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
-        >
-          <BookOpen className="h-3.5 w-3.5 text-[#e2cc98]" />
-          <span className="hidden sm:inline">J</span>
+          <Smartphone className="h-3.5 w-3.5 text-[#4ade80]" />
+          {showHints && <span className="hidden sm:inline">{kPda}</span>}
           {hud.activeQuestsCount > 0 && (
-            <span className="bg-[#d9843b] px-1 text-[9px] font-black text-[#120b05]">
+            <span className="border border-[#34d399]/60 bg-[#103821] px-1 text-[9px] font-black text-[#86efac]">
               {hud.activeQuestsCount}
             </span>
           )}
@@ -916,12 +997,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             e.currentTarget.blur();
             onToggleDrawer();
           }}
-          title="Equipment, Armor & Backpack [Tab / I]"
+          title={showHints ? `Equipment, Armor & Backpack [${kInv}]` : 'Equipment and Backpack'}
           aria-label="Equipment and Backpack"
           className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
         >
           <Backpack className="h-3.5 w-3.5 text-[#94cf8a]" />
-          <span className="hidden sm:inline">TAB</span>
+          {showHints && <span className="hidden sm:inline">{kInv}</span>}
         </button>
         {hud.playMode === 'creative' && (
           <button
@@ -930,12 +1011,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               e.currentTarget.blur();
               onToggleBlockPicker();
             }}
-            title="Block Palette [B]"
+            title={showHints ? `Block Palette [${kBlock}]` : 'Block Palette'}
             aria-label="Block Palette"
             className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#f2e8d9] hud-text-shadow cursor-pointer"
           >
             <Grid2x2 className="h-3.5 w-3.5 text-[#b5cbda]" />
-            <span className="hidden sm:inline">B</span>
+            {showHints && <span className="hidden sm:inline">{kBlock}</span>}
           </button>
         )}
         <button
@@ -944,7 +1025,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             e.currentTarget.blur();
             onToggleLight();
           }}
-          title="Cycle / Toggle Handheld Light [L]"
+          title={showHints ? `Cycle / Toggle Handheld Light [${kLight}]` : 'Toggle Handheld Light'}
           aria-label="Toggle Handheld Light"
           className={`flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold hud-text-shadow cursor-pointer ${
             equipables.lightOn
@@ -953,7 +1034,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           }`}
         >
           <Flashlight className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">L</span>
+          {showHints && <span className="hidden sm:inline">{kLight}</span>}
         </button>
         {onCycleCameraMode && (
           <button
@@ -962,12 +1043,12 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               e.currentTarget.blur();
               onCycleCameraMode();
             }}
-            title="Cycle Camera Mode [F5]"
+            title={showHints ? `Cycle Camera Mode [${kThird}]` : 'Cycle Camera Mode'}
             aria-label="Cycle Camera Mode"
             className="scarred-tile-iron flex items-center gap-1 px-2 py-1.5 font-mono text-[10px] font-bold text-[#e8ecef] hud-text-shadow cursor-pointer"
           >
             <Camera className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">F5</span>
+            {showHints && <span className="hidden sm:inline">{kThird}</span>}
           </button>
         )}
         <button
@@ -976,7 +1057,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             e.currentTarget.blur();
             onToggleFullscreen();
           }}
-          title="Toggle Fullscreen [F11]"
+          title={showHints ? `Toggle Fullscreen [${kFull}]` : 'Toggle Fullscreen'}
           aria-label="Toggle Fullscreen"
           className={`p-1.5 cursor-pointer ${
             hud.isFullscreen
@@ -1181,12 +1262,14 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                   : 'border-[#5a7585] bg-[#131d24]/90 text-[#b4cddb]'
               }`}
             >
-              {hud.creativeFlying ? 'CREATIVE NOCLIP FLIGHT [V]' : 'CREATIVE GODMODE · [V] FLY'}
+              {hud.creativeFlying
+                ? (showHints ? `CREATIVE NOCLIP FLIGHT [${kCustom}]` : 'CREATIVE NOCLIP FLIGHT')
+                : (showHints ? `CREATIVE GODMODE · [${kCustom}] FLY` : 'CREATIVE GODMODE')}
             </span>
           )}
           {hud.onLadder && (
             <span className="border border-[#7aa2bd] bg-[#13202a]/90 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#cde5f5]">
-              LADDER [W/S]
+              {showHints ? `LADDER [${kFwd}/${kBack}]` : 'LADDER'}
             </span>
           )}
           {hud.onBicycle && (
@@ -1195,24 +1278,24 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                 hud.vehicleSeat === 1 ? (
                   hud.activeInputMode === 'controller' ? (
                     <>
-                      MOPED PASSENGER · AIM &amp; SHOOT · <XboxGlyph glyph="X" size={11} /> GET OFF
+                      MOPED PASSENGER · AIM &amp; SHOOT{showHints && <> · <XboxGlyph glyph="X" size={11} /> GET OFF</>}
                     </>
                   ) : (
-                    'MOPED PASSENGER · AIM & SHOOT · [F] GET OFF'
+                    showHints ? `MOPED PASSENGER · AIM & SHOOT · [${kInteract}] GET OFF` : 'MOPED PASSENGER'
                   )
                 ) : hud.activeInputMode === 'controller' ? (
                   <>
-                    MOPED · <XboxGlyph glyph="X" size={11} /> GET OFF
+                    MOPED{showHints && <> · <XboxGlyph glyph="X" size={11} /> GET OFF</>}
                   </>
                 ) : (
-                  'MOPED · NO STAMINA · [F] GET OFF'
+                  showHints ? `MOPED · NO STAMINA · [${kInteract}] GET OFF` : 'MOPED'
                 )
               ) : hud.activeInputMode === 'controller' ? (
                 <>
-                  TRAIL BIKE · <XboxGlyph glyph="X" size={11} /> DISMOUNT
+                  TRAIL BIKE{showHints && <> · <XboxGlyph glyph="X" size={11} /> DISMOUNT</>}
                 </>
               ) : (
-                'TRAIL BIKE · LOOK L/R · [F] DISMOUNT'
+                showHints ? `TRAIL BIKE · LOOK L/R · [${kInteract}] DISMOUNT` : 'TRAIL BIKE'
               )}
             </span>
           )}
@@ -1254,13 +1337,15 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           {/* 9-Zone Anatomical Silhouette inside dark recessed bezel */}
           <div className="scarred-bar-track shrink-0 p-1">
             <svg width="32" height="50" viewBox="0 0 34 54">
-              <circle cx="17" cy="7" r="5" fill={zoneColor(z.head.hp / 100, z.head.bleeding > 0)} />
-              <rect x="12" y="13" width="10" height="11" rx="1" fill={zoneColor(z.thorax.hp / 100, z.thorax.bleeding > 0)} />
-              <rect x="13" y="25" width="8" height="8" rx="1" fill={zoneColor(z.abdomen.hp / 100, z.abdomen.bleeding > 0)} />
+              <circle cx="17" cy="6.5" r="4.5" fill={zoneColor(z.head.hp / 100, z.head.bleeding > 0)} />
+              <rect x="14.5" y="11" width="5" height="2.5" rx="0.6" fill={zoneColor(z.neck.hp / 100, z.neck.bleeding > 0)} />
+              <rect x="12" y="14" width="10" height="9.5" rx="1" fill={zoneColor(z.thorax.hp / 100, z.thorax.bleeding > 0)} />
+              <rect x="13" y="24.2" width="8" height="7" rx="1" fill={zoneColor(z.abdomen.hp / 100, z.abdomen.bleeding > 0)} />
+              <rect x="12" y="32" width="10" height="3" rx="0.8" fill={zoneColor(z.pelvis.hp / 100, z.pelvis.bleeding > 0)} />
               <rect x="6" y="14" width="4.5" height="15" rx="1" fill={zoneColor(z.leftArm.hp / 100, z.leftArm.bleeding > 0)} />
               <rect x="23.5" y="14" width="4.5" height="15" rx="1" fill={zoneColor(z.rightArm.hp / 100, z.rightArm.bleeding > 0)} />
-              <rect x="11.5" y="34" width="4.5" height="17" rx="1" fill={zoneColor(z.leftLeg.hp / 100, z.leftLeg.bleeding > 0)} />
-              <rect x="18" y="34" width="4.5" height="17" rx="1" fill={zoneColor(z.rightLeg.hp / 100, z.rightLeg.bleeding > 0)} />
+              <rect x="11.5" y="36" width="4.5" height="16" rx="1" fill={zoneColor(z.leftLeg.hp / 100, z.leftLeg.bleeding > 0)} />
+              <rect x="18" y="36" width="4.5" height="16" rx="1" fill={zoneColor(z.rightLeg.hp / 100, z.rightLeg.bleeding > 0)} />
             </svg>
           </div>
 
@@ -1391,17 +1476,19 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             <div className="flex items-center justify-end gap-2 text-xs font-bold uppercase tracking-wider text-[#f8efe0]">
               {hud.cameraMode && hud.cameraMode !== 'first' && (
                 <span className="border border-[#6a7a5c] bg-[#192016] px-1.5 py-0.5 text-[9px] text-[#c4e6a4]">
-                  {hud.cameraMode === 'free' ? 'FREECAM [F5]' : '3P CAM [F5]'}
+                  {hud.cameraMode === 'free'
+                    ? (showHints ? `FREECAM [${kThird}]` : 'FREECAM')
+                    : (showHints ? `3P CAM [${kThird}]` : '3P CAM')}
                 </span>
               )}
               {hud.nvgEquipped && (
                 <span className={`border px-1.5 py-0.5 text-[9px] ${hud.nvgOn ? 'border-[#5ef28f] bg-[#0e2a17] text-[#86ffae]' : 'border-[#4d5950] bg-[#141a16] text-[#a5b8aa]'}`}>
-                  NVG {hud.nvgOn ? 'ON' : 'OFF'} [N]
+                  NVG {hud.nvgOn ? 'ON' : 'OFF'}{showHints ? ` [${kNvg}]` : ''}
                 </span>
               )}
               {activeSlot?.kind === 'weapon' && hud.fireMode && hud.weaponCode !== 'wpn_hunting_bow' && hud.weaponCode !== 'wpn_slingshot' && (
                 <span className="border border-[#8c6942] bg-[#261c12] px-1.5 py-0.5 text-[9px] text-[#f5c874]">
-                  {hud.fireMode.toUpperCase()}{hud.canSwitchFireMode ? ' [H]' : ''}
+                  {hud.fireMode.toUpperCase()}{hud.canSwitchFireMode && showHints ? ` [${kFireMode}]` : ''}
                 </span>
               )}
               {activeSlot?.kind === 'weapon' && hud.hasRangefinder && hud.rangefinderDistM !== null && (
@@ -1414,36 +1501,25 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
             <div className="text-[10px] text-[#c8b9a6]">
               {activeSlot?.kind === 'weapon'
                 ? hud.weaponCode === 'wpn_hunting_bow'
-                  ? `DRAW [LMB] · ARROWS ${hud.ammoReserve} · [V] MODS`
-                  : `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve} · [R] · [V] MODS${hud.canSwitchFireMode ? ' · [H] MODE' : ''}`
+                  ? (showHints ? `DRAW [LMB] · ARROWS ${hud.ammoReserve} · [${kCustom}] MODS` : `ARROWS ${hud.ammoReserve}`)
+                  : (showHints
+                    ? `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve} · [${kReload}] · [${kCustom}] MODS${hud.canSwitchFireMode ? ` · [${kFireMode}] MODE` : ''}`
+                    : `MAG ${hud.ammoInMag}/${hud.magCapacity} · RES ${hud.ammoReserve}`)
                 : activeSlot?.kind === 'block'
-                  ? `STOCK ×${activeSlot.count ?? 0} · [RMB] PLACE · [B] PALETTE`
+                  ? (showHints ? `STOCK ×${activeSlot.count ?? 0} · [RMB] PLACE · [${kBlock}] PALETTE` : `STOCK ×${activeSlot.count ?? 0}`)
                   : activeSlot?.kind === 'empty_hand'
                     ? hud.activeInputMode === 'controller'
                       ? (
                         <span className="inline-flex items-center gap-1">
-                          BARE HANDS · <XboxGlyph glyph="X" size={11} /> INTERACT
+                          BARE HANDS{showHints && <> · <XboxGlyph glyph="X" size={11} /> INTERACT</>}
                         </span>
                       )
-                      : 'BARE HANDS · FAST SPRINT · [F] INTERACT'
-                    : 'MELEE / TOOL · HOLD [LMB] CLEAVE OR MINE'}
+                      : (showHints ? `BARE HANDS · FAST SPRINT · [${kInteract}] INTERACT` : 'BARE HANDS')
+                    : (showHints ? 'MELEE / TOOL · HOLD [LMB] CLEAVE OR MINE' : 'MELEE / TOOL')}
             </div>
-            {activeSlot?.kind === 'weapon' && hud.activeAttachments && (() => {
-              const attEntries = Object.entries(hud.activeAttachments);
-              if (attEntries.length === 0) return null;
-              return (
-                <div className="mt-1 flex flex-wrap justify-end gap-1">
-                  {attEntries.map(([slotKey, attId]) => (
-                    <span
-                      key={slotKey}
-                      className="border border-[#473c2c] bg-[#1c1710] px-1 py-0.5 text-[8px] uppercase text-[#e6bd78]"
-                    >
-                      {attId.replace(/^(opt|muz|und|ub|rail|mag|stk)_/, '').replace(/_/g, ' ')}
-                    </span>
-                  ))}
-                </div>
-              );
-            })()}
+            {activeSlot?.kind === 'weapon' && hud.activeAttachments && (
+              <ActiveAttachmentChips attachments={hud.activeAttachments} />
+            )}
           </div>
           {activeSlot?.kind === 'weapon' && (
             <div className="border-l border-[#3f352d] pl-3 text-right">
@@ -1462,25 +1538,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           {visibleHotbar.map((slot, i) => {
             const realIndex = startIdx + i;
             const isActive = realIndex === activeHotbarIndex;
-            const blockTile =
-              slot.kind === 'block' && typeof slot.wytexTileId === 'number'
-                ? tilePreviews[slot.wytexTileId]
-                : undefined;
-            const vehIso = slot.kind === 'vehicle' && slot.vehicleKind ? resolveIsoShapeForModelKind(slot.vehicleKind) : null;
-            const iconSrc =
-              vehIso
-                ? getIsometricModelIconUrl(`hud_veh_${slot.vehicleKind}`, vehIso)
-                : slot.kind === 'block'
-                  ? getIsometricModelIconUrl(`hud_blk_${slot.blockId ?? slot.id}`, resolveIsoShapeForBlockName(slot.label), { tileDataUrl: blockTile })
-                : getIsometricItemIconUrl(
-                    getItemIconUrl(slot),
-                    resolveIsoStyleForItem({
-                      category: slot.kind === 'weapon' ? 'weapon' : slot.kind === 'food' ? 'food_water' : undefined,
-                      weaponCode: slot.weaponCode,
-                      code: slot.id,
-                      name: slot.label,
-                    }),
-                  );
+            const iconSrc = visibleHotbarIcons[i];
 
             const hasDur =
               typeof slot.durability === 'number' &&
@@ -1511,7 +1569,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                   src={iconSrc}
                   alt={slot.label}
                   className="h-8 w-8 object-contain pointer-events-none"
-                  style={{ imageRendering: 'pixelated' }}
+                  style={PIXELATED_STYLE}
                   draggable={false}
                 />
                 {typeof slot.count === 'number' && slot.kind === 'block' && (
@@ -1534,32 +1592,28 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
       </div>
       )}
 
-      {/* Directional Raider & NPC Chatter Subtitles */}
-      {!hud.hudMinimalF1 && settings.showSubtitles !== false && hud.chatterLines && hud.chatterLines.length > 0 && (
+      {/* Directional NPC Subtitles (raider subtitles permanently disabled) */}
+      {!hud.hudMinimalF1 && settings.showSubtitles !== false && hud.chatterLines && hud.chatterLines.some((l) => l.tone === 'npc') && (
         <div className="fixed bottom-32 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1">
-          {hud.chatterLines.slice(0, 2).map((line) => {
-            const dir = line.bearingDeg < -30 ? '← ' : line.bearingDeg > 30 ? ' →' : '';
-            const isNpc = line.tone === 'npc';
-            return (
-              <div
-                key={line.id}
-                className={
-                  isNpc
-                    ? 'border border-[#9a7b4f]/80 bg-[#181410]/90 px-3 py-1 font-mono text-[11px] text-[#efe3cd]'
-                    : 'border border-[#8c5244]/80 bg-[#17110f]/90 px-3 py-1 font-mono text-[11px] text-[#f5d5c6]'
-                }
-                style={{ opacity: Math.max(0.15, Math.min(1, line.alpha)) }}
-              >
-                <span className={isNpc ? 'font-bold uppercase text-[#e2b45a]' : 'font-bold uppercase text-[#e87f64]'}>
-                  {line.speaker}:
-                </span>{' '}
-                “{line.text}”{' '}
-                <span className={isNpc ? 'text-[9px] text-[#b4a07e]' : 'text-[9px] text-[#b8978a]'}>
-                  ({Math.round(line.distanceM)}m{dir})
-                </span>
-              </div>
-            );
-          })}
+          {hud.chatterLines
+            .filter((line) => line.tone === 'npc')
+            .slice(0, 2)
+            .map((line) => {
+              const dir = line.bearingDeg < -30 ? '← ' : line.bearingDeg > 30 ? ' →' : '';
+              return (
+                <div
+                  key={line.id}
+                  className="border border-[#9a7b4f]/80 bg-[#181410]/90 px-3 py-1 font-mono text-[11px] text-[#efe3cd]"
+                  style={{ opacity: Math.max(0.15, Math.min(1, line.alpha)) }}
+                >
+                  <span className="font-bold uppercase text-[#e2b45a]">{line.speaker}:</span>{' '}
+                  “{line.text}”{' '}
+                  <span className="text-[9px] text-[#b4a07e]">
+                    ({Math.round(line.distanceM)}m{dir})
+                  </span>
+                </div>
+              );
+            })}
         </div>
       )}
 
@@ -1607,7 +1661,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                 <input
                   type="text"
                   autoFocus
-                  maxLength={140}
+                  maxLength={180}
                   value={chatDraft}
                   placeholder={hud.mpConnected ? 'Message co-op chat…' : 'Type local chat…'}
                   onChange={(e) => onChatDraftChange?.(e.target.value)}
@@ -1634,7 +1688,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
                 onClick={onOpenChat}
                 className="scarred-tile-iron pointer-events-auto self-start px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-[#e4d8c8] hud-text-shadow cursor-pointer"
               >
-                [T] Chat
+                {showHints ? '[T] Chat' : 'Chat'}
               </button>
             )}
           </div>
@@ -1650,7 +1704,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 
       {/* Controller-Only Subtle Bottom Action Legend Bar */}
       {!hud.hudMinimalF1 && hud.activeInputMode === 'controller' && (
-        <div className="fixed bottom-1 left-1/2 -translate-x-1/2">
+        <div className="pointer-events-none fixed bottom-1 left-1/2 flex max-w-[96vw] -translate-x-1/2 flex-wrap justify-center">
           <ControllerLegendBar
             items={[
               { glyph: 'LS', label: 'Move' },
@@ -1675,7 +1729,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
 
       {/* Active Controller Badge Top-Center Helper */}
       {!hud.hudMinimalF1 && hud.activeInputMode === 'controller' && (
-        <div className="fixed right-3.5 bottom-[112px] flex items-center gap-1 border border-[#4e4137]/75 bg-[#191513]/80 px-2 py-0.5 font-mono text-[9px] text-[#9eb1bf]">
+        <div className="pointer-events-none fixed right-3.5 bottom-[112px] flex items-center gap-1 border border-[#4e4137]/75 bg-[#191513]/80 px-2 py-0.5 font-mono text-[9px] text-[#9eb1bf]">
           <XboxGlyph glyph="DPAD_LEFT" size={12} /> Craft
           <span className="text-[#615043]">|</span>
           <XboxGlyph glyph="DPAD_RIGHT" size={12} /> Map
@@ -1804,7 +1858,7 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
               height="28"
               viewBox="0 0 28 28"
               className="pointer-events-none absolute"
-              style={{ left: -14, top: -14 }}
+              style={HITMARKER_POS_STYLE}
             >
               <line x1="5" y1="5" x2="10" y2="10" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
               <line x1="23" y1="5" x2="18" y2="10" stroke={hmColor} strokeWidth={hud.hitMarkerKind === 'kill' ? 2.8 : 2.1} />
@@ -1814,6 +1868,23 @@ export const PlayingHud: React.FC<PlayingHudProps> = React.memo(({
           );
         })()}
       </div>
+    </div>
+  );
+});
+
+const ActiveAttachmentChips = React.memo<{ attachments: Record<string, string> }>(({ attachments }) => {
+  const entries = useMemo(() => Object.entries(attachments), [attachments]);
+  if (entries.length === 0) return null;
+  return (
+    <div className="mt-1 flex flex-wrap justify-end gap-1">
+      {entries.map(([slotKey, attId]) => (
+        <span
+          key={slotKey}
+          className="border border-[#473c2c] bg-[#1c1710] px-1 py-0.5 text-[8px] uppercase text-[#e6bd78]"
+        >
+          {attId.replace(/^(opt|muz|und|ub|rail|mag|stk)_/, '').replace(/_/g, ' ')}
+        </span>
+      ))}
     </div>
   );
 });

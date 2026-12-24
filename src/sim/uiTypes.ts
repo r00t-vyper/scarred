@@ -293,7 +293,7 @@ export type FrameLimitOption = 0 | 30 | 60 | 90 | 120 | 144 | 165 | 240;
 
 export type NvidiaReflexMode = 'off' | 'on' | 'boost';
 
-export type GraphicsBackendApi = 'auto' | 'vulkan' | 'dx11' | 'opengl';
+export type GraphicsBackendApi = 'auto' | 'dx11' | 'dx12' | 'vulkan' | 'opengl';
 
 export type AntiAliasingMode = 'off' | 'msaa' | 'fxaa' | 'smaa' | 'smaa2x' | 'supersample';
 
@@ -368,6 +368,15 @@ export interface RuntimeGraphicsInfo {
   upscalerDownloadPercent?: number;
   upscalerDownloadError?: string;
   upscalerBinDir?: string;
+  reflex2Present?: boolean;
+  reflex2InterposerPresent?: boolean;
+  reflex2Compatible?: boolean;
+  reflex2Dx12Active?: boolean;
+  reflex2CompatReason?: string;
+  reflex2DownloadState?: 'idle' | 'checking' | 'downloading' | 'ready' | 'error';
+  reflex2DownloadFile?: string;
+  reflex2DownloadPercent?: number;
+  reflex2DownloadError?: string;
 }
 
 export interface GameSettings {
@@ -437,6 +446,7 @@ export interface GameSettings {
   showTopInfoBar?: boolean;
   showChatBox?: boolean;
   showLeanIndicator?: boolean;
+  showGameplayHints?: boolean;
 
   // Crosshair Customization
   crosshairStyle: 'cross' | 'dot' | 't_shape' | 'circle' | 'chevron' | 'cross_dot';
@@ -532,6 +542,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   showTopInfoBar: true,
   showChatBox: true,
   showLeanIndicator: true,
+  showGameplayHints: true,
 
   // Crosshair Customization
   crosshairStyle: 'cross',
@@ -766,6 +777,9 @@ export interface HudSnapshot {
   inCave: boolean;
   sleepFadeAlpha: number;
   deathFadeAlpha?: number;
+  bloodSplashAlpha?: number;
+  bloodSplashSlidePx?: number;
+  bloodSplashVariant?: number;
   onBicycle: boolean;
   vehicleKind?: 'none' | 'bike' | 'moped' | 'kayak' | 'couch';
   vehicleSeat?: 0 | 1;
@@ -831,6 +845,7 @@ export interface HudSnapshot {
   deathPackDistM?: number | null;
   worldMarkers?: HudWorldMarker[];
   mpConnected?: boolean;
+  mpPvpEnabled?: boolean;
   mpIsOwner?: boolean;
   mpPingMs?: number;
   mpPlayerCount?: number;

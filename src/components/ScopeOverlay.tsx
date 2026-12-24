@@ -38,7 +38,7 @@ interface ScopeOverlayProps {
  * When live 3D Picture-in-Picture scopes or collimated 3D reflex optics are active ('pip' mode),
  * renders ZERO 2D lens/vignette/reticle overlay — strictly one or the other, never both.
  */
-export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
+export const ScopeOverlay: React.FC<ScopeOverlayProps> = React.memo(({
   scopeType,
   scopeVisual,
   isAiming,
@@ -528,4 +528,4 @@ export const ScopeOverlay: React.FC<ScopeOverlayProps> = ({
       </div>
     </>
   );
-};
+});

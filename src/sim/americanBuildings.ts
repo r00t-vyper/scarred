@@ -369,7 +369,7 @@ export function sampleRoadAt(
   return null;
 }
 
-/** Shared helper: safely pour footing directly under a building footprint */
+/** Shared helper: safely pour structural footing under a building down to solid ground (prevents floating hillside corners) */
 function pourFooting(
   ctx: StructureContext,
   x0: number,
@@ -380,9 +380,15 @@ function pourFooting(
   blockId: number,
 ): void {
   const { world } = ctx;
+  const minY = Math.max(2, floorY - 18);
   for (let z = z0; z <= z1; z++) {
     for (let x = x0; x <= x1; x++) {
-      for (let y = Math.max(2, floorY - 4); y < floorY; y++) {
+      const isEdge = x === x0 || x === x1 || z === z0 || z === z1;
+      for (let y = floorY - 1; y >= minY; y--) {
+        const cur = world.getBlock(x, y, z);
+        if (y < floorY - 4 && cur !== BLOCK_IDS.AIR && cur !== BLOCK_IDS.SNOWMELT_WATER) {
+          if (!isEdge || y <= floorY - 6) break;
+        }
         world.setBlock(x, y, z, blockId, false);
       }
     }
@@ -663,22 +669,39 @@ export function stampProceduralHouse(
           }
         }
       }
-      // Brick/stone chimney rising cleanly past roofline
+      // Brick/stone chimney rising cleanly past roofline with a stepped masonry cap
       const chBlock = archetype === 'southern_raised' ? BLOCK_IDS.TOWN_BRICK_WALL : theme.wallSecondary;
       for (let cy = 0; cy <= wallH + 5; cy++) {
         world.setBlock(x1 - 1, fY + cy, z0, chBlock, false);
       }
+      world.setBlock(x1 - 1, fY + wallH + 6, z0, BLOCK_IDS.POURED_CONCRETE, false);
     }
 
-    // Covered front porch overhang for non-raised homes
+    // Covered front porch overhang & crisp flush front walkway for non-raised homes
     if (archetype !== 'southern_raised') {
+      const porchSlabBlock =
+        theme.id === 'colorado_alpine' || theme.id === 'carolina_lowcountry'
+          ? BLOCK_IDS.PINE_FLOOR_PLANK
+          : BLOCK_IDS.POURED_CONCRETE;
       for (let ax = doorX - 1; ax <= doorX + 2; ax++) {
-        world.setBlock(ax, fY - 1, z1 + 1, theme.foundation, false);
+        for (let py = fY - 1; py >= Math.max(2, fY - 4); py--) {
+          world.setBlock(ax, py, z1 + 1, py === fY - 1 ? porchSlabBlock : theme.foundation, false);
+        }
         world.setBlock(ax, fY + 4, z1 + 1, theme.roofFlat, false);
       }
       for (let py = 0; py <= 3; py++) {
         world.setBlock(doorX - 1, fY + py, z1 + 1, theme.trimPost, false);
         world.setBlock(doorX + 2, fY + py, z1 + 1, theme.trimPost, false);
+      }
+      // Clean 2-wide flush front walkway from porch out toward yard/sidewalk (zero gaps or holes!)
+      for (let wz = z1 + 2; wz <= z1 + 4; wz++) {
+        for (let wx = doorX; wx <= doorX + 1; wx++) {
+          for (let py = fY - 1; py >= Math.max(2, fY - 4); py--) {
+            world.setBlock(wx, py, wz, py === fY - 1 ? BLOCK_IDS.POURED_CONCRETE : theme.foundation, false);
+          }
+          world.setBlock(wx, fY, wz, BLOCK_IDS.AIR, false);
+          world.setBlock(wx, fY + 1, wz, BLOCK_IDS.AIR, false);
+        }
       }
       clearDoorApproach(world, doorX, fY, z1, 0, 1, 2, 5, groundBlock);
     }
@@ -698,10 +721,11 @@ export function stampProceduralHouse(
     }
   }
 
-  // Regional yard fence for suburban/lowcountry feel
+  // Regional yard fence (clear of doorway walkway & carport apron)
   if (detHash(x0 + 3, z0 + 9, hSeed) > 0.35) {
     for (let fx = x0 - 2; fx <= x1 + 2; fx++) {
-      if (Math.abs(fx - doorX) <= 1) continue;
+      if (fx >= doorX - 2 && fx <= doorX + 3) continue;
+      if (archetype === 'ranch_bungalow' && fx >= x1) continue;
       world.setBlock(fx, floorY, z1 + 4, theme.fence, false);
     }
   }
@@ -841,11 +865,27 @@ export function stampProceduralFarm(
   const flipX = computeFarmSideFlip(cx, cz, ctx.seed);
   const groundBlock = ctx.sampleSurfaceBlock ? ctx.sampleSurfaceBlock(cx, cz) : theme.groundFallback;
 
-  // Farmhouse stays strictly inside ranch_farm bounds [-42..30, -18..16]
+  // Farmhouse & barn coordinates strictly inside ranch_farm bounds [-48..36, -24..24]
   const rx0 = flipX ? cx - 32 : cx + 2;
   const rz0 = cz - 8;
-  const rY = padY(rx0, rz0, rx0 + 14, rz0 + 12);
-  ctx.levelPad(rx0 - 3, rz0 - 2, rx0 + 17, rz0 + 16, rY, 20, groundBlock);
+  const bx0 = flipX ? cx + 4 : cx - 34;
+  const bz0 = cz - 12;
+  const bx1 = bx0 + 13;
+  const bz1 = bz0 + 13;
+  const midX = cx - 10;
+  const midZ = cz - 2;
+
+  // CRITICAL: Level ONE unified compound pad covering farmhouse, center yard, AND barn BEFORE stamping
+  // any walls so a neighbor pad's slope apron can NEVER slice off a barn wall or cut a cliff next to the door!
+  const padMinX = Math.min(rx0, bx0) - 4;
+  const padMaxX = Math.max(rx0 + 20, bx1) + 4;
+  const padMinZ = Math.min(rz0, bz0) - 4;
+  const padMaxZ = Math.max(rz0 + 16, bz1 + 5, midZ + 9);
+  const compoundY = padY(padMinX + 4, padMinZ + 4, padMaxX - 4, padMaxZ - 4);
+  ctx.levelPad(padMinX, padMinZ, padMaxX, padMaxZ, compoundY, 22, groundBlock, 12);
+
+  const rY = compoundY;
+  const bY = compoundY;
   const houseRes = stampProceduralHouse(
     ctx,
     rx0,
@@ -863,13 +903,7 @@ export function stampProceduralFarm(
     groundBlock,
   );
 
-  // Barn placed opposite farmhouse (varied red/timber/tin regional style)
-  const bx0 = flipX ? cx + 4 : cx - 34;
-  const bz0 = cz - 12;
-  const bx1 = bx0 + 13;
-  const bz1 = bz0 + 13;
-  const bY = padY(bx0, bz0, bx1, bz1);
-  ctx.levelPad(bx0 - 2, bz0 - 2, bx1 + 2, bz1 + 4, bY, 20, groundBlock);
+  // Barn placed opposite farmhouse (varied red/timber/tin regional style) on the SAME unified compound pad!
   pourFooting(ctx, bx0, bz0, bx1, bz1, bY, theme.foundation);
 
   for (let x = bx0; x <= bx1; x++) {
@@ -935,11 +969,19 @@ export function stampProceduralFarm(
     makeContainer('crate', 'Barn Loft Supply Crate', (bx0 + 6.5) * VOXEL_SIZE, (bY + 4) * VOXEL_SIZE, (bz0 + 2.5) * VOXEL_SIZE, 0.2, 'military'),
   );
 
-  // Variant extras in center yard (inside ranch_farm footprint!)
-  const midX = cx - 10;
-  const midZ = cz - 2;
-  const midY = padY(midX - 5, midZ - 5, midX + 5, midZ + 5);
-  ctx.levelPad(midX - 6, midZ - 6, midX + 6, midZ + 8, midY, 18, groundBlock);
+  // Variant extras in center yard on the unified compound pad (zero overlapping levelPad calls!)
+  const midY = compoundY;
+  // Crisp gravel yard lane connecting farmhouse porch, corral/silo, and barn doorway
+  const laneMinX = Math.min(bDoorX, rx0 + 6);
+  const laneMaxX = Math.max(bDoorX, rx0 + 6);
+  for (let lx = laneMinX; lx <= laneMaxX; lx++) {
+    world.setBlock(lx, compoundY - 1, midZ + 6, BLOCK_IDS.CREEK_GRAVEL, false);
+    world.setBlock(lx, compoundY - 1, midZ + 7, BLOCK_IDS.CREEK_GRAVEL, false);
+  }
+  for (let lz = bz1 + 1; lz <= midZ + 6; lz++) {
+    world.setBlock(bDoorX, compoundY - 1, lz, BLOCK_IDS.CREEK_GRAVEL, false);
+    world.setBlock(bDoorX + 1, compoundY - 1, lz, BLOCK_IDS.CREEK_GRAVEL, false);
+  }
 
   if (farmKind === 'dairy_silo_homestead') {
     // Mini galvanized grain silo tower right next to the barn!
@@ -1518,7 +1560,7 @@ function stampTownBuilding(
     );
   }
 
-  clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.ASPHALT_HIGHWAY);
+  clearDoorApproach(world, doorX, y0, doorZ, 0, outDir, 2, 5, BLOCK_IDS.POURED_CONCRETE);
 }
 
 /**
@@ -1617,7 +1659,7 @@ export function stampProceduralTown(
     const xMax = Math.max(seg.x0, seg.x1);
     const zMin = Math.min(seg.z0, seg.z1);
     const zMax = Math.max(seg.z0, seg.z1);
-    const sw = seg.halfW + 1;
+    const sw = seg.halfW + 2;
     for (let x = xMin - sw; x <= xMax + sw; x++) {
       for (let z = zMin - sw; z <= zMax + sw; z++) {
         world.setBlock(x, townY - 1, z, BLOCK_IDS.POURED_CONCRETE, false);

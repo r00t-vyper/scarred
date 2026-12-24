@@ -86,7 +86,13 @@ export interface WorldLootItem {
   expansionItemId?: string;
   expansionQty?: number;
   pickedUp: boolean;
+  /** True only for ground loot spilled from an expired dead NPC/raider/infected corpse. */
+  fromNpcDeath?: boolean;
+  /** Sim-time expiry timestamp in seconds; only evaluated when fromNpcDeath === true. */
+  npcDropExpiresAtSec?: number;
 }
+
+export const NPC_DEATH_GROUND_LOOT_TTL_SEC = 180;
 
 export function getLootDifficultyChanceMult(lootDifficulty: LootDifficultyMode = 'balanced'): number {
   if (lootDifficulty === 'hardcore') return 0.52;
@@ -110,6 +116,108 @@ export function createWorldLootItem(params: Omit<WorldLootItem, 'id' | 'pickedUp
     pickedUp: false,
     ...params,
   };
+}
+
+/** Converts an unlooted InventorySlotItem from an expiring corpse into a scattered ground loot drop. */
+export function inventorySlotToCorpseGroundLoot(
+  slot: InventorySlotItem,
+  cx: number,
+  cy: number,
+  cz: number,
+  idx: number,
+  simTimeSec: number,
+  groundY?: number,
+  ttlSec = NPC_DEATH_GROUND_LOOT_TTL_SEC,
+): WorldLootItem {
+  const angle = idx * 2.3999632 + 0.45;
+  const dist = 0.28 + (idx % 4) * 0.22;
+  const sx = cx + Math.cos(angle) * dist;
+  const sz = cz + Math.sin(angle) * dist;
+  const sy = (groundY !== undefined && Number.isFinite(groundY) ? groundY : cy) + 0.14;
+  let kind: WorldLootKind = 'scrap';
+  const eff = slot.effectKind ?? '';
+  const code = slot.code ?? '';
+  if (slot.category === 'weapon') kind = 'gun';
+  else if (slot.category === 'ammo') kind = 'ammo';
+  else if (slot.category === 'medical') kind = eff === 'suture_kit' || eff === 'stim_injector' || code.includes('medkit') ? 'medkit' : 'bandage';
+  else if (slot.category === 'food') {
+    kind =
+      eff === 'water_bottle' || eff === 'murky_water' || eff === 'herbal_tea' || eff === 'electrolytes'
+        ? 'drink'
+        : eff === 'cooked_meat' || eff === 'roast_elk_steak' || eff === 'bear_medallion' || eff === 'smoked_rabbit' || eff === 'raw_venison' || eff === 'raw_poultry'
+          ? 'meat'
+          : 'ration';
+  } else if (slot.category === 'attachment') kind = 'attachment';
+  else if (slot.category === 'cookware') kind = 'cookware';
+  else if (slot.category === 'melee') kind = 'melee';
+  else if (slot.category === 'equipable' || slot.gearId) kind = slot.equipKind === 'light' ? 'light' : 'gear';
+  else if (slot.category === 'material') kind = 'material';
+  else if (slot.category === 'block') kind = 'block';
+  return createWorldLootItem({
+    kind,
+    x: sx,
+    y: sy,
+    z: sz,
+    yaw: ((idx * 1.17) % (Math.PI * 2)),
+    label: slot.name,
+    quantity: Math.max(1, slot.quantity ?? 1),
+    groundY: groundY !== undefined && Number.isFinite(groundY) ? groundY : cy,
+    blockId: slot.blockId,
+    weaponCode: slot.weaponCode,
+    attachmentId: slot.attachmentId,
+    cookwareId: slot.cookwareId,
+    foodItemKey: slot.foodItemKey,
+    foodDoneness: slot.foodDoneness,
+    meleeId: slot.meleeId,
+    gearId: slot.gearId,
+    ammoKey: slot.ammoKey,
+    ammoAmount: slot.category === 'ammo' ? Math.max(1, slot.quantity ?? 1) : undefined,
+    expansionItemId: slot.expansionItemId,
+    fromNpcDeath: true,
+    npcDropExpiresAtSec: simTimeSec + Math.max(1, ttlSec),
+  });
+}
+
+/** Spills every unlooted slot from a disappearing corpse loot grid onto the ground with a scoped despawn timer. */
+export function spillCorpseLootToGround(
+  slots: ReadonlyArray<InventorySlotItem | null> | undefined,
+  cx: number,
+  cy: number,
+  cz: number,
+  simTimeSec: number,
+  sampleGroundY?: (x: number, z: number) => number,
+  ttlSec = NPC_DEATH_GROUND_LOOT_TTL_SEC,
+): WorldLootItem[] {
+  if (!slots || slots.length === 0) return [];
+  const drops: WorldLootItem[] = [];
+  let idx = 0;
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i];
+    if (!slot || (slot.quantity !== undefined && slot.quantity <= 0)) continue;
+    const angle = idx * 2.3999632 + 0.45;
+    const dist = 0.28 + (idx % 4) * 0.22;
+    const gY = sampleGroundY ? sampleGroundY(cx + Math.cos(angle) * dist, cz + Math.sin(angle) * dist) : cy;
+    drops.push(inventorySlotToCorpseGroundLoot(slot, cx, cy, cz, idx, simTimeSec, gY, ttlSec));
+    idx++;
+  }
+  return drops;
+}
+
+/** Removes ONLY expired ground loot spawned from NPC/raider/infected deaths; regular world loot is preserved. */
+export function pruneExpiredNpcDeathLoot(items: WorldLootItem[], simTimeSec: number): number {
+  let removed = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (
+      item.fromNpcDeath === true &&
+      item.npcDropExpiresAtSec !== undefined &&
+      simTimeSec >= item.npcDropExpiresAtSec
+    ) {
+      items.splice(i, 1);
+      removed++;
+    }
+  }
+  return removed;
 }
 
 export const HERO_WEAPON_CODES: readonly string[] = [
@@ -177,7 +285,7 @@ export const LOOTABLE_FIREARM_CODES: readonly string[] = [
 
 export const FIREARM_DISPLAY_LABELS: Record<string, string> = {
   wpn_ranch_3006_bolt: 'Basin .30-06 Bolt Rifle',
-  wpn_300blk_suppressed: 'Suppressed .300 BLK Carbine',
+  wpn_300blk_suppressed: '.300 BLK Carbine',
   wpn_12ga_pump: 'Ranchhand 12ga Pump Shotgun',
   wpn_3030_lever: 'Saddleline .30-30 Lever Carbine',
   wpn_357_revolver: 'Trailwatch .357 Revolver',
@@ -250,7 +358,7 @@ export const FIREARM_DISPLAY_LABELS: Record<string, string> = {
 
 export const FIREARM_HOTBAR_LABELS: Record<string, string> = {
   wpn_ranch_3006_bolt: '.30-06 Bolt',
-  wpn_300blk_suppressed: '.300 BLK Sup',
+  wpn_300blk_suppressed: '.300 BLK',
   wpn_12ga_pump: '12ga Pump',
   wpn_3030_lever: '.30-30 Lever',
   wpn_357_revolver: '.357 Rev',
@@ -545,6 +653,8 @@ export function generateContainerLootGrid(
     addItemToGrid(grid, makeMedicalInventoryItem('ki_tablet', 1 + (roll(0.35) ? 1 : 0)));
     if (roll(0.45)) addItemToGrid(grid, makeMedicalInventoryItem('painkillers', 1));
     if (roll(0.5)) addItemToGrid(grid, makeFoodInventoryItem('ration_can', 1));
+    if (roll(0.24, true)) addItemToGrid(grid, makeMedicalInventoryItem('frag_grenade', 1 + (roll(0.22) ? 1 : 0)));
+    if (roll(0.28, true)) addItemToGrid(grid, makeMedicalInventoryItem('dynamite', 1 + (roll(0.30) ? 1 : 0)));
     return grid;
   }
 
@@ -585,6 +695,7 @@ export function generateContainerLootGrid(
     if (roll(0.2, true)) {
       addItemToGrid(grid, makeGearInventoryItem(rng() < 0.65 ? 'sheriff_kevlar' : 'kevlar_weave_liner'));
     }
+    if (roll(0.18, true)) addItemToGrid(grid, makeMedicalInventoryItem('frag_grenade', 1));
     return grid;
   }
 
@@ -614,6 +725,7 @@ export function generateContainerLootGrid(
     if (roll(0.2, true)) {
       addItemToGrid(grid, makeCookwareInventoryItem(rng() < 0.55 ? 'tin_can_pot' : 'frying_pan'));
     }
+    if (roll(0.22, true)) addItemToGrid(grid, makeMedicalInventoryItem('dynamite', 1 + (roll(0.25) ? 1 : 0)));
     if (roll(0.24, true)) {
       addItemToGrid(
         grid,
@@ -673,6 +785,11 @@ export function generateContainerLootGrid(
           ? ['ballistic_helmet', 'kevlar_weave_liner', 'copper_ground_strap']
           : ['elk_talisman', 'bone_whistle', 'fleece_base_layer', 'thermal_longjohns'];
       addItemToGrid(grid, makeGearInventoryItem(pick(pool)));
+    }
+    if (tier === 'raider_cache' && roll(0.26, true)) {
+      addItemToGrid(grid, makeMedicalInventoryItem(rng() < 0.55 ? 'dynamite' : 'frag_grenade', 1));
+    } else if (tier === 'campsite_pack' && roll(0.10, true)) {
+      addItemToGrid(grid, makeMedicalInventoryItem('dynamite', 1));
     }
     return grid;
   }

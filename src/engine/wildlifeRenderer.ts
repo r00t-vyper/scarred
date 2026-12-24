@@ -13,12 +13,15 @@ import { applyWorldBoxUVs } from './propsRenderer';
 import {
   QuadrupedRagdollState,
   RigHitResult,
+  SolidVoxelFn,
   applyQuadrupedRagdollImpulse,
+  applyQuadrupedVerletToRig,
   createGoreStumpCap,
   createQuadrupedRagdoll,
   createSharedGoreStumpAssets,
   isDescendantOf,
   raycastRigHierarchy,
+  resetQuadrupedLimbTransforms,
   sampleBodySlope,
   snapShadowPlaneToGround,
   stepQuadrupedRagdoll,
@@ -37,6 +40,8 @@ interface AnimalNode {
   lastSkinned?: boolean;
   neckStump?: THREE.Group;
   legStumps?: Array<THREE.Group | null>;
+  neckRest?: [number, number, number];
+  legRests?: Array<[number, number, number]>;
   ragdoll?: QuadrupedRagdollState;
 }
 
@@ -358,7 +363,7 @@ export class WildlifeSceneRenderer {
         segGroups.push(seg);
         bodyGroup.add(seg);
       }
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.02, 0);
       shadowMesh.scale.set(0.32, 1, 0.55);
@@ -382,7 +387,10 @@ export class WildlifeSceneRenderer {
       a.species === 'giant_spider' ||
       a.species === 'bark_scorpion' ||
       a.species === 'darkling_beetle' ||
-      a.species === 'dragonfly'
+      a.species === 'dragonfly' ||
+      a.species === 'cave_bat' ||
+      a.species === 'blind_cave_salamander' ||
+      a.species === 'crystal_cave_beetle'
     ) {
       const chitinMat = this.getSharedMat(`${a.species}_chitin`, () => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.22 }));
       const neckPivot = new THREE.Group();
@@ -472,6 +480,141 @@ export class WildlifeSceneRenderer {
             pivot.position.set(side * 0.05, 0.03, 0.045 - i * 0.045);
             const leg = makeBox(0.055, 0.018, 0.018, darkMat);
             leg.position.set(side * 0.028, -0.015, 0);
+            pivot.add(leg);
+            bodyGroup.add(pivot);
+            legs.push(pivot);
+          }
+        }
+      } else if (a.species === 'cave_bat') {
+        const wingSkinMat = this.getSharedMat('cave_bat_wing', () => new THREE.MeshStandardMaterial({
+          color: 0x2a201d,
+          roughness: 0.72,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+        }));
+        const batEyeMat = this.getSharedMat('cave_bat_eye', () => new THREE.MeshBasicMaterial({ color: 0xf7b85c }));
+        const torso = makeBox(0.11, 0.13, 0.19, chitinMat);
+        torso.position.set(0, 1.38, 0);
+        const chest = makeBox(0.13, 0.11, 0.11, chitinMat);
+        chest.position.set(0, 1.40, 0.05);
+        bodyGroup.add(torso, chest);
+        neckPivot.position.set(0, 1.44, 0.11);
+        bodyGroup.add(neckPivot);
+        const head = makeBox(0.095, 0.085, 0.09, chitinMat);
+        const snout = makeBox(0.05, 0.04, 0.05, darkMat);
+        snout.position.set(0, -0.015, 0.055);
+        const earL = makeBox(0.025, 0.075, 0.022, darkMat);
+        earL.position.set(-0.032, 0.068, 0.0);
+        earL.rotation.z = 0.25;
+        const earR = makeBox(0.025, 0.075, 0.022, darkMat);
+        earR.position.set(0.032, 0.068, 0.0);
+        earR.rotation.z = -0.25;
+        const eyeL = makeBox(0.018, 0.018, 0.012, batEyeMat);
+        eyeL.position.set(-0.028, 0.012, 0.044);
+        const eyeR = makeBox(0.018, 0.018, 0.012, batEyeMat);
+        eyeR.position.set(0.028, 0.012, 0.044);
+        neckPivot.add(head, snout, earL, earR, eyeL, eyeR);
+        // Articulated membrane wings with forearm bone spars
+        for (const side of [-1, 1]) {
+          const wp = new THREE.Group();
+          wp.position.set(side * 0.055, 1.42, 0.02);
+          const armBone = makeBox(0.24, 0.022, 0.024, darkMat);
+          armBone.position.set(side * 0.12, 0.02, 0.03);
+          armBone.rotation.y = -side * 0.18;
+          const innerMem = makeBox(0.22, 0.010, 0.16, wingSkinMat);
+          innerMem.position.set(side * 0.11, 0, -0.03);
+          const outerMem = makeBox(0.20, 0.008, 0.13, wingSkinMat);
+          outerMem.position.set(side * 0.30, -0.01, -0.05);
+          outerMem.rotation.z = -side * 0.16;
+          wp.add(armBone, innerMem, outerMem);
+          bodyGroup.add(wp);
+          legs.push(wp);
+        }
+      } else if (a.species === 'blind_cave_salamander') {
+        const olmMat = this.getSharedMat('cave_olm_skin', () => new THREE.MeshStandardMaterial({
+          color: 0xe6d2cb,
+          emissive: 0x382628,
+          emissiveIntensity: 0.25,
+          roughness: 0.26,
+          metalness: 0.04,
+        }));
+        const gillMat = this.getSharedMat('cave_olm_gills', () => new THREE.MeshBasicMaterial({ color: 0xf47a96 }));
+        const torso = makeBox(0.085, 0.068, 0.32, olmMat);
+        torso.position.set(0, 0.052, 0.0);
+        const tailBase = makeBox(0.06, 0.052, 0.18, olmMat);
+        tailBase.position.set(0, 0.045, -0.22);
+        const tailFin = makeBox(0.016, 0.065, 0.18, olmMat);
+        tailFin.position.set(0, 0.052, -0.34);
+        bodyGroup.add(torso, tailBase, tailFin);
+        neckPivot.position.set(0, 0.058, 0.18);
+        bodyGroup.add(neckPivot);
+        const head = makeBox(0.078, 0.052, 0.11, olmMat);
+        head.position.set(0, 0, 0.04);
+        neckPivot.add(head);
+        // Glowing external feathered rose gills
+        for (const side of [-1, 1]) {
+          for (let g = 0; g < 3; g++) {
+            const frond = makeBox(0.055, 0.014, 0.014, gillMat);
+            frond.position.set(side * 0.052, 0.008 + (g - 1) * 0.014, -0.008 - g * 0.01);
+            frond.rotation.y = side * (0.35 + g * 0.2);
+            frond.rotation.z = side * (g - 1) * 0.25;
+            neckPivot.add(frond);
+          }
+        }
+        // 4 delicate splayed amphibian legs
+        for (const zOff of [0.11, -0.10]) {
+          for (const side of [-1, 1]) {
+            const lp = new THREE.Group();
+            lp.position.set(side * 0.044, 0.04, zOff);
+            const limb = makeBox(0.065, 0.022, 0.022, olmMat);
+            limb.position.set(side * 0.032, -0.018, 0);
+            limb.rotation.z = -side * 0.35;
+            lp.add(limb);
+            bodyGroup.add(lp);
+            legs.push(lp);
+          }
+        }
+      } else if (a.species === 'crystal_cave_beetle') {
+        const obsidianMat = this.getSharedMat('crystal_beetle_shell', () => new THREE.MeshStandardMaterial({
+          color: 0x181f29,
+          roughness: 0.24,
+          metalness: 0.45,
+        }));
+        const seamMat = this.getSharedMat('crystal_beetle_glow', () => new THREE.MeshBasicMaterial({ color: 0x52f5dc }));
+        const abdomen = makeBox(0.22, 0.12, 0.28, obsidianMat);
+        abdomen.position.set(0, 0.095, -0.02);
+        const ridgeCenter = makeBox(0.045, 0.065, 0.18, seamMat);
+        ridgeCenter.position.set(0, 0.17, -0.03);
+        const ridgeL = makeBox(0.032, 0.045, 0.11, seamMat);
+        ridgeL.position.set(-0.075, 0.155, -0.05);
+        ridgeL.rotation.z = 0.35;
+        const ridgeR = makeBox(0.032, 0.045, 0.11, seamMat);
+        ridgeR.position.set(0.075, 0.155, -0.05);
+        ridgeR.rotation.z = -0.35;
+        bodyGroup.add(abdomen, ridgeCenter, ridgeL, ridgeR);
+        neckPivot.position.set(0, 0.085, 0.14);
+        bodyGroup.add(neckPivot);
+        const head = makeBox(0.13, 0.08, 0.11, obsidianMat);
+        const mandL = makeBox(0.025, 0.022, 0.075, seamMat);
+        mandL.position.set(-0.048, -0.015, 0.082);
+        mandL.rotation.y = 0.28;
+        const mandR = makeBox(0.025, 0.022, 0.075, seamMat);
+        mandR.position.set(0.048, -0.015, 0.082);
+        mandR.rotation.y = -0.28;
+        const antL = makeBox(0.014, 0.014, 0.12, obsidianMat);
+        antL.position.set(-0.05, 0.035, 0.095);
+        antL.rotation.x = -0.35;
+        const antR = makeBox(0.014, 0.014, 0.12, obsidianMat);
+        antR.position.set(0.05, 0.035, 0.095);
+        antR.rotation.x = -0.35;
+        neckPivot.add(head, mandL, mandR, antL, antR);
+        for (let i = 0; i < 3; i++) {
+          for (const side of [-1, 1]) {
+            const pivot = new THREE.Group();
+            pivot.position.set(side * 0.105, 0.068, 0.08 - i * 0.09);
+            const leg = makeBox(0.11, 0.028, 0.028, obsidianMat);
+            leg.position.set(side * 0.052, -0.028, 0);
+            leg.rotation.z = -side * 0.32;
             pivot.add(leg);
             bodyGroup.add(pivot);
             legs.push(pivot);
@@ -639,7 +782,7 @@ export class WildlifeSceneRenderer {
         legs.push(p);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       back.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.022, 0);
@@ -694,7 +837,7 @@ export class WildlifeSceneRenderer {
         legs.push(p);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       torso.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.018, 0);
@@ -874,7 +1017,7 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       chest.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.018, 0);
@@ -1005,7 +1148,7 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       torso.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.018, 0);
@@ -1142,7 +1285,7 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       barrel.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.03, 0);
@@ -1345,9 +1488,9 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = false;
+      chest.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.68 * s, 1, 1.32 * s);
@@ -1512,9 +1655,9 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = false;
+      chest.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.84 * s, 1, 1.48 * s);
@@ -1647,9 +1790,9 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = false;
+      chest.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.64 * s, 1, 1.24 * s);
@@ -1765,9 +1908,9 @@ export class WildlifeSceneRenderer {
         legs.push(pivot);
       }
 
-      for (const m of meshes) { m.castShadow = false; m.receiveShadow = true; }
+      for (const m of meshes) { m.castShadow = true; m.receiveShadow = true; }
       midTorso.castShadow = true;
-      chest.castShadow = false;
+      chest.castShadow = true;
       const shadowMesh = new THREE.Mesh(this.shadowGeo, this.shadowMat);
       shadowMesh.position.set(0, 0.024, 0);
       shadowMesh.scale.set(0.76 * s, 1, 1.25 * s);
@@ -1864,7 +2007,7 @@ export class WildlifeSceneRenderer {
     }
 
     for (const m of meshes) {
-      m.castShadow = false;
+      m.castShadow = true;
       m.receiveShadow = true;
     }
     torso.castShadow = true;
@@ -1934,13 +2077,14 @@ export class WildlifeSceneRenderer {
     return { root, leftWing, rightWing, meshes, geometries, ownedMaterials };
   }
 
-  private applyEmissiveFlash(raw: THREE.Material, flash: boolean): void {
+  private applyEmissiveFlash(raw: THREE.Material, _flash: boolean): void {
+    // White hit flicker disabled — wildlife hits show blood VFX instead
     if ('emissive' in raw && raw.emissive && typeof (raw.emissive as THREE.Color).setHex === 'function') {
       const mat = raw as THREE.MeshStandardMaterial;
       const baseHex = typeof mat.userData.baseEmissive === 'number' ? mat.userData.baseEmissive : 0x000000;
       const baseInt = typeof mat.userData.baseEmissiveInt === 'number' ? mat.userData.baseEmissiveInt : 0;
-      mat.emissive.setHex(flash ? 0xe0d2c0 : baseHex);
-      mat.emissiveIntensity = flash ? 0.65 : baseInt;
+      mat.emissive.setHex(baseHex);
+      mat.emissiveIntensity = baseInt;
     }
   }
 
@@ -1953,6 +2097,7 @@ export class WildlifeSceneRenderer {
     playerX?: number,
     playerZ?: number,
     sampleGroundY?: (wx: number, wz: number) => number,
+    isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = this.lastSyncMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastSyncMs) * 0.001)) : 0.016;
@@ -2067,6 +2212,13 @@ export class WildlifeSceneRenderer {
         }
         let rg = node.ragdoll;
         if (!rg) {
+          // Snapshot exact species rest bone anchors once before Verlet mutates them
+          if (!node.neckRest) {
+            node.neckRest = [node.neckPivot.position.x, node.neckPivot.position.y, node.neckPivot.position.z];
+          }
+          if (!node.legRests) {
+            node.legRests = node.legs.map((l) => [l.position.x, l.position.y, l.position.z]);
+          }
           const alreadyLongDead = a.fallTimer > 2.2;
           rg = createQuadrupedRagdoll(
             a.id,
@@ -2076,31 +2228,26 @@ export class WildlifeSceneRenderer {
             a.deathImpulseX ?? 0,
             a.deathImpulseZ ?? 0,
             alreadyLongDead,
+            a.x,
+            a.y,
+            a.z,
+            spec.bodyLength,
+            node.neckRest,
+            node.legRests,
+            sev,
+            sampleGroundY,
           );
           node.ragdoll = rg;
           if (alreadyLongDead) {
-            const slope = sampleBodySlope(
-              a.x, a.y, a.z, a.yaw,
-              rg.x, rg.z, 0, 1,
-              Math.max(0.32, spec.bodyLength * 0.45),
-              Math.max(0.18, spec.bodyRadius * 0.7),
-              sampleGroundY,
-            );
-            rg.y = slope.floorDeltaY + rg.restOffsetY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-            node.bodyGroup.rotation.set(rg.slopePitch * 0.85, 0, rg.rz + rg.slopeRoll * 0.5);
-            if (!isSnakeRig) {
-              node.neckPivot.rotation.set(rg.headDroop, rg.headYaw, 0);
-              for (let li = 0; li < node.legs.length; li++) {
-                node.legs[li].rotation.x = rg.legSplay[li % rg.legSplay.length] ?? 0;
-              }
-            }
+            applyQuadrupedVerletToRig(rg, node.root, node.bodyGroup, node.neckPivot, node.legs);
             if (node.shadowMesh) {
+              const sx = rg.centerWorldX - a.x;
+              const sz = rg.centerWorldZ - a.z;
+              const cosY = Math.cos(a.yaw);
+              const sinY = Math.sin(a.yaw);
               snapShadowPlaneToGround(
                 node.shadowMesh, a.x, a.y, a.z, a.yaw,
-                rg.x, rg.z,
+                sx * cosY - sz * sinY, sx * sinY + sz * cosY,
                 Math.max(1.0, spec.bodyRadius * 2.8),
                 Math.max(1.1, spec.bodyLength * 1.15),
                 0,
@@ -2117,31 +2264,27 @@ export class WildlifeSceneRenderer {
           sampleGroundY,
         );
         if (rg.settled) {
-          const flushY = slope.floorDeltaY + rg.restOffsetY;
-          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
-            rg.y = flushY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.position.y = flushY;
-            node.bodyGroup.rotation.set(rg.slopePitch * 0.85, 0, rg.rz + rg.slopeRoll * 0.5);
+          if (sampleGroundY) {
+            const gUnder = sampleGroundY(rg.centerWorldX, rg.centerWorldZ);
+            if (Number.isFinite(gUnder) && Math.abs((rg.centerWorldY - rg.restOffsetY) - gUnder) > 0.22) {
+              rg.settled = false;
+              rg.settleTime = 0;
+            }
           }
-          continue;
+          if (rg.settled) continue;
         }
-        const { poseE } = stepQuadrupedRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
-        node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-        node.bodyGroup.rotation.set(rg.slopePitch * 0.85 * poseE, 0, rg.rz + rg.slopeRoll * 0.5 * poseE);
-        if (!isSnakeRig) {
-          node.neckPivot.rotation.set(rg.headDroop * poseE, rg.headYaw * poseE, 0);
-          for (let li = 0; li < node.legs.length; li++) {
-            node.legs[li].rotation.x = (rg.legSplay[li % rg.legSplay.length] ?? 0) * poseE;
-          }
-        }
+        stepQuadrupedRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
+        applyQuadrupedVerletToRig(rg, node.root, node.bodyGroup, node.neckPivot, node.legs);
         if (node.shadowMesh) {
+          const sx = rg.centerWorldX - a.x;
+          const sz = rg.centerWorldZ - a.z;
+          const cosY = Math.cos(a.yaw);
+          const sinY = Math.sin(a.yaw);
           snapShadowPlaneToGround(
             node.shadowMesh, a.x, a.y, a.z, a.yaw,
-            rg.x, rg.z,
-            0.9 + 0.3 * poseE,
-            0.95 + 0.3 * poseE,
+            sx * cosY - sz * sinY, sx * sinY + sz * cosY,
+            Math.max(0.95, spec.bodyRadius * 2.6),
+            Math.max(1.05, spec.bodyLength * 1.15),
             0,
             sampleGroundY,
           );
@@ -2149,21 +2292,41 @@ export class WildlifeSceneRenderer {
         continue;
       }
 
-      if (node.ragdoll) node.ragdoll = undefined;
+      if (node.ragdoll) {
+        node.ragdoll = undefined;
+        resetQuadrupedLimbTransforms(node.bodyGroup, node.neckPivot, node.legs, node.neckRest, node.legRests);
+      }
       node.bodyGroup.rotation.set(0, 0, 0);
       node.bodyGroup.position.set(0, 0, 0);
 
       const isSnake = a.species === 'rattlesnake';
+      const stDur = a.stumbleMaxTimer || 0.42;
+      const stNorm = (a.stumbleTimer ?? 0) > 0 ? Math.min(1, (a.stumbleTimer ?? 0) / stDur) : 0;
+      const stCurve = stNorm > 0 ? Math.sin(stNorm * Math.PI) * Math.min(1, stNorm * 1.8) : 0;
+      const stVar = (a.stumbleVariant ?? Math.abs(a.id)) & 3;
+      const sinYawA = Math.sin(a.yaw);
+      const cosYawA = Math.cos(a.yaw);
+      const sdx = a.stumbleDirX ?? 0;
+      const sdz = a.stumbleDirZ ?? 0;
+      // Local incoming recoil vector (localFwd > 0 means knocked forward, localRight > 0 means pushed right)
+      const localFwd = sdx * sinYawA + sdz * cosYawA;
+      const localRight = sdx * cosYawA - sdz * sinYawA;
+      const hpRatioA = a.maxHp > 0 ? a.hp / a.maxHp : 1;
+      const isLimping = Boolean(a.injuredLimp || hpRatioA < 0.48 || a.severedLimbs?.leftLeg || a.severedLimbs?.rightLeg);
+      const limpSeverity = isLimping ? Math.min(1, Math.max(0.35, 1.0 - hpRatioA * 0.9)) : 0;
+      const limpSide = a.limpSide ?? ((a.id & 1) === 0 ? -1 : 1);
+
       if (isSnake) {
-        const slitherAmp = a.state === 'hunt' || a.state === 'flee' ? 0.14 : 0.085;
-        const speedMul = a.state === 'hunt' || a.state === 'flee' ? 2.4 : 1.4;
-        node.neckPivot.position.x = Math.sin(a.stridePhase * speedMul) * slitherAmp * 0.55;
-        node.neckPivot.position.y = a.state === 'hunt' ? 0.16 : 0.08;
-        node.neckPivot.rotation.x = a.state === 'hunt' ? -0.22 : 0;
+        const slitherAmp = (a.state === 'hunt' || a.state === 'flee' ? 0.14 : 0.085) * (isLimping ? 0.65 : 1);
+        const speedMul = (a.state === 'hunt' || a.state === 'flee' ? 2.4 : 1.4) * (isLimping ? 0.68 : 1);
+        node.neckPivot.position.x = Math.sin(a.stridePhase * speedMul) * slitherAmp * 0.55 + localRight * stCurve * 0.12;
+        node.neckPivot.position.y = (a.state === 'hunt' ? 0.16 : 0.08) + stCurve * 0.06;
+        node.neckPivot.rotation.x = (a.state === 'hunt' ? -0.22 : 0) - stCurve * 0.45;
+        node.bodyGroup.rotation.z = localRight * stCurve * 0.35;
         for (let si = 0; si < node.legs.length; si++) {
           const seg = node.legs[si];
           const wave = Math.sin(a.stridePhase * speedMul - si * 0.85);
-          seg.position.x = wave * slitherAmp;
+          seg.position.x = wave * slitherAmp + stCurve * (si % 2 === 0 ? 0.05 : -0.05);
           seg.rotation.y = Math.cos(a.stridePhase * speedMul - si * 0.85) * 0.25;
           if (si === node.legs.length - 1 && (a.state === 'hunt' || a.state === 'alert')) {
             seg.rotation.y += Math.sin(a.stridePhase * 28.0) * 0.28; // rapid warning rattle buzz!
@@ -2179,7 +2342,10 @@ export class WildlifeSceneRenderer {
         a.species === 'giant_spider' ||
         a.species === 'bark_scorpion' ||
         a.species === 'darkling_beetle' ||
-        a.species === 'dragonfly';
+        a.species === 'dragonfly' ||
+        a.species === 'cave_bat' ||
+        a.species === 'blind_cave_salamander' ||
+        a.species === 'crystal_cave_beetle';
 
       const wolfWindup =
         (a.species === 'timber_wolf' || a.species === 'coyote' || a.species === 'black_bear') &&
@@ -2206,35 +2372,133 @@ export class WildlifeSceneRenderer {
           node.legs[li].rotation.x = li < 2 ? -0.65 * p + 0.35 : 0.45 * p;
         }
       } else if (a.state === 'graze') {
-        node.bodyGroup.rotation.x = 0;
-        node.neckPivot.rotation.x = isBug ? 0 : 0.72 + Math.sin(a.id + a.stridePhase * 0.35) * 0.12;
+        const nowSec = performance.now() * 0.001;
+        node.bodyGroup.rotation.x = isLimping ? 0.06 * limpSeverity : 0.04;
+        node.bodyGroup.rotation.z = isLimping ? limpSide * 0.07 * limpSeverity : 0;
+        node.bodyGroup.position.y = 0;
+        const grazePitch =
+          a.species === 'cow'
+            ? 1.12
+            : a.species === 'deer' || a.species === 'mule_deer' || a.species === 'elk' || a.species === 'pronghorn'
+              ? 0.94
+              : 0.76;
+        const chewBob = Math.sin(a.id * 1.7 + nowSec * 3.4) * 0.085 + Math.sin(a.id * 0.9 + nowSec * 1.3) * 0.04;
+        const targetNeckX = isBug ? 0 : grazePitch + chewBob;
+        node.neckPivot.rotation.x += (targetNeckX - node.neckPivot.rotation.x) * Math.min(1, Math.max(0.01, dt) * 4.5);
+        for (const leg of node.legs) leg.rotation.x = 0;
+      } else if (Math.hypot(a.vx ?? 0, a.vz ?? 0) < 0.12) {
+        // Strictly grounded wildlife idle: ZERO foot sliding and ZERO ground clipping!
+        node.bodyGroup.rotation.x = isLimping ? 0.04 * limpSeverity : 0;
+        node.bodyGroup.rotation.z = isLimping ? limpSide * 0.06 * limpSeverity : 0;
+        node.bodyGroup.position.y = 0;
+        node.neckPivot.rotation.x = isBug ? 0 : 0.04 + Math.sin(a.id * 1.3 + performance.now() * 0.0014) * 0.05;
         for (const leg of node.legs) leg.rotation.x = 0;
       } else {
-        node.bodyGroup.rotation.x = 0;
         const s = Math.sin(a.stridePhase);
-        const amp = a.state === 'flee' || a.state === 'hunt' ? 0.72 : 0.38;
-        node.neckPivot.rotation.x = isBug ? 0 : a.state === 'flee' || a.state === 'hunt' ? -0.12 : 0.1;
+        const isFast = a.state === 'flee' || a.state === 'hunt';
+        const baseAmp = isFast ? 0.72 : 0.38;
+        const amp = isLimping ? baseAmp * (0.76 - 0.12 * limpSeverity) : baseAmp;
+        // Asymmetric limping wave: sharp dip when weight lands on the injured side
+        const limpWave = isLimping ? Math.max(0, Math.sin(a.stridePhase + (limpSide < 0 ? 0 : Math.PI))) * limpSeverity : 0;
+        node.bodyGroup.rotation.x = isLimping ? -0.05 * limpSeverity + limpWave * 0.16 : 0;
+        node.bodyGroup.rotation.z = isLimping ? limpSide * (0.08 * limpSeverity + limpWave * 0.14) : 0;
+        node.neckPivot.rotation.x = isBug
+          ? 0
+          : (isFast ? -0.12 : 0.1) + (isLimping ? 0.14 * limpSeverity + limpWave * 0.22 : 0);
         for (let li = 0; li < node.legs.length; li++) {
           const sign = li % 2 === 0 ? 1 : -1;
           const pairSign = Math.floor(li / 2) % 2 === 0 ? 1 : -1;
           if (a.species === 'dragonfly') {
             node.legs[li].rotation.z = Math.sin(a.stridePhase * 4.0) * 0.42 * sign;
+          } else if (a.species === 'cave_bat') {
+            node.legs[li].rotation.z = Math.sin(a.stridePhase * 3.1 + a.id) * 0.64 * sign;
           } else {
-            node.legs[li].rotation.x = s * amp * sign * pairSign * (isBug ? 0.55 : 1.0);
+            const isHurtLeg = isLimping && ((limpSide < 0 && li === 0) || (limpSide > 0 && li === 1));
+            if (isHurtLeg) {
+              // Hurt leg drags stiffer and swings shorter, favoring the injured limb
+              node.legs[li].rotation.x = s * amp * 0.35 * sign * pairSign + 0.22 * limpSeverity;
+            } else {
+              node.legs[li].rotation.x = s * amp * sign * pairSign * (isBug ? 0.55 : 1.0);
+            }
           }
         }
         const hopBoost = isBug
           ? a.species === 'dragonfly'
             ? s * 0.04
-            : 0
+            : a.species === 'cave_bat'
+              ? Math.sin(a.stridePhase * 1.55 + a.id) * 0.14
+              : 0
           : a.species === 'rabbit' || a.species === 'snowshoe_hare'
             ? 0.14
             : a.species === 'squirrel'
               ? 0.09
-              : a.state === 'flee' || a.state === 'hunt'
+              : isFast
                 ? 0.07
                 : 0.025;
-        node.bodyGroup.position.y = isBug ? hopBoost : Math.abs(s) * hopBoost;
+        node.bodyGroup.position.y = isBug
+          ? hopBoost
+          : Math.max(0, Math.abs(s) * hopBoost - limpWave * 0.075);
+      }
+
+      // Overlay 4-variant directional shot/hit stumble reaction on top of current pose
+      if (stCurve > 0.005) {
+        const isHeadShot = a.stumbleZone === 'head';
+        const isLegShot = a.stumbleZone === 'limbs';
+        const dirPitch = -localFwd * 0.16;
+        const dirRoll = localRight * 0.22;
+        if (stVar === 0) {
+          // Variant 0: Rear-back chest recoil & head whip
+          node.bodyGroup.rotation.x += -stCurve * 0.30 + dirPitch * stCurve;
+          node.bodyGroup.rotation.z += dirRoll * stCurve;
+          node.bodyGroup.position.y += stCurve * 0.05;
+          if (!isBug) {
+            node.neckPivot.rotation.x += -stCurve * (isHeadShot ? 0.58 : 0.34);
+            node.neckPivot.rotation.y = Math.sin(stNorm * Math.PI * 2) * stCurve * 0.28;
+          }
+          for (let li = 0; li < Math.min(2, node.legs.length); li++) {
+            node.legs[li].rotation.x += -stCurve * 0.52;
+          }
+        } else if (stVar === 1) {
+          // Variant 1: Lateral shoulder buckle away from shot
+          const buckleSign = localRight !== 0 ? Math.sign(localRight) : (a.id & 1) === 0 ? 1 : -1;
+          node.bodyGroup.rotation.z += buckleSign * stCurve * 0.38;
+          node.bodyGroup.rotation.x += stCurve * 0.12 + dirPitch * stCurve;
+          node.bodyGroup.position.y -= stCurve * 0.09;
+          node.bodyGroup.position.x += buckleSign * stCurve * 0.06;
+          if (!isBug) {
+            node.neckPivot.rotation.z = -buckleSign * stCurve * 0.26;
+            node.neckPivot.rotation.y = buckleSign * stCurve * 0.32;
+          }
+          for (let li = 0; li < node.legs.length; li++) {
+            node.legs[li].rotation.x += (li % 2 === 0 ? 0.45 : -0.35) * stCurve;
+          }
+        } else if (stVar === 2) {
+          // Variant 2: Nose-dive forward stagger (great for leg/rear hits)
+          node.bodyGroup.rotation.x += stCurve * (isLegShot ? 0.38 : 0.28) + dirPitch * stCurve;
+          node.bodyGroup.rotation.z += dirRoll * stCurve * 0.8;
+          node.bodyGroup.position.y -= stCurve * 0.08;
+          if (!isBug) {
+            node.neckPivot.rotation.x += stCurve * 0.36;
+          }
+          for (let li = 0; li < node.legs.length; li++) {
+            node.legs[li].rotation.x += (li < 2 ? -0.55 : 0.55) * stCurve;
+          }
+        } else {
+          // Variant 3: Low crouch-flinch with sharp lateral jolt
+          node.bodyGroup.rotation.x += stCurve * 0.16 + dirPitch * stCurve;
+          node.bodyGroup.rotation.z += Math.sin(stNorm * Math.PI * 2) * stCurve * 0.22 + dirRoll * stCurve * 0.6;
+          node.bodyGroup.position.y -= stCurve * 0.12;
+          if (!isBug) {
+            node.neckPivot.rotation.x += isHeadShot ? -stCurve * 0.46 : stCurve * 0.20;
+            node.neckPivot.rotation.y = Math.cos(stNorm * Math.PI * 2) * stCurve * 0.24;
+          }
+          for (let li = 0; li < node.legs.length; li++) {
+            node.legs[li].rotation.x += (li < 2 ? 0.42 : -0.42) * stCurve;
+          }
+        }
+      } else if (!isBug) {
+        node.neckPivot.rotation.y = 0;
+        node.neckPivot.rotation.z = 0;
       }
     }
 
@@ -2332,10 +2596,18 @@ export class WildlifeSceneRenderer {
     });
   }
 
-  applyRagdollImpulse(id: number, worldIx: number, worldIy: number, worldIz: number): void {
+  applyRagdollImpulse(
+    id: number,
+    worldIx: number,
+    worldIy: number,
+    worldIz: number,
+    hx?: number,
+    hy?: number,
+    hz?: number,
+  ): void {
     const node = this.animalNodes.get(id);
     if (!node?.ragdoll) return;
-    applyQuadrupedRagdollImpulse(node.ragdoll, node.root.rotation.y, worldIx, worldIy, worldIz);
+    applyQuadrupedRagdollImpulse(node.ragdoll, node.root.rotation.y, worldIx, worldIy, worldIz, hx, hy, hz);
   }
 
   getAttachGroup(id: number): THREE.Object3D | null {

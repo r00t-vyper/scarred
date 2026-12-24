@@ -11,6 +11,7 @@
  */
 
 import * as THREE from 'three';
+import { createContactShadowMaterial, getSharedContactShadowGeo, getSharedContactShadowTexture } from './contactShadow';
 import { HandheldLightId } from '../sim/progression';
 import { AttachmentSlot, WeaponAttachmentLoadout } from '../sim/attachments';
 import { getGearItem, NetGearSignature } from '../sim/gearRegistry';
@@ -406,6 +407,12 @@ export class ViewmodelRig {
   private revolverCyl?: THREE.Object3D;
   private readonly revolverCyls: Partial<Record<HotbarSlotMode, THREE.Object3D>> = {};
   private readonly revolverCranes: Partial<Record<HotbarSlotMode, THREE.Group>> = {};
+  private readonly revolverCraneKeys: HotbarSlotMode[] = [
+    'revolver_357',
+    'revolver_44mag',
+    'revolver_45_wheelgun',
+    'revolver_22_kit',
+  ];
   private readonly revolverLoaders: Partial<Record<HotbarSlotMode, THREE.Group>> = {};
   private revolverDumpedThisReload = false;
   private pistolSlide?: THREE.Object3D;
@@ -658,17 +665,36 @@ export class ViewmodelRig {
     }
 
     // Unified Survival Forearm + Dynamic Shirt Cuff + Leather Fingerless Glove Builder
+    // Sleeves extend deep behind the camera (0.78m) so arms stay anchored even at high FOV (105-120 deg)
+    const armContactMat = createContactShadowMaterial(0.28);
     const buildSurvivalArm = (withHandGrip = true): THREE.Group => {
       const g = new THREE.Group();
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.074, 0.34), sleeveMat);
-      sleeve.position.set(0, 0, 0.16);
+      const sleeveGeo = new THREE.BoxGeometry(0.078, 0.074, 0.78);
+      const uv = sleeveGeo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) {
+        // Faces 0,1 (±X) and 2,3 (±Y) stretch along Z -> scale U/V so pixel cloth stays crisp
+        const face = Math.floor(i / 4);
+        if (face === 0 || face === 1) {
+          uv.setX(i, uv.getX(i) * 2.25);
+        } else if (face === 2 || face === 3) {
+          uv.setY(i, uv.getY(i) * 2.25);
+        }
+      }
+      uv.needsUpdate = true;
+      const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+      sleeve.position.set(0, 0, 0.38);
       const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.078, 0.04), cuffMat);
       cuff.position.set(0, 0, 0.0);
       const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.056, 0.055), skinMat);
       wrist.position.set(0, -0.002, -0.04);
       const hand = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.052, 0.105), gloveMat);
       hand.position.set(0, -0.004, -0.105);
-      g.add(sleeve, cuff, wrist, hand);
+      // Soft contact-shadow AO band under the palm/grip interface
+      const palmContact = new THREE.Mesh(getSharedContactShadowGeo(), armContactMat);
+      palmContact.scale.set(0.095, 1, 0.145);
+      palmContact.position.set(0, 0.025, -0.095);
+      palmContact.renderOrder = 2;
+      g.add(sleeve, cuff, wrist, hand, palmContact);
       if (withHandGrip) {
         const fingers = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.036, 0.055), skinMat);
         fingers.position.set(0, -0.012, -0.16);
@@ -3272,12 +3298,12 @@ export class ViewmodelRig {
       this.activeMode === 'deagle_50' ||
       this.activeMode === 'mac10_9mm' ||
       this.activeMode === 'uzi_micro';
-    const spX = isFirearm ? (isOneHandedGun ? -0.055 : -0.092) : -0.028;
-    const spY = isFirearm ? (isOneHandedGun ? -0.115 : -0.128) : -0.042;
-    const spZ = isFirearm ? 0.048 : 0.018;
-    const spSwayX = this.sprintAlpha * Math.sin(p) * 0.024;
-    const spSwayY = this.sprintAlpha * (Math.pow(Math.abs(Math.sin(p)), 1.45) * -0.024 + 0.008);
-    const spSwayZ = this.sprintAlpha * Math.cos(p * 2) * 0.012;
+    const spX = isFirearm ? (isOneHandedGun ? -0.055 : -0.108) : -0.028;
+    const spY = isFirearm ? (isOneHandedGun ? -0.115 : -0.178) : -0.042;
+    const spZ = isFirearm ? (isOneHandedGun ? 0.048 : 0.072) : 0.018;
+    const spSwayX = this.sprintAlpha * Math.sin(p) * (isOneHandedGun ? 0.022 : 0.028);
+    const spSwayY = this.sprintAlpha * (Math.pow(Math.abs(Math.sin(p)), 1.4) * -0.026 + 0.008);
+    const spSwayZ = this.sprintAlpha * Math.cos(p * 2) * 0.014;
     px += this.sprintAlpha * spX + spSwayX;
     py += this.sprintAlpha * spY + spSwayY;
     pz += this.sprintAlpha * spZ + spSwayZ;
@@ -3300,7 +3326,8 @@ export class ViewmodelRig {
     const revLoader = this.revolverLoaders[this.activeMode];
     const revCylObj = this.revolverCyls[this.activeMode];
     // Reset all inactive revolver cranes & loaders so switching guns mid-reload never leaves one stuck open
-    for (const key of Object.keys(this.revolverCranes) as HotbarSlotMode[]) {
+    for (let ki = 0; ki < this.revolverCraneKeys.length; ki++) {
+      const key = this.revolverCraneKeys[ki];
       if (key !== this.activeMode || r <= 0.01) {
         const cr = this.revolverCranes[key];
         if (cr) cr.rotation.z = 0;
@@ -3547,9 +3574,9 @@ export class ViewmodelRig {
         swingRotZ = 0.48 * e * h;
       }
     }
-    const spRotX = isFirearm ? (isOneHandedGun ? -0.44 : -0.38) : -0.12;
-    const spRotY = isFirearm ? (isOneHandedGun ? 0.36 : 0.56) : 0.12;
-    const spRotZ = isFirearm ? (isOneHandedGun ? 0.18 : 0.15) : 0.04;
+    const spRotX = isFirearm ? (isOneHandedGun ? -0.44 : -0.52) : -0.12;
+    const spRotY = isFirearm ? (isOneHandedGun ? 0.36 : 0.62) : 0.12;
+    const spRotZ = isFirearm ? (isOneHandedGun ? 0.18 : 0.22) : 0.04;
 
     const isBike = this.activeMode === 'bicycle' || this.activeMode === 'moped';
     const isKayak = this.activeMode === 'kayak';
@@ -3713,6 +3740,34 @@ export class ViewmodelRig {
         eatZ = 0.08 * raise;
         eatRx = -0.45 * raise + dab * 2.5;
         eatRz = 0.44 * raise;
+      } else if (activeAnimKind === 'throw') {
+        // Distinct 3-phase explosive throw: arm/pull-pin -> wind back overhead -> snappy forward release
+        if (p < 0.34) {
+          const w = p / 0.34;
+          eatX = -0.09 * w;
+          eatY = 0.08 * w;
+          eatZ = 0.05 * w;
+          eatRx = 0.32 * w;
+          eatRy = -0.22 * w;
+          eatRz = 0.18 * w;
+        } else if (p < 0.72) {
+          const b = (p - 0.34) / 0.38;
+          eatX = -0.09 + 0.16 * b;
+          eatY = 0.08 + 0.18 * b;
+          eatZ = 0.05 - 0.19 * b;
+          eatRx = 0.32 + 0.85 * b;
+          eatRy = -0.22 - 0.32 * b;
+          eatRz = 0.18 - 0.45 * b;
+        } else {
+          const f = (p - 0.72) / 0.28;
+          const snap = Math.sin(f * Math.PI * 0.5);
+          eatX = 0.07 - 0.18 * snap;
+          eatY = 0.26 - 0.34 * snap;
+          eatZ = -0.14 + 0.28 * snap;
+          eatRx = 1.17 - 1.92 * snap;
+          eatRy = -0.54 + 0.72 * snap;
+          eatRz = -0.27 + 0.42 * snap;
+        }
       } else {
         // Bite / chew right up close to mouth!
         const chew = Math.sin(timeSec * 13.5) * 0.022 * raise;
@@ -4101,18 +4156,20 @@ export class ViewmodelRig {
     }
     for (const t of this.dynamicClothingTexs) t.dispose();
     this.dynamicClothingTexs.length = 0;
+    const sharedContactGeo = getSharedContactShadowGeo();
+    const sharedContactTex = getSharedContactShadowTexture();
     const mats = new Set<THREE.Material>();
     const texs = new Set<THREE.Texture>();
     const geos = new Set<THREE.BufferGeometry>();
     this.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        geos.add(obj.geometry);
+        if (obj.geometry !== sharedContactGeo) geos.add(obj.geometry);
         const mList = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mList) {
           mats.add(m);
           const std = m as THREE.MeshStandardMaterial;
           if (m !== this.buildCubeMat) {
-            if (std.map) texs.add(std.map);
+            if (std.map && std.map !== sharedContactTex) texs.add(std.map);
             if (std.roughnessMap) texs.add(std.roughnessMap);
             if (std.normalMap) texs.add(std.normalMap);
           }
@@ -4179,6 +4236,7 @@ export class FirstPersonLegsRig {
   private readonly dynamicGearGeos: THREE.BufferGeometry[] = [];
   private readonly dynamicGearMats: THREE.Material[] = [];
   private lastClothingKey = '';
+  private readonly baseClothingTexs: THREE.Texture[] = [];
   private dynamicClothingTexs: THREE.Texture[] = [];
 
   private smoothYaw = 0;
@@ -4221,6 +4279,7 @@ export class FirstPersonLegsRig {
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestMipmapLinearFilter;
       const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0.04 });
+      this.baseClothingTexs.push(tex);
       this.mats.push(m);
       return m;
     };
@@ -4343,20 +4402,15 @@ export class FirstPersonLegsRig {
     buildLeg(this.rightHip, this.rightKnee, 0.088);
     this.group.add(this.pelvis);
 
-    // Subtle soft radial contact shadow beneath boots with polygonOffset (zero Z-fighting!)
-    const shadowMat = new THREE.MeshBasicMaterial({
-      color: 0x090b0c,
-      transparent: true,
-      opacity: 0.24,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
-    });
+    // Soft radial contact shadow beneath boots with polygonOffset (zero Z-fighting!)
+    const shadowMat = createContactShadowMaterial(0.46);
     this.mats.push(shadowMat);
-    this.groundShadow = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), shadowMat);
-    this.groundShadow.rotation.x = -Math.PI * 0.5;
+    this.groundShadow = new THREE.Mesh(getSharedContactShadowGeo(), shadowMat);
+    this.groundShadow.scale.set(0.84, 1, 0.84);
     this.groundShadow.position.set(0, 0.016, -0.12);
+    this.groundShadow.castShadow = false;
+    this.groundShadow.receiveShadow = false;
+    this.groundShadow.renderOrder = 1;
     this.group.add(this.groundShadow);
 
     scene.add(this.group);
@@ -4517,7 +4571,6 @@ export class FirstPersonLegsRig {
     this.bootMat.map = nextBootTex;
     this.bootMat.needsUpdate = true;
     this.collarMat.color.set(specs.cuffHex);
-    this.collarMat.needsUpdate = true;
 
     this.clearDynamicGearOverlays();
 
@@ -4611,8 +4664,13 @@ export class FirstPersonLegsRig {
     this.clearDynamicGearOverlays();
     for (const t of this.dynamicClothingTexs) t.dispose();
     this.dynamicClothingTexs.length = 0;
+    for (const t of this.baseClothingTexs) t.dispose();
+    this.baseClothingTexs.length = 0;
+    const sharedContactGeo = getSharedContactShadowGeo();
     this.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+      if (obj instanceof THREE.Mesh && obj.geometry !== sharedContactGeo) {
+        obj.geometry.dispose();
+      }
     });
     this.group.parent?.remove(this.group);
     for (const m of this.mats) m.dispose();

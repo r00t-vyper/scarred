@@ -11,6 +11,7 @@ import { BLOCK_IDS, getBlockTrait } from '../sim/catalog';
 import { CHUNKS_Y, HalfVoxelWorld, SUBCHUNK_SIZE, VOXEL_SIZE } from '../sim/voxelWorld';
 import { computeVaultDoorGeometryMetrics, DoorHeightClass, getDoorTextureMetrics } from '../sim/doorMetrics';
 import { makePixelatedRoughnessMap, makePixelatedRoughnessMapFromCanvas } from './pixelMaterials';
+import { disposeBatchedGroup, mergeStaticGroupByMaterial } from './meshBatcher';
 
 interface DoorLeafNode {
   key: string;
@@ -299,10 +300,12 @@ export class DoorSceneRenderer {
   reset(): void {
     for (const node of this.leaves.values()) {
       this.group.remove(node.pivot);
+      disposeBatchedGroup(node.pivot);
     }
     this.leaves.clear();
     for (const node of this.trapdoors.values()) {
       this.group.remove(node.pivot);
+      disposeBatchedGroup(node.pivot);
     }
     this.trapdoors.clear();
     this.subchunkCache.clear();
@@ -670,9 +673,11 @@ export class DoorSceneRenderer {
         hub.position.z = faceSign * (m.hubZ - m.wheelZ);
         wPivot.add(hub);
 
+        mergeStaticGroupByMaterial(wPivot, { minShadowExtent: 0.25 });
         pivot.add(wPivot);
         wheelPivots.push(wPivot);
       }
+      mergeStaticGroupByMaterial(pivot, { exclude: new Set<THREE.Object3D>(wheelPivots), minShadowExtent: 0.3 });
       return { pivot, wheelPivots };
     } else {
       const knob = new THREE.Mesh(this.unitBox, this.handleMat);
@@ -989,12 +994,14 @@ export class DoorSceneRenderer {
       for (const [key, node] of this.leaves.entries()) {
         if (!this.activeIds.has(key)) {
           this.group.remove(node.pivot);
+          disposeBatchedGroup(node.pivot);
           this.leaves.delete(key);
         }
       }
       for (const [key, node] of this.trapdoors.entries()) {
         if (!this.activeTrapIds.has(key)) {
           this.group.remove(node.pivot);
+          disposeBatchedGroup(node.pivot);
           this.trapdoors.delete(key);
         }
       }

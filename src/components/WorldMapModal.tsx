@@ -11,6 +11,7 @@ import { getHexCorners, territoryHexToWorld, TERRITORY_HEX_RADIUS_M } from '../s
 
 interface WorldMapModalProps {
   map: WorldMapSnapshot;
+  embedded?: boolean;
   onSetWaypoint: (x: number, z: number, label: string) => void;
   onClearWaypoint: () => void;
   onFastTravel: (poiId: string) => void;
@@ -108,6 +109,7 @@ function renderPoiIcon(kind: string, sx: number, sy: number, color: string): Rea
 
 const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
   map,
+  embedded = false,
   onSetWaypoint,
   onClearWaypoint,
   onFastTravel,
@@ -386,82 +388,81 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
     setPanOffset({ x: 0, z: 0 });
   };
 
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#080706]/86 p-4">
-      <div className="scarred-panel flex max-h-[88vh] w-full max-w-5xl flex-col text-[#ebe2d3]">
-        {/* Top bar */}
-        <div className="flex items-center justify-between border-b border-[#3d332c] bg-[#14110f] px-5 py-3">
-          <div className="flex items-center gap-2.5">
-            <Compass className="h-4 w-4 text-[#d15a2d]" />
-            <div>
-              <h2 className="font-display text-lg font-bold uppercase tracking-[0.16em] text-[#f3eadb]">
-                Sector Survey Map
-              </h2>
-              <p className="font-mono text-[10px] text-[#9a8f83]">
-                Drag to pan &bull; Scroll to zoom &bull; Click to set Waypoint &bull; [X] aims &amp; tags sites
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(MIN_ZOOM, Number((z / 1.2).toFixed(2))))}
-              className="flex h-7 w-7 items-center justify-center border border-[#493d34] bg-[#1d1815] text-[#dfd5c6] hover:border-[#c95a2e] cursor-pointer"
-              title="Zoom Out"
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <span className="min-w-[38px] text-center font-mono text-[10px] text-[#c7bcae]">
-              {zoom.toFixed(1)}×
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Number((z * 1.2).toFixed(2))))}
-              className="flex h-7 w-7 items-center justify-center border border-[#493d34] bg-[#1d1815] text-[#dfd5c6] hover:border-[#c95a2e] cursor-pointer"
-              title="Zoom In"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleRecenter}
-              className="flex items-center gap-1 rounded-[2px] border border-[#4d594b] bg-[#1a221b] px-2.5 py-1 font-mono text-[10px] uppercase text-[#cde0c8] hover:border-[#9be88c] cursor-pointer"
-            >
-              <Crosshair className="h-3 w-3" />
-              Center
-            </button>
-            {map.waypoint && (
-              <button
-                type="button"
-                onClick={onClearWaypoint}
-                className="flex items-center gap-1 rounded-[2px] border border-[#7c3229] bg-[#2a1513] px-2.5 py-1 font-mono text-[10px] uppercase text-[#ebb2a8] hover:bg-[#3a1d19] cursor-pointer"
-              >
-                <Trash2 className="h-3 w-3" />
-                Clear
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="scarred-bevel-btn flex items-center gap-1 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[#dfd5c6] cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-              Close [M]
-            </button>
-          </div>
-        </div>
+  const controlsBar = (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setZoom((z) => Math.max(MIN_ZOOM, Number((z / 1.2).toFixed(2))))}
+        className={`flex h-6 w-6 items-center justify-center border cursor-pointer ${
+          embedded
+            ? 'border-[#246640] bg-[#07190e] text-[#86efac] hover:border-[#4ade80]'
+            : 'border-[#493d34] bg-[#1d1815] text-[#dfd5c6] hover:border-[#c95a2e]'
+        }`}
+        title="Zoom Out"
+      >
+        <Minus className="h-3 w-3" />
+      </button>
+      <span className={`min-w-[36px] text-center font-mono text-[10px] ${embedded ? 'text-[#86efac]' : 'text-[#c7bcae]'}`}>
+        {zoom.toFixed(1)}×
+      </span>
+      <button
+        type="button"
+        onClick={() => setZoom((z) => Math.min(MAX_ZOOM, Number((z * 1.2).toFixed(2))))}
+        className={`flex h-6 w-6 items-center justify-center border cursor-pointer ${
+          embedded
+            ? 'border-[#246640] bg-[#07190e] text-[#86efac] hover:border-[#4ade80]'
+            : 'border-[#493d34] bg-[#1d1815] text-[#dfd5c6] hover:border-[#c95a2e]'
+        }`}
+        title="Zoom In"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        onClick={handleRecenter}
+        className={`flex items-center gap-1 rounded-[2px] border px-2 py-0.5 font-mono text-[9.5px] uppercase cursor-pointer ${
+          embedded
+            ? 'border-[#2a7a4b] bg-[#092013] text-[#bbf7d0] hover:border-[#4ade80]'
+            : 'border-[#4d594b] bg-[#1a221b] text-[#cde0c8] hover:border-[#9be88c]'
+        }`}
+      >
+        <Crosshair className="h-3 w-3" />
+        Center
+      </button>
+      {map.waypoint && (
+        <button
+          type="button"
+          onClick={onClearWaypoint}
+          className="flex items-center gap-1 rounded-[2px] border border-[#7c3229] bg-[#2a1513] px-2 py-0.5 font-mono text-[9.5px] uppercase text-[#ebb2a8] hover:bg-[#3a1d19] cursor-pointer"
+        >
+          <Trash2 className="h-3 w-3" />
+          Clear
+        </button>
+      )}
+      {!embedded && (
+        <button
+          type="button"
+          onClick={onClose}
+          className="scarred-bevel-btn flex items-center gap-1 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[#dfd5c6] cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+          Close [M]
+        </button>
+      )}
+    </div>
+  );
 
-        {/* Main Content */}
-        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1fr_280px]">
-          {/* Interactive Draggable Fog-of-War Map Canvas */}
-          <div className="flex flex-col items-center justify-center border border-[#40362e] bg-[#07090b] p-2">
-            <div className="relative aspect-square w-full max-w-[540px] overflow-hidden border border-[#3e342c] bg-[#07090b]">
-              <canvas
-                ref={fogCanvasRef}
-                width={CANVAS_SIZE}
-                height={CANVAS_SIZE}
-                className="pointer-events-none absolute inset-0 h-full w-full"
-              />
+  const mapAndSidebar = (
+    <div className={embedded ? 'grid h-full min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[1fr_270px]' : 'grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1fr_280px]'}>
+      {/* Interactive Draggable Fog-of-War Map Canvas */}
+      <div className={embedded ? 'flex min-h-0 flex-col items-center justify-center border border-[#1d5434] bg-[#030905] p-2' : 'flex flex-col items-center justify-center border border-[#40362e] bg-[#07090b] p-2'}>
+        <div className={embedded ? 'relative aspect-square h-full max-h-[468px] max-w-full overflow-hidden border border-[#1c5935] bg-[#030905]' : 'relative aspect-square w-full max-w-[540px] overflow-hidden border border-[#3e342c] bg-[#07090b]'}>
+          <canvas
+            ref={fogCanvasRef}
+            width={CANVAS_SIZE}
+            height={CANVAS_SIZE}
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          />
               <svg
                 viewBox={`0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}`}
                 onPointerDown={handlePointerDown}
@@ -679,96 +680,106 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
                 </text>
               </svg>
             </div>
-            <div className="mt-2 flex w-full max-w-[540px] items-center justify-between font-mono text-[10px] text-[#8f8479]">
+            <div className={`mt-1.5 flex w-full max-w-[540px] items-center justify-between font-mono text-[9.5px] ${embedded ? 'text-[#5db882]' : 'text-[#8f8479]'}`}>
               <span>
                 POS: {Math.round(map.playerX)}E, {Math.round(map.playerZ)}S
               </span>
               <span className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 border border-[#5d795d] bg-[#364b36]" /> Explored</span>
-                <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 border border-[#3a423d] bg-[#161c19]" /> Fog</span>
-                <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 border border-[#222] bg-[#07090b]" /> Unloaded</span>
+                <span className="inline-flex items-center gap-1"><i className={`inline-block h-2 w-2 border ${embedded ? 'border-[#34d399] bg-[#16512f]' : 'border-[#5d795d] bg-[#364b36]'}`} /> Explored</span>
+                <span className="inline-flex items-center gap-1"><i className={`inline-block h-2 w-2 border ${embedded ? 'border-[#1d5434] bg-[#0b2316]' : 'border-[#3a423d] bg-[#161c19]'}`} /> Fog</span>
+                <span className="inline-flex items-center gap-1"><i className="inline-block h-2 w-2 border border-[#143020] bg-[#040a06]" /> Unloaded</span>
               </span>
               <span>CELLS: {map.discoveredCells.length}</span>
             </div>
           </div>
 
           {/* Right Sidebar: Factions, Discovered Landmarks & Fast Travel */}
-          <div className="flex flex-col gap-3">
+          <div className={`flex min-h-0 flex-col gap-2.5 ${embedded ? 'overflow-hidden' : ''}`}>
             {(map.factionLegend ?? []).length > 0 && (
-              <div className="border border-[#3f352d] bg-[#13100e] p-3">
-                <div className="mb-2 flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-[#d4cabd]">
+              <div className={`shrink-0 border p-2.5 ${embedded ? 'border-[#1d5434] bg-[#05110a]' : 'border-[#3f352d] bg-[#13100e]'}`}>
+                <div className={`mb-1.5 flex items-center justify-between font-mono text-[10.5px] font-bold uppercase tracking-wider ${embedded ? 'text-[#4ade80]' : 'text-[#d4cabd]'}`}>
                   <span>Faction Sectors</span>
-                  <span className="text-[9px] font-normal text-[#8f8479]">Hex Grid</span>
+                  <span className={`text-[9px] font-normal ${embedded ? 'text-[#459c69]' : 'text-[#8f8479]'}`}>Hex Grid</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(map.factionLegend ?? []).map((f) => (
                     <div
                       key={f.id}
-                      className="flex items-center justify-between border border-[#2c2520] bg-[#1a1613] px-2 py-1 font-mono text-[9.5px]"
+                      className={`flex items-center justify-between border px-2 py-1 font-mono text-[9px] ${
+                        embedded ? 'border-[#164228] bg-[#07160d]' : 'border-[#2c2520] bg-[#1a1613]'
+                      }`}
                     >
-                      <span className="flex items-center gap-1.5 truncate text-[#e5dccb]">
+                      <span className={`flex items-center gap-1.5 truncate ${embedded ? 'text-[#d1fae5]' : 'text-[#e5dccb]'}`}>
                         <span
-                          className="inline-block h-2.5 w-2.5 shrink-0 border border-black/40"
+                          className="inline-block h-2 w-2 shrink-0 border border-black/40"
                           style={{ backgroundColor: f.colorCss }}
                         />
                         <span className="truncate">{f.name}</span>
                       </span>
-                      <span className="ml-1 text-[#9e9386]">{f.count}</span>
+                      <span className={`ml-1 shrink-0 ${embedded ? 'text-[#6ee7b7]' : 'text-[#9e9386]'}`}>{f.count}</span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-            <div className="border border-[#3f352d] bg-[#13100e] p-3">
-              <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#e6b85c]">
-                <Navigation className="h-3.5 w-3.5" />
+            <div className={`shrink-0 border p-2.5 ${embedded ? 'border-[#1d5434] bg-[#05110a]' : 'border-[#3f352d] bg-[#13100e]'}`}>
+              <div className={`mb-1.5 flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider ${embedded ? 'text-[#4ade80]' : 'text-[#e6b85c]'}`}>
+                <Navigation className="h-3 w-3" />
                 Town Fast Travel
               </div>
               {fastTravelTowns.length === 0 ? (
-                <p className="font-mono text-[10px] text-[#8f8479]">
+                <p className={`font-mono text-[9.5px] ${embedded ? 'text-[#56a877]' : 'text-[#8f8479]'}`}>
                   Discover an Outpost Town on foot to unlock fast travel between towns.
                 </p>
               ) : (
-                <div className="space-y-1.5">
-                  {fastTravelTowns.map((town) => (
+                <div className="space-y-1">
+                  {fastTravelTowns.slice(0, embedded ? 3 : fastTravelTowns.length).map((town) => (
                     <button
                       key={town.id}
                       type="button"
                       onClick={() => onFastTravel(town.id)}
-                      className="flex w-full items-center justify-between border border-[#4c5b48] bg-[#1a261b] px-2.5 py-2 text-left font-mono text-[11px] text-[#dff0d9] hover:border-[#c95a2e] hover:bg-[#233325] cursor-pointer"
+                      className={`flex w-full items-center justify-between gap-2 border px-2 py-1.5 text-left font-mono text-[10px] cursor-pointer ${
+                        embedded
+                          ? 'border-[#246b42] bg-[#092013] text-[#dcfce7] hover:border-[#4ade80] hover:bg-[#10331f]'
+                          : 'border-[#4c5b48] bg-[#1a261b] text-[#dff0d9] hover:border-[#c95a2e] hover:bg-[#233325]'
+                      }`}
                     >
-                      <span className="font-bold">{town.name}</span>
-                      <span className="text-[9px] uppercase text-[#a8c49f]">Travel</span>
+                      <span className="truncate font-bold">{town.name}</span>
+                      <span className={`shrink-0 text-[8.5px] uppercase ${embedded ? 'text-[#4ade80]' : 'text-[#a8c49f]'}`}>Travel</span>
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto border border-[#3f352d] bg-[#13100e] p-3">
-              <div className="mb-2 flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#d4cabd]">
-                <MapPin className="h-3.5 w-3.5 text-[#8cc2d4]" />
+            <div className={`min-h-0 flex-1 border p-2.5 ${embedded ? 'overflow-hidden border-[#1d5434] bg-[#05110a]' : 'overflow-y-auto border-[#3f352d] bg-[#13100e]'}`}>
+              <div className={`mb-1.5 flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider ${embedded ? 'text-[#4ade80]' : 'text-[#d4cabd]'}`}>
+                <MapPin className={`h-3 w-3 ${embedded ? 'text-[#34d399]' : 'text-[#8cc2d4]'}`} />
                 Discovered Sites ({discoveredPois.length})
               </div>
-              <div className="space-y-1.5">
-                {discoveredPois.map((poi) => (
+              <div className="space-y-1">
+                {discoveredPois.slice(0, embedded ? 4 : discoveredPois.length).map((poi) => (
                   <button
                     key={poi.id}
                     type="button"
                     onClick={() => onSetWaypoint(Math.round(poi.x), Math.round(poi.z), poi.name)}
-                    className="flex w-full items-center justify-between border border-[#2e2621] bg-[#1e1916] px-2.5 py-1.5 text-left hover:border-[#c95a2e] cursor-pointer"
+                    className={`flex w-full items-center justify-between gap-2 border px-2 py-1.5 text-left cursor-pointer ${
+                      embedded
+                        ? 'border-[#164228] bg-[#07160d] hover:border-[#4ade80]'
+                        : 'border-[#2e2621] bg-[#1e1916] hover:border-[#c95a2e]'
+                    }`}
                   >
-                    <div>
-                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#e8dfd0]">
+                    <div className="min-w-0">
+                      <div className={`flex items-center gap-1.5 font-mono text-[10px] font-semibold ${embedded ? 'text-[#dcfce7]' : 'text-[#e8dfd0]'}`}>
                         <span
-                          className="inline-block h-2 w-2"
+                          className="inline-block h-2 w-2 shrink-0"
                           style={{ backgroundColor: POI_COLORS[poi.kind] ?? '#c95a2e' }}
                         />
-                        {poi.name}
+                        <span className="truncate">{poi.name}</span>
                       </div>
-                      <div className="font-mono text-[9px] text-[#7e8a94]">{poi.role}</div>
+                      <div className={`truncate font-mono text-[8.5px] ${embedded ? 'text-[#4da671]' : 'text-[#7e8a94]'}`}>{poi.role}</div>
                     </div>
-                    <span className="font-mono text-[9px] text-[#96a2ac]">
+                    <span className={`shrink-0 font-mono text-[8.5px] ${embedded ? 'text-[#86efac]' : 'text-[#96a2ac]'}`}>
                       {Math.round(Math.hypot(poi.x - map.playerX, poi.z - map.playerZ))}m
                     </span>
                   </button>
@@ -776,7 +787,47 @@ const WorldMapModalInner: React.FC<WorldMapModalProps> = ({
               </div>
             </div>
           </div>
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden">
+        <div className="flex shrink-0 items-center justify-between border border-[#1d5434] bg-[#06140c] px-3 py-1.5">
+          <div className="flex items-center gap-2">
+            <Compass className="h-3.5 w-3.5 text-[#4ade80]" />
+            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#dcfce7]">
+              Sector Survey Map
+            </span>
+            <span className="hidden font-mono text-[9px] text-[#4da671] sm:inline">
+              Drag to pan · Scroll to zoom · Click to set Waypoint
+            </span>
+          </div>
+          {controlsBar}
         </div>
+        {mapAndSidebar}
+      </div>
+    );
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Montana Field Map" className="fixed inset-0 z-40 flex items-center justify-center bg-[#080706]/86 p-4">
+      <div className="scarred-panel flex max-h-[88vh] w-full max-w-5xl flex-col text-[#ebe2d3]">
+        <div className="flex items-center justify-between border-b border-[#3d332c] bg-[#14110f] px-5 py-3">
+          <div className="flex items-center gap-2.5">
+            <Compass className="h-4 w-4 text-[#d15a2d]" />
+            <div>
+              <h2 className="font-display text-lg font-bold uppercase tracking-[0.16em] text-[#f3eadb]">
+                Sector Survey Map
+              </h2>
+              <p className="font-mono text-[10px] text-[#9a8f83]">
+                Drag to pan &bull; Scroll to zoom &bull; Click to set Waypoint &bull; [X] aims &amp; tags sites
+              </p>
+            </div>
+          </div>
+          {controlsBar}
+        </div>
+        {mapAndSidebar}
       </div>
     </div>
   );

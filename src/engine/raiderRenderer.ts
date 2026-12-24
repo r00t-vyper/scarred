@@ -9,21 +9,28 @@
  */
 
 import * as THREE from 'three';
+import { applyTwoHandGunIk, resetHumanoidShoulders } from './applyTwoHandGunIk';
 import { RaiderEntity } from '../sim/raiders';
 import { applyHeadAtlasUVs, packHeadAtlasTexture } from './infectedRenderer';
 import { BillboardMuzzleFlash } from './muzzleFlashPool';
 import { instantiateSharedHeldModel } from './sharedHeldModels';
 import { makeDetailedFaceTexture, makeWornClothTexture } from './humanoidSpec';
 import { computeDirectionalGait } from './directionalGait';
+import { computeSwimmingPose, createSwimmingPoseOutput } from '../sim/swimmingPose';
+import { createContactShadowMaterial, getSharedContactShadowGeo } from './contactShadow';
 import {
+  HUMANOID_DIMS_STANDARD,
   HumanoidRagdollState,
   RigHitResult,
+  SolidVoxelFn,
   applyHumanoidRagdollImpulse,
+  applyHumanoidVerletToRig,
   createGoreStumpCap,
   createHumanoidRagdoll,
   createSharedGoreStumpAssets,
   isDescendantOf,
   raycastRigHierarchy,
+  resetHumanoidLimbTransforms,
   sampleBodySlope,
   snapShadowPlaneToGround,
   stepHumanoidRagdoll,
@@ -73,6 +80,8 @@ interface RaiderVisualNode {
   lastFlash: boolean;
   lastMuzzleActive: boolean;
   ragdoll?: HumanoidRagdollState;
+  aimBlend?: number;
+  sprintCarryBlend?: number;
 }
 
 function createSeededRng(seed: number): () => number {
@@ -88,7 +97,7 @@ function makeWorldBox(
   h: number,
   d: number,
   mat: THREE.Material | THREE.Material[],
-  castShadow = false,
+  castShadow = true,
   geoCache?: Map<string, THREE.BufferGeometry>,
 ): THREE.Mesh {
   const key = `${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}`;
@@ -233,11 +242,8 @@ export class RaiderSceneRenderer {
   private readonly boxGeoCache = new Map<string, THREE.BufferGeometry>();
   private readonly headGeo = applyHeadAtlasUVs(new THREE.BoxGeometry(0.25, 0.27, 0.25));
   private readonly stumpAssets = createSharedGoreStumpAssets();
-  private readonly shadowGeo = new THREE.CircleGeometry(0.28, 14);
-  private readonly shadowMat = new THREE.MeshBasicMaterial({
-    color: 0x090b0d, transparent: true, opacity: 0.22, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
-  });
+  private readonly shadowMat = createContactShadowMaterial(0.46);
+  private readonly swimPoseScratch = createSwimmingPoseOutput();
   private readonly flashMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
   private readonly pipWarnMat = new THREE.MeshBasicMaterial({ color: 0xe8a838 });
   private readonly pipCombatMat = new THREE.MeshBasicMaterial({ color: 0xd94436 });
@@ -295,6 +301,7 @@ export class RaiderSceneRenderer {
   private buildNode(raiderId: number): RaiderVisualNode {
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
+    bodyGroup.rotation.order = 'YXZ';
     root.add(bodyGroup);
 
     const variant = Math.abs(raiderId) % 3;
@@ -383,10 +390,12 @@ export class RaiderSceneRenderer {
 
     // Articulated Left Arm (anatomical left = +X when facing +Z): shoulder -> upper -> elbow -> forearm -> glove
     const leftArm = new THREE.Group();
+    leftArm.rotation.order = 'YXZ';
     leftArm.position.set(0.28, 1.28, 0);
     const lUpper = makeWorldBox(0.135, 0.23, 0.135, coatMat, false, geoCache);
     lUpper.position.set(0, -0.10, 0);
     const leftElbow = new THREE.Group();
+    leftElbow.rotation.order = 'YXZ';
     leftElbow.position.set(0, -0.22, 0);
     const lFore = makeWorldBox(0.124, 0.21, 0.124, coatMat, false, geoCache);
     lFore.position.set(0, -0.10, 0);
@@ -399,10 +408,12 @@ export class RaiderSceneRenderer {
 
     // Articulated Right Arm (anatomical right = -X when facing +Z): shoulder -> upper -> elbow -> forearm -> glove -> weaponMount
     const rightArm = new THREE.Group();
+    rightArm.rotation.order = 'YXZ';
     rightArm.position.set(-0.28, 1.28, 0);
     const rUpper = makeWorldBox(0.135, 0.23, 0.135, coatMat, false, geoCache);
     rUpper.position.set(0, -0.10, 0);
     const rightElbow = new THREE.Group();
+    rightElbow.rotation.order = 'YXZ';
     rightElbow.position.set(0, -0.22, 0);
     const rFore = makeWorldBox(0.124, 0.21, 0.124, coatMat, false, geoCache);
     rFore.position.set(0, -0.10, 0);
@@ -487,9 +498,12 @@ export class RaiderSceneRenderer {
     rLegStump.position.set(-0.11, 0.78, 0);
     bodyGroup.add(neckStump, lArmStump, rArmStump, lLegStump, rLegStump);
 
-    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
-    shadow.rotation.x = -Math.PI * 0.5;
+    const shadow = new THREE.Mesh(getSharedContactShadowGeo(), this.shadowMat);
+    shadow.scale.set(0.92, 1, 0.92);
     shadow.position.set(0, 0.016, 0);
+    shadow.castShadow = false;
+    shadow.receiveShadow = false;
+    shadow.renderOrder = 1;
     shadow.userData.ignoreRaycast = true;
     root.add(shadow);
 
@@ -499,6 +513,11 @@ export class RaiderSceneRenderer {
     alertPip.userData.ignoreRaycast = true;
     root.add(alertPip);
 
+    bodyGroup.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj !== muzzleFlash.sprite) {
+        (obj as THREE.Mesh).castShadow = true;
+      }
+    });
     this.parentGroup.add(root);
     return {
       root, bodyGroup, headPivot,
@@ -519,6 +538,7 @@ export class RaiderSceneRenderer {
     playerX?: number,
     playerZ?: number,
     sampleGroundY?: (wx: number, wz: number) => number,
+    isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = this.lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001)) : 0.016;
@@ -542,7 +562,18 @@ export class RaiderSceneRenderer {
         }
       }
       node.root.visible = true;
-      node.root.position.set(r.x, r.y, r.z);
+      let renderY = r.y;
+      if (hasPlayer && r.alive && !r.isSwimming && sampleGroundY) {
+        const rdx = r.x - playerX;
+        const rdz = r.z - playerZ;
+        if (rdx * rdx + rdz * rdz > 26 * 26) {
+          const gY = sampleGroundY(r.x, r.z);
+          if (Number.isFinite(gY) && gY > 0.1 && renderY - gY > 0.32 && renderY - gY < 16) {
+            renderY = gY;
+          }
+        }
+      }
+      node.root.position.set(r.x, renderY, r.z);
       node.root.rotation.y = r.yaw;
 
       const wCode = r.weaponCode || 'wpn_akm_762';
@@ -578,16 +609,16 @@ export class RaiderSceneRenderer {
       }
       const isMelee = wKey === 'bat' || wKey === 'machete' || wKey === 'pipe' || wKey === 'axe';
 
-      const flash = r.hitFlashTimer > 0;
-      if (flash !== node.lastFlash) {
-        node.lastFlash = flash;
+      // Emissive white hit-flicker removed — rely on directional blood VFX & physical stumble recoil
+      if (node.lastFlash) {
+        node.lastFlash = false;
         for (const m of node.hitMeshes) {
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           for (const raw of mats) {
             if ('emissive' in raw && raw.emissive && typeof (raw.emissive as THREE.Color).setHex === 'function') {
               const mat = raw as THREE.MeshStandardMaterial;
-              mat.emissive.setHex(flash ? 0xf2e4d0 : 0x000000);
-              mat.emissiveIntensity = flash ? 0.65 : 0;
+              mat.emissive.setHex(0x000000);
+              mat.emissiveIntensity = 0;
             }
           }
         }
@@ -612,6 +643,10 @@ export class RaiderSceneRenderer {
 
       if (!r.alive) {
         let rg = node.ragdoll;
+        node.alertPip.visible = false;
+        node.muzzleFlash.sprite.visible = false;
+        node.lastMuzzleActive = false;
+
         if (!rg) {
           const alreadyLongDead = r.koTimer > 2.2;
           rg = createHumanoidRagdoll(
@@ -623,38 +658,27 @@ export class RaiderSceneRenderer {
             alreadyLongDead,
             false,
             1.15,
+            r.x,
+            r.y,
+            r.z,
+            HUMANOID_DIMS_STANDARD,
+            sev,
+            sampleGroundY,
           );
           node.ragdoll = rg;
           if (alreadyLongDead) {
-            const slope = sampleBodySlope(
-              r.x, r.y, r.z, r.yaw,
-              rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
-              0.68, 0.28, sampleGroundY,
-            );
-            rg.y = slope.floorDeltaY + rg.restOffsetY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
-            node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-            node.headPivot.rotation.set(rg.headPitch, rg.headYaw, -rg.dirSign * 0.16);
-            node.leftArm.rotation.set(-0.32 * rg.fallBack, 0, rg.splayL);
-            node.leftElbow.rotation.set(rg.elbowL, 0, 0);
-            node.rightArm.rotation.set(-0.5 * rg.fallBack, 0, -rg.splayR);
-            node.rightElbow.rotation.set(rg.elbowR, 0, 0);
-            node.leftLeg.rotation.set(0.12, 0, 0.16);
-            node.leftKnee.rotation.set(rg.kneeL, 0, 0);
-            node.rightLeg.rotation.set(-0.1, 0, -0.22);
-            node.rightKnee.rotation.set(rg.kneeR, 0, 0);
+            applyHumanoidVerletToRig(rg, node.root, node, 0.78);
+            const sx = rg.pelvisWorldX - r.x;
+            const sz = rg.pelvisWorldZ - r.z;
+            const cosY = Math.cos(r.yaw);
+            const sinY = Math.sin(r.yaw);
             snapShadowPlaneToGround(
               node.shadow, r.x, r.y, r.z, r.yaw,
-              rg.x, rg.z + Math.sin(rg.rx) * 0.68,
-              1.18, 2.05, -rg.rz, sampleGroundY,
+              sx * cosY - sz * sinY, sx * sinY + sz * cosY,
+              1.18, 2.02, -rg.rz, sampleGroundY,
             );
           }
         }
-        node.alertPip.visible = false;
-        node.muzzleFlash.sprite.visible = false;
-        node.lastMuzzleActive = false;
 
         const slope = sampleBodySlope(
           r.x, r.y, r.z, r.yaw,
@@ -662,42 +686,55 @@ export class RaiderSceneRenderer {
           0.68, 0.28, sampleGroundY,
         );
         if (rg.settled) {
-          const flushY = slope.floorDeltaY + rg.restOffsetY;
-          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
-            rg.y = flushY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.position.y = flushY;
-            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
+          if (sampleGroundY) {
+            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ);
+            if (Number.isFinite(gUnder) && Math.abs((rg.pelvisWorldY - 0.14) - gUnder) > 0.16) {
+              rg.settled = false;
+              rg.settleTime = 0;
+            }
           }
-          continue;
+          if (rg.settled) continue;
         }
 
-        const { poseE } = stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
-        node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85 * poseE, rg.yawOffset * poseE, rg.rz + rg.slopeRoll * 0.65 * poseE);
-        node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-        node.headPivot.rotation.set(rg.headPitch * poseE, rg.headYaw * poseE, -rg.dirSign * 0.16 * poseE);
-        node.leftArm.rotation.set(-0.32 * rg.fallBack * poseE, 0, rg.splayL * poseE);
-        node.leftElbow.rotation.set(rg.elbowL * poseE, 0, 0);
-        node.rightArm.rotation.set(-0.5 * rg.fallBack * poseE, 0, -rg.splayR * poseE);
-        node.rightElbow.rotation.set(rg.elbowR * poseE, 0, 0);
-        node.leftLeg.rotation.set(0.12 * poseE, 0, 0.16 * poseE);
-        node.leftKnee.rotation.set(rg.kneeL * poseE, 0, 0);
-        node.rightLeg.rotation.set(-0.1 * poseE, 0, -0.22 * poseE);
-        node.rightKnee.rotation.set(rg.kneeR * poseE, 0, 0);
+        stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
+        applyHumanoidVerletToRig(rg, node.root, node, 0.78);
+        const sx = rg.pelvisWorldX - r.x;
+        const sz = rg.pelvisWorldZ - r.z;
+        const cosY = Math.cos(r.yaw);
+        const sinY = Math.sin(r.yaw);
         snapShadowPlaneToGround(
           node.shadow, r.x, r.y, r.z, r.yaw,
-          rg.x, rg.z + Math.sin(rg.rx) * 0.68,
-          0.95 + 0.23 * poseE, 0.95 + 1.1 * poseE, -rg.rz, sampleGroundY,
+          sx * cosY - sz * sinY, sx * sinY + sz * cosY,
+          1.18, 2.02, -rg.rz, sampleGroundY,
         );
         continue;
       }
-      if (node.ragdoll) node.ragdoll = undefined;
+      if (node.ragdoll) {
+        node.ragdoll = undefined;
+        resetHumanoidLimbTransforms(node);
+      }
 
-      const inCover = Boolean(r.inCover);
+      const inCover = Boolean(r.inCover) || r.tacticalMode === 'stealth';
+      resetHumanoidShoulders(node.leftArm, node.rightArm);
       const fireFlash = !isMelee && (r.muzzleFlashTimer ?? 0) > 0;
       const swingT = r.meleeSwingTimer ?? 0;
-      const stumble = r.stumbleTimer > 0 ? Math.sin(r.stumbleTimer * 24) * 0.22 * r.stumbleTimer : 0;
+      const stDurR = r.stumbleMaxTimer || 0.36;
+      const stAmt = r.stumbleTimer > 0 ? Math.min(1, r.stumbleTimer / stDurR) : 0;
+      const stCurve = stAmt > 0 ? Math.sin(stAmt * Math.PI) * Math.min(1, stAmt * 1.75) : 0;
+      const stVar = (r.stumbleVariant ?? Math.abs(Math.floor(r.id))) & 3;
+      const sinRy = Math.sin(r.yaw);
+      const cosRy = Math.cos(r.yaw);
+      const rLocalFwd = r.stumbleDirX * sinRy + r.stumbleDirZ * cosRy;
+      const rLocalRight = r.stumbleDirX * cosRy - r.stumbleDirZ * sinRy;
+      const rHurt = r.maxHp > 0 && r.hp / r.maxHp < 0.42;
+      const stPitch =
+        stCurve *
+          ((r.stumbleZone === 'head' ? -0.36 : stVar === 0 ? -0.28 : stVar === 1 ? 0.28 : stVar === 2 ? -0.18 : 0.22) - rLocalFwd * 0.14) +
+        (rHurt ? 0.10 : 0);
+      const stYaw = stCurve * (stVar === 1 ? 0.32 : stVar === 2 ? -0.30 : stVar === 3 ? Math.sin(stAmt * Math.PI * 2) * 0.22 : 0.09);
+      const stRoll =
+        stCurve * ((r.stumbleZone === 'limbs' ? 0.24 : stVar === 1 ? -0.16 : stVar === 2 ? 0.18 : 0.06) + rLocalRight * 0.20) +
+        (rHurt ? Math.sin(r.stridePhase) * 0.05 : 0);
       if (fireFlash && !node.lastMuzzleActive) {
         const sMult = wKey === 'shotgun' ? 1.38 : wKey === 'pistol' ? 0.78 : wKey === 'smg' ? 0.88 : 1.05;
         node.muzzleFlash.trigger(sMult, 0.068);
@@ -705,17 +742,15 @@ export class RaiderSceneRenderer {
         node.muzzleFlash.sprite.visible = false;
       }
       node.lastMuzzleActive = fireFlash;
-      node.bodyGroup.rotation.set(
-        (inCover ? 0.16 : 0) + (r.stumbleZone === 'head' ? -stumble * 1.4 : stumble),
-        0,
-        r.stumbleZone === 'limbs' ? stumble * 1.3 : 0,
-      );
-      node.bodyGroup.position.set(0, inCover ? -0.18 : 0, 0);
       snapShadowPlaneToGround(node.shadow, r.x, r.y, r.z, r.yaw, 0, 0, 1, 1, 0, sampleGroundY);
 
       const spd = Math.sqrt(r.vx * r.vx + r.vz * r.vz);
       const isSprint = spd > 3.2;
       const moveWeight = Math.min(1, spd / 1.9);
+      const idleWeight = 1 - moveWeight;
+      const idlePhase = performance.now() * 0.001 + r.id * 1.73;
+      const idleBreath = Math.sin(idlePhase * 1.95) * idleWeight;
+      const idleShift = Math.sin(idlePhase * 0.72) * idleWeight;
       const organicW = (v: number, p = 0.78) => Math.sign(v) * Math.pow(Math.abs(v), p);
       const s = organicW(Math.sin(r.stridePhase), isSprint ? 0.72 : 0.8) * moveWeight;
       const liftL = Math.pow(Math.max(0, Math.cos(r.stridePhase - 0.42)), 1.2) * moveWeight;
@@ -736,42 +771,73 @@ export class RaiderSceneRenderer {
         : null;
 
       node.bodyGroup.rotation.set(
-        (inCover ? 0.24 : gait ? gait.torsoLeanX * moveWeight : 0) + (r.stumbleZone === 'head' ? -stumble * 1.4 : stumble),
-        0,
-        (r.stumbleZone === 'limbs' ? stumble * 1.3 : 0) + (gait ? gait.torsoLeanZ * moveWeight : 0),
+        (inCover ? 0.24 : gait ? gait.torsoLeanX * moveWeight : idleBreath * 0.015) + stPitch,
+        stYaw + idleShift * 0.025,
+        stRoll + (gait ? gait.torsoLeanZ * moveWeight : idleShift * 0.015),
       );
-      node.bodyGroup.position.set(0, (inCover ? -0.26 : 0) + doubleBob * (isSprint ? 0.04 : 0.022), 0);
+      // Zero downward ground-clipping during idle!
+      node.bodyGroup.position.set(
+        0,
+        (inCover ? -0.26 : 0) + doubleBob * (isSprint ? 0.04 : 0.022) + Math.max(0, idleBreath) * 0.005 - stCurve * 0.065,
+        -stCurve * 0.075,
+      );
 
-      // Clamped natural head tracking (zero owl necks!)
-      const headLookYaw = aiming ? 0 : Math.max(-1.02, Math.min(1.02, Math.sin(r.stridePhase * 0.35 + r.id) * 0.28));
-      node.headPivot.rotation.set(aiming ? -aimPitch * 0.75 : 0, headLookYaw, 0);
+      // Clamped natural head tracking with subtle idle scan & hit whip
+      const headLookYaw = aiming
+        ? Math.max(-0.6, Math.min(0.6, stYaw * 0.5))
+        : Math.max(-1.02, Math.min(1.02, Math.sin(idlePhase * 0.58) * 0.26 + stYaw * 0.7));
+      node.headPivot.rotation.set(
+        (aiming ? -aimPitch * 0.75 : idleBreath * 0.03) + (r.stumbleZone === 'head' ? -stCurve * 0.36 : stPitch * 0.4),
+        headLookYaw,
+        stRoll * 0.55,
+      );
+
+      node.root.rotation.x = 0;
+      node.root.rotation.z = 0;
 
       if (r.isSwimming) {
-        const swL = organicW(Math.sin(r.stridePhase * 1.6), 0.82);
-        const swR = organicW(Math.sin(r.stridePhase * 1.6 + Math.PI), 0.82);
-        node.bodyGroup.rotation.x = 0.62;
-        node.bodyGroup.position.y = Math.sin(r.stridePhase * 0.9) * 0.055;
-        node.leftLeg.rotation.set(swL * 0.56 + 0.16, 0, 0);
-        node.leftKnee.rotation.set(0.24 + Math.max(0, -swL) * 0.44, 0, 0);
-        node.rightLeg.rotation.set(swR * 0.56 + 0.16, 0, 0);
-        node.rightKnee.rotation.set(0.24 + Math.max(0, -swR) * 0.44, 0, 0);
-        node.leftArm.rotation.set(-1.4 + swL * 0.82, 0, -0.28);
-        node.leftElbow.rotation.set(-0.45, 0, 0);
-        node.rightArm.rotation.set(-1.25 - (aiming ? aimPitch : 0), 0, 0);
-        node.rightElbow.rotation.set(-0.18, 0, 0);
-        node.weaponMount.rotation.set(1.43, 0, 0);
+        const sw = computeSwimmingPose(
+          {
+            vx: r.vx ?? 0,
+            vy: r.vy ?? 0,
+            vz: r.vz ?? 0,
+            meshYaw: r.yaw,
+            timeSec: idlePhase / 1.55,
+            moving: spd > 0.25,
+            phaseOffset: r.id * 0.71,
+          },
+          this.swimPoseScratch,
+        );
+        node.shadow.visible = false;
+        node.bodyGroup.position.set(0, sw.bodyY, 0);
+        node.bodyGroup.rotation.set(sw.bodyPitch, sw.bodyYawOffset, sw.bodyRoll);
+        node.headPivot.rotation.set(sw.headPitch, Math.max(-0.85, Math.min(0.85, sw.headYawOffset)), 0);
+        node.leftLeg.rotation.set(sw.lLegX, sw.lLegY, sw.lLegZ);
+        node.leftKnee.rotation.set(sw.lKneeX, 0, 0);
+        node.rightLeg.rotation.set(sw.rLegX, sw.rLegY, sw.rLegZ);
+        node.rightKnee.rotation.set(sw.rKneeX, 0, 0);
+        node.leftArm.rotation.set(sw.lArmX, sw.lArmY, sw.lArmZ);
+        node.leftElbow.rotation.set(sw.lElbowX, 0, 0);
+        node.rightArm.rotation.set(sw.rArmX, sw.rArmY, sw.rArmZ);
+        node.rightElbow.rotation.set(sw.rElbowX, 0, 0);
+        node.weaponMount.visible = false;
+        node.muzzleFlash.sprite.visible = false;
+        node.lastMuzzleActive = false;
       } else {
+        node.shadow.visible = true;
+        node.weaponMount.visible = true;
         if (gait) {
           node.leftLeg.rotation.set((inCover ? -0.50 : 0) + gait.legPitchL * moveWeight, gait.torsoYawOffset * moveWeight, gait.legRollL * moveWeight);
-          node.leftKnee.rotation.set((inCover ? 0.92 : 0.08) + gait.kneeBendL * moveWeight, 0, 0);
+          node.leftKnee.rotation.set((inCover ? 0.92 : 0.06 * moveWeight) + gait.kneeBendL * moveWeight, 0, 0);
           node.rightLeg.rotation.set((inCover ? -0.44 : 0) + gait.legPitchR * moveWeight, gait.torsoYawOffset * moveWeight, gait.legRollR * moveWeight);
-          node.rightKnee.rotation.set((inCover ? 0.84 : 0.08) + gait.kneeBendR * moveWeight, 0, 0);
+          node.rightKnee.rotation.set((inCover ? 0.84 : 0.06 * moveWeight) + gait.kneeBendR * moveWeight, 0, 0);
         } else {
+          const isMovingR = moveWeight > 0.06;
           const legAmp = isSprint ? 0.78 : inCover ? 0.42 : 0.54;
-          node.leftLeg.rotation.set((inCover ? -0.54 : 0) + s * legAmp, 0, 0);
-          node.leftKnee.rotation.set((inCover ? 0.92 : 0.08) + liftL * (isSprint ? 1.02 : 0.64), 0, 0);
-          node.rightLeg.rotation.set((inCover ? -0.48 : 0) - s * legAmp, 0, 0);
-          node.rightKnee.rotation.set((inCover ? 0.84 : 0.08) + liftR * (isSprint ? 1.02 : 0.64), 0, 0);
+          node.leftLeg.rotation.set((inCover ? -0.54 : 0) + (isMovingR ? s * legAmp : 0), 0, 0);
+          node.leftKnee.rotation.set((inCover ? 0.92 : isMovingR ? 0.06 * moveWeight : 0) + (isMovingR ? liftL * (isSprint ? 1.02 : 0.64) : 0), 0, 0);
+          node.rightLeg.rotation.set((inCover ? -0.48 : 0) - (isMovingR ? s * legAmp : 0), 0, 0);
+          node.rightKnee.rotation.set((inCover ? 0.84 : isMovingR ? 0.06 * moveWeight : 0) + (isMovingR ? liftR * (isSprint ? 1.02 : 0.64) : 0), 0, 0);
         }
 
         const blockT = r.blockingTimer ?? 0;
@@ -807,22 +873,160 @@ export class RaiderSceneRenderer {
             node.leftArm.rotation.set(s * (isSprint ? 0.72 : 0.34) - 0.25, -0.12, -0.14);
             node.leftElbow.rotation.set((isSprint ? -0.78 : -0.52) - Math.abs(s) * 0.16, 0, 0);
           }
-        } else if (aiming) {
-          const recoilLift = fireFlash ? -0.22 : 0;
-          node.rightArm.rotation.set(-1.25 - aimPitch + recoilLift, 0.04, 0);
-          node.rightElbow.rotation.set(-0.18 + (fireFlash ? -0.08 : 0), 0, 0);
-          node.weaponMount.rotation.set(1.43 + (fireFlash ? 0.06 : 0), 0, 0);
-          node.bodyGroup.rotation.x += fireFlash ? -0.06 : 0;
+        } else if ((r.reloadTimer ?? 0) > 0 && !isMelee) {
+          // 3-stage two-handed reload animation (drop mag -> insert -> rack bolt/slide)
+          const rp = 1 - Math.max(0, Math.min(1, (r.reloadTimer ?? 0) / 1.8));
+          const stageOut = rp < 0.34 ? Math.sin((rp / 0.34) * (Math.PI * 0.5)) : rp < 0.7 ? 1 - (rp - 0.34) / 0.36 : 0;
+          const stageRack = rp >= 0.74 ? Math.sin(((rp - 0.74) / 0.26) * Math.PI) : 0;
+          node.rightArm.rotation.set(-0.88 - stageOut * 0.12, -0.18 - stageOut * 0.16, 0.22 + stageOut * 0.18);
+          node.rightElbow.rotation.set(-0.62 + stageOut * 0.12, 0, 0);
+          node.weaponMount.rotation.set(1.22, 0.14, -0.22 * stageOut);
+          node.leftArm.rotation.set(-0.82 + stageOut * 0.44 - stageRack * 0.38, -0.52 + stageOut * 0.18, 0.18);
+          node.leftElbow.rotation.set(-0.98 + stageOut * 0.36 - stageRack * 0.24, 0, 0);
+        } else if (!isMelee && wKey !== 'pistol') {
+          const targetAim = aiming ? 1 : 0;
+          const targetSpr = !aiming && isSprint ? 1 : 0;
+          const kAim = 1 - Math.exp(-8.5 * dt);
+          const kSpr = 1 - Math.exp(-7.5 * dt);
+          node.aimBlend = (node.aimBlend ?? targetAim) + (targetAim - (node.aimBlend ?? targetAim)) * kAim;
+          node.sprintCarryBlend = (node.sprintCarryBlend ?? targetSpr) + (targetSpr - (node.sprintCarryBlend ?? targetSpr)) * kSpr;
+          const ab = node.aimBlend;
+          const sb = node.sprintCarryBlend;
+          const recoilLift = fireFlash ? -0.16 : 0;
+          const carryBob = s * (0.06 + sb * 0.14);
 
-          const isTwoHand = wKey !== 'pistol';
-          node.leftArm.rotation.set(isTwoHand ? -1.16 - aimPitch + recoilLift * 0.65 : -0.45, isTwoHand ? 0.34 : 0, isTwoHand ? -0.32 : -0.14);
-          node.leftElbow.rotation.set(isTwoHand ? -0.28 : -0.45, 0, 0);
+          // Passive low-ready carry (weapon tucked across chest, left hand locked onto foregrip at 0mm error)
+          const pRA = -0.38 + carryBob * 0.65;
+          const pRAY = 0.72;
+          const pRAZ = -0.18;
+          const pRE = -1.28;
+          const pWX = Math.PI * 0.5;
+          const pWY = 0.0;
+          const pWZ = 0.0;
+          const pLA = -0.78 - carryBob * 0.55;
+          const pLAY = -0.58;
+          const pLAZ = 0.16;
+          const pLE = -0.76;
+
+          // Active shouldered cheek-weld aim (stock in shoulder pocket; body twist cancels rightArm.y)
+          const aRA = -0.78 - aimPitch + recoilLift * 0.9;
+          const aRAY = 0.62;
+          const aRAZ = -0.12;
+          const aRE = -1.02 + (fireFlash ? -0.06 : 0);
+          const aWX = 1.50 + (fireFlash ? 0.05 : 0);
+          const aWY = 0.06;
+          const aWZ = 0.0;
+          const aLA = -1.24 - aimPitch + recoilLift * 0.45;
+          const aLAY = -0.44;
+          const aLAZ = 0.14;
+          const aLE = -0.44;
+
+          // Lowered tactical sprint carry
+          const sRA = -0.28 + carryBob * 1.15;
+          const sRAY = 0.78;
+          const sRAZ = -0.14;
+          const sRE = -1.34 - Math.abs(carryBob) * 0.3;
+          const sWX = 1.44;
+          const sWY = 0.0;
+          const sWZ = 0.0;
+          const sLA = -0.56 - carryBob * 0.9;
+          const sLAY = -0.64;
+          const sLAZ = 0.18;
+          const sLE = -0.88;
+
+          const baseRA = pRA + (sRA - pRA) * sb;
+          const baseRAY = pRAY + (sRAY - pRAY) * sb;
+          const baseRAZ = pRAZ + (sRAZ - pRAZ) * sb;
+          const baseRE = pRE + (sRE - pRE) * sb;
+          const baseWX = pWX + (sWX - pWX) * sb;
+          const baseWY = pWY + (sWY - pWY) * sb;
+          const baseWZ = pWZ + (sWZ - pWZ) * sb;
+          const baseLA = pLA + (sLA - pLA) * sb;
+          const baseLAY = pLAY + (sLAY - pLAY) * sb;
+          const baseLAZ = pLAZ + (sLAZ - pLAZ) * sb;
+          const baseLE = pLE + (sLE - pLE) * sb;
+
+          node.rightArm.rotation.order = 'YXZ';
+          node.rightArm.rotation.set(baseRA + (aRA - baseRA) * ab, baseRAY + (aRAY - baseRAY) * ab, baseRAZ + (aRAZ - baseRAZ) * ab);
+          node.rightElbow.rotation.set(baseRE + (aRE - baseRE) * ab, 0, 0);
+          node.weaponMount.rotation.set(baseWX + (aWX - baseWX) * ab, baseWY + (aWY - baseWY) * ab, baseWZ + (aWZ - baseWZ) * ab);
+          node.leftArm.rotation.set(baseLA + (aLA - baseLA) * ab, baseLAY + (aLAY - baseLAY) * ab, baseLAZ + (aLAZ - baseLAZ) * ab);
+          node.leftElbow.rotation.set(baseLE + (aLE - baseLE) * ab, 0, 0);
+          applyTwoHandGunIk({
+            rightArm: node.rightArm,
+            rightElbow: node.rightElbow,
+            weaponObj: node.weaponMount,
+            leftArm: node.leftArm,
+            leftElbow: node.leftElbow,
+            weaponCode: wCode,
+            rigKind: 'raider',
+            blend: 1,
+          });
+
+          const adsClose = (r as { adsClose?: boolean }).adsClose ? ab : ab * 0.55;
+          const twist = -(0.38 * (1 - sb) + ab * (0.62 - 0.38));
+          node.bodyGroup.rotation.y += twist;
+          node.bodyGroup.rotation.x += 0.08 * ab + 0.03 * adsClose + (fireFlash ? -0.06 : 0);
+          node.headPivot.rotation.y += -twist * 0.92;
+          node.headPivot.rotation.z += 0.08 * ab + 0.04 * adsClose;
+          node.headPivot.rotation.x += 0.04 * ab + 0.04 * adsClose;
+        } else if (aiming) {
+          const recoilLift = fireFlash ? -0.20 : 0;
+          node.rightArm.rotation.order = 'YXZ';
+          node.rightArm.rotation.set(-1.25 - aimPitch + recoilLift, 0.56, 0.0);
+          node.rightElbow.rotation.set(-0.38 + (fireFlash ? -0.08 : 0), 0, 0);
+          node.weaponMount.rotation.set(1.42 + (fireFlash ? 0.06 : 0), 0.04, 0);
+          node.bodyGroup.rotation.y += -0.34;
+          node.headPivot.rotation.y += 0.32;
+          node.bodyGroup.rotation.x += fireFlash ? -0.06 : 0;
+          applyTwoHandGunIk({
+            rightArm: node.rightArm,
+            rightElbow: node.rightElbow,
+            weaponObj: node.weaponMount,
+            leftArm: node.leftArm,
+            leftElbow: node.leftElbow,
+            weaponCode: wCode,
+            rigKind: 'raider',
+            blend: 1,
+          });
         } else {
+          resetHumanoidShoulders(node.leftArm, node.rightArm);
           node.rightArm.rotation.set(-0.24 - s * (isSprint ? 0.24 : 0.10), 0.12, 0.04);
           node.rightElbow.rotation.set(isSprint ? -0.68 : -0.42, 0, 0);
           node.weaponMount.rotation.set(0.92, -0.18, 0);
           node.leftArm.rotation.set(s * (isSprint ? 0.64 : 0.32) - 0.14, 0, -0.1);
           node.leftElbow.rotation.set(isSprint ? -0.72 : -0.28, 0, 0);
+        }
+
+        // Wound animations: arm-clutch & asymmetric leg-limp!
+        const wArm = (r as { woundedArm?: 'none' | 'left' | 'right' }).woundedArm ?? 'none';
+        const wLeg = (r as { woundedLeg?: 'none' | 'left' | 'right' }).woundedLeg ?? 'none';
+        if (wLeg !== 'none') {
+          const limpSide = wLeg === 'left' ? 1 : -1;
+          const limpDip = moveWeight > 0.06 ? Math.max(0, Math.sin(r.stridePhase) * limpSide) : 0.4;
+          node.bodyGroup.position.y -= limpDip * 0.09;
+          node.bodyGroup.rotation.z += limpSide * (0.09 + limpDip * 0.11);
+          if (wLeg === 'left') {
+            node.leftLeg.rotation.x = node.leftLeg.rotation.x * 0.35 - 0.10;
+            node.leftKnee.rotation.x = Math.max(node.leftKnee.rotation.x, 0.30);
+          } else {
+            node.rightLeg.rotation.x = node.rightLeg.rotation.x * 0.35 - 0.10;
+            node.rightKnee.rotation.x = Math.max(node.rightKnee.rotation.x, 0.30);
+          }
+        }
+        if (wArm !== 'none') {
+          const cb = Math.sin(idlePhase * 3.2) * 0.03;
+          if (wArm === 'right') {
+            node.rightArm.rotation.set(-0.52 + cb, 0.44, -0.18);
+            node.rightElbow.rotation.set(-1.18, 0, 0);
+            node.leftArm.rotation.set(-0.92 - cb, -0.82, 0.22);
+            node.leftElbow.rotation.set(-1.12, 0, 0);
+          } else {
+            node.leftArm.rotation.set(-0.52 + cb, -0.44, 0.18);
+            node.leftElbow.rotation.set(-1.18, 0, 0);
+            node.rightArm.rotation.set(-0.92 - cb, 0.82, -0.22);
+            node.rightElbow.rotation.set(-1.12, 0, 0);
+          }
         }
       }
 
@@ -876,6 +1080,9 @@ export class RaiderSceneRenderer {
     worldIy: number,
     worldIz: number,
     zone: 'head' | 'torso' | 'limbs' = 'torso',
+    hx?: number,
+    hy?: number,
+    hz?: number,
   ): void {
     const node = this.nodes.get(id);
     if (!node?.ragdoll) return;
@@ -886,6 +1093,9 @@ export class RaiderSceneRenderer {
       worldIy,
       worldIz,
       zone === 'limbs' ? 'limb' : zone,
+      hx,
+      hy,
+      hz,
     );
   }
 
@@ -920,7 +1130,6 @@ export class RaiderSceneRenderer {
     this.boxGeoCache.clear();
     this.headGeo.dispose();
     this.stumpAssets.dispose();
-    this.shadowGeo.dispose();
     this.shadowMat.dispose();
     this.flashMat.dispose();
     this.pipWarnMat.dispose();

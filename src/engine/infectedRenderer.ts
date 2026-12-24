@@ -12,15 +12,20 @@
  */
 
 import * as THREE from 'three';
+import { computeSwimmingPose, createSwimmingPoseOutput } from '../sim/swimmingPose';
 import { INFECTED_ARCHETYPES, InfectedArchetypeId, InfectedEntity, ZOMBIE_OUTFITS, ZombieOutfitId } from '../sim/infected';
 import { applyWorldBoxUVs } from './propsRenderer';
 import {
+  HUMANOID_DIMS_INFECTED,
   HumanoidRagdollState,
   RigHitResult,
+  SolidVoxelFn,
   applyHumanoidRagdollImpulse,
+  applyHumanoidVerletToRig,
   createHumanoidRagdoll,
   isDescendantOf,
   raycastRigHierarchy,
+  resetHumanoidLimbTransforms,
   sampleBodySlope,
   snapShadowPlaneToGround,
   stepHumanoidRagdoll,
@@ -641,6 +646,7 @@ export class InfectedSceneRenderer {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   });
+  private readonly swimPoseScratch = createSwimmingPoseOutput();
 
   // Shared sticky gunshot wound decal resources (ONE texture + geo + mat for all zombies!)
   private readonly woundTex = createWoundDecalTex();
@@ -718,9 +724,9 @@ export class InfectedSceneRenderer {
 
     const spec = INFECTED_ARCHETYPES[arch];
     const tex = this.getTextures(arch, outfitId, fv);
-    const emissiveHex =
-      emissiveState === 1 ? 0xe8dfd0 : emissiveState === 2 ? 0x7c1d16 : emissiveState === 3 ? 0x2c4a26 : 0x000000;
-    const emissiveIntensity = emissiveState === 1 ? 0.65 : emissiveState === 2 ? 0.42 : emissiveState === 3 ? 0.055 : 0;
+    // White hit flicker and red windup flash removed — combat reads through blood VFX & weighty animations
+    const emissiveHex = emissiveState === 3 ? 0x2c4a26 : 0x000000;
+    const emissiveIntensity = emissiveState === 3 ? 0.055 : 0;
 
     const roughFromTex = (t: THREE.CanvasTexture, baseR: number, spread: number, seed: number) =>
       t.image instanceof HTMLCanvasElement
@@ -752,6 +758,7 @@ export class InfectedSceneRenderer {
 
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
+    bodyGroup.rotation.order = 'YXZ';
     root.add(bodyGroup);
 
     const scaleXZ =
@@ -776,11 +783,12 @@ export class InfectedSceneRenderer {
 
     // Pelvis root at y = 0.74m
     const pelvis = new THREE.Group();
+    pelvis.rotation.order = 'YXZ';
     pelvis.position.set(0, 0.74, 0);
     bodyGroup.add(pelvis);
 
     const pelvisMesh = new THREE.Mesh(this.pelvisGeo, mats.pants);
-    pelvisMesh.castShadow = false;
+    pelvisMesh.castShadow = true;
     pelvis.add(pelvisMesh);
 
     // Torso pivots cleanly from waist
@@ -800,7 +808,7 @@ export class InfectedSceneRenderer {
 
     const headMesh = new THREE.Mesh(this.headGeo, mats.head);
     headMesh.position.set(0, 0.14, 0);
-    headMesh.castShadow = false;
+    headMesh.castShadow = true;
     neckPivot.add(headMesh);
 
     const hitMeshes: THREE.Mesh[] = [pelvisMesh, torsoMesh, headMesh];
@@ -983,7 +991,7 @@ export class InfectedSceneRenderer {
     torsoPivot.add(leftShoulder);
     const lUpper = new THREE.Mesh(this.upperArmGeo, mats.shirt);
     lUpper.position.set(0, -0.14, 0);
-    lUpper.castShadow = false;
+    lUpper.castShadow = true;
     leftShoulder.add(lUpper);
 
     const leftElbow = new THREE.Group();
@@ -991,7 +999,7 @@ export class InfectedSceneRenderer {
     leftShoulder.add(leftElbow);
     const lFore = new THREE.Mesh(this.forearmGeo, mats.skin);
     lFore.position.set(0, -0.13, 0);
-    lFore.castShadow = false;
+    lFore.castShadow = true;
     leftElbow.add(lFore);
     hitMeshes.push(lUpper, lFore);
 
@@ -1001,7 +1009,7 @@ export class InfectedSceneRenderer {
     torsoPivot.add(rightShoulder);
     const rUpper = new THREE.Mesh(this.upperArmGeo, mats.shirt);
     rUpper.position.set(0, -0.14, 0);
-    rUpper.castShadow = false;
+    rUpper.castShadow = true;
     rightShoulder.add(rUpper);
 
     const rightElbow = new THREE.Group();
@@ -1009,7 +1017,7 @@ export class InfectedSceneRenderer {
     rightShoulder.add(rightElbow);
     const rFore = new THREE.Mesh(this.forearmGeo, mats.skin);
     rFore.position.set(0, -0.13, 0);
-    rFore.castShadow = false;
+    rFore.castShadow = true;
     rightElbow.add(rFore);
     hitMeshes.push(rUpper, rFore);
 
@@ -1019,7 +1027,7 @@ export class InfectedSceneRenderer {
     pelvis.add(leftHip);
     const lThigh = new THREE.Mesh(this.thighGeo, mats.pants);
     lThigh.position.set(0, -0.17, 0);
-    lThigh.castShadow = false;
+    lThigh.castShadow = true;
     leftHip.add(lThigh);
 
     const leftKnee = new THREE.Group();
@@ -1027,7 +1035,7 @@ export class InfectedSceneRenderer {
     leftHip.add(leftKnee);
     const lShin = new THREE.Mesh(this.shinGeo, mats.pants);
     lShin.position.set(0, -0.18, 0);
-    lShin.castShadow = false;
+    lShin.castShadow = true;
     leftKnee.add(lShin);
     hitMeshes.push(lThigh, lShin);
 
@@ -1037,7 +1045,7 @@ export class InfectedSceneRenderer {
     pelvis.add(rightHip);
     const rThigh = new THREE.Mesh(this.thighGeo, mats.pants);
     rThigh.position.set(0, -0.17, 0);
-    rThigh.castShadow = false;
+    rThigh.castShadow = true;
     rightHip.add(rThigh);
 
     const rightKnee = new THREE.Group();
@@ -1045,7 +1053,7 @@ export class InfectedSceneRenderer {
     rightHip.add(rightKnee);
     const rShin = new THREE.Mesh(this.shinGeo, mats.pants);
     rShin.position.set(0, -0.18, 0);
-    rShin.castShadow = false;
+    rShin.castShadow = true;
     rightKnee.add(rShin);
     hitMeshes.push(rThigh, rShin);
 
@@ -1249,6 +1257,7 @@ export class InfectedSceneRenderer {
     playerX?: number,
     playerZ?: number,
     sampleGroundY?: (wx: number, wz: number) => number,
+    isSolid?: SolidVoxelFn,
   ): void {
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dt = this.lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) * 0.001)) : 0.016;
@@ -1278,9 +1287,8 @@ export class InfectedSceneRenderer {
       }
       node.root.visible = true;
 
-      const flash = inf.hitFlashTimer > 0;
       const windup = inf.alive && inf.state === 'windup';
-      const emissiveState = flash ? 1 : windup ? 2 : inf.archetype === 'uranium_ghoul' && inf.alive ? 3 : 0;
+      const emissiveState = inf.archetype === 'uranium_ghoul' && inf.alive ? 3 : 0;
       if (emissiveState !== node.lastEmissiveState) {
         node.lastEmissiveState = emissiveState;
         const mSet = this.getMaterialSet(inf.archetype, inf.outfitId, emissiveState, node.faceVariant);
@@ -1314,6 +1322,20 @@ export class InfectedSceneRenderer {
 
       if (!inf.alive) {
         const isCrawler = inf.archetype === 'crawler' || Boolean(inf.isCrawler) || Boolean(sev?.leftLeg || sev?.rightLeg);
+        const rigBones = {
+          bodyGroup: node.bodyGroup,
+          pelvis: node.pelvis,
+          torsoPivot: node.torsoPivot,
+          headPivot: node.neckPivot,
+          leftArm: node.leftShoulder,
+          leftElbow: node.leftElbow,
+          rightArm: node.rightShoulder,
+          rightElbow: node.rightElbow,
+          leftLeg: node.leftHip,
+          leftKnee: node.leftKnee,
+          rightLeg: node.rightHip,
+          rightKnee: node.rightKnee,
+        };
         let rg = node.ragdoll;
         if (!rg) {
           const alreadyLongDead = inf.koTimer > 2.2;
@@ -1328,37 +1350,26 @@ export class InfectedSceneRenderer {
             alreadyLongDead,
             isCrawler,
             mass,
+            inf.x,
+            inf.y,
+            inf.z,
+            HUMANOID_DIMS_INFECTED,
+            sev,
+            sampleGroundY,
           );
           node.ragdoll = rg;
 
           if (alreadyLongDead) {
-            const slope = sampleBodySlope(
-              inf.x, inf.y, inf.z, inf.yaw,
-              rg.x, rg.z, 0, Math.sin(rg.rx) >= 0 ? 1 : -1,
-              0.68, 0.28, sampleGroundY,
-            );
-            rg.y = slope.floorDeltaY + rg.restOffsetY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
-            node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-            node.pelvis.position.set(0, 0.72, 0);
-            node.pelvis.rotation.set(0.08 * rg.fallBack, rg.dirSign * 0.22, rg.dirSign * 0.09);
-            node.torsoPivot.rotation.set(-0.14 * rg.fallBack, -rg.dirSign * 0.18, rg.dirSign * 0.1);
-            node.neckPivot.rotation.set(isCrawler ? -0.45 : rg.headPitch, rg.headYaw, -rg.dirSign * 0.18);
-            node.leftShoulder.rotation.set(isCrawler ? -1.85 : -0.32 * rg.fallBack, 0, -rg.splayL);
-            node.rightShoulder.rotation.set(isCrawler ? -1.95 : -0.55 * rg.fallBack, 0, rg.splayR);
-            node.leftElbow.rotation.x = rg.elbowL;
-            node.rightElbow.rotation.x = rg.elbowR;
-            node.leftHip.rotation.set(0.14, 0, -0.18);
-            node.rightHip.rotation.set(-0.12, 0, 0.24);
-            node.leftKnee.rotation.x = rg.kneeL;
-            node.rightKnee.rotation.x = rg.kneeR;
+            applyHumanoidVerletToRig(rg, node.root, rigBones, 0.74);
+            const sx = rg.pelvisWorldX - inf.x;
+            const sz = rg.pelvisWorldZ - inf.z;
+            const cosY = Math.cos(inf.yaw);
+            const sinY = Math.sin(inf.yaw);
             snapShadowPlaneToGround(
               node.shadowDisc,
               inf.x, inf.y, inf.z, inf.yaw,
-              rg.x, rg.z + Math.sin(rg.rx) * 0.66,
-              1.22, 1.88, -rg.rz,
+              sx * cosY - sz * sinY, sx * sinY + sz * cosY,
+              1.20, 1.88, -rg.rz,
               sampleGroundY,
             );
           }
@@ -1371,52 +1382,50 @@ export class InfectedSceneRenderer {
         );
 
         if (rg.settled) {
-          const flushY = slope.floorDeltaY + rg.restOffsetY;
-          if (Math.abs(node.bodyGroup.position.y - flushY) > 0.025) {
-            rg.y = flushY;
-            rg.slopePitch = slope.slopePitch;
-            rg.slopeRoll = slope.slopeRoll;
-            node.bodyGroup.position.y = flushY;
-            node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85, rg.yawOffset, rg.rz + rg.slopeRoll * 0.65);
-            snapShadowPlaneToGround(
-              node.shadowDisc,
-              inf.x, inf.y, inf.z, inf.yaw,
-              rg.x, rg.z + Math.sin(rg.rx) * 0.66,
-              1.22, 1.88, -rg.rz,
-              sampleGroundY,
-            );
+          if (sampleGroundY) {
+            const gUnder = sampleGroundY(rg.pelvisWorldX, rg.pelvisWorldZ);
+            if (Number.isFinite(gUnder) && Math.abs((rg.pelvisWorldY - 0.14) - gUnder) > 0.16) {
+              rg.settled = false;
+              rg.settleTime = 0;
+            }
           }
-          continue;
+          if (rg.settled) continue;
         }
 
-        const { poseE } = stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll);
-        node.bodyGroup.rotation.set(rg.rx + rg.slopePitch * 0.85 * poseE, rg.yawOffset * poseE, rg.rz + rg.slopeRoll * 0.65 * poseE);
-        node.bodyGroup.position.set(rg.x, rg.y, rg.z);
-        node.pelvis.position.set(0, 0.74 - 0.02 * poseE, 0);
-        node.pelvis.rotation.set(0.08 * rg.fallBack * poseE, rg.dirSign * 0.22 * poseE, rg.dirSign * 0.09 * poseE);
-        node.torsoPivot.rotation.set(-0.14 * rg.fallBack * poseE, -rg.dirSign * 0.18 * poseE, rg.dirSign * 0.1 * poseE);
-        node.neckPivot.rotation.set((isCrawler ? -0.45 : rg.headPitch) * poseE, rg.headYaw * poseE, -rg.dirSign * 0.18 * poseE);
-        node.leftShoulder.rotation.set((isCrawler ? -1.85 : -0.32 * rg.fallBack) * poseE, 0, -rg.splayL * poseE);
-        node.rightShoulder.rotation.set((isCrawler ? -1.95 : -0.55 * rg.fallBack) * poseE, 0, rg.splayR * poseE);
-        node.leftElbow.rotation.x = rg.elbowL * poseE;
-        node.rightElbow.rotation.x = rg.elbowR * poseE;
-        node.leftHip.rotation.set(0.14 * poseE, 0, -0.18 * poseE);
-        node.rightHip.rotation.set(-0.12 * poseE, 0, 0.24 * poseE);
-        node.leftKnee.rotation.x = rg.kneeL * poseE;
-        node.rightKnee.rotation.x = rg.kneeR * poseE;
-
+        stepHumanoidRagdoll(rg, dt, slope.floorDeltaY, slope.slopePitch, slope.slopeRoll, sampleGroundY, isSolid, sev);
+        applyHumanoidVerletToRig(rg, node.root, rigBones, 0.74);
+        const sx = rg.pelvisWorldX - inf.x;
+        const sz = rg.pelvisWorldZ - inf.z;
+        const cosY = Math.cos(inf.yaw);
+        const sinY = Math.sin(inf.yaw);
         snapShadowPlaneToGround(
           node.shadowDisc,
           inf.x, inf.y, inf.z, inf.yaw,
-          rg.x, rg.z + Math.sin(rg.rx) * 0.66,
-          0.86 + 0.36 * poseE, 0.86 + 1.02 * poseE, -rg.rz,
+          sx * cosY - sz * sinY, sx * sinY + sz * cosY,
+          1.20, 1.88, -rg.rz,
           sampleGroundY,
         );
         continue;
       }
 
       // Reset ragdoll if entity slot was ever reused alive
-      if (node.ragdoll) node.ragdoll = undefined;
+      if (node.ragdoll) {
+        node.ragdoll = undefined;
+        resetHumanoidLimbTransforms({
+          bodyGroup: node.bodyGroup,
+          pelvis: node.pelvis,
+          torsoPivot: node.torsoPivot,
+          headPivot: node.neckPivot,
+          leftArm: node.leftShoulder,
+          leftElbow: node.leftElbow,
+          rightArm: node.rightShoulder,
+          rightElbow: node.rightElbow,
+          leftLeg: node.leftHip,
+          leftKnee: node.leftKnee,
+          rightLeg: node.rightHip,
+          rightKnee: node.rightKnee,
+        });
+      }
 
       // Soft feathered contact shadow grounded strictly upright beneath feet
       const isCrawler = inf.archetype === 'crawler' || Boolean(inf.isCrawler) || Boolean(sev?.leftLeg || sev?.rightLeg);
@@ -1537,23 +1546,34 @@ export class InfectedSceneRenderer {
       }
 
       if (inf.isSwimming) {
-        const bob = Math.sin(p * 0.85) * 0.05;
+        const infSpeed = Math.hypot(inf.vx, inf.vz);
+        const sw = computeSwimmingPose(
+          {
+            vx: inf.vx,
+            vy: inf.vy ?? 0,
+            vz: inf.vz,
+            meshYaw: inf.yaw,
+            timeSec: p / 3.6,
+            moving: infSpeed > 0.25,
+            phaseOffset: inf.id * 0.89,
+          },
+          this.swimPoseScratch,
+        );
         node.shadowDisc.visible = false;
-        node.bodyGroup.rotation.x = 0.62 + Math.sin(p * 0.5) * 0.05;
-        node.bodyGroup.rotation.z = s * 0.08;
-        node.bodyGroup.position.set(0, -0.18 + bob, 0);
-        node.pelvis.position.set(0, 0.74, 0);
-        node.pelvis.rotation.set(0, c * 0.1, s * 0.06);
-        node.torsoPivot.rotation.set(0.18, -c * 0.12, 0);
-        node.neckPivot.rotation.set(-0.56, Math.sin(p * 0.4) * 0.12, node.limpSide * 0.1);
-        node.leftShoulder.rotation.set(-1.75 + s * 0.65, 0, -0.22);
-        node.rightShoulder.rotation.set(-1.75 - s * 0.65, 0, 0.22);
-        node.leftElbow.rotation.x = -0.35 - Math.max(0, s) * 0.4;
-        node.rightElbow.rotation.x = -0.35 - Math.max(0, -s) * 0.4;
-        node.leftHip.rotation.x = 0.22 + s * 0.48;
-        node.rightHip.rotation.x = 0.22 - s * 0.48;
-        node.leftKnee.rotation.x = 0.24 + Math.max(0, -s) * 0.42;
-        node.rightKnee.rotation.x = 0.24 + Math.max(0, s) * 0.42;
+        node.bodyGroup.rotation.set(sw.bodyPitch, sw.bodyYawOffset, sw.bodyRoll);
+        node.bodyGroup.position.set(0, -0.06 + sw.bodyY, 0);
+        node.pelvis.position.set(0, 0.78, 0);
+        node.pelvis.rotation.set(0, 0, 0);
+        node.torsoPivot.rotation.set(0.08, 0, 0);
+        node.neckPivot.rotation.set(sw.headPitch, sw.headYawOffset, 0);
+        node.leftShoulder.rotation.set(sw.lArmX, sw.lArmY, sw.lArmZ);
+        node.rightShoulder.rotation.set(sw.rArmX, sw.rArmY, sw.rArmZ);
+        node.leftElbow.rotation.x = sw.lElbowX;
+        node.rightElbow.rotation.x = sw.rElbowX;
+        node.leftHip.rotation.set(sw.lLegX, sw.lLegY, sw.lLegZ);
+        node.rightHip.rotation.set(sw.rLegX, sw.rLegY, sw.rLegZ);
+        node.leftKnee.rotation.x = sw.lKneeX;
+        node.rightKnee.rotation.x = sw.rKneeX;
         continue;
       }
 
@@ -1599,27 +1619,34 @@ export class InfectedSceneRenderer {
 
       const isChasing = inf.state === 'chase';
       const amp = Math.min(1.0, horizVel / 1.8);
+      const idleWeight = 1 - amp;
+      const zIdleT = p * 0.45 + inf.id * 1.91;
+      const zBreath = Math.sin(zIdleT * 2.1) * idleWeight;
+      const zSway = Math.sin(zIdleT * 0.92) * idleWeight;
+      const zTwitch = Math.pow(Math.max(0, Math.sin(zIdleT * 3.1 + Math.sin(zIdleT * 1.3))), 6) * idleWeight;
 
-      node.pelvis.position.y = 0.74 - (isChasing ? 0.018 : 0.005) + Math.abs(s) * 0.016 * amp;
-      node.pelvis.rotation.set(0, c * 0.08 * amp, s * 0.065 * amp + node.limpSide * 0.04);
+      const isMovingZ = amp > 0.05;
+      node.pelvis.position.y = 0.74 + (isMovingZ ? -(isChasing ? 0.022 : 0.006) + Math.abs(s) * 0.018 * amp : Math.max(0, zBreath) * 0.005);
+      node.pelvis.rotation.set(0, c * 0.09 * amp + zSway * 0.04, s * 0.072 * amp + (isMovingZ ? node.limpSide * 0.045 : 0) + zSway * 0.02);
 
       node.torsoPivot.rotation.set(
-        (windup ? 0.42 : isChasing ? 0.28 : 0.14) + Math.sin(p * 0.5) * 0.03,
-        0,
-        -s * 0.055 * amp + node.limpSide * 0.05,
+        (windup ? 0.44 : isChasing ? 0.30 : 0.16) + Math.sin(p * 0.5) * 0.03 + zBreath * 0.05,
+        zSway * 0.06,
+        -s * 0.058 * amp + node.limpSide * 0.06 + zSway * 0.035,
       );
       node.neckPivot.rotation.set(
-        isChasing ? -0.18 : 0.08 + Math.sin(p * 0.35) * 0.06,
-        0,
-        node.limpSide * 0.15 + Math.cos(p * 0.45) * 0.07,
+        (isChasing ? -0.20 : 0.10 + Math.sin(p * 0.35) * 0.06) + zBreath * 0.06 + zTwitch * 0.12,
+        Math.sin(zIdleT * 0.7) * 0.24 * idleWeight + zTwitch * node.limpSide * 0.16,
+        node.limpSide * 0.16 + Math.cos(p * 0.45) * 0.07 + zTwitch * 0.14,
       );
 
-      const lStride = s * 0.58 * amp;
-      const rStride = -s * 0.50 * amp;
+      // Strictly planted idle feet with ZERO slide or knee drift when stationary!
+      const lStride = isMovingZ ? s * 0.58 * amp : 0;
+      const rStride = isMovingZ ? -s * 0.50 * amp : 0;
       node.leftHip.rotation.x = lStride;
       node.rightHip.rotation.x = rStride;
-      node.leftKnee.rotation.x = Math.max(0.06, -c * 0.62 * amp + 0.14);
-      node.rightKnee.rotation.x = Math.max(0.06, c * 0.58 * amp + 0.12);
+      node.leftKnee.rotation.x = isMovingZ ? Math.max(0.06, -c * 0.62 * amp + 0.14) : 0;
+      node.rightKnee.rotation.x = isMovingZ ? Math.max(0.06, c * 0.58 * amp + 0.12) : 0;
 
       // 4 distinct visceral zombie attack variations!
       if (windup) {
@@ -1687,38 +1714,124 @@ export class InfectedSceneRenderer {
         node.leftElbow.rotation.x = -0.58 - Math.abs(c) * 0.28;
         node.rightElbow.rotation.x = -0.64 - Math.abs(s) * 0.25;
       } else {
-        node.leftShoulder.rotation.set(-0.22 - s * 0.28 * amp, 0, 0);
-        node.rightShoulder.rotation.set(-0.18 + s * 0.28 * amp, 0, 0);
-        node.leftElbow.rotation.x = -0.45 - Math.abs(s) * 0.18 * amp;
-        node.rightElbow.rotation.x = -0.38 - Math.abs(c) * 0.18 * amp;
+        const armDangleL = zBreath * 0.08 + zSway * 0.06;
+        const armDangleR = -zBreath * 0.07 + zSway * 0.05;
+        node.leftShoulder.rotation.set(-0.24 - s * 0.28 * amp + armDangleL, 0, -0.06 * idleWeight);
+        node.rightShoulder.rotation.set(-0.18 + s * 0.28 * amp + armDangleR, 0, 0.08 * idleWeight);
+        node.leftElbow.rotation.x = -0.46 - Math.abs(s) * 0.18 * amp - Math.abs(zBreath) * 0.12;
+        node.rightElbow.rotation.x = -0.40 - Math.abs(c) * 0.18 * amp - Math.abs(zSway) * 0.12;
       }
 
-      // Subtle directional stumble/flinch reaction when hit by gunfire or melee
+      // 4 smooth, weighty directional stumble/hit-reaction variants (no Minecraft white flash!)
       const st = inf.stumbleTimer ?? 0;
       if (st > 0) {
-        const stMax = Math.max(0.08, inf.stumbleMaxTimer ?? 0.30);
+        const stMax = Math.max(0.08, inf.stumbleMaxTimer ?? 0.34);
         const frac = Math.min(1, st / stMax);
-        const ease = Math.sin(frac * Math.PI) * Math.min(1, frac * 1.45);
+        const ease = Math.sin(frac * Math.PI) * Math.min(1, frac * 1.65);
         const cosY = Math.cos(inf.yaw);
         const sinY = Math.sin(inf.yaw);
         const ix = inf.stumbleDirX ?? 0;
         const iz = inf.stumbleDirZ ?? -1;
-        // Project shot direction into zombie local space
+        // Project shot/punch direction into zombie local space
         const ldx = ix * cosY - iz * sinY;
         const ldz = ix * sinY + iz * cosY;
-        const zoneBoost = inf.stumbleZone === 'head' ? 1.35 : inf.stumbleZone === 'limbs' ? 0.85 : 1.05;
-        node.bodyGroup.rotation.x += ldz * 0.14 * ease * zoneBoost;
-        node.bodyGroup.rotation.z -= ldx * 0.13 * ease * zoneBoost;
-        node.bodyGroup.position.x += ldx * 0.045 * ease;
-        node.bodyGroup.position.z += ldz * 0.055 * ease;
-        node.torsoPivot.rotation.x += ldz * 0.22 * ease * zoneBoost;
-        node.torsoPivot.rotation.z -= ldx * 0.16 * ease * zoneBoost;
-        node.neckPivot.rotation.x += ldz * (inf.stumbleZone === 'head' ? 0.38 : 0.18) * ease;
-        node.neckPivot.rotation.z -= ldx * (inf.stumbleZone === 'head' ? 0.28 : 0.12) * ease;
-        node.leftShoulder.rotation.x -= 0.28 * ease;
-        node.rightShoulder.rotation.x -= 0.22 * ease;
-        node.leftKnee.rotation.x += 0.18 * ease;
-        node.rightKnee.rotation.x += 0.12 * ease;
+        const zoneBoost = inf.stumbleZone === 'head' ? 1.48 : inf.stumbleZone === 'limbs' ? 0.92 : 1.18;
+        const sVar = (Math.abs(inf.id) + Math.floor(stMax * 100)) % 4;
+
+        if (inf.stumbleZone === 'head' || sVar === 3) {
+          // Variant A: Whiplash head snap-back + stagger step
+          node.bodyGroup.rotation.x -= 0.26 * ease * zoneBoost;
+          node.bodyGroup.rotation.z -= ldx * 0.18 * ease * zoneBoost;
+          node.bodyGroup.position.x += ldx * 0.065 * ease;
+          node.bodyGroup.position.z += ldz * 0.095 * ease;
+          node.bodyGroup.position.y -= 0.055 * ease;
+          node.torsoPivot.rotation.x -= 0.34 * ease * zoneBoost;
+          node.neckPivot.rotation.x -= 0.56 * ease;
+          node.neckPivot.rotation.z -= ldx * 0.32 * ease;
+          node.leftShoulder.rotation.set(-0.62 * ease, 0, -0.34 * ease);
+          node.rightShoulder.rotation.set(-0.54 * ease, 0, 0.36 * ease);
+          node.leftKnee.rotation.x += 0.28 * ease;
+          node.rightKnee.rotation.x += 0.22 * ease;
+        } else if (sVar === 1) {
+          // Variant B: Shoulder whip-spin (heavy punch/shot spins upper torso sharply)
+          const spinSign = ldx >= 0 ? 1 : -1;
+          node.pelvis.rotation.y += spinSign * 0.32 * ease;
+          node.torsoPivot.rotation.y += spinSign * 0.58 * ease * zoneBoost;
+          node.torsoPivot.rotation.x += ldz * 0.22 * ease;
+          node.torsoPivot.rotation.z -= spinSign * 0.22 * ease;
+          node.bodyGroup.position.x += ldx * 0.075 * ease;
+          node.bodyGroup.position.z += ldz * 0.075 * ease;
+          node.neckPivot.rotation.y -= spinSign * 0.34 * ease;
+          node.leftShoulder.rotation.x -= 0.42 * ease;
+          node.rightShoulder.rotation.x += 0.26 * ease;
+          node.leftKnee.rotation.x += 0.22 * ease;
+          node.rightKnee.rotation.x += 0.16 * ease;
+        } else if (sVar === 2) {
+          // Variant C: Gut-punch hunch fold (doubles over clutching forward)
+          node.bodyGroup.position.y -= 0.085 * ease;
+          node.bodyGroup.position.z += ldz * 0.065 * ease;
+          node.torsoPivot.rotation.x += 0.52 * ease * zoneBoost;
+          node.torsoPivot.rotation.z -= ldx * 0.14 * ease;
+          node.neckPivot.rotation.x += 0.28 * ease;
+          node.leftShoulder.rotation.set(-0.88 * ease, 0.22 * ease, 0.24 * ease);
+          node.rightShoulder.rotation.set(-0.84 * ease, -0.22 * ease, -0.24 * ease);
+          node.leftElbow.rotation.x -= 0.55 * ease;
+          node.rightElbow.rotation.x -= 0.55 * ease;
+          node.leftKnee.rotation.x += 0.34 * ease;
+          node.rightKnee.rotation.x += 0.30 * ease;
+        } else {
+          // Variant D: Heavy chest knockback & buckling knee recoil
+          node.bodyGroup.rotation.x += ldz * 0.22 * ease * zoneBoost;
+          node.bodyGroup.rotation.z -= ldx * 0.18 * ease * zoneBoost;
+          node.bodyGroup.position.x += ldx * 0.06 * ease;
+          node.bodyGroup.position.z += ldz * 0.085 * ease;
+          node.bodyGroup.position.y -= 0.06 * ease;
+          node.torsoPivot.rotation.x += ldz * 0.32 * ease * zoneBoost;
+          node.torsoPivot.rotation.z -= ldx * 0.20 * ease * zoneBoost;
+          node.neckPivot.rotation.x += ldz * 0.26 * ease;
+          node.leftShoulder.rotation.x -= 0.44 * ease;
+          node.rightShoulder.rotation.x -= 0.36 * ease;
+          node.leftKnee.rotation.x += 0.28 * ease;
+          node.rightKnee.rotation.x += 0.18 * ease;
+        }
+      }
+
+      // Persistent wound animations: leg hit = dragging limp, arm hit = clutching injured arm across chest
+      const zWoundedLeg = (inf as { woundedLeg?: 'none' | 'left' | 'right' }).woundedLeg;
+      const zWoundedArm = (inf as { woundedArm?: 'none' | 'left' | 'right' }).woundedArm;
+      if (zWoundedLeg === 'left' || zWoundedLeg === 'right') {
+        const isL = zWoundedLeg === 'left';
+        const limpOsc = Math.max(0, Math.sin(p * 0.95));
+        const limpDrop = limpOsc * (0.045 + amp * 0.055);
+        node.pelvis.position.y -= limpDrop;
+        node.pelvis.rotation.z += (isL ? 0.11 : -0.11) * (0.45 + limpOsc * 0.55);
+        node.torsoPivot.rotation.z += (isL ? -0.14 : 0.14) * (0.4 + limpOsc * 0.5);
+        if (isL) {
+          node.leftHip.rotation.x = Math.min(node.leftHip.rotation.x, -0.16) + 0.12 * amp;
+          node.leftKnee.rotation.x = Math.max(node.leftKnee.rotation.x, 0.34);
+        } else {
+          node.rightHip.rotation.x = Math.min(node.rightHip.rotation.x, -0.16) + 0.12 * amp;
+          node.rightKnee.rotation.x = Math.max(node.rightKnee.rotation.x, 0.34);
+        }
+      }
+      if (zWoundedArm === 'left' || zWoundedArm === 'right') {
+        const isL = zWoundedArm === 'left';
+        const clutchTrem = Math.sin(zIdleT * 3.8 + inf.id) * 0.03;
+        if (isL) {
+          node.leftShoulder.rotation.set(-0.62 + clutchTrem, 0.28, 0.36);
+          node.leftElbow.rotation.x = -1.28;
+          if (!windup) {
+            node.rightShoulder.rotation.set(-0.98 + clutchTrem, -0.62, -0.28);
+            node.rightElbow.rotation.x = -1.06;
+          }
+        } else {
+          node.rightShoulder.rotation.set(-0.62 + clutchTrem, -0.28, -0.36);
+          node.rightElbow.rotation.x = -1.28;
+          if (!windup) {
+            node.leftShoulder.rotation.set(-0.98 + clutchTrem, 0.62, 0.28);
+            node.leftElbow.rotation.x = -1.06;
+          }
+        }
       }
     }
 
@@ -1768,6 +1881,9 @@ export class InfectedSceneRenderer {
     worldIy: number,
     worldIz: number,
     zone: 'head' | 'torso' | 'limbs' = 'torso',
+    hx?: number,
+    hy?: number,
+    hz?: number,
   ): void {
     const node = this.nodes.get(id);
     if (!node?.ragdoll) return;
@@ -1778,6 +1894,9 @@ export class InfectedSceneRenderer {
       worldIy,
       worldIz,
       zone === 'limbs' ? 'limb' : zone,
+      hx,
+      hy,
+      hz,
     );
   }
 

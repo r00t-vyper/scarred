@@ -330,7 +330,7 @@ export const TeamFlagEditorModal: React.FC<TeamFlagEditorModalProps> = ({
   if (embedded) return body;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#090706]/80 p-4">
+    <div role="dialog" aria-modal="true" aria-label="Team Flag Editor" className="fixed inset-0 z-50 flex items-center justify-center bg-[#090706]/80 p-4">
       <div className="scarred-panel w-full max-w-2xl p-4 text-[#f0ebe2]">
         <div className="mb-3 flex items-center justify-between border-b border-[#3d332c] pb-2">
           <div className="flex items-center gap-2">

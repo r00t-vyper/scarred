@@ -363,6 +363,108 @@ export function createPixelBloodOverlayDataUrl(): string {
   return cachedOverlayUrl;
 }
 
+const cachedGoreSplashUrls: Array<string | null> = [null, null, null];
+
+/**
+ * Generates an asymmetrical pixelated arterial blood splash screen overlay (160x100 crisp voxel grid)
+ * designed to slide gently downward and fade out after chopping or popping a limb at close range.
+ */
+export function createPixelGoreSplashDataUrl(variant = 0): string {
+  const v = ((Math.floor(variant) % 3) + 3) % 3;
+  const cached = cachedGoreSplashUrls[v];
+  if (cached) return cached;
+  const w = 160;
+  const h = 100;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.clearRect(0, 0, w, h);
+
+  const hash = (x: number, y: number, s = 0) => {
+    let n = (x * 374761 + y * 668265 + (v + 1) * 91459 + s * 19349663) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+
+  // Distinct asymmetrical splash clusters per variant (never blocking dead center sightline heavily)
+  const clusters: Array<Array<{ cx: number; cy: number; rx: number; ry: number; drips: number }>> = [
+    [
+      { cx: 34, cy: 20, rx: 14, ry: 11, drips: 5 },
+      { cx: 126, cy: 28, rx: 11, ry: 9, drips: 4 },
+      { cx: 58, cy: 10, rx: 9, ry: 6, drips: 3 },
+      { cx: 20, cy: 62, rx: 8, ry: 7, drips: 2 },
+    ],
+    [
+      { cx: 124, cy: 18, rx: 15, ry: 11, drips: 5 },
+      { cx: 30, cy: 36, rx: 12, ry: 10, drips: 4 },
+      { cx: 104, cy: 11, rx: 10, ry: 7, drips: 3 },
+      { cx: 138, cy: 66, rx: 9, ry: 8, drips: 3 },
+    ],
+    [
+      { cx: 48, cy: 16, rx: 13, ry: 10, drips: 4 },
+      { cx: 112, cy: 22, rx: 14, ry: 11, drips: 5 },
+      { cx: 18, cy: 24, rx: 10, ry: 9, drips: 3 },
+      { cx: 136, cy: 52, rx: 9, ry: 8, drips: 3 },
+      { cx: 78, cy: 8, rx: 8, ry: 5, drips: 2 },
+    ],
+  ];
+
+  const paintBlob = (cx: number, cy: number, rx: number, ry: number, seed: number) => {
+    for (let dy = -ry; dy <= ry; dy++) {
+      for (let dx = -rx; dx <= rx; dx++) {
+        const px = Math.round(cx + dx);
+        const py = Math.round(cy + dy);
+        if (px < 0 || px >= w || py < 0 || py >= h) continue;
+        const d = Math.hypot(dx / Math.max(1, rx), dy / Math.max(1, ry));
+        const hVal = hash(px, py, seed);
+        if (d < 0.35 + hVal * 0.72) {
+          const core = d < 0.45 && hVal > 0.25;
+          const dark = core || hVal < 0.28;
+          ctx.fillStyle = dark ? 'rgba(82,8,10,0.94)' : hVal > 0.78 ? 'rgba(170,22,22,0.88)' : 'rgba(132,14,16,0.90)';
+          ctx.fillRect(px, py, 1, 1);
+        }
+      }
+    }
+  };
+
+  clusters[v].forEach((c, idx) => {
+    paintBlob(c.cx, c.cy, c.rx, c.ry, idx + 1);
+    // Scattered flung spray droplets orbiting the main splash
+    for (let i = 0; i < 18; i++) {
+      const ang = hash(i, idx, 17) * Math.PI * 2;
+      const dist = 1.05 + hash(i, idx, 31) * 1.45;
+      const sx = Math.round(c.cx + Math.cos(ang) * c.rx * dist);
+      const sy = Math.round(c.cy + Math.sin(ang) * c.ry * dist);
+      const size = hash(i, idx, 43) > 0.72 ? 2 : 1;
+      if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+        ctx.fillStyle = hash(i, idx, 59) > 0.45 ? 'rgba(128,14,16,0.84)' : 'rgba(88,10,12,0.90)';
+        ctx.fillRect(sx, sy, size, size);
+      }
+    }
+    // Thick pixelated downward drips running down the screen
+    for (let d = 0; d < c.drips; d++) {
+      const dx = Math.round(c.cx + (hash(d, idx, 71) - 0.5) * c.rx * 1.35);
+      const startY = Math.round(c.cy + c.ry * (0.2 + hash(d, idx, 83) * 0.5));
+      const len = 10 + Math.floor(hash(d, idx, 97) * 28);
+      const wide = hash(d, idx, 101) > 0.55;
+      for (let step = 0; step < len; step++) {
+        const py = startY + step;
+        if (py >= h || dx < 0 || dx >= w) break;
+        const tip = step >= len - 2;
+        const alpha = tip ? 0.94 : Math.max(0.45, 0.88 - (step / len) * 0.3);
+        ctx.fillStyle = tip ? `rgba(74,6,8,${alpha.toFixed(2)})` : `rgba(122,12,14,${alpha.toFixed(2)})`;
+        ctx.fillRect(dx, py, wide && step < len * 0.55 ? 2 : 1, 1);
+      }
+    }
+  });
+
+  const url = canvas.toDataURL('image/png');
+  cachedGoreSplashUrls[v] = url;
+  return url;
+}
+
 export class WorldDecalManager {
   readonly group = new THREE.Group();
   private readonly wallGroup = new THREE.Group();
@@ -399,11 +501,15 @@ export class WorldDecalManager {
   }> = [];
   private readonly bloodTexCursors: number[] = [];
   private readonly bloodDirty: boolean[] = [];
+  private bloodMinIdx = new Int32Array(0);
+  private bloodMaxIdx = new Int32Array(0);
   private readonly impactPool: ActiveImpactDecal[] = [];
   private readonly impactInstanced: THREE.InstancedMesh[] = [];
   private readonly impactInstMats: THREE.MeshLambertMaterial[] = [];
   private readonly impactTexCursors: number[] = [];
   private readonly impactDirty: boolean[] = [];
+  private impactMinIdx = new Int32Array(0);
+  private impactMaxIdx = new Int32Array(0);
   private readonly footInstanced: THREE.InstancedMesh;
   private readonly pawInstanced: THREE.InstancedMesh;
   private readonly footMat: THREE.MeshLambertMaterial;
@@ -925,9 +1031,17 @@ export class WorldDecalManager {
     if (footDirty) this.footInstanced.instanceMatrix.needsUpdate = true;
     if (pawDirty) this.pawInstanced.instanceMatrix.needsUpdate = true;
     const impactDirty = this.impactDirty;
-    for (let i = 0; i < impactDirty.length; i++) impactDirty[i] = false;
-    const impMin = new Int32Array(this.impactInstanced.length).fill(1e9);
-    const impMax = new Int32Array(this.impactInstanced.length).fill(-1);
+    if (this.impactMinIdx.length !== this.impactInstanced.length) {
+      this.impactMinIdx = new Int32Array(this.impactInstanced.length);
+      this.impactMaxIdx = new Int32Array(this.impactInstanced.length);
+    }
+    const impMin = this.impactMinIdx;
+    const impMax = this.impactMaxIdx;
+    for (let i = 0; i < impactDirty.length; i++) {
+      impactDirty[i] = false;
+      impMin[i] = 1e9;
+      impMax[i] = -1;
+    }
     for (let i = 0; i < this.impactPool.length; i++) {
       const slot = this.impactPool[i];
       if (!slot.active) continue;
@@ -960,9 +1074,17 @@ export class WorldDecalManager {
     }
     // Clean up blood splatters over time for performance (reuse persistent dirty flags + update ranges)
     const bloodDirty = this.bloodDirty;
-    for (let i = 0; i < bloodDirty.length; i++) bloodDirty[i] = false;
-    const bMin = new Int32Array(this.bloodInstanced.length).fill(1e9);
-    const bMax = new Int32Array(this.bloodInstanced.length).fill(-1);
+    if (this.bloodMinIdx.length !== this.bloodInstanced.length) {
+      this.bloodMinIdx = new Int32Array(this.bloodInstanced.length);
+      this.bloodMaxIdx = new Int32Array(this.bloodInstanced.length);
+    }
+    const bMin = this.bloodMinIdx;
+    const bMax = this.bloodMaxIdx;
+    for (let i = 0; i < bloodDirty.length; i++) {
+      bloodDirty[i] = false;
+      bMin[i] = 1e9;
+      bMax[i] = -1;
+    }
     for (let i = 0; i < this.bloodSlots.length; i++) {
       const slot = this.bloodSlots[i];
       if (!slot.active) continue;

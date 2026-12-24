@@ -34,6 +34,7 @@ export type BrowserTabId =
   // Page 1
   | 'building_blocks'
   | 'natural_ores'
+  | 'caves_ores'
   | 'defense_traps'
   | 'workstations'
   | 'food_drink'
@@ -42,6 +43,7 @@ export type BrowserTabId =
   | 'firearms'
   | 'ammunition'
   | 'weapon_mods'
+  | 'explosives'
   | 'melee_tools'
   | 'armor_gear'
   | 'medical'
@@ -71,22 +73,24 @@ export interface BrowserTabDef {
 }
 
 export const BROWSER_TABS: BrowserTabDef[] = [
-  // ── PAGE 1: Top row (5 grouped + 1 separated + far-right Search compass) ──
+  // ── PAGE 1: Top row (World, Nature, Caves, Defense, Workstations + Models + Search) ──
   { id: 'building_blocks', label: 'Building Blocks', page: 0, row: 'top', iconKey: 'generic_crate', iconBlockId: BLOCK_IDS.TOWN_BRICK_WALL },
-  { id: 'natural_ores', label: 'Natural & Ores', page: 0, row: 'top', iconKey: 'mat_stone', iconBlockId: BLOCK_IDS.HEMATITE_IRON_ORE },
+  { id: 'natural_ores', label: 'Nature & Flora', page: 0, row: 'top', iconKey: 'mat_herb', iconBlockId: BLOCK_IDS.MEADOW_SOD },
+  { id: 'caves_ores', label: 'Caves & Ores', page: 0, row: 'top', iconKey: 'mat_stone', iconBlockId: BLOCK_IDS.HEMATITE_IRON_ORE },
   { id: 'defense_traps', label: 'Defense & Traps', page: 0, row: 'top', iconKey: 'mat_iron', iconBlockId: BLOCK_IDS.BARBED_WIRE_TRAP },
   { id: 'workstations', label: 'Workstations', page: 0, row: 'top', iconKey: 'mat_lumber', iconBlockId: BLOCK_IDS.CARPENTRY_BENCH },
-  { id: 'food_drink', label: 'Food & Drink', page: 0, row: 'top', iconKey: 'food_cooked_meat' },
   { id: 'models_vehicles', label: 'Models & Vehicles', page: 0, row: 'top', separated: true, iconKey: 'eq_bedroll' },
   { id: 'search', label: 'Search Items', page: 0, row: 'top', separated: true, iconKey: 'trinket_compass' },
 
-  // ── PAGE 1: Bottom row (5 grouped + 2 separated) ──
+  // ── PAGE 1: Bottom row (Combat + Survival & Crafting) ──
   { id: 'firearms', label: 'Firearms', page: 0, row: 'bottom', iconKey: 'wpn_ranch_3006_bolt' },
   { id: 'ammunition', label: 'Ammunition', page: 0, row: 'bottom', iconKey: 'ammo_rifle3006' },
   { id: 'weapon_mods', label: 'Weapon Mods', page: 0, row: 'bottom', iconKey: 'att_optic' },
+  { id: 'explosives', label: 'Explosives & Throw', page: 0, row: 'bottom', iconKey: 'throw_dynamite' },
   { id: 'melee_tools', label: 'Melee & Tools', page: 0, row: 'bottom', iconKey: 'fire_axe' },
   { id: 'armor_gear', label: 'Armor & Gear', page: 0, row: 'bottom', iconKey: 'eq_armor_plate' },
-  { id: 'medical', label: 'Medical & Chem', page: 0, row: 'bottom', separated: true, iconKey: 'med_bandage' },
+  { id: 'food_drink', label: 'Food & Drink', page: 0, row: 'bottom', separated: true, iconKey: 'food_cooked_meat' },
+  { id: 'medical', label: 'Medical & Chem', page: 0, row: 'bottom', iconKey: 'med_bandage' },
   { id: 'materials', label: 'Materials & Salvage', page: 0, row: 'bottom', iconKey: 'mat_iron' },
 
   // ── PAGE 2: Top row (Complete Registry Archive) ──
@@ -118,7 +122,7 @@ export type BrowserItemAction =
   | { kind: 'cookware'; cookwareId: CookwareId }
   | { kind: 'light'; lightId: HandheldLightId }
   | { kind: 'ammo'; ammoKey: 'rifle3006' | 'carbine300blk' | 'shotgun12ga' | 'pistol9mm' | 'rimfire22' | 'arrows'; qty: number }
-  | { kind: 'medical'; effectKind: 'bandage' | 'splint' | 'ki_tablet' | 'painkillers' | 'cbd_oil' | 'rolled_joint' | 'psilocybin_mushroom' | 'lions_mane_mushroom' | 'reishi_mushroom' | 'amanita_mushroom' | 'ration' | 'huckleberries' | 'cooked_meat' | 'water_bottle' | 'raw_venison' | 'raw_poultry' | 'murky_water' | 'charcoal' | 'antibiotics' | 'antiseptic' | 'electrolytes' | 'herbal_tea' | 'suture_kit' | 'stim_injector' | 'apple_red' | 'apple_green' | 'apple_gold' | 'apple_spoiled'; qty: number }
+  | { kind: 'medical'; effectKind: 'bandage' | 'splint' | 'ki_tablet' | 'painkillers' | 'cbd_oil' | 'rolled_joint' | 'psilocybin_mushroom' | 'lions_mane_mushroom' | 'reishi_mushroom' | 'amanita_mushroom' | 'ration' | 'huckleberries' | 'cooked_meat' | 'water_bottle' | 'raw_venison' | 'raw_poultry' | 'murky_water' | 'charcoal' | 'antibiotics' | 'antiseptic' | 'electrolytes' | 'herbal_tea' | 'suture_kit' | 'stim_injector' | 'apple_red' | 'apple_green' | 'apple_gold' | 'apple_spoiled' | 'dynamite' | 'frag_grenade'; qty: number }
   | { kind: 'bedroll' }
   | { kind: 'model'; modelGroup: 'prop' | 'furniture' | 'workbench' | 'vehicle'; modelKind: string; label: string }
   | { kind: 'catalog'; catalogId: number };
@@ -208,13 +212,15 @@ const BASE_AMMO_ENTRIES: Array<{
 ];
 
 const BASE_MED_FOOD_ENTRIES: Array<{
-  tab: 'medical' | 'food_drink';
+  tab: 'medical' | 'food_drink' | 'explosives';
   effectKind: Extract<BrowserItemAction, { kind: 'medical' }>['effectKind'];
   name: string;
   summary: string;
   qty: number;
   iconKey: ItemIconKey;
 }> = [
+  { tab: 'explosives', effectKind: 'dynamite', name: 'Dynamite Bundle (TNT)', summary: 'Mining & demolition charge with burning fuse. Carves wide blast craters through stone, ore & cave walls.', qty: 4, iconKey: 'throw_dynamite' },
+  { tab: 'explosives', effectKind: 'frag_grenade', name: 'M67 Frag Grenade', summary: 'Anti-personnel fragmentation grenade with wide lethal shrapnel radius and minimal terrain cratering.', qty: 4, iconKey: 'throw_frag_grenade' },
   { tab: 'medical', effectKind: 'bandage', name: 'Sterile Field Bandage', summary: 'Halts bleeding and heals limb trauma.', qty: 6, iconKey: 'med_bandage' },
   { tab: 'medical', effectKind: 'splint', name: 'Field Splint', summary: 'Stabilizes fractured legs or arms immediately.', qty: 4, iconKey: 'med_splint' },
   { tab: 'medical', effectKind: 'ki_tablet', name: 'Potassium Iodide (KI)', summary: 'Shields thyroid and builds radiation buffer.', qty: 6, iconKey: 'med_ki_tablet' },
@@ -252,7 +258,11 @@ function classifyExpansionBlockTab(id: string): BrowserTabId {
     id.includes('seam') ||
     id.includes('crust') ||
     id.includes('outcrop') ||
-    id.includes('salt') ||
+    id.includes('salt')
+  ) {
+    return 'caves_ores';
+  }
+  if (
     id.includes('peat') ||
     id.includes('ash') ||
     id.includes('clay') ||
@@ -299,21 +309,64 @@ function classifyExpansionBlockTab(id: string): BrowserTabId {
 
 function classifyVoxelBlockTab(blockId: number, name: string, isTrap?: boolean, isDoor?: boolean, isFence?: boolean, isLadder?: boolean, isTrapdoor?: boolean, isGlass?: boolean, isWorkstation?: boolean): BrowserTabId {
   const nl = name.toLowerCase();
+  if (blockId === BLOCK_IDS.EXPLOSIVE_FUEL_BARREL || blockId === BLOCK_IDS.URANIUM_WASTE_DRUM || nl.includes('explosive') || nl.includes('dynamite') || nl.includes('grenade')) {
+    return 'explosives';
+  }
   if (isWorkstation || blockId === BLOCK_IDS.CAMPFIRE_HEARTH || blockId === BLOCK_IDS.FLUORESCENT_LIGHT_BLOCK || blockId === BLOCK_IDS.TORCH_POST || blockId === BLOCK_IDS.BOOKSHELF_CABINET || blockId === BLOCK_IDS.STORE_COUNTER || blockId === BLOCK_IDS.MILITARY_SUPPLY_CRATE) {
     return 'workstations';
   }
-  if (isTrap || isDoor || isFence || isLadder || isTrapdoor || isGlass || blockId === BLOCK_IDS.BOARDED_WINDOW || blockId === BLOCK_IDS.PLANK_BARRICADE || blockId === BLOCK_IDS.SANDBAG_BARRICADE || blockId === BLOCK_IDS.EXPLOSIVE_FUEL_BARREL || blockId === BLOCK_IDS.URANIUM_WASTE_DRUM) {
+  if (isTrap || isDoor || isFence || isLadder || isTrapdoor || isGlass || blockId === BLOCK_IDS.BOARDED_WINDOW || blockId === BLOCK_IDS.PLANK_BARRICADE || blockId === BLOCK_IDS.SANDBAG_BARRICADE) {
     return 'defense_traps';
+  }
+  // Roof & masonry slabs belong in Building Blocks (even if named "Slate Roof Slab")
+  if (
+    blockId === BLOCK_IDS.CEDAR_SHINGLE_SLAB ||
+    blockId === BLOCK_IDS.SLATE_ROOF_SLAB ||
+    blockId === BLOCK_IDS.COBBLESTONE_SLAB
+  ) {
+    return 'building_blocks';
+  }
+  // All underground cave biome blocks & rock/cave slabs
+  if (
+    (blockId >= BLOCK_IDS.CAVE_SLATE && blockId <= BLOCK_IDS.MINE_TIMBER_BRACE) ||
+    (blockId >= BLOCK_IDS.WIND_RIVER_GRANITE_SLAB && blockId <= BLOCK_IDS.ALPINE_SCREE_SLAB)
+  ) {
+    return 'caves_ores';
+  }
+  // Classic cave stone, stalactites, stalagmites, limestone & all mineral ores
+  if (
+    nl.includes('ore') ||
+    nl.includes('cave') ||
+    nl.includes('stalactite') ||
+    nl.includes('stalagmite') ||
+    nl.includes('limestone') ||
+    nl.includes('basalt') ||
+    nl.includes('slate') ||
+    nl.includes('calcite') ||
+    nl.includes('amethyst') ||
+    nl.includes('sulfur') ||
+    nl.includes('magma') ||
+    nl.includes('granite') ||
+    nl.includes('shale') ||
+    nl.includes('quartz')
+  ) {
+    return 'caves_ores';
   }
   // Keep all painted house siding variants & architectural slabs/stairs in Building Blocks even if named "Sandstone"
   if (blockId >= BLOCK_IDS.HOUSE_SIDING_SAGE && blockId <= BLOCK_IDS.HOUSE_SIDING_CHARCOAL) {
     return 'building_blocks';
   }
-  // Wild mushrooms, cactus & shelf fungus belong in Natural & Ores
-  if (blockId >= BLOCK_IDS.LIONS_MANE_MUSHROOM && blockId <= BLOCK_IDS.TREE_FUNGUS) {
+  // Wild mushrooms, cactus, shelf fungus & all 1×2 tall flora belong in Nature & Flora
+  if (
+    (blockId >= BLOCK_IDS.LIONS_MANE_MUSHROOM && blockId <= BLOCK_IDS.TREE_FUNGUS) ||
+    blockId === BLOCK_IDS.TALL_YARROW ||
+    blockId === BLOCK_IDS.TALL_SAGEBRUSH ||
+    blockId === BLOCK_IDS.TALL_RABBITBRUSH ||
+    nl.includes('tall ')
+  ) {
     return 'natural_ores';
   }
-  if (blockId <= 82 || (blockId >= 149 && blockId <= 169 && !nl.includes('stairs') && !nl.includes('fence')) || nl.includes('ore') || nl.includes('soil') || nl.includes('snow') || nl.includes('sand') || nl.includes('clay')) {
+  if (blockId <= 82 || (blockId >= 149 && blockId <= 169 && !nl.includes('stairs') && !nl.includes('fence')) || nl.includes('soil') || nl.includes('snow') || nl.includes('sand') || nl.includes('clay')) {
     return 'natural_ores';
   }
   return 'building_blocks';

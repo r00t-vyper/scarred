@@ -404,6 +404,88 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   </button>
                 ))}
               </div>
+              {runtimeInfo && (
+                <div className="mt-2 space-y-1.5 rounded-[2px] border border-[#3a3029] bg-[#120f0d] px-2.5 py-2 font-mono text-[9.5px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="uppercase tracking-wider text-[#b5a898]">
+                      Reflex 2 Streamline Binaries
+                    </span>
+                    <span
+                      className={`font-bold uppercase ${
+                        runtimeInfo.reflex2Dx12Active
+                          ? 'text-[#7ce079]'
+                          : runtimeInfo.reflex2Present && runtimeInfo.reflex2InterposerPresent
+                            ? 'text-[#8fd48c]'
+                            : runtimeInfo.reflex2Compatible
+                              ? 'text-[#e6b85c]'
+                              : 'text-[#8f8479]'
+                      }`}
+                    >
+                      {runtimeInfo.reflex2Dx12Active
+                        ? 'DX12 Active'
+                        : runtimeInfo.reflex2Present && runtimeInfo.reflex2InterposerPresent
+                          ? 'Installed'
+                          : runtimeInfo.reflex2Compatible
+                            ? 'Missing (Ready to Download)'
+                            : 'Unavailable'}
+                    </span>
+                  </div>
+                  <div className="text-[9px] text-[#8f8479]">
+                    {runtimeInfo.reflex2CompatReason ?? 'Requires Windows Electron + NVIDIA GPU + DX12.'}
+                  </div>
+                  {(runtimeInfo.reflex2DownloadState === 'checking' ||
+                    runtimeInfo.reflex2DownloadState === 'downloading') && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[9px] text-[#d9c7ad]">
+                        <span>
+                          {runtimeInfo.reflex2DownloadState === 'checking'
+                            ? 'Checking Reflex 2 binaries...'
+                            : `Downloading ${runtimeInfo.reflex2DownloadFile ?? 'Streamline'}...`}
+                        </span>
+                        <span>{Math.round(runtimeInfo.reflex2DownloadPercent ?? 0)}%</span>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded-[1px] bg-[#241e1a]">
+                        <div
+                          className="h-full bg-[#c95a2e] transition-all duration-150"
+                          style={{ width: `${Math.max(2, Math.min(100, runtimeInfo.reflex2DownloadPercent ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {runtimeInfo.reflex2DownloadState === 'error' && (
+                    <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#6b2a22] bg-[#1a100e] px-2 py-1 text-[9px] text-[#e5a9a2]">
+                      <span className="truncate" title={runtimeInfo.reflex2DownloadError}>
+                        Reflex 2 download failed — check connection
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void (window as { scarredElectron?: { ensureReflex2Dlls?: () => Promise<unknown> } }).scarredElectron?.ensureReflex2Dlls?.();
+                        }}
+                        className="shrink-0 rounded-[2px] border border-[#8c3a30] bg-[#2a1512] px-1.5 py-0.5 font-bold uppercase text-[#f8d0ca] hover:bg-[#3a1d19] cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  {runtimeInfo.reflex2Compatible &&
+                    (!runtimeInfo.reflex2Present || !runtimeInfo.reflex2InterposerPresent) &&
+                    runtimeInfo.reflex2DownloadState !== 'downloading' &&
+                    runtimeInfo.reflex2DownloadState !== 'checking' &&
+                    runtimeInfo.reflex2DownloadState !== 'error' && (
+                      <button
+                        type="button"
+                        data-testid="reflex2-download-btn"
+                        onClick={() => {
+                          void (window as { scarredElectron?: { ensureReflex2Dlls?: () => Promise<unknown> } }).scarredElectron?.ensureReflex2Dlls?.();
+                        }}
+                        className="rounded-[2px] border border-[#4d4036] bg-[#100d0b] px-2 py-1 text-[9px] font-bold uppercase text-[#e0c8a8] hover:border-[#c95a2e] hover:text-[#f5ebdc] cursor-pointer"
+                      >
+                        Download &amp; Setup Reflex 2
+                      </button>
+                    )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -413,7 +495,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   Active: {runtimeInfo?.detectedBackend.toUpperCase() ?? 'AUTO'}
                 </span>
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-5 gap-1.5">
                 {GRAPHICS_BACKEND_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -425,7 +507,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                       settings.graphicsBackend === opt.id ? btnActive : btnIdle
                     }`}
                   >
-                    {opt.id === 'dx11' ? 'DX11' : opt.id === 'opengl' ? 'OpenGL' : opt.id}
+                    {opt.id === 'dx12'
+                      ? 'DX12'
+                      : opt.id === 'dx11'
+                        ? 'DX11'
+                        : opt.id === 'opengl'
+                          ? 'OpenGL'
+                          : opt.id}
                   </button>
                 ))}
               </div>
@@ -1400,7 +1488,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   [
                     ['showGroundItemRings', 'Ground Item Rings'],
                     ['showDamageIndicators', 'Damage Indicators'],
-                    ['showSubtitles', 'Subtitles / Speech'],
+                    ['showSubtitles', 'NPC Subtitles'],
                     ['showDetectionArcs', 'Detection Arcs'],
                     ['showCompass', 'Compass Bar'],
                     ['showWorldMarkers', 'World Markers'],
@@ -1414,6 +1502,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     ['showBanners', 'Event Banners'],
                     ['showChatBox', 'Chat Box'],
                     ['showLeanIndicator', 'Lean Indicator'],
+                    ['showGameplayHints', 'Gameplay Hints'],
                   ] as Array<[keyof GameSettings, string]>
                 ).map(([key, label]) => {
                   const enabled = settings[key] !== false;

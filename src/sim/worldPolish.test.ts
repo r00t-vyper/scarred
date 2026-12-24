@@ -10,6 +10,7 @@ import {
   generateVaultDungeonLayout,
   generateProceduralCampLayout,
   buildDynamicSurvivorLine,
+  computeTwoWheelLeanRoll,
 } from './worldPolish';
 import { ANIMAL_SPECS } from './wildlife';
 
@@ -132,4 +133,17 @@ test('dynamic survivor dialogue reacts to context (raiders, wounds, weather, tea
     42,
   );
   assert.ok(line.length > 20);
+});
+
+test('two-wheel lean roll tilts right on right turn (+steer) and left on left turn (-steer)', () => {
+  // Forward is +Z with Y up, so positive rotation.z tilts +Y toward -X (right side from behind).
+  const mopedRight = computeTwoWheelLeanRoll(1, 8, true, 0);
+  const mopedLeft = computeTwoWheelLeanRoll(-1, 8, true, 0);
+  const bikeRight = computeTwoWheelLeanRoll(1, 5, false, 0);
+  const bikeLeft = computeTwoWheelLeanRoll(-1, 5, false, 0);
+  assert.ok(mopedRight > 0.25, `Moped right turn must yield positive leanRoll, got ${mopedRight}`);
+  assert.ok(mopedLeft < -0.25, `Moped left turn must yield negative leanRoll, got ${mopedLeft}`);
+  assert.ok(bikeRight > 0.15, `Bike right turn must yield positive leanRoll, got ${bikeRight}`);
+  assert.ok(bikeLeft < -0.15, `Bike left turn must yield negative leanRoll, got ${bikeLeft}`);
+  assert.equal(computeTwoWheelLeanRoll(1, 0, true, 0), 0);
 });

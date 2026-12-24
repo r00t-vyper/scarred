@@ -230,7 +230,7 @@ export class RainPuddleSystem {
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, MAX_PUDDLE_INSTANCES);
     this.mesh.name = 'rain_puddles_instanced';
     this.mesh.count = 0;
-    this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = false;
     this.mesh.castShadow = false;
     this.mesh.frustumCulled = false;
     this.group.add(this.mesh);
@@ -502,11 +502,15 @@ export class RainPuddleSystem {
 
     let anyVisible = false;
     let dirty = false;
+    let minDirty = MAX_WATER_SPLASHES;
+    let maxDirty = -1;
     for (let i = 0; i < MAX_WATER_SPLASHES; i++) {
       const sl = this.splashSlots[i];
       if (!sl.active) continue;
       sl.age += dt;
       dirty = true;
+      if (i < minDirty) minDirty = i;
+      if (i > maxDirty) maxDirty = i;
       if (sl.age >= sl.maxAge) {
         sl.active = false;
         this.dummy.position.set(0, -999, 0);
@@ -526,9 +530,12 @@ export class RainPuddleSystem {
       this.splashMesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.splashMesh.visible = anyVisible;
-    if (dirty) {
+    if (dirty && maxDirty >= minDirty) {
       this.splashMat.opacity = Math.min(0.46, 0.14 + rainIntensity * 0.32);
-      this.splashMesh.instanceMatrix.needsUpdate = true;
+      const attr = this.splashMesh.instanceMatrix;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(minDirty * 16, (maxDirty - minDirty + 1) * 16);
+      attr.needsUpdate = true;
     }
   }
 
@@ -559,8 +566,10 @@ export class RainPuddleSystem {
       return;
     }
 
-    // Step subtle pixelated raindrop splashes on open water surfaces
-    this.updateWaterSplashes(safeDt, rainIntensity, playerX, playerZ, sampleWaterY);
+    // Skip splash & storm checks completely while dry and calm
+    if (rainIntensity > 0.08 || this.splashMesh.visible) {
+      this.updateWaterSplashes(safeDt, rainIntensity, playerX, playerZ, sampleWaterY);
+    }
 
     // Step thunderstorm lightning strikes
     if (this.boltTimer > 0) {
@@ -596,10 +605,10 @@ export class RainPuddleSystem {
     this.mat.emissive.setHex(skyHex).multiplyScalar(0.18);
     this.mat.emissiveIntensity = 0.04 + this.flashIntensity * 0.42;
 
-    // Refresh pixelated puddle texture on weather quality cadence
+    // Refresh pixelated puddle texture at ~12.5 Hz (15 Hz during lightning flash)
     const qCfg = resolveWeatherQualityConfig(this.quality);
     this.updateAccum += safeDt;
-    const minInterval = this.flashIntensity > 0.2 ? Math.min(qCfg.updateIntervalSec, 0.04) : Math.max(0.065, qCfg.updateIntervalSec);
+    const minInterval = this.flashIntensity > 0.2 ? Math.max(0.066, Math.min(qCfg.updateIntervalSec, 0.066)) : Math.max(0.08, qCfg.updateIntervalSec);
     if (this.updateAccum >= minInterval) {
       this.updateAccum = 0;
       this.paintDynamicTexture(Math.max(0.08, rainIntensity), skyHex, this.flashIntensity);

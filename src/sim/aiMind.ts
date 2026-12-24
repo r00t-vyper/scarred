@@ -278,3 +278,140 @@ export function smoothCameraDistance(
   const next = currentDist + delta * t;
   return Math.abs(targetDist - next) < 0.01 ? targetDist : next;
 }
+
+export type HumanTacticalMode = 'wander' | 'aggro' | 'stealth' | 'defend';
+
+export interface HumanTacticalInput {
+  hpRatio: number;
+  hasThreat: boolean;
+  canSeeThreat: boolean;
+  alertLevel: number;
+  threatMemorySec: number;
+  distToThreatM: number;
+  preferredRangeM: number;
+  aggression: number;
+  hasRangedWeapon: boolean;
+  alliesNearby: number;
+  enemiesNearby: number;
+  nearDefendAnchor: boolean;
+  isGuardRole?: boolean;
+  hasSoundSuspicion?: boolean;
+  inCover?: boolean;
+  /** Optional deterministic personality bias in [0, 1] (<0.32 favors stealth flanking). */
+  stealthTrait?: number;
+}
+
+export interface HumanTacticalPosture {
+  crouch: boolean;
+  speedMult: number;
+  aimBias: number;
+  coverSeekRadiusM: number;
+  fireBurstMult: number;
+  shouldFlank: boolean;
+}
+
+/**
+ * Selects the smartest tactical mode for any human AI (raider or frontier NPC)
+ * across four distinct behaviors: wander, aggro, stealth/hide, and defend.
+ */
+export function selectHumanTacticalMode(input: HumanTacticalInput): HumanTacticalMode {
+  const hp = clampNum(input.hpRatio, 0, 1);
+  const aggr = clampNum(input.aggression, 0, 1);
+
+  if (!input.hasThreat && !input.hasSoundSuspicion) {
+    if (input.isGuardRole && input.nearDefendAnchor && input.alertLevel > 0.25) {
+      return 'defend';
+    }
+    if (input.threatMemorySec > 0.5 && input.alertLevel > 0.28) {
+      return input.nearDefendAnchor ? 'defend' : 'stealth';
+    }
+    return 'wander';
+  }
+
+  // Heard gunshot/footstep or lost LOS with active threat memory: crouch-creep & flank/hide
+  if (!input.canSeeThreat && (input.hasSoundSuspicion || input.threatMemorySec > 0.5)) {
+    if (input.nearDefendAnchor && (input.isGuardRole || hp < 0.55)) {
+      return 'defend';
+    }
+    return 'stealth';
+  }
+
+  // Wounded tactical self-preservation: fall back to defend cover or break LOS into stealth hide
+  if (hp < 0.42) {
+    return input.nearDefendAnchor || input.inCover ? 'defend' : 'stealth';
+  }
+
+  // Outnumbered: defend choke/anchor or go stealth to flank from cover
+  const outnumbered = input.enemiesNearby > input.alliesNearby + 1;
+  if (outnumbered && aggr < 0.86) {
+    return input.nearDefendAnchor ? 'defend' : 'stealth';
+  }
+
+  // Guard/defender archetype holding territory against approaching threat
+  if (input.isGuardRole && input.nearDefendAnchor && input.distToThreatM > 8 && aggr < 0.78) {
+    return 'defend';
+  }
+
+  // Stealth-inclined ambusher when threat is still at mid/long range or unaware
+  if (
+    input.hasRangedWeapon &&
+    (input.stealthTrait ?? 0) > 0.68 &&
+    input.distToThreatM > Math.max(10, input.preferredRangeM * 0.75) &&
+    !input.inCover
+  ) {
+    return 'stealth';
+  }
+
+  // Healthy + sightline + advantage/aggression -> full aggro push & flank
+  if (input.hasThreat && (input.canSeeThreat || input.alertLevel > 0.65)) {
+    return 'aggro';
+  }
+
+  return input.nearDefendAnchor ? 'defend' : 'wander';
+}
+
+export function getHumanTacticalPosture(
+  mode: HumanTacticalMode,
+  inCover: boolean,
+): HumanTacticalPosture {
+  switch (mode) {
+    case 'aggro':
+      return {
+        crouch: false,
+        speedMult: 1.12,
+        aimBias: 1.0,
+        coverSeekRadiusM: 6.5,
+        fireBurstMult: 1.32,
+        shouldFlank: true,
+      };
+    case 'stealth':
+      return {
+        crouch: true,
+        speedMult: 0.62,
+        aimBias: 0.75,
+        coverSeekRadiusM: 12.0,
+        fireBurstMult: 0.82,
+        shouldFlank: true,
+      };
+    case 'defend':
+      return {
+        crouch: inCover,
+        speedMult: 0.78,
+        aimBias: 0.92,
+        coverSeekRadiusM: 9.0,
+        fireBurstMult: 1.15,
+        shouldFlank: false,
+      };
+    case 'wander':
+    default:
+      return {
+        crouch: false,
+        speedMult: 0.68,
+        aimBias: 0.15,
+        coverSeekRadiusM: 4.0,
+        fireBurstMult: 0.5,
+        shouldFlank: false,
+      };
+  }
+}
+

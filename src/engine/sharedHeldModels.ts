@@ -508,9 +508,27 @@ export function instantiateSharedHeldModel(
   // Flip -Z (1P forward) -> +Z (3P/AI rig forward!)
   modelClone.rotation.y = Math.PI;
   if (MELEE_KEYS.has(key)) {
-    // Detailed melee handles sit around (0, -0.15, -0.15) in 1P space; after Y=PI flip
-    // that becomes (0, -0.15, +0.15), so shift back so the palm closes flush on the grip.
-    modelClone.position.set(0, 0.15, -0.15);
+    // Under Y=PI flip, local grip (gx, gy, gz) maps to (-gx, gy, -gz); shift by (+gx, -gy, +gz)
+    // so EVERY melee weapon's handle sits squarely inside the player's closed hand at (0,0,0).
+    const MELEE_GRIP_OFFSETS: Record<string, readonly [number, number, number]> = {
+      copper_pipe_club: [0, -0.04, 0],
+      copper_blade: [0, -0.04, 0],
+      crowbar: [0, 0.10, -0.175],
+      axe: [0, 0.19, -0.128],
+      fire_axe: [0, 0.20, -0.134],
+      hatchet: [0, 0.152, -0.102],
+      spiked_bat: [0, 0.18, -0.143],
+      machete: [0, 0.125, -0.178],
+      pickaxe: [0, 0.19, -0.132],
+      shovel: [0, 0.18, -0.14],
+      handsaw: [0, 0.04, -0.085],
+      stone_knife: [0, 0.08, -0.16],
+      stone_hatchet: [0, 0.16, -0.14],
+      stone_pickaxe: [0, 0.18, -0.14],
+      wooden_spear: [0.02, 0.037, -0.22],
+    };
+    const off = MELEE_GRIP_OFFSETS[key] ?? [0, 0.15, -0.15];
+    modelClone.position.set(off[0], off[1], off[2]);
   } else if (isHandgunHeldKey(key)) {
     // Pistol & revolver grips sit around (0, -0.055, -0.018) in 1P space; after Y=PI flip
     // that becomes (0, -0.055, +0.018), so shift so the grip seats squarely inside the palm.
